@@ -19,6 +19,11 @@ New features go design → spec → plan → implementation. Specs go in `docs/s
 | Path | What |
 |---|---|
 | `docs/superpowers/` | Specs and plans |
+| `server/` | The `eros-engine-cpp` executable: command line, and later the HTTP server and pipelines |
+| `upstream/` | Files carried byte-for-byte from eros-engine at the tag in `UPSTREAM`, at their upstream paths |
+| `tools/` | Repository scripts and the pinned lint tool versions |
+| `UPSTREAM` | The one eros-engine tag this version follows |
+| `NOTICE` | Licence notice for the files under `upstream/` |
 
 ## Engineering
 
