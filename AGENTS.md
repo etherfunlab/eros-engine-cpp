@@ -20,10 +20,10 @@ New features go design → spec → plan → implementation. Specs go in `docs/s
 |---|---|
 | `docs/superpowers/` | Specs and plans |
 | `server/` | The `eros-engine-cpp` executable: command line, and later the HTTP server and pipelines |
-| `upstream/` | Files carried byte-for-byte from eros-engine at the tag in `UPSTREAM`, at their upstream paths |
+| `carried/` | Files carried byte-for-byte from eros-engine at the tag in `UPSTREAM`, at their upstream paths |
 | `tools/` | Repository scripts and the pinned lint tool versions |
 | `UPSTREAM` | The one eros-engine tag this version follows |
-| `NOTICE` | Licence notice for the files under `upstream/` |
+| `NOTICE` | Licence notice for the files under `carried/` |
 
 ## Engineering
 
@@ -65,5 +65,5 @@ Files people follow step by step (migrations, deploy order, runbooks) keep their
 
 - Project-wide overall spec and material for people: the eros-engine documentation (https://github.com/etherfunlab/eros-engine/tree/main/docs)
 - Feature specs and plans: `docs/superpowers/`
-- Schema definitions: `upstream/crates/eros-engine-store/migrations/*.sql` at the tag in `UPSTREAM`
-- Interface definitions: `upstream/crates/eros-engine-server/openapi.json` at the tag in `UPSTREAM`
+- Schema definitions: `carried/crates/eros-engine-store/migrations/*.sql` at the tag in `UPSTREAM`
+- Interface definitions: `carried/crates/eros-engine-server/openapi.json` at the tag in `UPSTREAM`
