@@ -1,0 +1,29 @@
+{
+  "upstream": "https://github.com/etherfunlab/workflow.git",
+  "commit": "31ed2a251e535771c8f2ce69fb4a9d66a154aacd",
+  "adopted_at": "2026-12-13",
+  "language": "en",
+  "agent": "claude-code",
+  "skills_scope": "project",
+  "modules": {
+    "templates/base": {
+      "files": ["AGENTS.md", "CLAUDE.md", "docs/superpowers/specs/"],
+      "skipped": ["docs/superpowers/plans/.gitkeep: plans are not committed in this repository"]
+    },
+    "engineering": {
+      "files": ["AGENTS.md#Engineering"],
+      "skipped": [
+        "Schema comes from migration files; interfaces come from code: conflicts with the design, where both come from the carried files at the tag in UPSTREAM; the non-conflicting half (no copies in documentation, link to the source) was not installed either",
+        "Tuning lowers the error rate: left to ../CLAUDE.md",
+        "Foreign keys are decided at table creation: left to ../CLAUDE.md",
+        "Default-open, then ratchet the gate: left to ../CLAUDE.md"
+      ]
+    },
+    "carriers": { "files": ["AGENTS.md#Carriers"] },
+    "rules-files": {
+      "files": [".claude/rules/rules-files.md"],
+      "skipped": ["Two layers: left to ~/.claude/CLAUDE.md and ../CLAUDE.md"]
+    },
+    "review": { "files": [".claude/skills/codex-review/"] }
+  }
+}
