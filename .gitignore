@@ -1,0 +1,13 @@
+/build/
+/vcpkg_installed/
+.DS_Store
+.vscode/
+.idea/
+.env
+.env.local
+
+# Plans are local working notes; specs are committed.
+docs/superpowers/plans/
+
+# Agent working directory.
+.superpowers/
