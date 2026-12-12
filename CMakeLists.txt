@@ -7,6 +7,8 @@ project(eros-engine-cpp VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+# No C++ modules; GCC module-scanning flags would also reach clang-tidy through compile_commands.json.
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 # The pinned upstream tag; one line, read stripped.
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/UPSTREAM")
