@@ -34,7 +34,7 @@ Four parts:
 3. **Numbered review targets that are this diff's own invariants.** "Does X hold on every path", "does anything change Y without going through Z". This is where the value is; a generic checklist is not.
 4. **Output discipline.** Concrete defects only, with `file:line` and the input or sequence that triggers each one, ranked by severity; one line per clean target; no summary of the diff, no praise.
 
-The diff: `git diff origin/main...HEAD -- ':!upstream/' ':!docs/'`.
+The diff: `git diff origin/main...HEAD -- ':!carried/' ':!docs/'`.
 
 ## Fallback: OpenRouter (optional, billed per call)
 

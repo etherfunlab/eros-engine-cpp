@@ -8,4 +8,4 @@ The repository is also an example of [etherfunlab/workflow](https://github.com/e
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). Files under `upstream/` are covered by [NOTICE](NOTICE).
+MIT, see [LICENSE](LICENSE). Files under `carried/` are covered by [NOTICE](NOTICE).

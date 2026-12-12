@@ -6,6 +6,11 @@
 .env
 .env.local
 
+# Local agent and build settings.
+.claude/settings.local.json
+.claude/worktrees/
+CMakeUserPresets.json
+
 # Plans are local working notes; specs are committed.
 docs/superpowers/plans/
 

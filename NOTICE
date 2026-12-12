@@ -1,7 +1,7 @@
 eros-engine-cpp
 Copyright (c) 2026 EtherFun Lab
 
-Everything under upstream/ is copied byte-for-byte from eros-engine
+Everything under carried/ is copied byte-for-byte from eros-engine
 (https://github.com/etherfunlab/eros-engine) at the tag named in the file
 UPSTREAM, at the same path relative to that repository's root.
 
