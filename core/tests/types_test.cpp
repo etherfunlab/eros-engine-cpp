@@ -2943,3 +2943,115 @@ TEST_CASE("types::SideClothing and RemainClothing have no sequence form") {
     REQUIRE_THROWS_AS(from_value<RemainClothing>(parse(text)), Json::exception);
   }
 }
+
+TEST_CASE("types::UserAction reads a unit variant in a field as buffered content does") {
+  // serde buffers the fields of an internally tagged enum, and the buffer reads a unit as `null`
+  // or as an empty map: `{"food": {}}` is `"food"`, in an object and in an array.
+  const auto accepted = std::to_array<std::pair<std::string_view, std::string_view>>({
+      {
+          R"({"type":"give","item":{"food":{}},"quantity":1})",
+          R"({"type":"give","item":"food","quantity":1})",
+      },
+      {R"(["give",{"food":{}},null,1])", R"({"type":"give","item":"food","quantity":1})"},
+      {R"(["give",{"food":null},null,1])", R"({"type":"give","item":"food","quantity":1})"},
+      {
+          R"({"type":"ask_dancing","style":{"tango":{}},"name":"n"})",
+          R"({"type":"ask_dancing","style":"tango","name":"n"})",
+      },
+      {R"(["ask_dancing",{"tango":{}}])", R"({"type":"ask_dancing","style":"tango"})"},
+      {
+          R"({"type":"dance_together","style":{"tango":{}}})",
+          R"({"type":"dance_together","style":"tango"})",
+      },
+      {
+          R"(["dance_naked_together",{"tango":{}},"n"])",
+          R"({"type":"dance_naked_together","style":"tango","name":"n"})",
+      },
+      {R"(["ask_wear",{"topless":{}},"n"])", R"({"type":"ask_wear","style":"topless","name":"n"})"},
+      {
+          R"({"type":"ask_wear_accessory","accessory":{"hat":{}}})",
+          R"({"type":"ask_wear_accessory","accessory":"hat"})",
+      },
+      {
+          R"(["sex_together","pose",{"persona":{}}])",
+          R"({"type":"sex_together","name":"pose","active":"persona"})",
+      },
+      {
+          R"({"type":"gift","kind":{"item":{}},"name":"x"})",
+          R"({"type":"gift","kind":"item","name":"x"})",
+      },
+      {
+          R"(["date",{"mid":{}},"p","c"])",
+          R"({"type":"date","duration":"mid","place":"p","content":"c"})",
+      },
+  });
+  for (const auto& [text, expected] : accepted) {
+    REQUIRE(round_trip<UserAction>(text) == expected);
+  }
+  // The empty map is the whole allowance: a payload with anything in it, a second variant, an
+  // unknown variant, a list, or no variant at all is still no unit variant.
+  const auto rejected = std::to_array<std::string_view>({
+      R"(["give",{"food":{"a":1}},null,1])",
+      R"(["give",{"food":{"x":{}}},null,1])",
+      R"(["give",{"food":[]},null,1])",
+      R"(["give",{"food":{},"w":{}},null,1])",
+      R"(["give",{"nope":{}},null,1])",
+      R"(["give",{"":{}},null,1])",
+      R"(["give",{},null,1])",
+      R"(["give",[{"food":{}}],null,1])",
+      R"({"type":"give","item":{"food":{"a":1}},"quantity":1})",
+  });
+  for (const std::string_view text : rejected) {
+    REQUIRE_THROWS_AS(from_value<UserAction>(parse(text)), Json::exception);
+  }
+  // `stored_action` reads its action the same way.
+  REQUIRE(
+      stored_action(from_value<UserAction>(parse(R"(["give",{"food":{}},null,1])")), true).dump() ==
+      R"({"fkk":true,"item":"food","quantity":1,"type":"give"})");
+}
+
+TEST_CASE("types::a unit variant outside a UserAction field is read from null alone") {
+  // The same `{"v": {}}` is no unit variant to a bare enum, to the enums inside an untagged
+  // `RemainClothing` and a `SideClothing`, or to an `Event` field that is not its action.
+  REQUIRE_THROWS_AS(from_value<GivenItem>(parse(R"({"food":{}})")), Json::exception);
+  REQUIRE_THROWS_AS(from_value<DanceStyle>(parse(R"({"tango":{}})")), Json::exception);
+  REQUIRE_THROWS_AS(from_value<ItemKind>(parse(R"({"item":{}})")), Json::exception);
+  REQUIRE_THROWS_AS(from_value<Party>(parse(R"({"user":{}})")), Json::exception);
+  REQUIRE_THROWS_AS(from_value<DateDuration>(parse(R"({"short":{}})")), Json::exception);
+  REQUIRE(from_value<GivenItem>(parse(R"({"food":null})")) == GivenItem::Food);
+  REQUIRE_THROWS_AS(from_value<SideClothing>(parse(R"({"full_naked":{}})")), Json::exception);
+  REQUIRE_THROWS_AS(from_value<SideClothing>(parse(R"({"custom":{}})")), Json::exception);
+  REQUIRE_THROWS_AS(from_value<RemainClothing>(parse(R"({"active":{"full_naked":{}}})")),
+                    Json::exception);
+  const auto remain = std::to_array<std::string_view>({
+      R"(["sex_together",null,null,{"active":{"full_naked":{}}}])",
+      R"({"type":"sex_together","remain_clothing":{"passive":{"half_naked":{}}}})",
+      R"({"type":"sex_together","active":{"persona":{}},"remain_clothing":{"active":{"full_naked":{}}}})",
+  });
+  for (const std::string_view text : remain) {
+    REQUIRE_THROWS_AS(from_value<UserAction>(parse(text)), Json::exception);
+  }
+  const auto events = std::to_array<std::string_view>({
+      R"({"UserMessage":{"content":"hi","message_id":"6f9619ff-8b86-d011-b42d-00c04fc964ff","memory_scope":{"full":{}}}})",
+      R"({"UserMessage":["hi","6f9619ff-8b86-d011-b42d-00c04fc964ff",[],null,null,{"full":{}}]})",
+      R"({"UserMessage":{"content":"hi","message_id":"6f9619ff-8b86-d011-b42d-00c04fc964ff","action":{"type":"sex_together","remain_clothing":{"active":{"full_naked":{}}}}}})",
+  });
+  for (const std::string_view text : events) {
+    REQUIRE_THROWS_AS(from_value<Event>(parse(text)), Json::exception);
+  }
+  // An `Event`'s action is a `UserAction`, and reads as one, in an object and in an array.
+  const std::string_view written =
+      R"({"UserMessage":{"content":"hi","message_id":"6f9619ff-8b86-d011-b42d-00c04fc964ff",)"
+      R"("prompt_traits":[],"audit":null,"tier":null,"memory_scope":"neutral_and_relationship",)"
+      R"("affinity_scope":{"warmth":true,"trust":false,"intrigue":false,"intimacy":true,)"
+      R"("patience":false,"tension":true},"quote":null,)"
+      R"("action":{"type":"give","item":"food","quantity":1},"outfit":null,"fkk":false}})";
+  REQUIRE(
+      round_trip<Event>(
+          R"({"UserMessage":{"content":"hi","message_id":"6f9619ff-8b86-d011-b42d-00c04fc964ff",)"
+          R"("action":{"type":"give","item":{"food":{}},"quantity":1}}})") == written);
+  REQUIRE(
+      round_trip<Event>(
+          R"({"UserMessage":{"content":"hi","message_id":"6f9619ff-8b86-d011-b42d-00c04fc964ff",)"
+          R"("action":["give",{"food":{}},null,1]}})") == written);
+}

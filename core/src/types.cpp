@@ -29,6 +29,7 @@ using detail::find_field;
 using detail::put_optional;
 using detail::read_struct;
 using detail::read_value;
+using detail::Reading;
 using detail::string_value;
 
 template <class... Ts> struct overloaded : Ts... {
@@ -1269,24 +1270,27 @@ void to_json(Json& j, const UserAction& value) {
 }
 
 // Internally tagged: the tag is the `type` member of an object, or the first element of an array,
-// and the variant's fields follow.
+// and the variant's fields follow. serde buffers them, so they read as buffered content does.
 void from_json(const Json& j, UserAction& value) {
-  value = read_struct(j, [&j](Fields& fields) {
-    const Json* tag = fields.next("type");
-    if (tag == nullptr) {
-      bad_value(j, "missing field `type`");
-    }
-    const std::string& type = string_value(*tag);
-    // A stored `ask_for_dance`, removed as an action type, reads as `dance_together`.
-    const std::string_view wire =
-        type == "ask_for_dance" ? "dance_together" : std::string_view{type};
-    const auto index = static_cast<std::size_t>(std::ranges::find(USER_ACTION_WIRE, wire) -
-                                                USER_ACTION_WIRE.begin());
-    if (index == USER_ACTION_WIRE.size()) {
-      bad_value(j, "unknown variant `" + type + "`");
-    }
-    return USER_ACTION_READERS[index](fields);
-  });
+  value = read_struct(
+      j,
+      [&j](Fields& fields) {
+        const Json* tag = fields.next("type");
+        if (tag == nullptr) {
+          bad_value(j, "missing field `type`");
+        }
+        const std::string& type = string_value(*tag);
+        // A stored `ask_for_dance`, removed as an action type, reads as `dance_together`.
+        const std::string_view wire =
+            type == "ask_for_dance" ? "dance_together" : std::string_view{type};
+        const auto index = static_cast<std::size_t>(std::ranges::find(USER_ACTION_WIRE, wire) -
+                                                    USER_ACTION_WIRE.begin());
+        if (index == USER_ACTION_WIRE.size()) {
+          bad_value(j, "unknown variant `" + type + "`");
+        }
+        return USER_ACTION_READERS[index](fields);
+      },
+      Reading::Buffered);
 }
 
 bool is_passion(const UserAction& self) {

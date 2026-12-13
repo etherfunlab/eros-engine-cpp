@@ -74,10 +74,15 @@ const std::string& unit_variant_name(const Json& j) {
   return j.begin().key();
 }
 
-Fields::Fields(const Json& source) : source_(source) {
+Fields::Fields(const Json& source, Reading reading) : source_(source), reading_(reading) {
   if (!source.is_object() && !source.is_array()) {
     bad_type(source, "object or array");
   }
+}
+
+bool Fields::is_unit_in_empty_map(const Json& field) {
+  return field.is_object() && field.size() == 1 && field.begin().value().is_object() &&
+         field.begin().value().empty();
 }
 
 const Json* Fields::next(std::string_view key) {

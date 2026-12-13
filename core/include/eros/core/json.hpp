@@ -118,6 +118,12 @@ template <class T> T read_value(const Json& j) {
   }
 }
 
+// Where serde reads a struct's fields from: the input as it is, or the `Content` it buffers for an
+// internally tagged enum, whose fields are read out of that buffer. The buffer reads a unit as
+// `null` or as an empty map, so a unit variant is `"v"`, `{"v": null}` and, there only, `{"v":
+// {}}`.
+enum class Reading : std::uint8_t { Direct, Buffered };
+
 // The fields of a struct, read as serde's derived `Deserialize` reads them: by name from a JSON
 // object, or by position from a JSON array. The caller asks for the fields in declaration order,
 // once each. The order is the position in an array and has no effect on an object; an object's
@@ -125,7 +131,7 @@ template <class T> T read_value(const Json& j) {
 class Fields {
 public:
   // Throws Json::type_error unless `source` is an object or an array.
-  explicit Fields(const Json& source);
+  explicit Fields(const Json& source, Reading reading = Reading::Direct);
 
   // The next field: the member `key` of an object, the next element of an array. nullptr when
   // there is none.
@@ -141,7 +147,7 @@ public:
     if (field == nullptr) {
       missing(key);
     }
-    return read_value<T>(*field);
+    return read<T>(*field);
   }
 
   // An `Option<T>` field without `default`: null is none, and an object may leave it out. An array
@@ -162,27 +168,42 @@ public:
   // A field with `#[serde(default)]`: absent is `fallback`.
   template <class T> T defaulted(std::string_view key, T fallback) {
     const Json* field = next(key);
-    return field == nullptr ? std::move(fallback) : read_value<T>(*field);
+    return field == nullptr ? std::move(fallback) : read<T>(*field);
   }
 
 private:
-  template <class T> static std::optional<T> none_or(const Json* field) {
+  // `field` as a `T`; an enum in buffered content also reads `{"v": {}}` as `{"v": null}`.
+  template <class T> [[nodiscard]] T read(const Json& field) const {
+    if constexpr (std::is_enum_v<T>) {
+      if (reading_ == Reading::Buffered && is_unit_in_empty_map(field)) {
+        Json unit = Json::object();
+        unit[field.begin().key()] = nullptr;
+        return read_value<T>(unit);
+      }
+    }
+    return read_value<T>(field);
+  }
+
+  template <class T> std::optional<T> none_or(const Json* field) const {
     if (field == nullptr || field->is_null()) {
       return std::nullopt;
     }
-    return read_value<T>(*field);
+    return read<T>(*field);
   }
 
+  static bool is_unit_in_empty_map(const Json& field);
   [[noreturn]] void missing(std::string_view key) const;
 
   const Json& source_;
+  Reading reading_;
   std::size_t position_ = 0;
 };
 
 // What `read` builds from the fields of `source`, then the check that an array has no element
 // left over.
-template <class Read> auto read_struct(const Json& source, Read&& read) {
-  Fields fields{source};
+template <class Read>
+auto read_struct(const Json& source, Read&& read, Reading reading = Reading::Direct) {
+  Fields fields{source, reading};
   auto value = std::forward<Read>(read)(fields);
   fields.end();
   return value;

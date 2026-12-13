@@ -757,3 +757,82 @@ TEST_CASE("support::Fields::next hands out the elements of an array one by one, 
   REQUIRE(named.next("absent") == nullptr);
   named.end();
 }
+
+namespace {
+
+void from_json(const Json& j, Letter& value) { eros::core::enum_from_json(j, value, kLetters); }
+
+// An enum, an optional enum and a string: what a `UserAction` variant holds, in small.
+struct Pick {
+  Letter letter = Letter::A;
+  std::optional<Letter> maybe;
+  std::string text;
+
+  bool operator==(const Pick&) const = default;
+};
+
+Pick read_pick(const std::string& text, eros::core::detail::Reading reading) {
+  using eros::core::detail::Fields;
+  return eros::core::detail::read_struct(
+      Json::parse(text),
+      [](Fields& fields) {
+        return Pick{
+            .letter = fields.required<Letter>("letter"),
+            .maybe = fields.defaulted_option<Letter>("maybe"),
+            .text = fields.defaulted<std::string>("text", ""),
+        };
+      },
+      reading);
+}
+
+} // namespace
+
+TEST_CASE("support::buffered fields read a unit variant as null or an empty map") {
+  using eros::core::detail::Reading;
+  const Pick beta{.letter = Letter::B, .maybe = std::nullopt, .text = ""};
+  const Pick both{.letter = Letter::B, .maybe = Letter::A, .text = ""};
+  for (const char* text : {
+           R"({"letter":"beta"})",
+           R"({"letter":{"beta":null}})",
+           R"({"letter":{"beta":{}}})",
+           R"(["beta"])",
+           R"([{"beta":null}])",
+           R"([{"beta":{}}])",
+       }) {
+    REQUIRE(read_pick(text, Reading::Buffered) == beta);
+  }
+  REQUIRE(read_pick(R"({"letter":{"beta":{}},"maybe":{"alpha":{}}})", Reading::Buffered) == both);
+  REQUIRE(read_pick(R"([{"beta":{}},{"alpha":{}}])", Reading::Buffered) == both);
+  REQUIRE(read_pick(R"([{"beta":{}},null])", Reading::Buffered) == beta);
+  // The allowance is an empty map under one variant name, and only for an enum.
+  for (const char* text : {
+           R"({"letter":{"beta":{"x":1}}})",
+           R"({"letter":{"beta":{"x":{}}}})",
+           R"({"letter":{"beta":[]}})",
+           R"({"letter":{"beta":{},"alpha":{}}})",
+           R"({"letter":{"gamma":{}}})",
+           R"({"letter":{"":{}}})",
+           R"({"letter":{}})",
+           R"({"letter":[{"beta":{}}]})",
+           R"({"letter":"beta","maybe":{"alpha":[]}})",
+           R"({"letter":"beta","text":{}})",
+           R"({"letter":"beta","text":{"alpha":{}}})",
+           R"([{"beta":{}},null,{}])",
+       }) {
+    REQUIRE_THROWS_AS(read_pick(text, Reading::Buffered), Json::exception);
+  }
+}
+
+TEST_CASE("support::direct fields read a unit variant from null alone") {
+  using eros::core::detail::Reading;
+  REQUIRE(read_pick(R"({"letter":{"beta":null}})", Reading::Direct) ==
+          Pick{.letter = Letter::B, .maybe = std::nullopt, .text = ""});
+  for (const char* text : {
+           R"({"letter":{"beta":{}}})",
+           R"({"letter":"beta","maybe":{"alpha":{}}})",
+           R"([{"beta":{}}])",
+           R"([{"beta":null},{"alpha":{}}])",
+       }) {
+    REQUIRE_THROWS_AS(read_pick(text, Reading::Direct), Json::exception);
+  }
+}

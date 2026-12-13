@@ -462,3 +462,14 @@ TEST_CASE("effects::ActiveEffect reads serde's positional array, the name in sec
     REQUIRE_THROWS_AS(from_value<ActiveEffect>(parse(text)), Json::exception);
   }
 }
+
+TEST_CASE("effects::ActiveEffect reads a unit variant from null alone") {
+  // `{"v": {}}` is a unit variant only inside a UserAction's buffered fields.
+  REQUIRE_THROWS_AS(from_value<ActiveEffect>(parse(R"({"item":{"food":{}},"quantity":2,"level":1,)"
+                                                   R"("phase":"rising","step":1,"steps":2})")),
+                    Json::exception);
+  REQUIRE_THROWS_AS(from_value<ActiveEffect>(parse(R"(["food",null,2,1,{"rising":{}},1,2])")),
+                    Json::exception);
+  REQUIRE(round_trip<ActiveEffect>(R"(["food",null,2,1,{"rising":null},1,2])") ==
+          R"({"item":"food","quantity":2,"level":1,"phase":"rising","step":1,"steps":2})");
+}
