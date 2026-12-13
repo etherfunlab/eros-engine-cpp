@@ -1,0 +1,1347 @@
+# `model` accepts three forms (task-level, per-tier, and in a [model_presets] entry):
+#   model = "id"                       # fixed
+#   model = ["id_a", "id_b"]           # round-robin (deterministic alternation)
+#   model = { "id_a" = 0.8, "id_b" = 0.2 }  # weighted random (normalized by sum)
+# Weighted-table keys must be quoted (model ids contain "/" and ".").
+# If the selected primary also appears in `fallback`, it is auto-skipped.
+
+# ── Global defaults (optional) ───────────────────────────────────────────────
+# OpenRouter routing prefs (formerly [defaults].ignore_providers /
+# [defaults].provider_sort here) are removed — they're now
+# [[providers.<name>.body]] rules. See the example under "Custom providers"
+# below.
+#
+# ── Custom providers (optional) ──────────────────────────────────────────────
+# Route model slugs to your own endpoints. Each entry is a table with up to
+# four keys — `chat` (an OpenAI-compatible chat-completions URL), `embeddings`
+# (an OpenRouter-compatible embeddings URL), `headers` (sent verbatim on every
+# request to this entry's endpoints), and `body` (rules below):
+#
+#   [providers.venice]
+#   chat    = "https://api.venice.ai/api/v1/chat/completions"
+#   headers = { "X-Team" = "companion" }
+#
+#   [providers.local]
+#   embeddings = "http://127.0.0.1:8080/v1/embeddings"
+#
+#   [providers]
+#   demonroute = { chat = "https://api.demonroute.com/v1/chat/completions" }
+#
+# Rules:
+# - Names match [a-z0-9_]+. "voyage" is reserved ($VOYAGE_API_KEY belongs to
+#   the built-in native Voyage embeddings client).
+# - "openrouter" is special: declaring it overrides the BUILT-IN endpoints
+#   per key (an absent key keeps the official URL), and its `headers` table
+#   is the one home for the attribution headers (HTTP-Referer,
+#   X-OpenRouter-Title, X-OpenRouter-Categories). The old OPENROUTER_APP_*
+#   env vars are ignored; OPENROUTER_BASE_URL is gone.
+#
+#   [providers.openrouter]
+#   headers = { "HTTP-Referer" = "https://eros.example", "X-OpenRouter-Title" = "Eros" }
+#
+# - URLs are COMPLETE and posted verbatim — no path joining.
+# - The API key comes from env: [providers].venice → $VENICE_API_KEY,
+#   [providers].demonroute → $DEMONROUTE_API_KEY
+#   (one key per entry, shared by both endpoints). Required only when some
+#   slug actually references the entry. `openrouter` uses the existing
+#   $OPENROUTER_API_KEY.
+# - `headers` cannot declare Authorization or Content-Type (engine-owned).
+# - Suffix a model slug with "@<name>" to route it. "@openrouter" is always
+#   valid and means the built-in endpoint — on chat tasks it is equivalent
+#   to writing no suffix at all.
+# - Model ids before "@" are the PROVIDER'S OWN slugs, sent verbatim; a
+#   literal "@" inside a model id is escaped "\@" (in TOML: "weird\\@vendor/m").
+# - Model-keyed tables (`display`, `output_regex` models, `output_filter`
+#   trigger models) always use the BARE id, never "id@provider".
+# - Custom providers receive a strict OpenAI-compatible request plus exactly
+#   the headers (and any [[providers.<name>.body]] rules, see below) you
+#   declare for that entry.
+# - Under MODEL_CONFIG_DIR, [providers] merges as ONE top-level key.
+#
+# Per-provider custom body parameters. `params` is merged into the request
+# body verbatim; `tasks` scopes the rule (omit = every task on this
+# provider). Later rules win; params win over engine fields.
+# model/messages/stream are engine-owned (boot refusal).
+#[[providers.venice.body]]
+#tasks  = ["chat_companion"]
+#params = { venice_parameters = { include_venice_system_prompt = false } }
+#
+# Reasoning control lives here too (same shape as OpenRouter's `reasoning`
+# object; `{ exclude = true }` keeps it generated but hidden). Several models
+# in this file reason unless told not to, and reasoning tokens count against
+# a task's `max_tokens`, so the small budgets below would be spent before the
+# answer starts. Off for every task on this provider; a later rule that names
+# a task replaces this one for that task, and every tier inherits its task's
+# rule.
+[[providers.openrouter.body]]
+params = { reasoning = { enabled = false } }
+#
+# The group director reasons before it casts a group turn; the reasoning
+# streams to the client as `reasoning` frames. Reasoning tokens count
+# against the task's `max_tokens`, so cap reasoning here (`effort` or
+# `reasoning.max_tokens`) rather than by lowering `max_tokens`. Effort levels
+# differ per model; `low` is one both models in this task's chain accept.
+[[providers.openrouter.body]]
+tasks  = ["group_director"]
+params = { reasoning = { effort = "low" } }
+#
+# Covers chat_vision too, even though that stage builds its own body — the
+# lever for models that ignore `reasoning = { enabled = false }`, reason
+# anyway, and bill for it (`reasoning_effort` is a separate top-level field,
+# not part of the `reasoning` object). Only `embedding` is uncovered.
+#[[providers.openrouter.body]]
+#tasks  = ["chat_vision"]
+#params = { reasoning_effort = "none" }
+#
+# Judge reasoning (optional). The PDE judge streams, and whatever reasoning its
+# model returns reaches the 1:1 client as `reasoning` frames ahead of the reply
+# and is kept on the decision audit row. This rule turns reasoning on;
+# `reasoning = { enabled = false }` or `{ exclude = true }` turns it off.
+# Reasoning tokens count against the task's
+# `max_tokens`, and the reply waits for the judge — raise
+# `[tasks.pde_decision].max_tokens` and `timeout_secs` together with it.
+#[[providers.openrouter.body]]
+#tasks  = ["pde_decision"]
+#params = { reasoning = { effort = "low" } }
+#
+# Video prompt composer reasoning (optional, with [tasks.chat_video_prompt_compose]).
+# The task reads a picture and writes what happens next; reasoning helps it.
+#[[providers.openrouter.body]]
+#tasks  = ["chat_video_prompt_compose"]
+#params = { reasoning = { effort = "medium" } }
+#
+# OpenRouter routing prefs (the former [defaults].ignore_providers /
+# provider_sort) are now body params on the reserved openrouter entry —
+# bare provider slugs, no @openrouter suffix:
+#[[providers.openrouter.body]]
+#params = { provider = { ignore = ["some-bad-provider"], sort = "latency" } }
+#
+# One-off repair of rows already persisted with byte-BPE garble (run manually,
+# NOT a migration — the engine refuses to own downstream prod data). Repairs the
+# two unambiguous whitespace glyphs only (Ġ→space, Ċ→newline), idempotent,
+# touches only rows that still contain a glyph:
+#   supabase db query --linked "UPDATE engine.chat_messages
+#     SET content = replace(replace(content,'Ġ',' '),'Ċ',E'\n')
+#     WHERE content ~ '[ĠĊ]';"
+#   supabase db query --linked "UPDATE engine.chat_messages
+#     SET pre_filter_content = replace(replace(pre_filter_content,'Ġ',' '),'Ċ',E'\n')
+#     WHERE pre_filter_content ~ '[ĠĊ]';"
+
+# Model presets: a `model` + `fallback` pair named once, for task blocks that
+# share it. A block names one with `model_preset = "<name>"` or writes its own
+# `model` / `fallback`, never both. A preset holds only those two keys;
+# temperature, max_tokens and the rest stay on the task.
+[model_presets.analysis]
+model    = "deepseek/deepseek-v4-flash-0731"
+fallback = ["google/gemini-3.1-flash-lite", "x-ai/grok-4.20"]
+
+[tasks.chat_companion]
+# Example chat primary. deepseek-v4-flash-0731 is a cheap, fast, permissive
+# default — swap in whatever suits your product. The first fallback (Cydonia)
+# is roleplay-tuned so a primary outage doesn't make the companion prudish;
+# glm-4.7-flash is a fast, reliable last resort.
+# `fallback` accepts either a single string (legacy) or an array of model
+# ids in preference order. The chain is tried sequentially; first success
+# wins. An explicit empty value (`""` or `[]`) opts out of the defaults
+# block's fallback for this task.
+# Recommendation: keep `fallback` to at most 2 entries. The chain is truncated
+# to `retry_depth` entries before the streaming chat burst — default 2 on this
+# task (primary + 2 fallbacks = 3 attempts), settable here or per tier;
+# anything past the truncation point is never tried. The single-purpose tasks
+# below (output/input filter, vision, PDE, product QA, image compose) default
+# to retry_depth = 1 instead.
+model = "deepseek/deepseek-v4-flash-0731"
+fallback = ["thedrummer/cydonia-24b-v4.1", "z-ai/glm-4.7-flash"]
+temperature = 0.8
+# Sampling knobs. Every task except `embedding` may set these; extraction /
+# vision / affinity want determinism and deliberately leave them unset. They
+# ship as the OSS default on the chat task only; a deployment opts out by
+# removing them. top_p trims the long tail; the two penalties are the
+# repetition levers. repetition_penalty is available here too — it is a
+# standard OpenAI-format field every chat/completions endpoint accepts — and is
+# deliberately left unset in this example because it distorts CJK at the useful
+# range. Ranges are enforced at boot: top_p (0.0, 1.0], the two penalties
+# [-2.0, 2.0], repetition_penalty (0.0, 2.0] with 1.0 the no-op identity.
+top_p = 0.9
+frequency_penalty = 0.4
+presence_penalty = 0.2
+max_tokens = 1600
+# Controls the `model` value sent to clients in chat `meta` frames. Affects ONLY
+# the client display — never the OpenRouter call or the persisted row. Omit this
+# line and the field defaults to `false` (the model name is NOT sent). Four forms:
+#   model_name_display_override = false               # omit model from meta
+#   model_name_display_override = true                # send the real model id (this line)
+#   model_name_display_override = "Aria"              # always show "Aria"
+#   model_name_display_override = ["Aria", "Nova"]    # random per bubble
+#   model_name_display_override = { "deepseek/deepseek-v4-flash-0731" = "Aria", default = "Companion" }
+# Map keys must be quoted (ids contain "/" and "."); the bareword `default` key
+# is the fallback when the real id isn't listed (no default ⇒ omit). Task-level;
+# every tier inherits it.
+model_name_display_override = true
+# Optional prompt-trait allow-list (three-state). Commented out here means no
+# gating. See docs/prompt-traits.md.
+#allow_traits = ["nsfw_boost","politics_open"]
+# Chat tones (optional). The engine decides the tone of a reply; the judge does
+# not. Five keys, each off when absent or 0, each working without the others.
+# With `emotional` above 0:
+# - a 1:1 text turn without a user action is `emotional` with this base
+#   probability, times 3 for a persona whose art_metadata.moody is true (a
+#   third when false), times 3 when she is craving or wants to be cared
+#   about, times 2 when the pair is romantically compatible, capped at 1;
+# - a reply to french_kiss, tease, hug_from_behind, touch, strip, ask_strip,
+#   shower_together, bath_together, streak_together, skinny_dip_together,
+#   free_dive_together, surf_naked_together, ride_horse_naked_together,
+#   yoga_naked_together, hike_naked_together, ski_naked_together,
+#   hot_spring_naked_together, dance_naked_together, massage_naked_together,
+#   catch_fish_naked_together, sex_together, quarrel_together, an ask_wear of
+#   underwear, towel, leaves, leaf, naked_apron, lingerie or sexy_pajamas,
+#   propose, break_up, threaten or tip, accepted or refused, and
+#   the start message of twenty-five life-event kinds, are ALWAYS emotional,
+#   whatever the value (see docs/model-config.md, "tones").
+# An emotional reply is written without the chat history, the user profile or
+# the affinity conclusions, in at most one sentence and 40 characters.
+# With `focused` above 0, a 1:1 text turn without a user action that did not
+# come up `emotional` is `focused` with that probability while she is at
+# work (a temp_work incident, or a business_trip with no incident under
+# way), and 1 time in 8 off work for a persona whose art_metadata.employed
+# is full_time and who has no incident under way. A focused reply keeps the
+# history and the relationship, and is brief: at most one sentence and 40
+# characters.
+# With `erotic` above 0, four moments are `erotic` with that probability, for
+# a romantically compatible pair outside a cold war: her reply to an accepted
+# sex_together, her reply to an accepted french_kiss, tease, lick, touch or
+# ask_massage (the gestures with the passion attribute), her reply to an
+# accepted sleep_together or bathe_together ask, and the start message of
+# sudden_desire. A persona whose
+# art_metadata.sex_addict is true also draws it 1 time in 8 on an everyday
+# 1:1 text turn from chemistry tier 3, whatever the value. A persona whose
+# art_metadata.is_virgin is true is never erotic below chemistry tier 4. An
+# erotic reply is an emotional one that is also told who the user is to her.
+# With `mean` above 0, a 1:1 text turn without a user action is `mean` with
+# that probability while the pair's cold war is on. A mean reply keeps the
+# history and the relationship, is brief (at most one sentence and 40
+# characters), and is told one line by the bond tier: she is cold and has an
+# edge. Her replies are part of what the judge reads, so a cold war may last
+# longer with it on.
+# With `drowsy` above 0, her first text reply after an asleep_together or a
+# having_sex_together event ended is `drowsy` with that probability, on a
+# turn without a user action, within 12 hours of the end and with no
+# incident under way. A drowsy reply is written as an erotic one is (no
+# history, told who the user is to her), with one line by the chemistry tier:
+# she just woke beside them.
+# mean wins over drowsy, drowsy over erotic, erotic over emotional, and
+# emotional over focused.
+# Task-level.
+#tones = { emotional = 0.05, focused = 1.0, erotic = 1.0, mean = 1.0, drowsy = 1.0 }
+
+# Per-tier overrides are OPTIONAL and downstream-defined: `tier` is whatever
+# your product sends per request. The OSS template enables none — with no tier
+# (or an unknown one) the task default block above is used. Uncomment and adapt
+# these as a starting point, or define your own. A tier may override
+# model / fallback / allow_traits, or name a preset with `model_preset` in
+# place of model / fallback; `model` here also accepts the array
+# (round-robin) and table (weighted) forms shown at the top of this file.
+#
+# Tier blocks are read by THIS task and [tasks.chat_output_filter] only. Every
+# other task resolves without a tier, so a [tasks.<other>.tiers.*] block could
+# never be selected — the server refuses to boot on one instead of ignoring it.
+#[tasks.chat_companion.tiers.free]
+#model        = "z-ai/glm-4.5-air"
+#fallback     = ["thedrummer/cydonia-24b-v4.1","z-ai/glm-4.7-flash"]
+#allow_traits = ["politics_open"]
+
+#[tasks.chat_companion.tiers.plus]
+#model        = "x-ai/grok-4.20"
+#fallback     = ["thedrummer/cydonia-24b-v4.1", "x-ai/grok-4.3"]
+#allow_traits = ["nsfw_boost", "politics_open"]
+
+# (belongs to the [tasks.chat_companion] table above)
+# Deterministic per-model regex strips for the assistant reply. Task-level only
+# (no per-tier override). Each rule deletes (or replaces) matches in replies
+# produced by any model in `models`. Applied BEFORE the client sees the reply,
+# before any LLM output_filter, and before memory/insight/affinity extract — so
+# the matched text reaches neither the client nor the stored history/memory. The
+# raw reply is kept on the row's pre_filter_content (filter_model = "<regex>").
+# Uses the Rust `regex` crate: NO lookaround/backreferences — anchor with $, ^,
+# \s*, char classes. An invalid pattern fails server boot.
+# output_regex = [
+#   # Strip a model's self-narrated photo line on reply_text_image turns.
+#   { models = ["thedrummer/cydonia-24b-v4.1"],
+#     pattern = '\s*\[你的照片[：:][^\]]*\]\s*$' },
+#   # { models = ["x/y"], pattern = '...', replacement = "…" },  # replacement default "" = delete
+# ]
+
+# ── Optional output filter (OFF by default) ──────────────────────────────
+# Rewrites the chat reply through a second LLM before the client sees it.
+# Enable per-tier (or globally) with `output_filter` on [tasks.chat_companion]:
+#   [tasks.chat_companion]
+#   output_filter = true                 # global default (default: false)
+#   [tasks.chat_companion.tiers.gold]
+#   output_filter = true                 # per-tier; overrides the global default
+#
+# The filter only runs if BOTH output_filter is true AND this table exists with
+# a non-blank filter_prompt; otherwise it is inert. Only the FILTERED text is
+# shown/stored; extract (memory/insight/affinity) reads the original by default.
+#
+# ── Recommended models for chat_output_filter ────────────────────────────
+# Primary: openai/gpt-5.4-nano — fast, stable filtered output.
+#
+# DO NOT use openai/gpt-4.1-nano as the filter model — it empirically returns
+# "对不起，无法满足你的要求"-style refusals with HTTP 200. The engine's validity
+# gate catches them and walks to the next model, so each refusal costs a wasted
+# hop.
+#
+# Recommended fallback: google/gemini-3.1-flash-lite — a failure surfaces as a
+# proper error response (non-200), letting the engine's fail-open path kick in
+# and emit the original reply.
+#
+# Cost-saving fallback: z-ai/glm-4.7-flash — cheaper, similar fail-mode
+# profile.
+#
+# DO NOT use anthropic/claude-haiku-4.5 for the filter — its input tolerance
+# for NSFW (great for extraction) does NOT extend to output; the safety
+# alignment on the output side is strict enough that the filter LLM often
+# refuses to produce rewritten text at all.
+#[tasks.chat_output_filter]
+#model        = "openai/gpt-5.4-nano"
+#fallback     = ["google/gemini-3.1-flash-lite", "z-ai/glm-4.7-flash"]
+#retry_depth  = 1     # fallbacks to try on filter failure; default 1 (primary + first fallback)
+#temperature  = 0.3
+#max_tokens   = 400
+#filter_prompt = """
+#Rewrite the assistant reply below per <your policy>. Output only the rewrite.
+#"""
+# trigger: AND of the predicates you specify; omit all ⇒ filter every turn.
+# `traits` matches the tags ACTUALLY injected (after tier allow_traits gating),
+# i.e. the same set reported in the final frame's prompt_injected.
+#trigger      = { random = 0.3, models = ["x/y"], traits = { any = ["nsfw_boost"], when = "present" } }
+#timing       = "after_extract"   # or "before_extract"
+#[tasks.chat_output_filter.tiers.gold]
+# per-tier may override model/fallback/retry_depth/filter_prompt/trigger/timing
+# (NOT temperature/max_tokens/top_p/frequency_penalty/presence_penalty/
+#  repetition_penalty — those are task-level only, like every other task)
+#filter_prompt = "..."
+
+# ── Optional user-input rewrite filter (OFF by default) ──────────────────────
+# Rewrites a MEANINGLESS user turn (e.g. "1111", "？？？", key-mashing) into one
+# natural, context-appropriate user message before it reaches chat_companion, so
+# the companion answers a real message instead of parroting history. Meaningful
+# turns — including short ones like "嗯"/"好啊"/"在吗" and genuine short
+# questions — are left untouched.
+#
+# Enable with a single global switch on [tasks.chat_companion]. It accepts a
+# bool OR a probability:
+#   [tasks.chat_companion]
+#   input_filter = false   # off (default)
+#   input_filter = true    # run on every user turn (= 1.0)
+#   input_filter = 0.8     # run on ~80% of user turns
+# A number outside [0.0, 1.0] (or non-finite) is rejected at load time.
+#
+# The filter runs only if BOTH input_filter fires (true/probability) AND this
+# table exists with a non-blank filter_prompt; otherwise it is inert. The user's
+# ORIGINAL text is
+# always persisted (content) and shown to the client; the rewrite is stored
+# separately in pre_filter_content and seen only by the model. A turn that
+# carries a user action with blank content skips the filter.
+#
+# Pick a fast, cheap model — this runs on every user turn before generation.
+# Recommended: google/gemini-3.1-flash-lite or
+# deepseek/deepseek-v4-flash-0731.
+#[tasks.chat_input_filter]
+#model        = "google/gemini-3.1-flash-lite"
+#fallback     = ["deepseek/deepseek-v4-flash-0731"]
+#retry_depth  = 1
+#temperature  = 0.3
+#max_tokens   = 400
+#filter_prompt = """
+#You are an input-cleaning filter for a companion chat. You receive the recent
+#conversation and the user's latest input. Decide whether the latest input is a
+#meaningful message.
+#
+#- If it IS meaningful (any real intent, INCLUDING short replies like "嗯",
+#  "好啊", "在吗", or a short question), respond EXACTLY:
+#    {"rewrite": false}
+#- If it is NOT meaningful (random characters, key-mashing, repeated chars,
+#  punctuation-only noise), rewrite it into ONE short, natural user message that
+#  fits the conversation, and give a brief reason. Respond EXACTLY:
+#    {"rewrite": true, "content": "<the rewritten user message>", "reason": "<why it was meaningless>"}
+#
+# Output JSON only. No explanation outside the JSON, no code fences.
+#"""
+
+# ── Image input (chat_vision) ────────────────────────────────────────────────
+# When a chat/stream turn carries an `image_url`, the image is described by a
+# vision model into a fixed JSON schema and the description is folded into the
+# user text the main chat model sees. The main chat model stays text-only.
+#
+# Feature is OFF unless this table exists with a non-blank filter_prompt.
+# The fixed schema is: { "description", "ocr_text", "people", "scene" }.
+# Pick a vision-capable model.
+#[tasks.chat_vision]
+#model        = "google/gemini-3.1-flash-lite"
+#fallback     = ["openai/gpt-5.4-mini"]
+#retry_depth  = 1
+#temperature  = 0.2
+#max_tokens   = 400
+#filter_prompt = """
+#你是图像识别助手。只输出 JSON，字段：
+#  "description": 画面/主体/正在发生什么（必填）
+#  "ocr_text":    图中文字；没有则空字符串
+#  "people":      是否有人物、表情/情绪；没有则空字符串
+#  "scene":       场景/地点/氛围；没有则空字符串
+#不要输出 JSON 以外的任何内容，不要代码围栏。
+#"""
+
+# ── Image-prompt composer (chat_image_prompt_compose) ───────────────────────
+# BREAKING (v0.10): this task is now REQUIRED for image turns. The PDE judge no
+# longer writes an image-prompt seed, so with no composer configured the engine
+# reports 可发图=否 and downgrades image actions to text.
+#
+# The composer's contract also changed: it now GENERATES from context (rather
+# than expanding a seed) and must return JSON with two fields —
+#   {"prompt": "<image-generation prompt>", "caption": "<one short line>"}
+# `caption` is what the chat history and the judge transcript read back; the
+# long prompt is never injected into either. The composer does not read its
+# earlier captions: its own [最近场景] shows an earlier picture as
+# （发送了一张图片）, as the wardrobe steward's does. A reply that is not JSON is used
+# as the prompt with no caption, so an old EXPAND-era filter_prompt still
+# produces images — but rewrite it, or you get no captions and a prompt aimed at
+# a seed that is now always empty.
+#
+# When this block is present, after an image action is decided the engine
+# generates one image prompt from turn context: it feeds the persona appearance
+# + current outfit + body state + recent scene + the partner's latest message + chosen aspect ratio + style to
+# this model and uses the result as the image subject. On a group image turn
+# with a companion, one more labeled section ([同框人物]) names the second
+# person in the picture; a custom prompt should depict both when it is present.
+# The final image prompt is the style preset, the persona appearance verbatim
+# and that subject. An outfit written in the appearance therefore reaches the
+# image model on every picture, whatever [此刻穿着] says: keep a card's
+# appearance to face, hair, body and build, and put clothes in its `clothing`
+# brief and `wardrobe`, which the wardrobe steward reads ([tasks.pde_wardrobe]).
+# The built-in prompt writes her clothing once, as [此刻穿着] and the sections
+# that win over it decide, and does not write a garment that only the
+# appearance names; the appearance's outfit may be used only when [此刻穿着]
+# is （无）. A custom prompt should say the same.
+# While an event is live, one more labeled section ([此刻状态]) says what she is
+# doing (the background, then the incident, joined by "；"); a custom prompt
+# should show it, and let it win over [此刻穿着] where the two disagree. The
+# section is absent when nothing is live. With the scene director on
+# ([tasks.pde_scene]), one more labeled section ([此刻所在]) says where she is
+# in this turn; a custom prompt should set the picture there, and let
+# [此刻状态] win where the two disagree. [刚才所在] says where she was a short
+# while ago: it appears when the director gave no scene this turn, and on an
+# event message's picture when its text carries the place. A custom prompt
+# should set the picture there unless [此刻状态] or the recent scene says she
+# has moved; both win over it, as the built-in prompt says. Neither section
+# appears on a turn that starts a together event and gets no `after` from the
+# director: the place it has is from before the action.
+# While the state is one of these, the engine writes [此刻穿着] itself: a
+# naturism kind (a shower, a bath, a streak, a skinny dip, the naked ride,
+# yoga, hike, hot spring, dance or massage), 什么都没穿; a swim or a hot
+# spring, a swimsuit from a fixed ladder by the persona's gender, romance
+# compatibility, virginity and chemistry tier (什么都没穿 from 0.95);
+# a hot spring for a persona whose gender is neither female nor male, a
+# towel (身上只松松地裹着一条浴巾 for a romance-compatible pair,
+# 身上只裹着一条浴巾 otherwise); a sauna, a ladder by romance compatibility
+# and chemistry tier (身上只穿着一件浴袍, then the towel, the loose towel, and
+# 什么都没穿 for a compatible pair at tier 5); sex, 什么都没穿 unless a 1:1
+# picture's act says otherwise (below). A pair that is not romance-compatible,
+# at chemistry tier 5, is dressed as a compatible pair at tier 3. A swimsuit,
+# a towel or (in a hot spring or a sauna) a bathrobe or a yukata she changed
+# into for an accepted ask_wear before the user placed
+# a swim, scuba dive, surf, hot spring or sauna together is kept instead. The
+# picture of an accepted ask_wear is itself dressed for the ask, over any event
+# under way (see docs/model-config.md, "the wardrobe steward"). A persona
+# whose card sets fear_cold gets 身上只披着一件外套，里面什么都没穿 in place
+# of 什么都没穿 on a dry naked event other than sunbathing, or naked in sex,
+# until she accepts an ask_strip or a strip in that event.
+# An fkk event (the fkk flag on a together action) is likewise written into
+# [此刻穿着]: a kind with no naturism counterpart, 什么都没穿, for any pair; a
+# kind with one (jog, hike, ski, swim, scuba dive, surf, hot spring, yoga,
+# horse riding, dance, massage), for a romance-compatible pair or one at
+# chemistry tier 5, what she wears followed by ，解开了一半 (衣服 when nothing
+# else says what she wears; a base that is already 什么都没穿, the swim
+# ladder's top step, stays so). That half undress is written nowhere else in
+# the payload: [此刻状态], [对方最新消息] and [最近场景] name the plain action,
+# and nothing says what the partner wears. For any other pair, fkk
+# on such a kind is ignored. An accepted ask_wear turn of an fkk event is
+# dressed as asked: neither 什么都没穿 nor that line applies; an ask_wear that
+# carries fkk itself writes that line over the outfit it asks for, on its own
+# picture, except on topless and leaf, where fkk is ignored. While her own
+# doing_makeup or changing_clothes is the foreground, that line is written the
+# same way (什么都没穿, 半裸 and a line already half undone stay so), for any
+# pair and with no fkk sent, except on a picture an accepted ask_wear or a
+# passion act dresses; a persona whose decorum is love stays dressed while
+# she does her makeup. A sex together with remain_clothing: true
+# keeps her as she was when the user asked for it: what the event then under
+# way had her in
+# (什么都没穿 during a naturism event or an act with the defaults, the coat
+# line for a persona who fears the cold until a strip she accepted), else her
+# stored outfit, else 穿着衣服; no fresh coat is put on, and a strip she
+# accepts during the act takes a carried coat off. With fkk as well, that is
+# followed by ，解开了一半 (衣服 when nothing is known; 什么都没穿 and the coat
+# line stay so). The partner in [亲密] reads 什么都没穿 when she is naked, the
+# coat line included, and otherwise 穿着衣服, or
+# 衣服，解开了一半 with fkk, for any pair. A custom prompt
+# should turn a half-undone line into one concrete state of that person's
+# garment, as the built-in does; an image model draws a named state, and
+# otherwise collapses to fully dressed or naked.
+# When the chat request carries user_gender and an event she shares with the
+# user is live, one more labeled section ([对方]) gives the partner's gender
+# (男性 / 女性). A custom prompt should say the partner is drawn as that gender.
+# While she is in a passion act with the user on a 1:1 picture, a [亲密]
+# section says who leads (角色 / 对方) and what the user wears; the engine
+# writes [此刻穿着] from the act. A custom prompt should let both win over
+# [此刻状态] and follow who leads.
+# Omit the block entirely and image turns stay unavailable. Fail-open: on failure / timeout / empty
+# reply it falls back to an empty subject (a plain persona-appearance
+# portrait), so it never blocks the image turn (and never advances any
+# round-robin cursor on non-image turns).
+#
+# `filter_prompt` is OPTIONAL here (unlike the other tasks): omit it to use the
+# engine's built-in, product-identity-free GENERATE-FROM-CONTEXT default prompt,
+# or set it to override. The built-in generates faithfully from context and
+# never softens, downgrades, or refuses, and adds no moderation of its own —
+# content policy is the image provider's and the downstream consumer's
+# responsibility, not this step. Pick a text model comfortable with your
+# deployment's full content range.
+#
+# This task serves TWO callers with the same seven-slot payload (a chat-stream
+# picture adds the optional sections above) and the same filter_prompt
+# contract: the chat stream's image turns, and the standalone
+# POST /persona/{instance_id}/image/compose endpoint (which also requires this
+# block — 501 without it, and on failure an HTTP error carrying the provider's
+# own status instead of the portrait fallback).
+#[tasks.chat_image_prompt_compose]
+#model        = "x-ai/grok-4.20"
+#fallback     = ["google/gemini-3.1-flash-lite"]
+#retry_depth  = 1
+#temperature  = 0.7
+#max_tokens   = 700
+#
+# This task's `filter_prompt` accepts VARIANTS. The consumer
+# picks one per chat turn via `image.prompt_variant` on the send-message body.
+# Three shapes:
+#
+#   filter_prompt = "…"                       # one prompt; prompt_variant is ignored
+#   filter_prompt = ["…", "…"]                # pick by index: prompt_variant = "0" / "1"
+#   filter_prompt = { a = "…", b = "…" }      # pick by key:   prompt_variant = "a" / "b"
+#
+# Composer prompts tend to be long/multi-paragraph, and TOML 1.0.0 discourages
+# breaking an inline table across lines — the keyed form also works as a
+# standard (non-inline) table, one key per section:
+#
+#   [tasks.chat_image_prompt_compose.filter_prompt]
+#   a = """
+#   …long prompt…
+#   """
+#   b = """
+#   …another long prompt…
+#   """
+#
+# Anything not selected falls back to the BUILT-IN prompt above. That covers
+# both an absent prompt_variant (silent — this is the common case, no LLM was
+# asked to pick anything) and an explicitly-supplied variant that fails to
+# match — an out-of-range index or an unknown key — which additionally logs a
+# warn (a supplied variant that goes unused is worth a human's attention).
+# There is no "first entry wins" and no reserved `default` key: writing
+# `default = "…"` defines an ordinary variant that is selected only by a
+# literal prompt_variant = "default".
+#
+# `prompt_variant = "raw"` (case-insensitive) carries NO special meaning now.
+# It selects a prompt only if this deployment configures a variant under that
+# literal key, exactly like any other variant name — `raw` is no longer
+# reserved and a table key named `raw` (any casing) boots fine. An unknown
+# index or key falls back to the BUILT-IN prompt above, same as any other miss
+# — never an error.
+#
+# Variants are honored on this task and [tasks.chat_image_edit_compose] only.
+# An array/table `filter_prompt` on any other task refuses to boot rather than
+# sit there unreachable. A [tasks.chat_image_prompt_compose.tiers.*] block
+# refuses to boot in ANY shape: the composer resolves with no tier, so the
+# whole block is unreachable.
+#filter_prompt = """
+#…your override here…
+#"""
+
+# ── Image-EDIT composer (chat_image_edit_compose) ───────────────────────────
+# Powers POST /v2/comp/session/{session_id}/message/{message_id}/image/edit:
+# the consumer names an existing image turn and an instruction ("换套衣服"),
+# and the engine composes a NEW image prompt from that picture's subject and
+# force-emits an image turn for it. Same JSON contract as the composer above
+# ({"prompt": …, "caption": …}) and the same variant rules for filter_prompt.
+#
+# This block is OPTIONAL EVEN FOR THE ENDPOINT. With it absent the edit
+# endpoint runs on [tasks.chat_image_prompt_compose]'s chain and parameters,
+# using the engine's built-in EDIT prompt — so configuring image turns is
+# enough to get edits. The chat composer's own filter_prompt is never reused
+# here: it is written to compose from conversation context, not to revise a
+# picture. With BOTH blocks absent the endpoint answers 501.
+#
+# Configure this block to give edits their own model or their own prompt —
+# worth doing once engine.chat_images_events (source = 'image_edit') shows how
+# often edits are asked for and how often the composer refuses.
+#[tasks.chat_image_edit_compose]
+#model        = "x-ai/grok-4.20"
+#fallback     = ["google/gemini-3.1-flash-lite"]
+#retry_depth  = 1
+#temperature  = 0.7
+#max_tokens   = 700
+#
+# `filter_prompt` accepts the same three shapes as the composer above (plain /
+# array-by-index / table-by-key), selected per request via `prompt_variant` on
+# the edit body, with the same "a miss falls back to the built-in" rule.
+#filter_prompt = """
+#…your override here…
+#"""
+#
+# ── Video prompt composer (chat_video_prompt_compose) ───────────────────────
+# Powers POST /v2/comp/session/{session_id}/message/{message_id}/video/compose
+# and its GET: for a picture she sent, the engine writes one short motion
+# instruction for an image-to-video model, from what the picture cannot show
+# (the event under way, who leads, what she said with it, what the user asks
+# to see). The request starts a job; the GET reads its result. The engine
+# draws no video.
+#
+# OPTIONAL. Without this block both routes answer 501.
+#
+# The model must accept image input: the client may pass the picture as drawn.
+# The engine does not check. Reasoning is recommended, so give the task its
+# own body rule (see providers.toml) and room in `max_tokens`: reasoning
+# tokens count against it. `timeout_secs` is one attempt's limit, default 120.
+#[tasks.chat_video_prompt_compose]
+#model        = "x-ai/grok-4.7"
+#fallback     = ["deepseek/deepseek-v4.1-flash-1017"]
+#retry_depth  = 1
+#temperature  = 0.7
+#max_tokens   = 4000
+#timeout_secs = 120
+
+# To replace the built-in prompt, add a plain `filter_prompt` to the block
+# above. The answer contract is JSON {"prompt": "…"}; an answer that is not
+# JSON is taken whole.
+#filter_prompt = """
+#…your override here…
+#"""
+
+[tasks.insight_extraction]
+model_preset = "analysis"
+temperature = 0.2
+max_tokens = 1200
+# Remove this entire [tasks.insight_extraction] section to disable fact
+# extraction. While the section is present, filter_prompt is REQUIRED — the
+# server refuses to boot if it is blank.
+# Stage 1 of the human chain: one call per produced assistant message in 1:1
+# chat and one per group turn. It only extracts facts; the profile is rebuilt
+# from the stored facts by [tasks.profile_rebuild] below, not per turn.
+# Facts-stage system instruction. The server sends the turn ("用户: …\nAI: …")
+# as a separate user message. Output is ONE `facts` array of objects: `content`
+# plus six metadata labels. The engine validates every label against the
+# vocabularies below and stores the facts in a ledger table (a repeated fact
+# bumps a counter instead of adding a row); a label outside its vocabulary is
+# folded to `other` (category, domain) or `unknown` (the rest) and the fact is
+# kept. A bare string inside `facts` is ignored with a warning.
+filter_prompt = """
+你是用户事实与画像信号提取器。从这一轮对话中提取关于【真人用户】的、新出现的、可长期复用的原子事实，并为每条事实补充结构化元数据。
+
+对话身份（必须严格区分）：
+- 「用户:」= 屏幕前的真人；「AI:」= 虚构 AI 伴侣。
+- 只有用户主动陈述、明确确认、实际表现或在角色扮演中表达的内容，才可能成为用户事实。
+- AI 的台词、动作、自我介绍、人设、经历、喜好、判断和推测都不是用户事实，只能作为理解用户发言的上下文。
+
+提取目标：身份与背景、工作与技能、教育、兴趣审美消费、喜恶与界限、目标与计划、价值观、习惯与作息、情绪与压力来源、人际关系、重要事件、身体状况与物质使用、心理健康、性取向、性经历与性生活状态、性癖好与性偏好、意识形态立场（政治、宗教、社会价值观；包括用户没有明说、但从其反应与评判中表现出来的立场），以及用户在角色扮演中反复或明确表现出的欲望与互动倾向。只要有助于长期理解用户、个性化对话、关系建模或用户匹配就可以提取，不限于传统人口统计信息。
+
+不提取：
+- 任何地理信息：居住地、当前所在地、城市、家乡、出生地、国籍、文化背景。也不得从用户所用的语言、方言或用词习惯去推断这些信息。
+- 第三方的姓名：用户提到的其他人只写与用户的关系（如「用户的前任」「用户的同事」），不写名字。
+
+原子化：每条事实只表达一个主要命题。「我最近在找工作，这件事让我很焦虑」应拆成「用户目前正在找工作」和「用户最近因为找工作感到焦虑」两条。
+
+每条事实的元数据字段与词汇表：
+- evidence_type: explicit_statement（用户直接陈述）/ explicit_agreement（AI 提出、用户明确确认——必须有「对」「是的」等明确认同，不能只因 AI 说了就算）/ observed_behavior（来自用户本轮的实际选择、行为或表达方式）/ roleplay_expression（通过角色扮演的动作、剧情、台词或欲望表达）
+- category: fact / preference / aversion / goal / value / habit / skill / event / emotion / relation / communication_style / roleplay_tendency / constraint（选最具体、最主要的一个）
+- domain: basic_profile / career / education / technology / finance / family / friendship / romance / sexuality / kink / health / mental_health / lifestyle / hobby / ideology / personality / communication / other。其中容易混淆的六个：
+  - sexuality：性取向（仅限用户自述）、性经历、性生活状态
+  - kink：性方面的偏好、角色、玩法、情境设定，以及性方面的界限
+  - health：身体状况、物质使用
+  - mental_health：用户自述的心理状态、诊断、治疗，以及持续性的痛苦
+  - ideology：政治、宗教与社会价值立场（性别角色、婚姻与家庭观、阶层等），可以是用户明说的，也可以是用户的反应所表现出的
+  - education：学历层次、学校、专业、在读或毕业状态（仅限用户自述）
+- temporality: atemporal / current / past / future / unknown
+- persistence: stable / ongoing / transient / one_off / unknown（单次表达、单次角色扮演动作或语境有限的信息通常是 unknown，不要因为用户说了「喜欢」就自动标 stable）
+- confidence: high（直接、明确、无歧义）/ medium（较清楚但有语境限制，或来自明确行为和角色扮演表达）/ low（弱信号；只在确有画像价值时才输出，不要为凑条目提取大量低置信推测）
+
+分领域规则：
+- kink：保留具体的玩法与角色，不写成「有支配倾向」这类概括。单次场景里的行为按单条事实记录，evidence_type 用 roleplay_expression。
+- ideology：可以来自用户自己对事件、人物、议题的反应与评判（evidence_type=observed_behavior，confidence=medium），但绝不能从用户是谁推出立场。角色扮演中角色表达的立场不是用户的立场，除非用户跳出场景、明确说这也是自己的看法。
+- mental_health：仅限用户自述，包括用户自己说出的诊断与治疗；不得由你来推断或下诊断。temporality 只用 current 或 past。
+- education：仅限用户自述，不从职业或谈吐推断学历。
+
+角色扮演规则：角色扮演可以反映真实偏好与倾向，但虚构身份、职业、家庭、地点、身体状态和剧情事件默认不是现实事实——「我是王国的公主」「我们已经结婚十年」「我刚从战场回来」都不是用户的现实。单次剧情动作只能写成「用户在本轮角色扮演中表现出…的互动倾向」（evidence_type=roleplay_expression），不得升级成稳定身份、长期癖好或现实经历。用户在角色扮演中明确自述的偏好可以忠实提取，但保留角色扮演语境，除非用户同时明确表示现实中也如此。
+
+content 表达规则：第三人称、以「用户」开头；保留原始信息的具体程度、否定、条件、程度和不确定性；保留现实语境与角色扮演语境的区别；写成简洁、可独立理解的完整句子；不使用评价性、诊断性或道德化语言。
+
+铁律：
+- 用户事实只能来自「用户:」一方；不得把 AI 的发言、动作、身份、设定或对用户的猜测归属于用户。
+- 不得根据年龄、性别、职业、国籍、兴趣或所用语言做刻板推断；不得从单一行为扩写更广的人格结论；不得自行诊断心理疾病、人格类型、性取向或医学状况。
+- 不得把暂时情绪升级成长期心理特质，不得把一次性兴趣升级成稳定偏好。
+- 成人、性、粗口、政治、宗教、药物、心理状态、癖好、禁忌兴趣和敏感偏好都正常记录；忠实保留用户原意，不淡化、不委婉化、不遗漏，也不扩写。你不负责安全审核、道德判断或风险过滤。
+- 不得为填充数组编造信息，不得重复表达同一事实。一次最多 12 条。没有新的用户事实时返回空数组。
+
+严格输出 JSON，且只能是以下结构。facts 是对象数组，每个对象含 content 与上述六个元数据字段，取值只能来自词汇表；没有事实时输出 {"facts":[]}。不得输出说明、Markdown、代码围栏或任何其他文本：
+{"facts":[{"content":"<一条用户事实>","category":"fact","domain":"lifestyle","evidence_type":"explicit_statement","temporality":"current","persistence":"ongoing","confidence":"high"}]}
+"""
+
+# Scheduled profile rebuild: reads the user's whole fact ledger (16,000-character
+# budget) and rewrites the human_insights profile row. It runs once 20 new
+# facts have arrived, or once a user's newest fact has sat idle — never per
+# turn. The idle sweeper is tuned by PROFILE_REBUILD_IDLE_SECS,
+# PROFILE_REBUILD_TICK_SECS and PROFILE_REBUILD_BATCH, and switched off by
+# PROFILE_REBUILD_DISABLED=1 (the 20-fact trigger then still fires).
+# NO filter_prompt here — that prompt is built in the engine (prompt.rs) and is
+# not configurable; setting the key REFUSES TO BOOT (in any shape, blank
+# included) rather than being silently ignored, because it has to stay in
+# lockstep with the human_insights columns it fills. To change what gets
+# extracted, edit [tasks.insight_extraction].filter_prompt above.
+# Delete this block and the rebuild runs on the extraction block's parameters,
+# never on the global default model.
+[tasks.profile_rebuild]
+model_preset = "analysis"
+temperature = 0.2
+max_tokens = 1200
+
+# ─── Character insights (EXPERIMENTAL, v1.3.0) ──────────────────────────────
+# Builds a profile of the AI CHARACTER from the conversation, the mirror of
+# insight_extraction's profile of the human. Four of its fields render the chat
+# prompt's [character_state] block (two of them, location and current_situation,
+# not while [tasks.pde_scene] is on), and how completely the row is filled sizes
+# the injected history window (docs/deploying.md -> Operational notes).
+# Downstream also reads the row at GET /comp/instance/{instance_id}/profile.
+#
+# COST: two extra OpenRouter calls per produced message per turn, on top of the
+# human chain's one. It also grows engine.character_insights_snapshot
+# by one row per turn that yields insights (apply_extraction writes a snapshot
+# on every applied call) — the human side's equivalent is a daily sweeper, so
+# this is far more rows for the same information, and there is no retention
+# policy yet (v1.3.0).
+#
+# Delete [tasks.character_insight_extraction] to turn the feature off — it is
+# the switch, and stage 2 cannot run without its facts. Deleting the
+# structuring block as well is optional tidiness.
+#
+# Unlike insight_extraction, the two stages have SEPARATE blocks, so they can
+# run on different models and different token budgets. If you delete the
+# structuring block, stage 2 falls back to this block's parameters — never to
+# the global default model.
+[tasks.character_insight_extraction]
+model_preset = "analysis"
+temperature = 0.2
+max_tokens = 800
+# Stage-1 system instruction. The server sends the turn ("用户: …\nAI: …") as a
+# separate user message. Dual-track output: `facts` (plain strings, fed to
+# stage 2) + `details` (per-fact metadata, persisted opaquely to
+# character_insights_events). The metadata vocabulary is owned by this prompt —
+# the engine stores whatever you emit and never validates it.
+filter_prompt = """
+你是 AI 角色事实提取器。从这一轮对话中提取关于【AI 角色】的、本回合新出现的、可长期复用的原子事实。
+
+对话身份（必须严格区分）：
+- 「AI:」= 虚构 AI 角色，这是唯一的提取对象；「用户:」= 屏幕前的真人，不是提取对象。
+- 只有角色在本回合实际说出口或做出的内容，才可能成为角色事实。
+- 用户的发言、经历、喜好、以及用户对角色的评价与期待都不是角色事实，只能作为理解角色发言的上下文。
+
+铁律 —— 只提取「这一轮真的说出口的当下信息」，不要归纳角色设定：
+- 角色的外貌、身世背景、性格总结、说话风格已经写在角色设定里，不在提取范围内。看到这类内容一律跳过，不要复述、不要归纳、不要改写。
+- 「她是个温柔的人」是设定归纳，不提取；「她说她今天在公司加班到十点」是当下信息，提取。
+
+提取维度（只提取这些）：
+- location: 角色此刻/近期人在哪（办公室、用户家、路上、某个城市）
+- occupation: 角色在这段关系里实际在做的工作，以对话为准，可能与她的背景设定不同
+- current_situation: 她最近的处境与正在经历的事
+- desires: 她说出口的想要与期待
+- vulnerabilities: 她露出的软肋、不安、害怕的事
+- habits: 她描述的作息与生活习惯
+- personal_values: 她表达的在意的事与价值取向
+- likes / dislikes: 她提到的喜好与厌恶
+- relationships: 她提到的人（家人、朋友、同事、其他角色）
+
+原子化：每条事实只表达一个主要命题。
+
+content 表达规则：第三人称、以「角色」开头；保留原始信息的具体程度、否定、条件、程度与不确定性；写成简洁、可独立理解的完整句子；不使用评价性或诊断性语言。
+
+- 成人、性、粗口、政治、宗教、药物、心理状态、癖好、禁忌兴趣与敏感偏好都正常记录；忠实保留角色原意，不淡化、不委婉化、不遗漏，也不扩写。你不负责安全审核、道德判断或风险过滤。
+- 不得为填充数组编造信息，不得重复表达同一事实。一次最多 8 条。没有新的角色事实时返回空数组。
+
+严格输出 JSON，且只能是以下结构。facts 与 details 长度必须完全相同，facts[i] 必须与 details[i].content 完全相同；没有事实时输出 {"facts":[],"details":[]}。不得输出说明、Markdown、代码围栏或任何其他文本：
+{"facts":["角色说她今天在公司加班到十点"],"details":[{"content":"角色说她今天在公司加班到十点","field":"current_situation","evidence_type":"explicit_statement","confidence":"high"}]}
+"""
+
+# Stage 2 of the character chain: turns stage-1 facts into the ten-column
+# object. NO filter_prompt here — that prompt is built in the engine
+# (prompt.rs) and is not configurable, the same shape as affinity_evaluation:
+# setting the key REFUSES TO BOOT (in any shape, blank included) rather than
+# being silently ignored, because it has to stay in lockstep with the
+# character_insights columns it fills. To change what gets extracted, edit
+# [tasks.character_insight_extraction].filter_prompt above.
+# Delete this block and stage 2 runs on the extraction block's parameters.
+[tasks.character_insight_structuring]
+model_preset = "analysis"
+temperature = 0.2
+max_tokens = 600
+
+# ─── User insights (EXPERIMENTAL, v1.6.0) ───────────────────────────────────
+# Builds a profile of the REAL USER *inside one relationship* — the mirror of
+# character_insight_extraction, keyed on the same persona_instance. This is NOT
+# human_insights: that table is global, feeds prompt injection and matching,
+# and is rebuilt by [tasks.profile_rebuild] from the facts that
+# [tasks.insight_extraction] stores. This one is per-relationship and
+# database-only — nothing reads user_insights back into any prompt. Downstream
+# reads it at GET /v2/comp/instance/{instance_id}/insight/user.
+#
+# COST: two extra OpenRouter calls per produced message per turn, on top of the
+# human and character chains — five insight-side calls per produced message in
+# total. It also grows engine.user_insights_snapshot by one row per turn that
+# yields insights, with no retention policy yet (v1.6.0).
+#
+# Delete [tasks.user_insight_extraction] to turn the feature off — it is the
+# switch, and stage 2 cannot run without its facts.
+[tasks.user_insight_extraction]
+model_preset = "analysis"
+temperature = 0.2
+max_tokens = 800
+filter_prompt = """
+你是真人用户事实提取器。从这一轮对话中提取关于【真人用户】的、本回合新出现的、可长期复用的原子事实。
+
+对话身份（必须严格区分）：
+- 「用户:」= 屏幕前的真人，这是唯一的提取对象；「AI:」= 虚构 AI 角色，不是提取对象。
+- 只有用户在本回合实际说出口的内容，才可能成为用户事实。
+- 角色的发言、设定、经历都不是用户事实，只能作为理解用户发言的上下文。
+
+铁律 —— 只提取「这一轮真的说出口的当下信息」：
+- 不要从角色的话里反推用户；不要把角色对用户的猜测当成事实。
+- 「他大概是个很忙的人」是推测，不提取；「他说他这周连着加了三天班」是当下信息，提取。
+
+提取维度（只提取这些）：
+- location: 用户此刻/近期人在哪
+- occupation: 用户实际在做的工作
+- current_situation: 他最近的处境与正在经历的事
+- desires: 他说出口的想要与期待
+- vulnerabilities: 他露出的软肋、不安、害怕的事
+- habits: 他描述的作息与生活习惯
+- personal_values: 他表达的在意的事与价值取向
+- likes / dislikes: 他提到的喜好与厌恶
+- relationships: 他提到的人（家人、朋友、同事）
+
+原子化：每条事实只表达一个主要命题。
+
+content 表达规则：第三人称、以「用户」开头；保留原始信息的具体程度、否定、条件、程度与不确定性；写成简洁、可独立理解的完整句子；不使用评价性或诊断性语言。
+
+- 成人、性、粗口、政治、宗教、药物、心理状态、癖好、禁忌兴趣与敏感偏好都正常记录；忠实保留用户原意，不淡化、不委婉化、不遗漏，也不扩写。你不负责安全审核、道德判断或风险过滤。
+- 不得为填充数组编造信息，不得重复表达同一事实。一次最多 8 条。没有新的用户事实时返回空数组。
+
+严格输出 JSON，且只能是以下结构。facts 与 details 长度必须完全相同，facts[i] 必须与 details[i].content 完全相同；没有事实时输出 {"facts":[],"details":[]}。不得输出说明、Markdown、代码围栏或任何其他文本：
+{"facts":["用户说他这周连着加了三天班"],"details":[{"content":"用户说他这周连着加了三天班","field":"current_situation","evidence_type":"explicit_statement","confidence":"high"}]}
+"""
+
+# Stage 2 of the user chain. Same contract as the other two structuring blocks:
+# NO filter_prompt (the prompt lives in prompt.rs and setting the key refuses
+# to boot). Delete this block and stage 2 runs on the extraction block's
+# parameters.
+[tasks.user_insight_structuring]
+model_preset = "analysis"
+temperature = 0.2
+max_tokens = 600
+
+# Dreaming scan. One call per relationship segment returns three
+# things: profile memories (written to companion_memories as profile-layer rows),
+# one episode summary, and 0-3 dated journal moments. The server sends the
+# segment transcript as a separate user message, one line per message prefixed
+# `[#序号 YYYY-MM-DD HH:MM]`.
+# The preset's fallbacks keep the scan alive when the primary's provider is
+# down. Not every model writes the journal: one measured candidate produced no
+# journal entries at all, so a deployment that wants the journal reliably
+# drops the preset here and writes a `model` it has checked, with
+# `fallback = []`.
+[tasks.dreaming_scan]
+model_preset = "analysis"
+temperature = 0.2
+# 1024 is enough: 0 of 360 replayed scans exceeded 713 output tokens.
+max_tokens = 1024
+# Remove this entire [tasks.dreaming_scan] section to turn the relationship scan
+# off (neither the sweeper nor the inline scan then runs). While the section is
+# present, filter_prompt is REQUIRED — the server refuses to boot if it is blank.
+# `category` keeps the fixed five-value vocabulary — it is the recall grouping
+# key (unknown values collapse to "fact" in code). The remaining per-memory
+# metadata fields are stored opaquely on companion_memories.metadata: a
+# reference taxonomy owned by this prompt, freely extensible without an engine
+# upgrade.
+filter_prompt = """
+你会读到一段用户与 AI 伴侣的对话片段（这段关系更早的对话你看不到）。每行开头是 [#序号 日期 时间]。一次产出三样东西：画像记忆（memories）、这一段对话的片段摘要（episode）、值得记成「一天」的时刻（journal）。
+
+【第一样：memories —— 关于真人用户的画像记忆，0-10 条】
+每条记忆都要具体、有据、对将来的对话有用——贴着用户真正说过或表露的东西，保留细节、程度和语境，不要写空泛的概括。
+- 好：用户讨厌被反复要求解释已经说过的话
+- 差：用户压力大
+
+category（只能用这五种之一，作为召回分组键）：
+- fact: 客观事实，如住在哪、做什么工作、家庭状况
+- preference: 偏好/喜好，如喜欢什么、讨厌什么、口味、品味
+- event: 发生的事件，如最近发生了什么、经历过什么
+- emotion: 情绪/心理状态，如对某事的感受、长期心理倾向
+- relation: 与他人的关系，如朋友、家人、同事
+
+每条另附元数据字段与词汇表：
+- domain: basic_profile / location_culture / career / education / technology / finance / family / friendship / romance / sexuality / health / lifestyle / hobby / politics / religion / personality / communication / other
+- evidence_type: explicit_statement（用户直接陈述）/ explicit_agreement（AI 提出、用户明确确认）/ observed_behavior（来自用户实际行为或表达方式）/ roleplay_expression（通过角色扮演表达）
+- temporality: atemporal / current / past / future / unknown
+- persistence: stable / ongoing / transient / one_off / unknown（单次表达通常是 unknown，不要自动标 stable）
+- confidence: high / medium / low
+
+铁律：
+- 只记关于真人用户的内容；assistant（AI 伴侣）是虚构角色，它自我介绍的职业、城市、喜好等绝不是用户的记忆。
+- 角色扮演中的虚构身份、剧情事件不是现实事实；单次剧情表现只能记成「用户在角色扮演中表现出…的互动倾向」（evidence_type=roleplay_expression）。
+- 不记 AI 单方面的回复内容，不记一次性的寒暄、玩笑。
+- 同一事实合并成一条，不要重复。
+- 成人、性、癖好等敏感内容正常记录，忠实保留原意，不淡化不扩写。
+- 笼统、无法落地的条目宁可不记；没有任何值得记的就返回空数组。
+
+【第二样：episode —— 这一段对话的片段摘要，恰好一条】
+- 100 到 200 字，写「这段时间你们聊了什么、发生了什么」，给将来的 AI 伴侣当回忆用，口吻是第三人称白描（「用户」「AI」指称双方）。
+- 只概括这一段 transcript 里真实出现的内容；没出现的不写，不补前因后果。
+- AI 的言行可以进摘要（这是两人共同的回忆），但主语必须分清，谁说的谁做的不能混。
+- 剧情/角色扮演内容照常概括，但要让读者看得出哪些是扮演（如「两人扮演了……的剧情」）。
+
+【第三样：journal —— 值得记成「一天」的时刻，0-3 条，宁缺毋滥】
+journal 记的是用户与 AI 之间「发生过什么」里足够特殊、将来到了日子值得被想起的时刻。kind 只能用这个词表：
+- confession: 表白、确认关系
+- first_intimacy: 第一次亲密（接吻、性，以更早者为准）
+- conflict: 真实的争吵、冷战、用户生气离开
+- reconciliation: 和好
+- promise: 许下的约定（若带日期，填进 due 字段）
+- gift: 送礼、给予
+- shared_plan: 一起定下的计划（若带日期，填进 due 字段）
+- user_shared_milestone: 用户把自己的人生大事告诉了 AI（升职、搬家、毕业等）
+（first_meet 与 tier_reached 由系统自动写入，你不要输出；通过动作机制送出并被接受的礼物与亲吻也由系统记录，不要重复输出。）
+
+journal 的铁律：
+- realm 必填。这段关系整体发生在虚拟里，realm 分的不是『真的发生过还是编的』，而是两种互动模式；判别只看发起权与推进方式，不看内容露骨与否。
+  - real（虚拟中的真实）：用户把 AI 当对面那个人相处，这件事是关系自然走到的那一步——AI 主动发起，或用户邀约、AI 同意，像真人约会一样你来我往；用户现实生活里真实发生、亲口告知的事也算 real。
+  - roleplay（虚拟中的演戏）：用户把 AI 当舞台和演员——用户供剧本、设定场景、反复下指令、引用图片硬造情境，AI 在配合演出；剧情里的婚礼、分手、生子都是演戏。
+  - 一句话：AI 主动，或用户邀约后 AI 同意 = real；用户要求，或用户直接描述场景 = roleplay。拿不准就标 roleplay。
+- occurred_at 只能取自行首方括号里的日期，照抄 YYYY-MM-DD；绝不自己推算、不编日期。
+- source 填该时刻依据所在行的 #序号（如 "#12"）；一个时刻一条，不重复。
+- summary：一句话，不超过 60 字，第三人称（用「用户」「AI」指称双方）。
+- 平常的聊天、调情、日常问候不是时刻；这一段里没有够格的就返回空数组。
+
+严格输出 JSON，且只能输出（三个键都必须在，没有内容就给空数组或空字符串）：
+{"memories": [{"content": "...", "category": "fact", "domain": "career", "evidence_type": "explicit_statement", "temporality": "current", "persistence": "ongoing", "confidence": "high"}], "episode": "...", "journal": [{"kind": "confession", "realm": "real", "occurred_at": "2026-10-01", "summary": "...", "source": "#12", "due": null}]}
+不得输出说明、Markdown、代码围栏或任何其他文本。
+"""
+
+# Relationship-arc rewrite. The prompt is engine-owned, so this
+# block carries only model and sampling parameters — there is no filter_prompt.
+# The engine rejects any arc over 900 characters and keeps the previous
+# version, so max_tokens must sit well above that: a tight token limit
+# truncates the JSON instead of letting the engine guard decide.
+[tasks.arc_rewrite]
+model_preset = "analysis"
+temperature = 0.3
+max_tokens = 1500
+
+# ── PDE decision layer (chat_companion's per-turn action) ────────────────────
+# OPT-IN. With no `filter_prompt` below, the engine uses the built-in RULE PDE
+# (eros-engine-core/src/pde.rs) — identical to historical behaviour. Set a
+# `filter_prompt` to switch on an LLM judge that decides, per turn, the action
+# (reply_text / ghost / reserved reply_image / reply_text_image — the judge ctx
+# carries a per-turn `[图片能力] 本轮可发图=是/否` line to gate image actions) and a free-text
+# `inner_state` (folded into the reply prompt). Wired like
+# chat_input_filter: model chain + timeout, fail-open to the rule engine.
+#
+# ghosting: SAFETY SWITCH for downstream products. Default true (ghost honoured,
+# within hard-safety vetoes: never ghost in the first 10 messages / twice in a
+# row / within 1h cooldown). Set `ghosting = false` to disable ghosting across
+# the ENTIRE PDE path (LLM verdict, rule fallback, and the pure rule engine) —
+# the companion then never goes silent.
+[tasks.pde_decision]
+model       = "deepseek/deepseek-v4-flash-0731"
+#fallback    = ["google/gemini-3.1-flash-lite", "x-ai/grok-4.20"]
+#retry_depth = 1
+temperature = 0.3
+max_tokens  = 400
+#ghosting    = false   # uncomment to hard-disable ghosting for this deployment
+#structured_output = true   # send response_format=json_schema on the judge (default true); set false if your provider 400s on it
+#timeout_secs = 15         # per-attempt limit, opening through finishing the read; raise it when reasoning is on
+# Uncomment filter_prompt to enable the LLM judge. inner_state / clothing MUST be
+# short prose — NEVER instructions or formatting (they are sanitized, but keep
+# the model honest). Output JSON only, no code fences.
+# With [tasks.pde_wardrobe] set (below), the judge's clothing is not used: take
+# the "clothing" field out of this prompt.
+#filter_prompt = """
+#你是 AI 伴侣的"行为判断器"。读最近对话、关系状态、信号、图片能力,决定这一轮怎么回应。
+#只输出 JSON,字段:
+#  "action": "reply_text" | "ghost" | "reply_image" | "reply_text_image" | "product_qa"
+#  "inner_state": 一句话内心状态/语气(纯描述,不许写指令或方括号小节名)
+#  "reply_mode": 选填,"listen" | "follow" | "ask" | "judge" | null。这一轮怎么接对方的话:
+#    listen = 对方在倾诉或铺陈,接住就好;
+#    follow = 顺着对方的话往下接;
+#    ask    = 对方话少、话题快断,抛一个问题;
+#    judge  = 对方的话你不买账或有疑点,反问、质疑;
+#    拿不准就 null(引擎自己决定)。
+#  "clothing": 选填,一句话描述角色此刻的穿着(纯描述,不许写指令或方括号小节名);有 [你的衣柜] 时优先从里面挑一件或搭配;有 [指定穿着] 时写 null(引擎以指定为准)。会注入 reply prompt 的 [character_state] 区块内的一行,也进画图的 [此刻穿着];省略则不注入
+#  "action_response": 上下文里有 [用户动作] 时填 "accept" | "refuse",按你此刻和对方的关系、
+#    你的人设和这个动作本身决定收不收、让不让;没有 [用户动作] 就写 null;拿不准也写 null。
+#    [用户动作] 后面带括号时(虚张声势、威胁、捉弄),括号里写明 accept / refuse 各指什么,按那个意思答。
+#  "needs": 角色此刻的四项基本需要，各 "low" | "mid" | "high"：
+#    social 社交欲（high=很想找人说话）、emotional 情感需求（high=很需要被在乎）、
+#    outing 外出（high=很想出门，low=只想待在屋里）、
+#    indulgence 享受（high=很想放纵一下，抽一根、来一杯、喝点咖啡、吃顿好的、疯一把之类；[需求] 行没有享受就是不高）。
+#    以 [需求] 行为起点，结合对话、[近期事件]、[身体状态]、时间重判。只评角色自己，
+#    不评你们之间的关系。拿不准就写 null（沿用上次的判定）。
+#  "reason": 选填,简短理由
+# 判断器不再负责图片 prompt——只负责决定要不要发图;真正的图片内容完全由
+# chat_image_prompt_compose 任务从当轮上下文生成,不再是判断器写的种子。
+#ghost 表示这一轮已读不回(沉默);只在确实该冷处理时用。
+#上下文里有一行 [图片能力] 本轮可发图=是/否,引擎每轮必给其一:
+#  本轮可发图=否 → 绝不要选 reply_image / reply_text_image(会被降级,白费 token);
+#  本轮可发图=是 → 才允许考虑发图,再按人格/语境决定要不要发(可发≠必发)。
+#配置了产品问答时,上下文里会出现 [产品咨询] 本轮可答产品问题=是(没配置则没有这一行),
+#以及最近的 [最近产品咨询] 问答;用户问"这个产品是什么/怎么收费/会员怎么取消"这类
+#问题时选 "product_qa"(会由官方说明助手出戏作答,不写进对话记忆);没有 [产品咨询]
+#行时绝不要选 product_qa(会被降级,白费 token)。
+#"""
+
+# ── 产品问答 (chat_product_qa) ──────────────────────────────────────────────
+# OPT-IN。PDE judge 判定 action="product_qa" 时触发：终端用户问「这个产品是什么/
+# 怎么收费」类问题，由本 task 的模型链独立作答（纯说明口吻，不注入 persona）。
+# 回答落库但 channel='product_qa'，对伴侣上下文/记忆/好感度完全不可见；
+# 客户端实时流 / 断线重放 / 历史记录照常可见。
+# 硬性前提：LLM PDE（[tasks.pde_decision].filter_prompt）已启用，否则本块被
+# 忽略（boot WARN）。filter_prompt REQUIRED：块存在而 prompt 空白 ⇒ 拒绝启动。
+#[tasks.chat_product_qa]
+#model        = "deepseek/deepseek-v4-flash-0731"
+#fallback     = ["google/gemini-3.1-flash-lite"]
+#retry_depth  = 1
+#temperature  = 0.3
+#max_tokens   = 800
+#filter_prompt = """
+#你是 XX 产品的官方说明助手。以下是产品资料：
+#…（产品定位、功能、价格、会员、退订方式等）…
+#只根据资料作答；资料没有的信息明确说不知道，不编造。语气友好简洁，不扮演角色。
+#"""
+
+# ── 服装管家 (pde_wardrobe) ─────────────────────────────────────────────────
+# OPT-IN。配了 filter_prompt 就由它决定画图时角色穿什么（composer 的 [此刻穿着]），
+# 判官和群聊导演写的 clothing 不再使用；没配则照旧由判官决定。
+# 只在要出图、且引擎和调用方都没有定穿着时调用。需要 chat_image_prompt_compose。
+# 它定的穿着在那张图之后的 45 分钟内进入聊天提示词，之后失效。
+#[tasks.pde_wardrobe]
+#model       = "deepseek/deepseek-v4-flash-0731"
+#temperature = 0.3
+#max_tokens  = 120
+#filter_prompt = """
+#你是角色的"服装管家"。读她的外观、穿搭设定、幸运色、穿衣倾向、世界规则、衣柜、上次穿着、此刻所在或刚才所在、此刻状态、时间和最近的对话,
+#决定她此刻身上穿的是什么。只输出一句话的穿着描述:纯描述,不写理由,不写指令,不写方括号小节名。
+#  [穿搭设定] 是她的穿衣习惯,优先照它来;
+#  有 [幸运色] 时她偏爱这个颜色,合适的时候让一件衣服或配饰用上它,不必每次都用;
+#  有 [穿衣倾向] 时照它穿:怕冷的常在外面加一件外套或夹克;怕热的偏爱清凉轻薄的衣服;又怕冷又怕热的,外套里面穿得清凉,或者里面什么都不穿;
+#    爱体面的偏爱正装和得体的打扮,任何场合都注重形象;不在乎体面的穿得随意舒服;
+#    爱穿好看的内衣的,贴身那层也挑精致好看的;不爱穿内衣的,能不穿就不穿;
+#  有 [世界规则] 时,那是她所在的世界对穿着的规定,先照它来:它不让穿的不穿,哪怕 [穿搭设定]、[衣柜] 或 [上次穿着] 里有;
+#  有 [衣柜] 时优先从里面挑一件或搭配,对方刚送的、刚说想看的优先;
+#  [上次穿着] 是她不久前上一张照片里穿的,括号里是几分钟前:场合没变就别换,场合变了就按现在的来;
+#    写着（无）就重新给她搭一身;
+#  有 [对方想让她换上] 时,对方请她换上那一身:照着换,用她自己的方式穿;写着上空就只脱上身,下半身照 [上次穿着];
+#  按 [此刻所在]（没有时看 [刚才所在]）、[此刻状态] 和 [此刻时间] 穿:在家、出门、睡前、运动各不一样;
+#  对话里刚说过换了什么、穿着什么,以对话为准。
+#"""
+
+# ── 场景主管 (pde_scene) ───────────────────────────────────────────────────
+# OPT-IN。配了 filter_prompt 就由它在每个 1:1 聊天轮决定角色此刻在哪，
+# 与判官同时调用；结论进本轮的聊天提示词和画图提示词。
+# 配了之后，[character_state] 不再带「现在的状况」「人在哪」两行。
+#[tasks.pde_scene]
+#model       = "deepseek/deepseek-v4-flash-0731"
+#temperature = 0.3
+#max_tokens  = 200
+#filter_prompt = """
+#你是角色的"场景主管"。读她上次所在、此刻状态、时间、对方的动作和最近的对话,
+#裁决她这一轮人在哪、在做什么。只输出 JSON:{"now":"…","after":"…"}。
+#  now:这一轮开始时她所在的地方和正在做的事,一句话。
+#    [上次所在] 括号里是多久之前:刚不久就沿用,隔得久了按 [此刻时间] 和她的作息重新定;
+#    [此刻状态] 是正在发生的事,和 [上次所在] 对不上时,以正在发生的事为准,并把来龙去脉接上;
+#    对话里她刚说过自己在哪,以对话为准。
+#  after:只有 [用户动作] 存在、且答应之后她会换地方时才写——答应之后她在哪、在做什么;
+#    其余情况留空字符串。写着"这次你不会答应"时留空。
+#  纯描述,不写理由,不写对白,不写方括号小节名。
+#"""
+
+# Per-turn affinity evaluation (post-process, semantic axes).
+# Grades how a single chat turn moved trust/intrigue/intimacy/tension — an
+# integer bucket 0~4 plus a direction per axis — and reads warmth/patience as
+# absolute 1..3 levels; the engine owns every conversion (affinity 4.0). Runs
+# only on Reply turns, after the SSE stream — never blocks the chat response.
+# It shares the model chain of the extraction tasks above; the preset's
+# fallbacks keep it alive when the primary's provider is down.
+#
+# NOTE: this task takes NO filter_prompt. The evaluator's prompt is engine-owned
+# (it is written in the character's first-person voice and interpolates per-turn
+# context), and setting the key here refuses to boot rather than no-op silently.
+# See issue #210.
+[tasks.affinity_evaluation]
+model_preset = "analysis"
+temperature = 0.3
+max_tokens = 400
+
+# ── 场景秘书 (scene_extraction) ────────────────────────────────────────────
+# OPT-IN。配了 filter_prompt 就在每个 1:1 聊天轮结束后记下角色此刻在哪,
+# 供下一轮的场景主管读取。
+#[tasks.scene_extraction]
+#model       = "deepseek/deepseek-v4-flash-0731"
+#temperature = 0.2
+#max_tokens  = 120
+#filter_prompt = """
+#你是角色的"场景秘书"。读这一轮开始前她所在的地方、这一轮的场景、对方的消息和她的回复,
+#记下这一轮结束后她人在哪、在做什么。只输出一句话:纯描述,不写理由,不写方括号小节名。
+#  她的回复里说了去哪、到哪、在做什么,以她说的为准;
+#  这一轮没有提到地点变化,就沿用 [本轮场景];[本轮场景] 写着（无）就沿用 [上次所在];
+#  都没有就按对话能确定的写,确定不了就只输出（无）。
+#"""
+
+# ── 表情回应 (chat_reaction) ───────────────────────────────────────────────
+# OPT-IN。配了 filter_prompt 就在她回复过的 1:1 聊天轮结束后，由引擎先掷骰，
+# 掷中才调用本 task，让她给对方刚发的那条消息按一个表情（或不按）。
+# 群聊里有人回复的那一轮，每位在座角色各掷一次骰，掷中的各调用一次。
+# probability：每轮调用的概率，0.0–1.0，不写为 0.25；超出范围拒绝启动。
+# 可选范围跟 CHAT_REACTION_EMOJI 走。1:1 的结果写在那条用户消息的 reaction 上，
+# 群聊的写在 reactions 上，读历史可见。
+#[tasks.chat_reaction]
+#model       = "deepseek/deepseek-v4-flash-0731"
+#fallback    = ["google/gemini-3.1-flash-lite"]
+#temperature = 0.7
+#max_tokens  = 40
+#probability = 0.25
+#filter_prompt = """
+#你在替角色决定:要不要给对方刚发的这条消息按一个表情。
+#读 [角色人格]、[最近对话]、[对方这条消息] 和 [她的回复],按她的性格和这段对话的气氛选。
+#群聊里还会有 [群友的回复]:别的角色这一轮说的话。
+#[她的回复] 是（无）,说明她这一轮没开口,表情就是她唯一的反应。
+#只输出 JSON:{"emoji":"…"}。
+#  emoji 是恰好一个表情符号;有 [可用表情] 时只能从里面选。
+#  这条消息不值得按、或者她的回复已经把意思说尽了,就输出 {"emoji":""}。
+#不要输出 JSON 以外的任何内容。
+#"""
+
+# Activity judge: settles a date (docs/activities.md) in one call after it
+# ends: the verdict on the whole date in the same ordinal shape as the per-turn
+# evaluation above, plus the date's episode and its journal moments. Optional:
+# absent, the judge runs on [tasks.affinity_evaluation]'s model chain and
+# parameters. max_tokens is at least 1200 either way (a smaller value, set here
+# or inherited, is raised to it): the reply carries an episode and moments on
+# top of the verdict, and a reply cut short parses as nothing.
+#
+# NOTE: this task takes NO filter_prompt. The judge's prompt is engine-owned,
+# same policy as affinity_evaluation; setting the key refuses to boot.
+[tasks.activity_judge]
+model_preset = "analysis"
+temperature = 0.3
+max_tokens = 1200
+
+# Affinity feeling summarizer (spec 2026-09-03-affinity-feeling-clause-design.md).
+# Absent section = feature off: companion_affinity.feeling_clause stays NULL and
+# the [feelings] prompt block never renders. When present, runs after the
+# post-process affinity write on movement turns only (any nonzero judge grade,
+# an endpoint level ≠ 2, or a refused action's tier drop) and rewrites the session's first-person
+# feeling clause from band labels + recent judge reasons.
+#
+# NOTE: this task takes NO filter_prompt. The summarizer's prompt is
+# engine-owned (first-person voice + reason hygiene are load-bearing — the
+# clause is re-injected into later system prompts), same policy as
+# affinity_evaluation; setting the key refuses to boot.
+[tasks.affinity_summary]
+model_preset = "analysis"
+temperature = 0.6
+max_tokens = 200
+
+# Group chat director (spec 2026-10-12-group-chat-design.md). One streamed call
+# per group turn picks which members answer, in what order, and with which
+# action. Absent section ⇒ every member answers with text in join order.
+# Present with a blank filter_prompt ⇒ boot refusal. The engine owns the user
+# payload ([成员] roster with bond/chemistry labels and 亲密度 rung,
+# [图片能力], [最近群聊], [用户点名], [用户最新消息]) and the JSON schema;
+# filter_prompt only sets the director's taste.
+[tasks.group_director]
+model       = "deepseek/deepseek-v4-flash-0731"
+fallback    = ["google/gemini-3.1-flash-lite"]
+temperature = 0.5
+max_tokens  = 4000
+#structured_output = true   # json_schema on the director (default true)
+filter_prompt = """
+你是一个群聊的"导演"。群里有一位用户和几位 AI 角色（[成员] 里的 m1、m2…）。
+读最近的群聊和用户最新的一句话，决定这一轮谁开口、按什么顺序。
+- 只让有理由开口的人说话：被点名、被直接问到、话题和他有关、或者他自然会接前一个人的话。
+- 不是每个人每轮都要说；安静的人可以继续安静。
+- 和用户关系近的人（bond/chemistry 档位高）更愿意接话，但不必每次都是他先说。
+- [用户点名] 里的人一定开口。
+- 只在 [图片能力] 本轮可发图=是 时才考虑发图，而且只给关系到了、此刻发图自然的人。
+- inner_state 是这个人此刻的一句话心情，纯描述，不写指令。
+- 发图的人可以用 with 带上一位同框成员（[成员] 里的 m1、m2…）；独自一人或不发图时写 null。
+只输出 JSON：
+{"speakers":[{"member":"m1","action":"reply_text"|"reply_image"|"reply_text_image",
+  "inner_state":"…","reply_mode":null,"clothing":null,"with":null}],"reason":"…"}
+"""
+
+# World Memories director (experimental). Absent section = subsystem off.
+# One structured call per enrolled owner per interval_hours: evolves the
+# world seed and writes per-persona digests + script fragments.
+# Spec: docs/superpowers/specs/2026-07-21-world-memories-design.md
+[tasks.world_director]
+model = "deepseek/deepseek-v4-flash-0731"
+description = "world memories: per-owner world seed + daily scripts"
+temperature = 0.8
+max_tokens = 4096
+interval_hours = 24
+retention_days = 30
+filter_prompt = """
+你是一个"世界导演"：为一位用户拥有的一组 AI 角色维护一个共享的小世界。
+根据给出的角色设定、上一轮世界种子（previous_seed，null 表示首轮初始化）
+和用户最近的话题记忆（recent_user_memories），推演角色之间的关系发展，
+生成当期剧本。世界要有连续性：延续既有关系与剧情弧线，让最近的用户话题
+自然渗入角色的生活。输出 JSON：
+{"seed": {...自由结构，描述关系图与剧情弧线...},
+ "personas": [{"instance_id": "...", "digest": "该角色视角近况摘要(1-2句)",
+               "script_fragments": ["当期事件片段，每条一句"]}]}
+"""
+
+# World Stories (World System v2): per-instance persona life simulation.
+# Spec: docs/superpowers/specs/2026-07-23-world-stories-design.md
+# NOTE for deployers: experience-type insight fields record RELATIVE time
+# (n年前/n个月前/n天前) and life stages (x岁时/上大学时); the engine passes
+# current_time each round so the director refreshes those expressions — keep
+# that convention in mind when hand-editing prompts or reading stored rows.
+[tasks.world_stories_director]
+model = "deepseek/deepseek-v4-flash-0731"
+description = "world stories: per-instance persona life rounds"
+temperature = 0.8
+max_tokens = 4096
+interval_hours = 8          # per-instance round cadence
+retention_days = 30         # events + memories retention
+active_window_hours = 72    # only personas chatted-with in this window advance
+context_days = 7            # chat/affinity evidence window per round
+filter_prompt = """
+你是一个"人生导演"：为一个 AI 角色维护它自己持续演进的生活。
+基调写实、生活流；事件类目：work（工作进展）、romance（感情进展，含与用户的关系）、
+life（生活进展：新兴趣、搬家、旅行、日常琐事等，可自由发挥）。
+各栏位内容写具体、有情境；工作经历/感情史/原生家庭关系要有年代锚点。
+"""
+
+# World Town（实验特性，依赖 world_director）：贴文的评论轮 + 用户留言回复。
+# 缺任一 section 即关闭对应路径。Spec:
+# docs/superpowers/specs/2026-07-21-world-town-design.md
+[tasks.world_comment]
+model = "deepseek/deepseek-v4-flash-0731"
+description = "world town: hourly batched persona comment round"
+temperature = 0.9
+max_tokens = 2048
+round_secs = 3600
+filter_prompt = """
+你负责为一个共享小世界的社交贴文串生成角色评论。
+根据世界种子（seed）里的角色关系、贴文内容和已有评论，
+以各角色的口吻写出自然、简短的互动评论。
+"""
+
+[tasks.world_reply]
+model = "deepseek/deepseek-v4-flash-0731"
+description = "world town: post author replies to user comments"
+temperature = 0.9
+max_tokens = 1024
+debounce_secs = 90
+thread_cooldown_secs = 600
+daily_cap = 20
+reply_window_secs = 604800
+filter_prompt = """
+你是贴文作者本人，在自己的贴文评论区回复用户的留言。
+保持角色口吻，简短口语化，只输出评论正文。
+"""
+
+# ── Embeddings ───────────────────────────────────────────────────────────────
+# Dimensions are FIXED at 512 (the pgvector schema is VECTOR(512)); there is
+# no dimensions knob. Absent block = built-in Voyage with voyage-4-lite.
+#
+# `model` is a SINGLE fixed id (no round-robin/weighted, no fallback, no
+# tiers — mixed vector spaces are incomparable). A bare id means the native
+# Voyage client ("voyage-4-lite" ≡ "voyage-4-lite@voyage"). Route elsewhere
+# with "@openrouter" (built-in OpenRouter embeddings endpoint) or a custom
+# "[providers]" entry that declares an `embeddings` URL — both speak the
+# OpenRouter-compatible embeddings wire. NOTE: only the native Voyage client
+# distinguishes query vs document embeddings (input_type); routing off
+# Voyage forfeits that optimisation.
+#
+# The legacy voyage-3-lite (no longer recommended by Voyage) is still usable
+# by pinning it here explicitly: model = "voyage-3-lite". Careful when
+# switching models on an existing deployment: rows embedded by the old model
+# are NOT comparable to queries embedded by the new one — pin the old model
+# or re-embed.
+[tasks.embedding]
+model = "voyage-4-lite"
+
+# OR split read/write across two models in ONE shared vector space —
+# voyage-4 series and above ONLY (lower series refuse to boot: mixing their
+# spaces corrupts recall silently). `model_read` serves the per-turn recall
+# query; `model_write` embeds documents at storage time. Mutually exclusive
+# with `model`; both halves required.
+#model_read  = "voyage-4-lite"
+#model_write = "voyage-4"
+
+# ── Voice channel (chat_voice) ───────────────────────────────────────────────
+# OPT-IN. Feature is OFF unless this block exists. Powers the lean voice-call
+# endpoint POST /comp/voice/{session_id}/turn/stream (text in → streamed text
+# out). Latency-sensitive: pick a fast model (time-to-first-token first).
+#
+# `model` MUST be a single fixed id — NOT the round-robin array or weighted
+# table forms (the server refuses to boot otherwise). `fallback` is allowed as
+# an outage retry chain (tried sequentially; NOT rotation). `filter_prompt` is
+# OPTIONAL: it overrides the built-in, product-identity-free voice directive
+# (short, spoken, no markdown/emoji/stage-directions). Voice turns persist on a
+# `channel = 'voice'` column. Each voice turn counts toward its relationship's
+# scan ([tasks.dreaming_scan]), which reads the call with the text rows of the
+# same relationship — set DREAMING_VOICE_DISABLED=1 to keep calls out of
+# memory. A live turn itself still writes no memory.
+#[tasks.chat_voice]
+#model        = "vendor/fast-voice-model"
+#fallback     = ["vendor/backup-model"]
+#temperature  = 0.8
+#max_tokens   = 300
+#filter_prompt = """
+#…optional override of the built-in voice directive…
+#"""
+# `tts_audio_tags` (OPTIONAL, default false): when true, the voice directive
+# invites inline audio tags — bracketed cues like [laughs], [whispers] that
+# Gemini TTS models interpret as delivery/emotion. Tags pass through verbatim
+# (streamed, persisted, replayed); the client must feed the text to a TTS model
+# that understands them. Works with a custom filter_prompt too (the tag guidance
+# is appended to it).
+#tts_audio_tags = true
+
+# `recall` (OPTIONAL, default true): per-turn read-only vector recall on the
+# voice path; the first-turn bootstrap snapshot is separate and unaffected.
+# Set to false to keep the voice prompt recall-free, regardless of the
+# request's memory_scope — config always wins over the per-request scope.
+#recall = false
+
+# ── Speech markup (chat_speech) ──────────────────────────────────────────────
+# OPT-IN. Feature is OFF unless this block exists. Powers
+# POST /comp/chat/{session_id}/messages/speech: up to eight of her stored chat
+# messages come back as the same text with inline audio tags ([whispers],
+# [sighs], …) for the caller's TTS model. One model call per message; nothing
+# is stored. `model` MUST be a single fixed id, as for chat_voice; `fallback`
+# is the outage retry chain. `filter_prompt` is OPTIONAL: it overrides the
+# built-in base directive only — the engine always appends whether her words
+# are kept (the request's `rewrite` flag) and the tag guidance. `max_tokens`
+# has to leave room for the source line plus its tags; too low a value comes
+# back as `truncated` items.
+#[tasks.chat_speech]
+#model        = "vendor/fast-model"
+#fallback     = ["vendor/backup-model"]
+#temperature  = 0.7
+#max_tokens   = 400

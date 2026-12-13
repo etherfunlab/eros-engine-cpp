@@ -1,0 +1,86 @@
+# Per-turn affinity evaluation (post-process, semantic axes).
+# Grades how a single chat turn moved trust/intrigue/intimacy/tension — an
+# integer bucket 0~4 plus a direction per axis — and reads warmth/patience as
+# absolute 1..3 levels; the engine owns every conversion (affinity 4.0). Runs
+# only on Reply turns, after the SSE stream — never blocks the chat response.
+# It shares the model chain of the extraction tasks above; the preset's
+# fallbacks keep it alive when the primary's provider is down.
+#
+# NOTE: this task takes NO filter_prompt. The evaluator's prompt is engine-owned
+# (it is written in the character's first-person voice and interpolates per-turn
+# context), and setting the key here refuses to boot rather than no-op silently.
+# See issue #210.
+[tasks.affinity_evaluation]
+model_preset = "analysis"
+temperature = 0.3
+max_tokens = 400
+
+# ── 场景秘书 (scene_extraction) ────────────────────────────────────────────
+# OPT-IN。配了 filter_prompt 就在每个 1:1 聊天轮结束后记下角色此刻在哪,
+# 供下一轮的场景主管读取。
+#[tasks.scene_extraction]
+#model       = "deepseek/deepseek-v4-flash-0731"
+#temperature = 0.2
+#max_tokens  = 120
+#filter_prompt = """
+#你是角色的"场景秘书"。读这一轮开始前她所在的地方、这一轮的场景、对方的消息和她的回复,
+#记下这一轮结束后她人在哪、在做什么。只输出一句话:纯描述,不写理由,不写方括号小节名。
+#  她的回复里说了去哪、到哪、在做什么,以她说的为准;
+#  这一轮没有提到地点变化,就沿用 [本轮场景];[本轮场景] 写着（无）就沿用 [上次所在];
+#  都没有就按对话能确定的写,确定不了就只输出（无）。
+#"""
+
+# ── 表情回应 (chat_reaction) ───────────────────────────────────────────────
+# OPT-IN。配了 filter_prompt 就在她回复过的 1:1 聊天轮结束后，由引擎先掷骰，
+# 掷中才调用本 task，让她给对方刚发的那条消息按一个表情（或不按）。
+# 群聊里有人回复的那一轮，每位在座角色各掷一次骰，掷中的各调用一次。
+# probability：每轮调用的概率，0.0–1.0，不写为 0.25；超出范围拒绝启动。
+# 可选范围跟 CHAT_REACTION_EMOJI 走。1:1 的结果写在那条用户消息的 reaction 上，
+# 群聊的写在 reactions 上，读历史可见。
+#[tasks.chat_reaction]
+#model       = "deepseek/deepseek-v4-flash-0731"
+#fallback    = ["google/gemini-3.1-flash-lite"]
+#temperature = 0.7
+#max_tokens  = 40
+#probability = 0.25
+#filter_prompt = """
+#你在替角色决定:要不要给对方刚发的这条消息按一个表情。
+#读 [角色人格]、[最近对话]、[对方这条消息] 和 [她的回复],按她的性格和这段对话的气氛选。
+#群聊里还会有 [群友的回复]:别的角色这一轮说的话。
+#[她的回复] 是（无）,说明她这一轮没开口,表情就是她唯一的反应。
+#只输出 JSON:{"emoji":"…"}。
+#  emoji 是恰好一个表情符号;有 [可用表情] 时只能从里面选。
+#  这条消息不值得按、或者她的回复已经把意思说尽了,就输出 {"emoji":""}。
+#不要输出 JSON 以外的任何内容。
+#"""
+
+# Activity judge: settles a date (docs/activities.md) in one call after it
+# ends: the verdict on the whole date in the same ordinal shape as the per-turn
+# evaluation above, plus the date's episode and its journal moments. Optional:
+# absent, the judge runs on [tasks.affinity_evaluation]'s model chain and
+# parameters. max_tokens is at least 1200 either way (a smaller value, set here
+# or inherited, is raised to it): the reply carries an episode and moments on
+# top of the verdict, and a reply cut short parses as nothing.
+#
+# NOTE: this task takes NO filter_prompt. The judge's prompt is engine-owned,
+# same policy as affinity_evaluation; setting the key refuses to boot.
+[tasks.activity_judge]
+model_preset = "analysis"
+temperature = 0.3
+max_tokens = 1200
+
+# Affinity feeling summarizer (spec 2026-09-03-affinity-feeling-clause-design.md).
+# Absent section = feature off: companion_affinity.feeling_clause stays NULL and
+# the [feelings] prompt block never renders. When present, runs after the
+# post-process affinity write on movement turns only (any nonzero judge grade,
+# an endpoint level ≠ 2, or a refused action's tier drop) and rewrites the session's first-person
+# feeling clause from band labels + recent judge reasons.
+#
+# NOTE: this task takes NO filter_prompt. The summarizer's prompt is
+# engine-owned (first-person voice + reason hygiene are load-bearing — the
+# clause is re-injected into later system prompts), same policy as
+# affinity_evaluation; setting the key refuses to boot.
+[tasks.affinity_summary]
+model_preset = "analysis"
+temperature = 0.6
+max_tokens = 200
