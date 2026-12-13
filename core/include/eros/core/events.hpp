@@ -565,6 +565,9 @@ inline constexpr std::array<Setting, 82> Setting_ALL{
 // Absent or unknown reads as `Neutral`. Read by the taste roll alone.
 enum class Taste : std::uint8_t { Love, Neutral, Dislike };
 
+// `Default`: `Neutral`, not the first enumerator.
+[[nodiscard]] constexpr Taste Taste_default() { return Taste::Neutral; }
+
 std::optional<Taste> Taste_parse(std::string_view s);
 
 // The five classes the worlds fall into (spec 2026-12-09-world-classes-six-
@@ -799,6 +802,9 @@ private:
 // unknown reads as `PartTime`.
 enum class Employment : std::uint8_t { Free, PartTime, FullTime };
 
+// `Default`: `PartTime`, not the first enumerator.
+[[nodiscard]] constexpr Employment Employment_default() { return Employment::PartTime; }
+
 std::optional<Employment> Employment_parse(std::string_view s);
 
 // Where a foreground kind happens (spec 2026-11-11-outdoorsy-missed-ride-
@@ -809,6 +815,9 @@ enum class Place : std::uint8_t { Outdoor, Neutral, Indoor };
 // 2026-11-11-outdoorsy-missed-ride-and-accept-ends-incident-design.md §5).
 // Absent or unknown reads as `Neutral`.
 enum class Outdoorsy : std::uint8_t { Outdoor, Neutral, Indoor };
+
+// `Default`: `Neutral`, not the first enumerator.
+[[nodiscard]] constexpr Outdoorsy Outdoorsy_default() { return Outdoorsy::Neutral; }
 
 std::optional<Outdoorsy> Outdoorsy_parse(std::string_view s);
 
