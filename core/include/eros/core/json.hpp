@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <ranges>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -104,11 +105,21 @@ template <std::integral I> I json_int(const Json& j) {
 
 namespace detail {
 
+// A type `get<T>()` reads with a bool or a float where serde takes only an integer: a float type
+// other than `double`, or a sequence of integers.
+template <class T>
+concept ReadsLeniently = (std::is_floating_point_v<T> && !std::is_same_v<T, double>) ||
+                         (std::ranges::range<T> && !std::is_same_v<T, std::string> &&
+                          std::integral<std::ranges::range_value_t<T>> &&
+                          !std::is_same_v<std::ranges::range_value_t<T>, bool>);
+
 // `j` as a `T`, as serde reads it: an integer through `json_int`, anything else through `get<T>()`.
 template <class T> T read_value(const Json& j) {
   if constexpr (std::is_integral_v<T> && !std::is_same_v<T, bool>) {
     return json_int<T>(j);
   } else {
+    static_assert(!ReadsLeniently<T>,
+                  "get<T>() takes a bool or a float here; read each integer through json_int");
     return j.get<T>();
   }
 }

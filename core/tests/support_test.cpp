@@ -16,6 +16,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace {
 
@@ -316,6 +317,25 @@ TEST_CASE("support::saturating_cast matches Rust as") {
   REQUIRE(saturating_cast<std::uint64_t>(18446744073709549568.0) == 18446744073709549568ULL);
   REQUIRE(saturating_cast<std::uint64_t>(kNan) == 0);
   REQUIRE(saturating_cast<std::uint64_t>(-kInf) == 0);
+}
+
+TEST_CASE("support::read_value refuses types that get<T>() would read more leniently than serde") {
+  using eros::core::detail::ReadsLeniently;
+  static_assert(ReadsLeniently<float>);
+  static_assert(ReadsLeniently<long double>);
+  static_assert(ReadsLeniently<std::vector<std::uint8_t>>);
+  static_assert(ReadsLeniently<std::array<std::int64_t, 2>>);
+  static_assert(!ReadsLeniently<double>);
+  static_assert(!ReadsLeniently<bool>);
+  static_assert(!ReadsLeniently<std::string>);
+  static_assert(!ReadsLeniently<std::vector<double>>);
+  static_assert(!ReadsLeniently<std::vector<bool>>);
+  static_assert(!ReadsLeniently<std::vector<std::string>>);
+  static_assert(!ReadsLeniently<Json>);
+  static_assert(!ReadsLeniently<Uuid>);
+  static_assert(!ReadsLeniently<Timestamp>);
+  REQUIRE(eros::core::detail::read_value<double>(Json(3)) == 3.0);
+  REQUIRE_THROWS_AS(eros::core::detail::read_value<double>(Json(true)), Json::type_error);
 }
 
 TEST_CASE("support::json_int rejects floats, strings and out-of-range values") {
