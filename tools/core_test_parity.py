@@ -2,10 +2,12 @@
 # SPDX-License-Identifier: MIT
 """Checks that the ported core tests are exactly the upstream core tests.
 
-Upstream names are every `#[test]` function in the `#[cfg(test)]` module of
+Upstream names are every `#[test]` function in the `#[cfg(test)]` modules of
 crates/eros-engine-core/src/<m>.rs at the tag in UPSTREAM, written `m::name`. Ported names are
 the tests the Catch2 binary lists in that same shape. Prints `missing:` and `extra:` lines and a
-count line; exits 1 on any difference, 2 when a side cannot be read.
+count line; exits 1 on any difference, 2 when a side cannot be read or the upstream source is not
+understood: no upstream tests at all, a `#[test]` attribute the extraction cannot read, or one
+name used twice in a file.
 """
 
 import argparse
@@ -22,40 +24,150 @@ CORE_SRC = Path("crates") / "eros-engine-core" / "src"
 # The only names that count, on both sides. Catch2 tests with spaces in the name are extra checks.
 NAME = re.compile(r"[a-z_]+::[a-z0-9_]+")
 
-# The test module starts at a top-level `#[cfg(test)] mod x {` and runs to the end of the file.
-TEST_MODULE = re.compile(r"^#\[cfg\(test\)\][ \t]*\n[ \t]*mod[ \t]+\w+[ \t]*\{", re.MULTILINE)
+# An attribute, `#[...]`, and the white space after it; one level of nested brackets.
+ATTRIBUTE = r"#\[(?:[^\[\]]|\[[^\[\]]*\])*\]\s*"
 
-# `#[test]`, any further attribute lines, then the function.
-TEST_FN = re.compile(
-    r"^[ \t]*#\[test\]\s*(?:#\[[^\n]*\n\s*)*(?:async\s+)?fn\s+(\w+)", re.MULTILINE
+# `#[cfg(test)]`, any further attributes, then `mod name {`: the start of a test module.
+TEST_MODULE = re.compile(
+    r"#\[\s*cfg\s*\(\s*test\s*\)\s*\]\s*(?:" + ATTRIBUTE + r")*"
+    r"(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{"
 )
+
+TEST_ATTRIBUTE = re.compile(r"#\[\s*test\s*\]")
+
+# `#[test]`, any further attributes, the qualifiers of a function, then `fn name`.
+TEST_FN = re.compile(
+    r"#\[\s*test\s*\]\s*(?:" + ATTRIBUTE + r")*"
+    r"(?:(?:pub(?:\([^)]*\))?|async|const|unsafe)\s+)*fn\s+(?:r#)?(\w+)"
+)
+
+# `r"`, `r#"`, `br"`, `cr#"`: the start of a raw string; the group is its `#`s.
+RAW_STRING_START = re.compile(r'(?<!\w)(?:br|cr|r)(#*)"')
+
+# A char literal, `'x'` or `'\n'` or `'\u{1F600}'`, as against a lifetime, `'a`.
+CHAR_LITERAL = re.compile(r"'(?:[^'\\\n]|\\[^\n]+?)'")
 
 
 class Failure(Exception):
     pass
 
 
+def blank_literals(source: str) -> str:
+    """`source` with comments and the contents of string and char literals turned into spaces.
+
+    New lines stay, so line structure survives; the quotes of a literal stay, so its place does.
+    What is left is code only: attributes, braces, names.
+    """
+    out = list(source)
+    n = len(source)
+
+    def blank(start: int, end: int) -> None:
+        for k in range(start, min(end, n)):
+            if out[k] != "\n":
+                out[k] = " "
+
+    i = 0
+    while i < n:
+        c = source[i]
+        if source.startswith("//", i):
+            end = source.find("\n", i)
+            end = n if end < 0 else end
+            blank(i, end)
+            i = end
+        elif source.startswith("/*", i):
+            depth, j = 1, i + 2
+            while j < n and depth:
+                if source.startswith("/*", j):
+                    depth, j = depth + 1, j + 2
+                elif source.startswith("*/", j):
+                    depth, j = depth - 1, j + 2
+                else:
+                    j += 1
+            blank(i, j)
+            i = j
+        elif c == '"':
+            j = i + 1
+            while j < n and source[j] != '"':
+                j += 2 if source[j] == "\\" else 1
+            blank(i + 1, j)
+            i = min(j + 1, n)
+        elif c in "bcr" and (raw := RAW_STRING_START.match(source, i)) is not None:
+            close = '"' + raw.group(1)
+            end = source.find(close, raw.end())
+            end = n if end < 0 else end
+            blank(raw.end(), end)
+            i = min(end + len(close), n)
+        elif c == "'":
+            literal = CHAR_LITERAL.match(source, i)
+            if literal is None:  # a lifetime or a label
+                i += 1
+            else:
+                blank(i + 1, literal.end() - 1)
+                i = literal.end()
+        else:
+            i += 1
+    return "".join(out)
+
+
+def matching_brace(code: str, open_at: int) -> int:
+    """The index just past the brace that closes the one at `open_at`."""
+    depth = 0
+    for i in range(open_at, len(code)):
+        if code[i] == "{":
+            depth += 1
+        elif code[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+    raise Failure("a test module is never closed")
+
+
 def extract_test_fns(source: str) -> list[str]:
-    module = TEST_MODULE.search(source)
-    if module is None:
-        return []
-    return TEST_FN.findall(source, module.start())
+    """The names of the `#[test]` functions in the test modules of `source`, in order."""
+    code = blank_literals(source)
+    fns: list[str] = []
+    attributes = 0
+    at = 0
+    while (module := TEST_MODULE.search(code, at)) is not None:
+        end = matching_brace(code, module.end() - 1)
+        body = code[module.end() : end - 1]
+        fns += TEST_FN.findall(body)
+        attributes += len(TEST_ATTRIBUTE.findall(body))
+        at = end
+    if attributes != len(fns):
+        raise Failure(
+            f"{attributes} `#[test]` attributes in its test modules, but {len(fns)} test "
+            "functions read from them"
+        )
+    return fns
 
 
 def upstream_names(src: Path, modules: list[str]) -> set[str]:
+    if not src.is_dir():
+        raise Failure(f"cannot read the upstream sources: {src} is not a directory")
     files = sorted(src.glob("*.rs"))
     unknown = sorted(set(modules) - {f.stem for f in files})
     if unknown:
         raise Failure(f"no such upstream module: {', '.join(unknown)}")
-    names = set()
+    names: set[str] = set()
     for file in files:
         if modules and file.stem not in modules:
             continue
-        for fn in extract_test_fns(file.read_text(encoding="utf-8")):
+        try:
+            fns = extract_test_fns(file.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError) as err:
+            raise Failure(f"cannot read {file}: {err}") from err
+        except Failure as err:
+            raise Failure(f"{file.name}: {err}") from err
+        for fn in fns:
             name = f"{file.stem}::{fn}"
             if not NAME.fullmatch(name):
                 raise Failure(f"upstream test name outside the counted shape: {name}")
+            if name in names:
+                raise Failure(f"{file.name}: more than one test is named {name}")
             names.add(name)
+    if not names:
+        raise Failure(f"no upstream tests found in {src}")
     return names
 
 

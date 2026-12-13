@@ -81,6 +81,130 @@ class ParityTest(unittest.TestCase):
             result.stdout, "missing: a::y\nmissing: a::z\nparity: 3 upstream, 1 ported\n"
         )
 
+    def test_comment_between_test_and_fn(self) -> None:
+        self.write_upstream(
+            "a",
+            rust_module(
+                rust_test("x"),
+                "#[test] // regression\n    fn y() {}",
+                "#[test] /* a /* nested */ note */ fn z() {}",
+                "#[test]\n    // a note on its own line\n    fn w() {}",
+            ),
+        )
+        result = self.run_parity(["a::x"])
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(
+            result.stdout,
+            "missing: a::w\nmissing: a::y\nmissing: a::z\nparity: 4 upstream, 1 ported\n",
+        )
+
+    def test_test_module_on_one_line(self) -> None:
+        self.write_upstream("a", "#[cfg(test)] mod tests { #[test] fn x() {} #[test] fn y() {} }\n")
+        result = self.run_parity(["a::x"])
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(result.stdout, "missing: a::y\nparity: 2 upstream, 1 ported\n")
+
+    def test_attributes_between_cfg_test_and_mod(self) -> None:
+        for header in (
+            "#[cfg(test)]\n#[allow(unused_imports)]\nmod tests {",
+            "#[cfg(test)] #[allow(unused_imports)] #[rustfmt::skip] pub(crate) mod tests {",
+            "#[allow(dead_code)]\n#[cfg( test )]\nmod tests {",
+        ):
+            with self.subTest(header=header):
+                self.write_upstream("a", f"{header}\n    #[test]\n    fn x() {{}}\n}}\n")
+                result = self.run_parity(["a::other"])
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertEqual(
+                    result.stdout, "missing: a::x\nextra: a::other\nparity: 1 upstream, 1 ported\n"
+                )
+
+    def test_two_test_modules_in_one_file(self) -> None:
+        text = (
+            "#[cfg(test)]\nmod one {\n    #[test]\n    fn x() {}\n}\n\n"
+            "fn between() {}\n#[test]\nfn stray() {}\n\n"
+            "#[cfg(test)]\nmod two {\n    #[test]\n    fn y() {}\n}\n"
+        )
+        self.write_upstream("a", text)
+        result = self.run_parity(["a::x"])
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(result.stdout, "missing: a::y\nparity: 2 upstream, 1 ported\n")
+
+    def test_comments_strings_and_chars_hold_no_tests(self) -> None:
+        text = (
+            "#[cfg(test)]\nmod tests {\n"
+            "    // #[test] fn commented() {\n"
+            "    /* #[test] fn blocked() {} */\n"
+            '    const S: &str = "#[test] fn quoted() { \\" } ";\n'
+            '    const R: &str = r#"#[test] fn raw() { "# ;\n'
+            "    const C: [char; 3] = ['{', '\"', '\\''];\n"
+            "    fn borrow<'a>(x: &'a str) -> &'a str { x }\n"
+            "    #[test]\n    fn x() {}\n}\n"
+        )
+        self.write_upstream("a", text)
+        result = self.run_parity(["a::x"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "parity: 1 upstream, 1 ported\n")
+
+    def test_test_attribute_the_extraction_cannot_read_is_an_error(self) -> None:
+        self.write_upstream(
+            "a", rust_module(rust_test("x"), '#[test]\n    extern "C" fn odd() {}')
+        )
+        result = self.run_parity(["a::x"])
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("a.rs", result.stderr)
+
+    def test_same_name_in_two_nested_modules_is_an_error(self) -> None:
+        text = (
+            "#[cfg(test)]\nmod tests {\n"
+            "    mod one {\n        #[test]\n        fn x() {}\n    }\n"
+            "    mod two {\n        #[test]\n        fn x() {}\n    }\n}\n"
+        )
+        self.write_upstream("a", text)
+        result = self.run_parity(["a::x"])
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("a.rs", result.stderr)
+        self.assertIn("a::x", result.stderr)
+
+    def test_unbalanced_test_module_is_an_error(self) -> None:
+        self.write_upstream("a", "#[cfg(test)]\nmod tests {\n    #[test]\n    fn x() {}\n")
+        result = self.run_parity(["a::x"])
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("a.rs", result.stderr)
+
+    def test_missing_upstream_dir_is_an_error(self) -> None:
+        for names in ([], ["support::a spaced name"], ["a::x"]):
+            with self.subTest(names=names):
+                result = self.run_parity(names, "--upstream-dir", str(self.root / "nosuch"))
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("nosuch", result.stderr)
+
+    def test_unreadable_upstream_source_is_an_error(self) -> None:
+        self.write_upstream("a", rust_module(rust_test("x")))
+        (self.src / "b.rs").write_bytes(b"\xff\xfe not utf-8")
+        result = self.run_parity(["a::x"])
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("b.rs", result.stderr)
+
+    def test_no_upstream_tests_is_an_error(self) -> None:
+        self.write_upstream("a", "pub fn real() {}\n")
+        for names in ([], ["support::a spaced name"]):
+            with self.subTest(names=names):
+                result = self.run_parity(names)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("no upstream tests", result.stderr)
+
+    def test_module_without_upstream_tests_is_an_error(self) -> None:
+        self.write_upstream("a", rust_module(rust_test("x")))
+        self.write_upstream("b", "pub fn real() {}\n")
+        result = self.run_parity(["a::x"], "--module", "b")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("no upstream tests", result.stderr)
+
     def test_non_test_fn_ignored(self) -> None:
         self.write_upstream("a", rust_module(rust_test("x"), plain_fns=("fn helper() {}",)))
         result = self.run_parity(["a::x"])
