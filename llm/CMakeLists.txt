@@ -11,6 +11,7 @@ add_library(eros_llm STATIC
   src/byte_bpe.cpp
   src/openrouter_types.cpp
   src/provider.cpp
+  src/serde_json_reader.cpp
   src/stream_clean.cpp)
 target_include_directories(eros_llm PUBLIC include)
 target_link_libraries(eros_llm
@@ -32,8 +33,10 @@ add_executable(eros_llm_tests
   tests/golden_json_test.cpp
   tests/golden_runner_test.cpp
   tests/provider_test.cpp
+  tests/serde_json_reader_test.cpp
   tests/stream_clean_test.cpp
   tests/ops/byte_bpe_ops.cpp
+  tests/ops/dep_serde_json_ops.cpp
   tests/ops/dep_url_ops.cpp
   tests/ops/harness_ops.cpp
   tests/ops/openrouter_text_ops.cpp

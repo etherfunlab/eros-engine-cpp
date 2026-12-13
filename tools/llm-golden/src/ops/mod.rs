@@ -2,6 +2,7 @@
 //! The ops: each runs one upstream item (or a harness check) on a case's input.
 
 mod byte_bpe;
+mod dep_serde_json;
 mod dep_url;
 mod harness;
 mod openrouter_text;
@@ -20,6 +21,7 @@ pub fn dispatch(op: &str, case: &Case, ctx: &mut Ctx) -> Option<Outcome> {
     }
     harness::run(op, case, ctx)
         .or_else(|| dep_url::run(op, case, ctx))
+        .or_else(|| dep_serde_json::run(op, case, ctx))
         .or_else(|| provider::run(op, case, ctx))
         .or_else(|| byte_bpe::run(op, case, ctx))
         .or_else(|| stream_clean::run(op, case, ctx))
