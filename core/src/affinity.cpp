@@ -31,11 +31,6 @@ using detail::read_optional;
 using detail::read_required;
 using detail::require_object;
 
-// `Utc::now()`.
-Timestamp utc_now() {
-  return std::chrono::time_point_cast<Duration>(std::chrono::system_clock::now());
-}
-
 // `(Utc::now() - then).num_minutes() as f64 / (60.0 * 24.0)`: whole minutes, truncated toward zero.
 double days_since(Timestamp then) {
   const auto minutes = std::chrono::duration_cast<std::chrono::minutes>(utc_now() - then);

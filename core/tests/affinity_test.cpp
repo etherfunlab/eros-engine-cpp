@@ -36,11 +36,6 @@ template <class T> T unwrap(const std::optional<T>& value) {
   return *value;
 }
 
-// `Utc::now()`.
-Timestamp utc_now() {
-  return std::chrono::time_point_cast<Duration>(std::chrono::system_clock::now());
-}
-
 Uuid uuid_of(std::string_view text) {
   const auto parsed = Uuid::parse(text);
   if (!parsed) {

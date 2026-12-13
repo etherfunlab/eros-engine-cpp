@@ -366,6 +366,10 @@ std::string format_rfc3339(Timestamp value) {
   return text;
 }
 
+Timestamp utc_now() {
+  return std::chrono::time_point_cast<Duration>(std::chrono::system_clock::now());
+}
+
 std::optional<Timestamp> parse_rfc3339(std::string_view text) {
   const auto fields = scan_fields(text);
   if (!fields) {

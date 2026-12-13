@@ -13,6 +13,9 @@ namespace eros::core {
 using Duration = std::chrono::nanoseconds;
 using Timestamp = std::chrono::sys_time<Duration>;
 
+// The current instant: chrono's `Utc::now()`.
+Timestamp utc_now();
+
 // UTC, with a `Z` offset and a fraction of 3, 6 or 9 digits when the nanoseconds are not zero:
 // the shortest of those that is exact. chrono's `SecondsFormat::AutoSi`.
 std::string format_rfc3339(Timestamp value);

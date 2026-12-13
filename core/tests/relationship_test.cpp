@@ -36,11 +36,6 @@ template <class T> T unwrap(const std::optional<T>& value) {
   return *value;
 }
 
-// `Utc::now()`.
-Timestamp utc_now() {
-  return std::chrono::time_point_cast<Duration>(std::chrono::system_clock::now());
-}
-
 Json parse(std::string_view text) { return Json::parse(text); }
 
 template <class T> T from_value(const Json& value) { return value.get<T>(); }

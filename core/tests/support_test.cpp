@@ -187,6 +187,15 @@ TEST_CASE("support::timestamp json round-trips as a string") {
   REQUIRE_THROWS_AS(Json("2026-12-13").get<Timestamp>(), Json::exception);
 }
 
+TEST_CASE("support::utc_now reads the system clock") {
+  using namespace std::chrono;
+  const Timestamp before = time_point_cast<eros::core::Duration>(system_clock::now());
+  const Timestamp now = eros::core::utc_now();
+  const Timestamp after = time_point_cast<eros::core::Duration>(system_clock::now());
+  REQUIRE(before <= now);
+  REQUIRE(now <= after);
+}
+
 TEST_CASE("support::uuid parses the forms uuid 1.26 accepts and prints hyphenated lowercase") {
   const std::string canonical = "67e55044-10b1-426f-9247-bb680e5fe0c8";
   const Uuid expected = uuid(canonical);
