@@ -34,6 +34,11 @@ namespace detail {
 // The string `j` holds; throws Json::type_error for any other type.
 const std::string& string_value(const Json& j);
 
+// The wire string of a fieldless variant, as serde reads it: `"variant"` or `{"variant": null}`.
+// Throws Json::type_error for any other type of value, or a key that holds data, and
+// Json::other_error for an object of any other size.
+const std::string& unit_variant_name(const Json& j);
+
 // Throws Json::type_error unless `j` is an object.
 void require_object(const Json& j);
 
@@ -58,11 +63,11 @@ void enum_to_json(Json& j, E value, const std::array<Wire<E>, N>& table) {
   j = std::string{entry->second};
 }
 
-// Throws Json::type_error for a non-string and Json::other_error, naming the string, for an
-// unknown one.
+// Throws Json::type_error for a value that is not a wire string or `{"wire": null}`, and
+// Json::other_error, naming the string, for an unknown one.
 template <class E, std::size_t N>
 void enum_from_json(const Json& j, E& value, const std::array<Wire<E>, N>& table) {
-  const std::string& wire = detail::string_value(j);
+  const std::string& wire = detail::unit_variant_name(j);
   const auto entry = std::ranges::find(table, std::string_view{wire}, &Wire<E>::second);
   if (entry == table.end()) {
     detail::bad_value(j, "unknown variant `" + wire + "`");

@@ -328,6 +328,37 @@ TEST_CASE("support::enum_from_json rejects an unknown wire string") {
   REQUIRE(j.dump() == "\"beta\"");
 }
 
+TEST_CASE("support::enum_from_json takes serde's single-key unit-variant object") {
+  using eros::core::enum_from_json;
+  Letter got = Letter::A;
+  enum_from_json(Json::parse(R"({"beta":null})"), got, kLetters);
+  REQUIRE(got == Letter::B);
+  enum_from_json(Json::parse(R"({"alpha":null})"), got, kLetters);
+  REQUIRE(got == Letter::A);
+
+  // Any other object is rejected: no key, two keys, an unknown key, or a key that carries data.
+  got = Letter::B;
+  for (const char* text : {
+           "{}",
+           R"({"alpha":null,"beta":null})",
+           R"({"gamma":null})",
+           R"({"Alpha":null})",
+           R"({"":null})",
+           R"({"alpha":{}})",
+           R"({"alpha":1})",
+           R"({"alpha":"alpha"})",
+           R"({"alpha":[]})",
+           R"({"alpha":false})",
+       }) {
+    REQUIRE_THROWS_AS(enum_from_json(Json::parse(text), got, kLetters), Json::exception);
+  }
+  // Neither is any other kind of value.
+  for (const char* text : {"[\"alpha\"]", "[]", "true", "1.5"}) {
+    REQUIRE_THROWS_AS(enum_from_json(Json::parse(text), got, kLetters), Json::type_error);
+  }
+  REQUIRE(got == Letter::B);
+}
+
 TEST_CASE("support::sorted_dump orders keys recursively and keeps number kinds") {
   using eros::core::sorted_dump;
   const Json input = Json::parse(R"({"b":1,"a":{"d":1.0,"c":[{"z":0,"y":1}]}})");

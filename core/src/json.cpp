@@ -57,6 +57,23 @@ const std::string& string_value(const Json& j) {
   return j.get_ref<const std::string&>();
 }
 
+const std::string& unit_variant_name(const Json& j) {
+  if (j.is_string()) {
+    return j.get_ref<const std::string&>();
+  }
+  if (!j.is_object()) {
+    bad_type(j, "string or object");
+  }
+  if (j.size() != 1) {
+    bad_value(j, "invalid value: map, expected map with a single key");
+  }
+  // A unit variant carries a unit: JSON null.
+  if (!j.begin().value().is_null()) {
+    bad_type(j.begin().value(), "null");
+  }
+  return j.begin().key();
+}
+
 void require_object(const Json& j) {
   if (!j.is_object()) {
     bad_type(j, "object");
