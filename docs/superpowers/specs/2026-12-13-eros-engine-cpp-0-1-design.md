@@ -117,6 +117,7 @@ CI fails when any carried file differs from the pinned tag.
   - `1e400` or a lone surrogate escape inside an ignored value is rejected.
 
   Each of these is a bug under the equivalence rule. Stage 4, which parses and writes every HTTP body, closes them. Until then they also reach `core`'s one text reader, the judge-verdict parser.
+- **Third-party error detail.** Some upstream errors store text written by Rust libraries in `gateway_errors` rows: serde_json's decode messages and eventsource-stream's transport wrapper. The C++ implementation matches the error kind, upstream's own wording, and reqwest's top-level messages. Below those it matches only the first clause of the library detail, so the rest of such a row can differ. This is a bug under the equivalence rule. See the `llm` stage's spec.
 - **Randomness.** Upstream draws random numbers without a seed (life events, reaction dice, group casting, retry jitter). Those outcomes cannot be compared exactly; see "Equivalence".
 
 ## Sanctioned differences
