@@ -62,9 +62,10 @@ public:
   [[nodiscard]] std::uint32_t month() const;
 
   // chrono's arithmetic, which knows no leap second but one an operand holds: `+` and `-` stay
-  // in a leap second only while the result is within it, and a difference counts one as a second
-  // of its own only against an instant of the same day. `+` and `-` with a duration throw
-  // `std::logic_error` with chrono's message when the result leaves the range.
+  // in a leap second only while the result is within it, and a difference counts a leap second of
+  // either operand as a second of its own only against an instant whose time of day falls in a
+  // later second, on whatever date. `+` and `-` with a duration throw `std::logic_error` with
+  // chrono's message when the result leaves the range.
   friend Timestamp operator+(Timestamp lhs, Duration rhs);
   friend Timestamp operator-(Timestamp lhs, Duration rhs);
   friend Duration operator-(Timestamp lhs, Timestamp rhs);

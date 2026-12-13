@@ -385,7 +385,8 @@ TEST_CASE("support::leap second differences follow chrono") {
   REQUIRE(leap - at("2016-12-31T23:59:59.5Z") == Duration::microseconds(500'000));
   REQUIRE(half - leap == Duration::microseconds(500'000));
   REQUIRE(leap - half == Duration::microseconds(-500'000));
-  // Within a day the leap second counts as a second of its own; across midnight it does not.
+  // A leap second counts as a second of its own against an instant whose time of day is later,
+  // whatever the date; against an earlier time of day, early the next day included, it does not.
   REQUIRE(at("2016-12-31T12:35:00Z") - at("2016-12-31T12:34:60Z") == Duration::seconds(1));
   REQUIRE(at("2016-12-31T12:34:60Z") - at("2016-12-31T12:35:00Z") == Duration::seconds(-1));
   REQUIRE(leap - at("2016-12-31T12:34:60Z") == Duration::seconds(41'101));

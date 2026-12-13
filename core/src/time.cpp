@@ -492,7 +492,8 @@ std::optional<Timestamp> Timestamp::checked_add_signed(Duration rhs) const {
 }
 
 // `NaiveDateTime::signed_duration_since`: the days between the dates, plus the time between the
-// times of day, counting a leap second in either operand when the other is earlier that day.
+// times of day. A leap second in either operand counts as a second of its own only when the other
+// operand's time of day falls in a later second; the dates play no part in that.
 Duration Timestamp::signed_duration_since(Timestamp rhs) const {
   const std::int64_t date_secs = (std::int64_t{days_} - rhs.days_) * kSecondsPerDay;
   std::int64_t secs = std::int64_t{secs_} - rhs.secs_;
