@@ -2,11 +2,14 @@
 #pragma once
 
 // What `events` and the modules that share its kinds (`cycle`, `types`) need of each other: the
-// four enums, and the serde of the two that travel.
+// four enums, and the serde of the two that travel; `Health` and `PastEvent`, which `cycle` reads.
 
 #include "eros/core/json.hpp"
+#include "eros/core/time.hpp"
 
 #include <cstdint>
+#include <optional>
+#include <string_view>
 
 namespace eros::core {
 
@@ -362,6 +365,24 @@ enum class EventKind : std::uint8_t {
   // accepts the user's `custom_together` (spec 2026-11-26 §8). The row's
   // `message_id` is the user's message, which holds the text.
   CustomTogether,
+};
+
+// How the persona's body fares (§4): it scales the `body` category.
+enum class Health : std::uint8_t { Weak, Normal, Strong };
+
+// `Default`: `Normal`, not the first enumerator.
+[[nodiscard]] constexpr Health Health_default() { return Health::Normal; }
+
+// `art_metadata.health`; nullopt for any other value.
+std::optional<Health> Health_parse(std::string_view s);
+
+// An event that already happened (or is under way).
+struct PastEvent {
+  EventKind kind;
+  Timestamp started_at;
+  Timestamp ends_at;
+
+  bool operator==(const PastEvent&) const = default;
 };
 
 void to_json(Json& j, EventCategory value);

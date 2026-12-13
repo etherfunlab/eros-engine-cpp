@@ -4,9 +4,11 @@
 // Life events: what may happen in the persona's day, and which one does (spec
 // 2026-10-15-life-events-v2-design.md §3–§5).
 
+#include "eros/core/cycle.hpp"
 #include "eros/core/events_fwd.hpp"
 #include "eros/core/json.hpp"
 #include "eros/core/needs.hpp"
+#include "eros/core/time.hpp"
 #include "eros/core/types_fwd.hpp"
 
 #include <array>
@@ -321,15 +323,6 @@ bool may_be_offline(EventKind self);
 // A scare that turns out to be nothing once it ends (spec
 // 2026-10-16-life-events-offline-and-scares-design.md §5).
 bool is_false_alarm(EventKind self);
-
-// How the persona's body fares (§4): it scales the `body` category.
-enum class Health : std::uint8_t { Weak, Normal, Strong };
-
-// `Default`: `Normal`, not the first enumerator.
-[[nodiscard]] constexpr Health Health_default() { return Health::Normal; }
-
-// `art_metadata.health`; nullopt for any other value.
-std::optional<Health> Health_parse(std::string_view s);
 
 // The world a persona lives in, `art_metadata.setting` (spec
 // 2026-11-08-strip-and-world-setting-design.md §4; spec 2026-12-09-card-v1-6-1-design.md
@@ -1045,5 +1038,84 @@ bool is_offline(EventKind self, const PersonaTraits& persona);
 // give-items-and-two-life-events-design.md §5.1). A `Setting` converts to
 // the `Worlds` of that one world.
 bool fits(EventKind self, const Worlds& worlds);
+
+// What a draw reads. It borrows: `persona`, `history` and `allowed` outlive the draw.
+struct DrawInput {
+  Timestamp now;
+  // The month (1–12) of `now` on her clock: `snowing` is drawn only in
+  // December, January and February (spec 2026-12-08-card-v1-5-persona-keys-
+  // weather-rides-and-coat-design.md §4), and never with `always_raining`
+  // among her worlds (spec 2026-12-10-one-pass-over-the-worlds-the-nature-
+  // class-world-rules-four-give-items-and-two-life-events-design.md §5.4).
+  std::uint32_t month;
+  // The persona's needs carried to now; nullopt without a rating.
+  std::optional<Needs> needs;
+  std::uint8_t intimacy_rung;
+  const PersonaTraits* persona;
+  // The instance's events, at least `lookback()` back.
+  std::span<const PastEvent> history;
+  // The kinds the caller allows.
+  std::span<const EventKind> allowed;
+  // Whether the instance has a row of any kind in `EventKind_SEX`, ever
+  // (not bounded by `lookback()`).
+  bool ever_had_sex;
+  // Whether the session's scopes are romance-compatible
+  // (`romance_compatible`): the gate on `strip`.
+  bool romance_compatible;
+  // The newest `period` and `period_scare` rows started at or before
+  // `now`, however old (spec 2026-11-24-period-cycle-design.md §5);
+  // `CycleRows{}` for a persona with no period.
+  CycleRows cycle;
+};
+
+// Three uniform draws in [0, 1): one per stage, one for the length.
+struct Rolls {
+  double category;
+  double kind;
+  double duration;
+
+  bool operator==(const Rolls&) const = default;
+};
+
+// The kind drawn and how long it lasts.
+struct Drawn {
+  EventKind kind;
+  Duration lasts;
+
+  bool operator==(const Drawn&) const = default;
+};
+
+// The kind drawn, or nullopt (§5). Her cycle (spec
+// 2026-11-24-period-cycle-design.md §5–§7) enters as `input.cycle`: a
+// period under way keeps backgrounds out and the false alarms ruled out as
+// a `period` background does, `period` is drawn only without an anchor and
+// `period_scare` only in the days before her next period is due.
+std::optional<Drawn> draw(const DrawInput& input, Rolls rolls);
+
+// How long `kind` lasts for a uniform `roll` in [0, 1). The table only
+// bounds `period` and `period_scare` (for `lookback()`); `draw` sets their
+// length from the cycle.
+Duration lasts(EventKind kind, double roll);
+
+// How far back a draw, and every under-way read, looks: the longest of all
+// cooldowns and all maximum durations.
+Duration lookback();
+
+// The kinds whose category is a background, in draw order.
+std::vector<EventKind> background_kinds();
+
+// The kinds that take this persona offline: the drawn ones that
+// `is_offline`, and `taking_space`, which is written directly and never
+// drawn. What a query over stored events asks for.
+std::vector<EventKind> offline_kinds(const PersonaTraits& persona);
+
+// Whether a drawn kind is told in a message when it starts (spec
+// 2026-10-16-life-events-offline-and-scares-design.md §3.5): every kind that
+// is not offline; `busy` and `in_battle` from rung 2, so she says she will be
+// away only to someone she is close to, and so does a female persona's
+// `out_shopping` (spec 2026-10-19-life-events-shopping-gatherings-and-ask-for-
+// space-design.md §2.1); never `asleep`, `away_from_phone`, a gathering, or
+// the placed kinds (`EventKind_SPECIAL`).
+bool is_told(EventKind kind, std::uint8_t rung, const PersonaTraits& persona);
 
 } // namespace eros::core

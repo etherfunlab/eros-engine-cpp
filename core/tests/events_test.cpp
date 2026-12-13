@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
+#include "eros/core/cycle.hpp"
 #include "eros/core/events.hpp"
 #include "eros/core/events_fwd.hpp"
 #include "eros/core/json.hpp"
+#include "eros/core/time.hpp"
 
 #include "events_internal.hpp"
 
@@ -9,6 +11,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -65,7 +68,12 @@ std::vector<EventKind> sorted_by_name(std::vector<EventKind> kinds) {
 // `a.into_iter().chain(b)...`.
 template <class... Ranges> std::vector<EventKind> chain(const Ranges&... ranges) {
   std::vector<EventKind> kinds;
-  (kinds.insert(kinds.end(), std::ranges::begin(ranges), std::ranges::end(ranges)), ...);
+  const auto append = [&kinds](const auto& range) {
+    for (const EventKind k : range) {
+      kinds.push_back(k);
+    }
+  };
+  (append(ranges), ...);
   return kinds;
 }
 
@@ -330,6 +338,182 @@ constexpr std::array<EventKind, 28> MODERN_ONLY{
 // Spec 2026-11-19-vehicles-actions-species-design.md §3; spec
 // 2026-12-08-card-v1-5-persona-keys-weather-rides-and-coat-design.md §5.
 constexpr std::array<EventKind, 3> FANTASY_ONLY{OnTheRoad, OnACarriage, FightingTogether};
+
+Timestamp now() {
+  using namespace std::chrono;
+  return sys_days{2026y / 10 / 15} + 12h;
+}
+
+// `now().month()`.
+std::uint32_t month_of(Timestamp at) {
+  using namespace std::chrono;
+  return static_cast<std::uint32_t>(static_cast<unsigned>(year_month_day{floor<days>(at)}.month()));
+}
+
+PastEvent past(EventKind kind, int started_hours_ago, int lasts_hours) {
+  const Timestamp started_at = now() - std::chrono::hours(started_hours_ago);
+  return PastEvent{
+      .kind = kind,
+      .started_at = started_at,
+      .ends_at = started_at + std::chrono::hours(lasts_hours),
+  };
+}
+
+Rolls rolls(double category, double kind) {
+  return Rolls{.category = category, .kind = kind, .duration = 0.0};
+}
+
+std::optional<Needs> needs(NeedLevel emotional) {
+  return Needs{
+      .social = NeedLevel::Mid,
+      .emotional = emotional,
+      .outing = NeedLevel::Mid,
+      .indulgence = NeedLevel::Mid,
+  };
+}
+
+// `.map(|d| d.kind)`.
+std::optional<EventKind> drawn_kind(const std::optional<Drawn>& drawn) {
+  if (!drawn) {
+    return std::nullopt;
+  }
+  return drawn->kind;
+}
+
+std::optional<EventKind> pick_with(const PersonaTraits& persona, std::optional<Needs> needs,
+                                   std::uint8_t rung, std::span<const PastEvent> history,
+                                   std::span<const EventKind> allowed, Rolls r) {
+  return drawn_kind(draw(
+      DrawInput{
+          .now = now(),
+          .month = month_of(now()),
+          .needs = needs,
+          .intimacy_rung = rung,
+          .persona = &persona,
+          .history = history,
+          .allowed = allowed,
+          .ever_had_sex = false,
+          .romance_compatible = false,
+          .cycle = CycleRows(),
+      },
+      r));
+}
+
+// A female persona at rung 3 without needs: every gate open.
+std::optional<EventKind> pick(std::span<const PastEvent> history,
+                              std::span<const EventKind> allowed, Rolls r) {
+  return pick_with(female(), std::nullopt, 3, history, allowed, r);
+}
+
+// A draw for `persona` with no needs, handed the cycle rows.
+std::optional<Drawn> draw_cycle(const PersonaTraits& persona, const CycleRows& cycle,
+                                std::span<const PastEvent> history,
+                                std::span<const EventKind> allowed, std::uint8_t rung, Rolls r) {
+  return draw(
+      DrawInput{
+          .now = now(),
+          .month = month_of(now()),
+          .needs = std::nullopt,
+          .intimacy_rung = rung,
+          .persona = &persona,
+          .history = history,
+          .allowed = allowed,
+          .ever_had_sex = false,
+          .romance_compatible = false,
+          .cycle = cycle,
+      },
+      r);
+}
+
+// The anchor row: a three-day `period` that started `hours_ago`.
+PastEvent anchor(int hours_ago) { return past(Period, hours_ago, 72); }
+
+// An anchor whose next due moment is `now() + 24h`: inside the scare window.
+PastEvent due_tomorrow() { return anchor(27 * 24); }
+
+// An anchor whose period 1 started an hour ago: a derived period is under way.
+PastEvent on_period() { return anchor((28 * 24) + 1); }
+
+// The cycle rows of an instance whose only row is `anchor`.
+CycleRows cycle_of(const PastEvent& anchor) {
+  return CycleRows{.period = anchor, .scare = std::nullopt};
+}
+
+// The kinds added after the v2 kinds; tests pinned to the weights of those draw from `earlier()`.
+constexpr std::array<EventKind, 62> ADDED{
+    WatchingTv,
+    ListeningToRadio,
+    ReadingNewspaper,
+    WantToPlayWater,
+    WantToSwim,
+    FlashOfInspiration,
+    Creating,
+    Thundering,
+    DoingMakeup,
+    ChangingClothes,
+    Raining,
+    Snowing,
+    OnATaxi,
+    OnACarriage,
+    UsingToilet,
+    OnABoat,
+    OnACruise,
+    OnABus,
+    OnATrain,
+    OnAPlane,
+    Driving,
+    MissedRide,
+    GotLost,
+    Drinking,
+    Smoking,
+    SmokingWeed,
+    JustHaveSex,
+    Masturbating,
+    BirdEncounter,
+    ExWantsBack,
+    WantToQuitJob,
+    PonderingLife,
+    Streaking,
+    WantToSeeSea,
+    WantHotSpring,
+    WantSauna,
+    PeriodScare,
+    PregnancyScare,
+    Busy,
+    InBattle,
+    Asleep,
+    GotBumped,
+    WantQuarrel,
+    WantQuarrelStranger,
+    WantQuarrelSuperior,
+    WantQuarrelClient,
+    ScoldedByStranger,
+    ScoldedBySuperior,
+    ScoldedByClient,
+    SawBag,
+    SawClothes,
+    OutShopping,
+    BrosGathering,
+    SisGathering,
+    AdmiringScenery,
+    AdmiringArt,
+    TakingSelfie,
+    OnTheRoad,
+    WatchingShow,
+    HavingSex,
+    WantToGoOut,
+    WantToGoHome,
+};
+
+std::vector<EventKind> earlier() {
+  std::vector<EventKind> kinds;
+  for (const EventKind k : EventKind_ALL) {
+    if (!std::ranges::contains(ADDED, k)) {
+      kinds.push_back(k);
+    }
+  }
+  return kinds;
+}
 
 template <class T> Json to_value(const T& value) { return Json(value); }
 
@@ -2446,6 +2630,573 @@ TEST_CASE("events::television_radio_and_newspapers_follow_the_world_table") {
     REQUIRE(fits(k, worlds_of({S::Technocracy})));
     REQUIRE(!fits(k, worlds_of({S::Shang, S::Technocracy})));
     REQUIRE(fits(k, worlds_of({S::Shang, S::Modern})));
+  }
+}
+
+TEST_CASE("events::nothing_is_drawn_while_a_foreground_event_is_under_way") {
+  const std::array h{past(TempWork, 1, 4)};
+  REQUIRE(pick(h, EventKind_ALL, rolls(0.99, 0.5)) == std::nullopt);
+  REQUIRE(pick(h, EventKind_ALL, rolls(0.0, 0.0)) == std::nullopt);
+}
+
+TEST_CASE("events::a_background_keeps_backgrounds_out_and_lets_incidents_in") {
+  const std::array h{past(LongTrip, 24, 96)};
+  for (int i = 0; i <= 20; ++i) {
+    const double r = static_cast<double>(i) / 20.0;
+    const EventKind k = unwrap(pick(h, EventKind_ALL, rolls(r, 0.5)));
+    REQUIRE(!is_background(k));
+  }
+  REQUIRE(pick(h, std::array{Sick, BusinessTrip}, rolls(0.5, 0.5)) == std::nullopt);
+}
+
+TEST_CASE("events::hospital_and_surgery_rule_out_the_outdoor_incidents") {
+  const auto outdoor = std::to_array<EventKind>({
+      TempWork,
+      PoliceEncounter,
+      AnimalEncounter,
+      HitStranger,
+      HitSuperior,
+      HitClient,
+      GotHitByStranger,
+      GotHitBySuperior,
+      GotHitByClient,
+      WantQuarrelStranger,
+      ScoldedByStranger,
+      WorkingOut,
+      GotBumped,
+  });
+  for (const EventKind bg : {Hospitalized, PostSurgery}) {
+    const std::array h{past(bg, 1, 72)};
+    REQUIRE(pick(h, outdoor, rolls(0.0, 0.0)) == std::nullopt);
+    REQUIRE(pick(h, std::array{Reading}, rolls(0.0, 0.0)) == Reading);
+  }
+  const auto allowed = std::to_array<EventKind>({
+      Showering,
+      Bathing,
+      WantQuarrel,
+      WantQuarrelSuperior,
+      WantQuarrelClient,
+      ScoldedBySuperior,
+      ScoldedByClient,
+  });
+  for (const EventKind bg : {Hospitalized, PostSurgery}) {
+    const std::array h{past(bg, 1, 72)};
+    for (const EventKind k : allowed) {
+      REQUIRE(pick(h, std::array{k}, rolls(0.0, 0.0)) == k);
+    }
+  }
+  for (const EventKind bg : {Sick, Period, BusinessTrip, ShortTrip, LongTrip, HometownVisit}) {
+    const std::array h{past(bg, 1, 48)};
+    for (const EventKind k : outdoor) {
+      REQUIRE(pick(h, std::array{k}, rolls(0.0, 0.0)) == k);
+    }
+  }
+}
+
+TEST_CASE("events::a_kind_is_eligible_again_exactly_one_cooldown_after_it_started") {
+  const std::array only{Reading};
+  PastEvent cooling_row = past(Reading, 12, 2);
+  cooling_row.started_at = now() - std::chrono::hours(12) + std::chrono::seconds(1);
+  const std::array cooling{cooling_row};
+  REQUIRE(pick(cooling, only, rolls(0.0, 0.0)) == std::nullopt);
+  const std::array ready{past(Reading, 12, 2)};
+  REQUIRE(pick(ready, only, rolls(0.0, 0.0)) == Reading);
+}
+
+TEST_CASE("events::a_trip_starts_at_most_once_a_week_across_its_kinds") {
+  const auto week = std::chrono::hours(7 * 24);
+  const auto trip = [](Timestamp started_at) {
+    return PastEvent{
+        .kind = BusinessTrip,
+        .started_at = started_at,
+        .ends_at = started_at + std::chrono::hours(24),
+    };
+  };
+  const std::array only{ShortTrip};
+  const std::array cooling{trip(now() - week + std::chrono::seconds(1))};
+  REQUIRE(pick(cooling, only, rolls(0.0, 0.0)) == std::nullopt);
+  const std::array ready{trip(now() - week)};
+  REQUIRE(pick(ready, only, rolls(0.0, 0.0)) == ShortTrip);
+}
+
+TEST_CASE("events::a_body_state_starts_at_most_once_a_fortnight") {
+  const auto fortnight = std::chrono::hours(14 * 24);
+  const auto sick = [](Timestamp started_at) {
+    return PastEvent{
+        .kind = Sick,
+        .started_at = started_at,
+        .ends_at = started_at + std::chrono::hours(24),
+    };
+  };
+  const std::array only{Hospitalized};
+  const std::array cooling{sick(now() - fortnight + std::chrono::seconds(1))};
+  REQUIRE(pick(cooling, only, rolls(0.0, 0.0)) == std::nullopt);
+  const std::array ready{sick(now() - fortnight)};
+  REQUIRE(pick(ready, only, rolls(0.0, 0.0)) == Hospitalized);
+}
+
+TEST_CASE("events::the_gates") {
+  const PersonaTraits none{};
+  for (const EventKind k : {ExMessage, Breakup}) {
+    REQUIRE(pick_with(none, std::nullopt, 1, {}, std::array{k}, rolls(0.0, 0.0)) == std::nullopt);
+    REQUIRE(pick_with(none, std::nullopt, 2, {}, std::array{k}, rolls(0.0, 0.0)) == k);
+  }
+  const std::array desire{SuddenDesire};
+  REQUIRE(pick_with(none, std::nullopt, 2, {}, desire, rolls(0.0, 0.0)) == std::nullopt);
+  REQUIRE(pick_with(none, std::nullopt, 3, {}, desire, rolls(0.0, 0.0)) == SuddenDesire);
+  const std::array period{Period};
+  REQUIRE(pick_with(none, std::nullopt, 3, {}, period, rolls(0.0, 0.0)) == std::nullopt);
+  REQUIRE(pick_with(female(), std::nullopt, 3, {}, period, rolls(0.0, 0.0)) == Period);
+}
+
+TEST_CASE("events::a_category_without_an_eligible_kind_takes_no_part") {
+  // A category roll of 0 would land on `short` if it took part.
+  REQUIRE(pick({}, std::array{Reading}, rolls(0.0, 0.0)) == Reading);
+  const PersonaTraits none{};
+  REQUIRE(pick_with(none, std::nullopt, 2, {}, std::array{SuddenDesire, Reading},
+                    rolls(0.0, 0.0)) == Reading);
+}
+
+TEST_CASE("events::health_scales_the_body_category") {
+  const std::array allowed{Reading, Sick};
+  const auto with = [](Health health) { return PersonaTraits{.health = health}; };
+  // mid 4 : body 0.5 (4.5) — 0.85 -> 3.825 < 4 -> mid; 0.92 -> 4.14 -> body.
+  REQUIRE(pick_with(with(Health::Normal), std::nullopt, 3, {}, allowed, rolls(0.85, 0.0)) ==
+          Reading);
+  REQUIRE(pick_with(with(Health::Normal), std::nullopt, 3, {}, allowed, rolls(0.92, 0.0)) == Sick);
+  // weak: body 1 (5) — 0.85 -> 4.25 -> body.
+  REQUIRE(pick_with(with(Health::Weak), std::nullopt, 3, {}, allowed, rolls(0.85, 0.0)) == Sick);
+  // strong: body 0.25 (4.25) — 0.92 -> 3.91 -> mid.
+  REQUIRE(pick_with(with(Health::Strong), std::nullopt, 3, {}, allowed, rolls(0.92, 0.0)) ==
+          Reading);
+}
+
+TEST_CASE("events::prefer_trip_scales_the_trip_category") {
+  const std::array allowed{Reading, BusinessTrip};
+  // mid 4 : trip 0.5 — 0.85 -> 3.825 -> mid; trip x3 = 1.5 (5.5) — 4.675 -> trip.
+  REQUIRE(pick_with(PersonaTraits{}, std::nullopt, 3, {}, allowed, rolls(0.85, 0.0)) == Reading);
+  const PersonaTraits traveller{.prefer_trip = true};
+  REQUIRE(pick_with(traveller, std::nullopt, 3, {}, allowed, rolls(0.85, 0.0)) == BusinessTrip);
+}
+
+TEST_CASE("events::prefer_events_scales_mid_kinds_only") {
+  const std::array allowed{Reading, Gaming};
+  // reading 2 : gaming 2 — kind roll 0.4 -> 1.6 -> reading.
+  REQUIRE(pick({}, allowed, rolls(0.0, 0.4)) == Reading);
+  // gaming x3: 2 : 6 — 0.4 -> 3.2 >= 2 -> gaming.
+  PersonaTraits gamer = female();
+  gamer.prefer_events = {Gaming};
+  REQUIRE(pick_with(gamer, std::nullopt, 3, {}, allowed, rolls(0.0, 0.4)) == Gaming);
+  // A body kind in the list weighs nothing: sick 3 : period 3 — 0.6 -> period.
+  PersonaTraits listed_sick = female();
+  listed_sick.prefer_events = {Sick};
+  REQUIRE(pick_with(listed_sick, std::nullopt, 3, {}, std::array{Sick, Period}, rolls(0.0, 0.6)) ==
+          Period);
+}
+
+TEST_CASE("events::needs_scale_kinds_within_their_category") {
+  constexpr NeedLevel High = NeedLevel::High;
+  using Case = std::tuple<std::vector<EventKind>, std::optional<Needs>, double, EventKind>;
+  const auto cases = std::to_array<Case>({
+      // temp_work 3 : ex 1 — 0.6 -> 2.4 -> temp_work.
+      {{ExMessage, TempWork}, std::nullopt, 0.6, TempWork},
+      // emotional high: 3 : 3 — 0.6 -> 3.6 -> ex.
+      {{ExMessage, TempWork}, needs(High), 0.6, ExMessage},
+      // police 1 : animal 3 — 0.2 -> 0.8 -> police.
+      {{PoliceEncounter, AnimalEncounter}, std::nullopt, 0.2, PoliceEncounter},
+      // emotional high: 1 : 6 — 0.2 -> 1.4 -> animal.
+      {{PoliceEncounter, AnimalEncounter}, needs(High), 0.2, AnimalEncounter},
+      // unwell 1 : irritable 1 — 0.6 -> 1.2 -> irritable.
+      {{Unwell, Irritable}, std::nullopt, 0.6, Irritable},
+      // 1 : 1 — 0.4 -> 0.8 -> unwell.
+      {{Unwell, Irritable}, std::nullopt, 0.4, Unwell},
+      // emotional high: 1 : 2 — 0.4 -> 1.2 -> irritable.
+      {{Unwell, Irritable}, needs(High), 0.4, Irritable},
+      // temp_work 3 : reading 2 — 0.3 -> 1.5 -> temp_work.
+      {{TempWork, Reading}, std::nullopt, 0.3, TempWork},
+      // working_out 2 : reading 2 — 0.4 -> 1.6 -> working_out.
+      {{WorkingOut, Reading}, std::nullopt, 0.4, WorkingOut},
+      // sick 3 : hospitalized 0.5 — 0.9 -> 3.15 -> hospitalized.
+      {{Sick, Hospitalized}, std::nullopt, 0.9, Hospitalized},
+      // showering 2 : selfie 2 — 0.6 -> 2.4 -> selfie.
+      {{Showering, TakingSelfie}, std::nullopt, 0.6, TakingSelfie},
+      // police 1 : bathing 1 — 0.6 -> 1.2 -> bathing.
+      {{PoliceEncounter, Bathing}, std::nullopt, 0.6, Bathing},
+  });
+  for (const auto& [allowed, n, roll, want] : cases) {
+    REQUIRE(pick_with(female(), n, 3, {}, allowed, rolls(0.0, roll)) == want);
+  }
+}
+
+// Every kind in `earlier()`, rung 3, a female persona, no needs: categories short 5, mid 4, body
+// 0.5, trip 0.5 (10); within short police 1, animal 3, the three hits 1/6 each, desire 2,
+// showering 2, bathing 1 (9.5); on_the_way needs a trip.
+TEST_CASE("events::the_stages_pick_by_cumulative_weight") {
+  const std::vector<EventKind> allowed = earlier();
+  const auto at = [&allowed](double c, double k) { return unwrap(pick({}, allowed, rolls(c, k))); };
+  REQUIRE(at(0.0, 0.0) == PoliceEncounter);
+  REQUIRE(category(at(0.5 - E, 0.0)) == EventCategory::Short);
+  REQUIRE(at(0.5 + E, 0.0) == TempWork);
+  REQUIRE(category(at(0.9 - E, 0.0)) == EventCategory::Mid);
+  REQUIRE(at(0.9 + E, 0.0) == Sick);
+  REQUIRE(category(at(0.95 - E, 0.0)) == EventCategory::Body);
+  REQUIRE(at(0.95 + E, 0.0) == BusinessTrip);
+  REQUIRE(at(1.0, 1.0) == HometownVisit);
+  const auto b = [](double w) { return w / 9.5; };
+  REQUIRE(at(0.0, b(1.0) - E) == PoliceEncounter);
+  REQUIRE(at(0.0, b(1.0) + E) == AnimalEncounter);
+  REQUIRE(at(0.0, b(4.0) - E) == AnimalEncounter);
+  REQUIRE(at(0.0, b(4.0) + E) == HitStranger);
+  REQUIRE(at(0.0, b(4.0 + (1.0 / 6.0)) - E) == HitStranger);
+  REQUIRE(at(0.0, b(4.0 + (1.0 / 6.0)) + E) == HitSuperior);
+  REQUIRE(at(0.0, b(4.0 + (2.0 / 6.0)) - E) == HitSuperior);
+  REQUIRE(at(0.0, b(4.0 + (2.0 / 6.0)) + E) == HitClient);
+  REQUIRE(at(0.0, b(4.5) - E) == HitClient);
+  REQUIRE(at(0.0, b(4.5) + E) == SuddenDesire);
+  REQUIRE(at(0.0, b(6.5) - E) == SuddenDesire);
+  REQUIRE(at(0.0, b(6.5) + E) == Showering);
+  REQUIRE(at(0.0, b(8.5) + E) == Bathing);
+  REQUIRE(at(0.0, 1.0) == Bathing);
+}
+
+TEST_CASE("events::fixed_and_ranged_durations") {
+  const PersonaTraits persona = female();
+  const auto lasts = [&persona](EventKind kind, double duration) {
+    const std::array allowed{kind};
+    return unwrap(draw(
+                      DrawInput{
+                          .now = now(),
+                          .month = month_of(now()),
+                          .needs = std::nullopt,
+                          .intimacy_rung = 3,
+                          .persona = &persona,
+                          .history = {},
+                          .allowed = allowed,
+                          .ever_had_sex = false,
+                          .romance_compatible = false,
+                          .cycle = CycleRows(),
+                      },
+                      Rolls{.category = 0.0, .kind = 0.0, .duration = duration}))
+        .lasts;
+  };
+  REQUIRE(lasts(PoliceEncounter, 0.0) == std::chrono::minutes(30));
+  REQUIRE(lasts(PoliceEncounter, 0.99) == std::chrono::minutes(30));
+  REQUIRE(lasts(TempWork, 0.7) == std::chrono::hours(4));
+  REQUIRE(lasts(WorkingOut, 0.49) == std::chrono::hours(1));
+  REQUIRE(lasts(WorkingOut, 0.5) == std::chrono::hours(2));
+  REQUIRE(lasts(BusinessTrip, 0.5) == std::chrono::hours(24));
+  REQUIRE(lasts(LongTrip, 0.0) == std::chrono::hours(72));
+  REQUIRE(lasts(LongTrip, 1.0 - E) == std::chrono::hours(168));
+  REQUIRE(lasts(LongTrip, 1.0) == std::chrono::hours(168));
+  REQUIRE(lasts(Showering, 0.9) == std::chrono::minutes(30));
+}
+
+TEST_CASE("events::lookback_and_background_kinds") {
+  REQUIRE(lookback() == std::chrono::hours(90 * 24));
+  REQUIRE(background_kinds() == std::vector<EventKind>{
+                                    Sick,
+                                    Period,
+                                    Hospitalized,
+                                    PostSurgery,
+                                    BusinessTrip,
+                                    ShortTrip,
+                                    LongTrip,
+                                    HometownVisit,
+                                    TravelingTogether,
+                                });
+}
+
+TEST_CASE("events::the_false_alarm_gates") {
+  const PersonaTraits male{};
+  const auto gates = std::to_array<std::pair<EventKind, std::uint8_t>>({
+      {PeriodScare, 2},
+      {PregnancyScare, 3},
+  });
+  for (const auto& [k, min_rung] : gates) {
+    // A late-period scare is drawn only in the days before her period is due.
+    const CycleRows cycle = k == PeriodScare ? cycle_of(due_tomorrow()) : CycleRows();
+    const auto kind = [&cycle, k](const PersonaTraits& p, std::uint8_t rung) {
+      return drawn_kind(draw_cycle(p, cycle, {}, std::array{k}, rung, rolls(0.0, 0.0)));
+    };
+    REQUIRE(kind(female(), static_cast<std::uint8_t>(min_rung - 1)) == std::nullopt);
+    REQUIRE(kind(female(), min_rung) == k);
+    REQUIRE(kind(male, 3) == std::nullopt);
+  }
+}
+
+TEST_CASE("events::a_period_rules_the_false_alarms_out") {
+  // The anchor row under way is her period: it is in the cycle rows and in the history, as the
+  // server reads it.
+  const PastEvent period = past(Period, 24, 96);
+  const std::array h{period};
+  const auto kind = [](const CycleRows& cycle, std::span<const PastEvent> history, EventKind k) {
+    return drawn_kind(draw_cycle(female(), cycle, history, std::array{k}, 3, rolls(0.0, 0.0)));
+  };
+  for (const EventKind k : {PeriodScare, PregnancyScare}) {
+    REQUIRE(kind(cycle_of(period), h, k) == std::nullopt);
+  }
+  // An incident is still drawn.
+  REQUIRE(kind(cycle_of(period), h, Reading) == Reading);
+  const std::array trip{past(BusinessTrip, 2, 24)};
+  REQUIRE(kind(cycle_of(due_tomorrow()), trip, PeriodScare) == PeriodScare);
+}
+
+// Spec 2026-11-24-period-cycle-design.md §5.
+TEST_CASE("events::period_is_drawn_once") {
+  // No anchor: drawn, and it lasts by health.
+  const auto by_health = std::to_array<std::pair<Health, int>>({
+      {Health::Strong, 1},
+      {Health::Normal, 3},
+      {Health::Weak, 5},
+  });
+  for (const auto& [health, days] : by_health) {
+    PersonaTraits persona = female();
+    persona.health = health;
+    const Drawn d =
+        unwrap(draw_cycle(persona, CycleRows(), {}, std::array{Period}, 3, rolls(0.0, 0.0)));
+    REQUIRE(d.kind == Period);
+    REQUIRE(d.lasts == std::chrono::days(days));
+  }
+  // With an anchor, however old: never again.
+  const CycleRows rows = cycle_of(anchor(400 * 24));
+  REQUIRE(draw_cycle(female(), rows, {}, std::array{Period}, 3, rolls(0.0, 0.0)) == std::nullopt);
+}
+
+// Spec 2026-11-24-period-cycle-design.md §6.
+TEST_CASE("events::a_scare_is_drawn_only_in_the_three_days_before_her_period") {
+  const auto scare = [](const CycleRows& rows, const PersonaTraits& persona, std::uint8_t rung,
+                        double duration) {
+    return draw_cycle(persona, rows, {}, std::array{PeriodScare}, rung,
+                      Rolls{.category = 0.0, .kind = 0.0, .duration = duration});
+  };
+  const CycleRows due = cycle_of(due_tomorrow());
+  Drawn d = unwrap(scare(due, female(), 2, 0.0));
+  REQUIRE(d.kind == PeriodScare);
+  REQUIRE(d.lasts == std::chrono::hours(24 + 24));
+  d = unwrap(scare(due, female(), 2, 0.99));
+  REQUIRE(d.lasts == std::chrono::hours(24 + 72));
+  // Mid-cycle.
+  REQUIRE(scare(cycle_of(anchor(10 * 24)), female(), 2, 0.0) == std::nullopt);
+  // No anchor.
+  REQUIRE(scare(CycleRows(), female(), 2, 0.0) == std::nullopt);
+  // The rung gate.
+  REQUIRE(scare(due, female(), 1, 0.0) == std::nullopt);
+  PersonaTraits no_trait = female();
+  no_trait.period = false;
+  REQUIRE(scare(due, no_trait, 2, 0.0) == std::nullopt);
+  // The window opens exactly three days before the due moment.
+  REQUIRE(scare(cycle_of(anchor(25 * 24)), female(), 2, 0.0).has_value());
+  REQUIRE(scare(cycle_of(anchor((25 * 24) - 1)), female(), 2, 0.0) == std::nullopt);
+}
+
+TEST_CASE("events::sex_before_her_period_makes_a_scare_likelier") {
+  // Short, in draw order: animal_encounter 3.0 then period_scare 0.5. A kind roll of 0.7 lands on
+  // the animal (2.45 of 3.5) and, with the scare at 1.5, on the scare (3.15 of 4.5).
+  const CycleRows rows = cycle_of(due_tomorrow());
+  const std::array both{AnimalEncounter, PeriodScare};
+  const auto kind = [&rows, &both](std::span<const PastEvent> h) {
+    return drawn_kind(draw_cycle(female(), rows, h, both, 2, rolls(0.0, 0.7)));
+  };
+  REQUIRE(kind({}) == AnimalEncounter);
+  REQUIRE(kind(std::array{past(JustHaveSex, 24, 1)}) == PeriodScare);
+  REQUIRE(kind(std::array{past(HavingSexTogether, 24, 1)}) == PeriodScare);
+  // Before the window.
+  REQUIRE(kind(std::array{past(JustHaveSex, 5 * 24, 1)}) == AnimalEncounter);
+  // Once, however many: the scare weighs 1.5, not 4.5, so it takes the roll from 3/4.5 on and not
+  // from 3/7.5.
+  const std::array twice{past(JustHaveSex, 24, 1), past(HavingSexTogether, 30, 1)};
+  const auto at = [&rows, &both, &twice](double roll) {
+    return drawn_kind(draw_cycle(female(), rows, twice, both, 2, rolls(0.0, roll)));
+  };
+  REQUIRE(at(0.5) == AnimalEncounter);
+  REQUIRE(at(0.68) == PeriodScare);
+}
+
+// Spec 2026-11-24-period-cycle-design.md §7: a derived period does what a `period` row under way
+// does.
+TEST_CASE("events::a_derived_period_acts_as_a_period_background") {
+  // The anchor row under way, and period 1 derived from an anchor that started 28 days ago; the
+  // history holds the anchor row as the server reads it.
+  const PastEvent row = anchor(24);
+  const PastEvent derived = on_period();
+  const auto cases = std::to_array<std::pair<CycleRows, std::array<PastEvent, 1>>>({
+      {cycle_of(row), {row}},
+      {cycle_of(derived), {derived}},
+  });
+  for (const auto& [rows, history] : cases) {
+    const auto kind = [&rows, &history](EventKind k) {
+      return drawn_kind(draw_cycle(female(), rows, history, std::array{k}, 3, rolls(0.0, 0.0)));
+    };
+    for (const EventKind k : {ShortTrip, Sick}) {
+      REQUIRE(kind(k) == std::nullopt);
+    }
+    REQUIRE(kind(PregnancyScare) == std::nullopt);
+    REQUIRE(kind(AnimalEncounter) == AnimalEncounter);
+  }
+  // No trait, no cycle.
+  PersonaTraits no_trait = female();
+  no_trait.period = false;
+  for (const EventKind k : {ShortTrip, Sick, PregnancyScare}) {
+    REQUIRE(drawn_kind(draw_cycle(no_trait, cycle_of(derived), {}, std::array{k}, 3,
+                                  rolls(0.0, 0.0))) == k);
+  }
+}
+
+TEST_CASE("events::irritable_follows_a_period_for_two_days_after") {
+  // Mid, in draw order: reading 2 then irritable 1.
+  const auto kind = [](const CycleRows& rows, std::span<const PastEvent> history, double roll) {
+    return drawn_kind(
+        draw_cycle(female(), rows, history, std::array{Reading, Irritable}, 3, rolls(0.0, roll)));
+  };
+  // Irritable weighs 3 with a live period: it takes the roll from 2/5.
+  const auto weighs_three = [&kind](const CycleRows& rows, std::span<const PastEvent> history) {
+    return kind(rows, history, 0.39) == Reading && kind(rows, history, 0.41) == Irritable;
+  };
+  // Irritable weighs 1 otherwise: it takes the roll from 2/3.
+  const auto weighs_one = [&kind](const CycleRows& rows, std::span<const PastEvent> history) {
+    return kind(rows, history, 0.65) == Reading && kind(rows, history, 0.68) == Irritable;
+  };
+  REQUIRE(weighs_one(CycleRows(), {}));
+  // The anchor row under way, a derived period under way, and one that ended 24 hours ago.
+  REQUIRE(weighs_three(cycle_of(anchor(24)), {}));
+  REQUIRE(weighs_three(cycle_of(on_period()), {}));
+  REQUIRE(weighs_three(cycle_of(anchor(32 * 24)), {}));
+  // One that ended 72 hours ago.
+  REQUIRE(weighs_one(cycle_of(anchor(34 * 24)), {}));
+  // The anchor row, held in the history and in the cycle rows, is one prior and not two.
+  REQUIRE(weighs_three(cycle_of(anchor(24)), std::array{anchor(24)}));
+  // The multiplier itself: the latest period is one more prior.
+  const std::optional<PastEvent> latest =
+      latest_period(cycle_of(on_period()), Health::Normal, now());
+  REQUIRE(follow_factor(Irritable, {}, latest ? &*latest : nullptr, now()) ==
+          FOLLOW_FACTOR * follow_factor(Irritable, {}, nullptr, now()));
+}
+
+TEST_CASE("events::a_derived_period_does_not_cool_the_body_category") {
+  // Period 1 started five days ago; the anchor row is 33 days old.
+  const CycleRows rows = cycle_of(anchor(33 * 24));
+  REQUIRE(drawn_kind(draw_cycle(female(), rows, {}, std::array{Sick}, 3, rolls(0.0, 0.0))) == Sick);
+}
+
+TEST_CASE("events::a_scare_under_way_stops_nothing") {
+  const PastEvent s = past(PeriodScare, 24, 96);
+  const CycleRows rows{.period = anchor((27 * 24) + 12), .scare = s};
+  const std::array history{s};
+  for (const EventKind k : {AnimalEncounter, ShortTrip}) {
+    REQUIRE(drawn_kind(draw_cycle(female(), rows, history, std::array{k}, 3, rolls(0.0, 0.0))) ==
+            k);
+  }
+  // One per cycle.
+  REQUIRE(draw_cycle(female(), rows, history, std::array{PeriodScare}, 3, rolls(0.0, 0.0)) ==
+          std::nullopt);
+}
+
+TEST_CASE("events::a_scare_waits_for_a_foreground_to_end") {
+  const CycleRows rows = cycle_of(due_tomorrow());
+  REQUIRE(draw_cycle(female(), rows, std::array{past(Reading, 1, 3)}, std::array{PeriodScare}, 2,
+                     rolls(0.0, 0.0)) == std::nullopt);
+}
+
+TEST_CASE("events::hospital_and_surgery_rule_out_a_hard_battle") {
+  for (const EventKind bg : {Hospitalized, PostSurgery}) {
+    REQUIRE(pick(std::array{past(bg, 1, 72)}, std::array{InBattle}, rolls(0.0, 0.0)) ==
+            std::nullopt);
+    REQUIRE(pick(std::array{past(bg, 1, 72)}, std::array{Asleep}, rolls(0.0, 0.0)) == Asleep);
+    REQUIRE(pick(std::array{past(bg, 1, 72)}, std::array{Busy}, rolls(0.0, 0.0)) == Busy);
+  }
+  REQUIRE(pick(std::array{past(Sick, 1, 48)}, std::array{InBattle}, rolls(0.0, 0.0)) == InBattle);
+}
+
+TEST_CASE("events::offline_kinds_share_a_twelve_hour_cooldown") {
+  const auto asleep_at = [](std::int64_t hours_ago) {
+    return PastEvent{
+        .kind = Asleep,
+        .started_at = now() - std::chrono::hours(hours_ago),
+        .ends_at = now() - std::chrono::hours(hours_ago) + std::chrono::hours(1),
+    };
+  };
+  const PastEvent cooling_row{
+      .kind = Asleep,
+      .started_at = now() - std::chrono::hours(12) + std::chrono::seconds(1),
+      .ends_at = now() - std::chrono::hours(11),
+  };
+  const std::array cooling{cooling_row};
+  for (const EventKind k : {Busy, InBattle, AwayFromPhone}) {
+    REQUIRE(pick(cooling, std::array{k}, rolls(0.0, 0.0)) == std::nullopt);
+    REQUIRE(pick(std::array{asleep_at(12)}, std::array{k}, rolls(0.0, 0.0)) == k);
+  }
+  REQUIRE(pick(cooling, std::array{Reading}, rolls(0.0, 0.0)) == Reading);
+}
+
+TEST_CASE("events::offline_false_alarm_and_told") {
+  const PersonaTraits none{};
+  for (const EventKind k : EventKind_ALL) {
+    // `out_shopping` is the one kind whose answer follows the persona.
+    REQUIRE(is_offline(k, none) == (k == AwayFromPhone || k == Busy || k == InBattle ||
+                                    k == Asleep || k == BrosGathering || k == SisGathering ||
+                                    k == HavingSex));
+    REQUIRE(is_false_alarm(k) == (k == PeriodScare || k == PregnancyScare));
+  }
+  REQUIRE(!is_told(Busy, 1, none));
+  REQUIRE(is_told(Busy, 2, none));
+  REQUIRE(!is_told(InBattle, 1, none));
+  REQUIRE(is_told(InBattle, 3, none));
+  REQUIRE(!is_told(Asleep, 3, none));
+  REQUIRE(!is_told(AwayFromPhone, 3, none));
+  REQUIRE(is_told(Reading, 1, none));
+  REQUIRE(is_told(PeriodScare, 2, none));
+  for (const EventKind k : chain(conflict(), std::array{GotBumped})) {
+    REQUIRE(is_told(k, 0, none));
+  }
+}
+
+TEST_CASE("events::the_added_kinds_last") {
+  const PersonaTraits persona = female();
+  const CycleRows cycle = cycle_of(due_tomorrow());
+  const auto lasts = [&persona, &cycle](EventKind kind, double duration) {
+    const std::array allowed{kind};
+    return unwrap(draw(
+                      DrawInput{
+                          .now = now(),
+                          .month = month_of(now()),
+                          .needs = std::nullopt,
+                          .intimacy_rung = 3,
+                          .persona = &persona,
+                          .history = {},
+                          .allowed = allowed,
+                          .ever_had_sex = false,
+                          .romance_compatible = false,
+                          .cycle = cycle,
+                      },
+                      Rolls{.category = 0.0, .kind = 0.0, .duration = duration}))
+        .lasts;
+  };
+  // Due in 24 hours; a duration of 0.5 ends it two days after that.
+  REQUIRE(lasts(PeriodScare, 0.5) == std::chrono::hours(24 + 48));
+  REQUIRE(lasts(PregnancyScare, 0.9) == std::chrono::hours(1));
+  REQUIRE(lasts(Busy, 0.0) == std::chrono::hours(1));
+  REQUIRE(lasts(Busy, 1.0) == std::chrono::hours(3));
+  REQUIRE(lasts(InBattle, 0.0) == std::chrono::hours(2));
+  REQUIRE(lasts(InBattle, 1.0) == std::chrono::hours(4));
+  REQUIRE(lasts(Asleep, 0.0) == std::chrono::hours(1));
+  REQUIRE(lasts(Asleep, 1.0) == std::chrono::hours(4));
+  std::vector<std::pair<EventKind, Duration>> cases{{GotBumped, std::chrono::minutes(30)}};
+  for (const EventKind k : chain(WANT_QUARREL, SCOLDED_BY, HIT)) {
+    cases.emplace_back(k, std::chrono::hours(1));
+  }
+  for (const EventKind k : GOT_HIT_BY) {
+    cases.emplace_back(k, std::chrono::hours(4));
+  }
+  for (const auto& [k, want] : cases) {
+    REQUIRE(lasts(k, 0.0) == want);
+    REQUIRE(lasts(k, 1.0) == want);
+  }
+}
+
+TEST_CASE("events::the_run_ins_have_no_gate") {
+  const PersonaTraits none{};
+  for (const EventKind k : chain(conflict(), std::array{GotBumped})) {
+    REQUIRE(pick_with(none, std::nullopt, 0, {}, std::array{k}, rolls(0.0, 0.0)) == k);
   }
 }
 

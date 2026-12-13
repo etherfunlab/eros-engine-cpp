@@ -132,6 +132,14 @@ double preference_factor(EventKind kind, const PersonaTraits& persona);
 // Whether `prior` makes `kind` likelier while it is live (spec §2.2).
 bool follows(EventKind prior, EventKind kind);
 
+// `FOLLOW_FACTOR` once for every distinct live prior of `kind`: under way
+// at `now`, or ended within `FOLLOW_WINDOW_HOURS` before it. `latest_period`
+// is the period the cycle derives, which has no row in `history` (spec
+// 2026-11-24-period-cycle-design.md §7): one more prior, and the same one as
+// a `period` row of `history` when both are there; nullptr for none.
+double follow_factor(EventKind kind, std::span<const PastEvent> history,
+                     const PastEvent* latest_period, Timestamp now);
+
 // `UNLIKELY_FACTOR` for `having_sex` and `just_have_sex` while she is a virgin, and for
 // `pregnancy_scare` while she has never had sex (spec §3, §4).
 double prior_factor(EventKind kind, const PersonaTraits& persona, bool ever_had_sex);
@@ -197,6 +205,9 @@ double trait_factor(EventKind kind, const PersonaTraits& persona);
 // carriage (spec 2026-12-08-card-v1-5-persona-keys-weather-rides-and-coat-
 // design.md §5).
 std::optional<std::span<const EventKind>> needs_background(EventKind kind);
+
+// The hours a kind can last at most.
+std::int64_t max_hours(const Lasts& lasts);
 
 // Whether a background rules a foreground kind out (spec
 // 2026-10-15-life-events-v2-design.md §3.3; spec 2026-10-16-life-events-

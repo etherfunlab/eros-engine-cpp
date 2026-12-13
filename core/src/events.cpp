@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: MIT
 #include "eros/core/events.hpp"
 
+#include "eros/core/cycle.hpp"
+#include "eros/core/events_fwd.hpp"
+#include "eros/core/numeric.hpp"
+#include "eros/core/time.hpp"
+
 #include "events_internal.hpp"
 
 #include <algorithm>
 #include <array>
+#include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
@@ -13,6 +20,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -197,7 +205,7 @@ struct CategoryRule {
   std::int64_t cooldown_hours;
 };
 
-[[maybe_unused]] CategoryRule category_rule(EventCategory category) {
+CategoryRule category_rule(EventCategory category) {
   switch (category) {
   case EventCategory::Short:
     return CategoryRule{.weight = 5.0, .cooldown_hours = 0};
@@ -216,11 +224,11 @@ constexpr std::uint8_t CONFIDE_MIN_RUNG = 2;
 // The lowest intimacy rung at which she tells of sudden desire.
 constexpr std::uint8_t DESIRE_MIN_RUNG = 3;
 // How long after it ended a prior stays live.
-[[maybe_unused]] constexpr std::int64_t FOLLOW_WINDOW_HOURS = 48;
+constexpr std::int64_t FOLLOW_WINDOW_HOURS = 48;
 // Hours after any offline kind started before any offline kind can start
 // again (spec 2026-10-16-life-events-offline-and-scares-design.md §3.4): it
 // bounds how often she goes silent.
-[[maybe_unused]] constexpr std::int64_t OFFLINE_COOLDOWN_HOURS = 12;
+constexpr std::int64_t OFFLINE_COOLDOWN_HOURS = 12;
 
 } // namespace
 
@@ -2222,7 +2230,7 @@ double indulgence_factor(EventKind kind, const Needs* needs) {
 namespace {
 
 // How the persona's settings scale a category in the first stage.
-[[maybe_unused]] double category_factor(EventCategory category, const PersonaTraits& persona) {
+double category_factor(EventCategory category, const PersonaTraits& persona) {
   switch (category) {
   case EventCategory::Body:
     switch (persona.health) {
@@ -2298,6 +2306,48 @@ bool follows(EventKind prior, EventKind kind) {
          pattern({FlashOfInspiration}, {Creating});
 }
 
+namespace {
+
+// How long after rain ends thunder can still be drawn (spec 2026-12-09-
+// world-classes-six-together-actions-leaf-makeup-thunder-design.md §7).
+constexpr std::int64_t THUNDER_WINDOW_MINUTES = 60;
+
+// Whether rain has just ended: her newest event, of any kind, is `raining`,
+// and it ended no more than `THUNDER_WINDOW_MINUTES` before `now` (§7).
+bool just_rained(std::span<const PastEvent> history, Timestamp now) {
+  // `max_by_key` keeps the last of several equally new events.
+  const PastEvent* newest = nullptr;
+  for (const PastEvent& e : history) {
+    if (newest == nullptr || e.started_at >= newest->started_at) {
+      newest = &e;
+    }
+  }
+  return newest != nullptr && newest->kind == EventKind::Raining && newest->ends_at <= now &&
+         now - newest->ends_at <= std::chrono::minutes(THUNDER_WINDOW_MINUTES);
+}
+
+} // namespace
+
+double follow_factor(EventKind kind, std::span<const PastEvent> history,
+                     const PastEvent* latest_period, Timestamp now) {
+  const Timestamp since = now - std::chrono::hours(FOLLOW_WINDOW_HOURS);
+  std::vector<EventKind> live;
+  const auto push_if_live = [&](const PastEvent& e) {
+    if (e.ends_at > since && follows(e.kind, kind)) {
+      live.push_back(e.kind);
+    }
+  };
+  for (const PastEvent& e : history) {
+    push_if_live(e);
+  }
+  if (latest_period != nullptr) {
+    push_if_live(*latest_period);
+  }
+  std::ranges::sort(live, {}, [](EventKind k) { return as_str(k); });
+  live.erase(std::ranges::unique(live).begin(), live.end());
+  return std::pow(FOLLOW_FACTOR, static_cast<double>(live.size()));
+}
+
 double prior_factor(EventKind kind, const PersonaTraits& persona, bool ever_had_sex) {
   switch (kind) {
   case EventKind::HavingSex:
@@ -2319,10 +2369,29 @@ double prior_factor(EventKind kind, const PersonaTraits& persona, bool ever_had_
 
 namespace {
 
+// Whether `history` holds a kind of `EventKind_SEX` that started at or after `since`.
+bool had_sex_since(std::span<const PastEvent> history, Timestamp since) {
+  return std::ranges::any_of(history, [since](const PastEvent& e) {
+    return std::ranges::contains(EventKind_SEX, e.kind) && e.started_at >= since;
+  });
+}
+
+// `FOLLOW_FACTOR`, once, for `period_scare` when any kind of sex started
+// since `window` opened, the three days before her next period is due (spec
+// 2026-11-24-period-cycle-design.md §6); 1 for every other kind, and without
+// a window.
+double sex_before_period_factor(EventKind kind, std::span<const PastEvent> history,
+                                std::optional<Timestamp> window) {
+  if (window && kind == EventKind::PeriodScare && had_sex_since(history, *window)) {
+    return FOLLOW_FACTOR;
+  }
+  return 1.0;
+}
+
 // How `homesick` steers a trip within its category (spec §5): home three
 // times or a third as likely, and leisure trips a third as likely for a
 // persona whose home is her base. `business_trip` is work and untouched.
-[[maybe_unused]] double homesick_factor(EventKind kind, const PersonaTraits& persona) {
+double homesick_factor(EventKind kind, const PersonaTraits& persona) {
   using enum EventKind;
   if (kind == HometownVisit && persona.homesick == true) {
     return PREFERENCE_FACTOR;
@@ -2565,6 +2634,256 @@ bool rules_out(EventKind background, EventKind kind) {
   default:
     return false;
   }
+}
+
+namespace {
+
+// One entry by cumulative weight; a roll of exactly 1.0 (or float residue)
+// lands on the last entry.
+template <class T>
+std::optional<T> pick(std::span<const std::pair<T, double>> weighted, double roll) {
+  double total = 0.0;
+  for (const auto& entry : weighted) {
+    total += entry.second;
+  }
+  if (total <= 0.0) {
+    return std::nullopt;
+  }
+  double target = std::clamp(roll, 0.0, 1.0) * total;
+  for (const auto& [item, weight] : weighted) {
+    if (target < weight) {
+      return item;
+    }
+    target -= weight;
+  }
+  return weighted.back().first;
+}
+
+} // namespace
+
+std::optional<Drawn> draw(const DrawInput& input, Rolls rolls) {
+  const PersonaTraits& persona = *input.persona;
+  const auto under_way = [&input](const PastEvent& e) { return e.ends_at > input.now; };
+  if (std::ranges::any_of(input.history, [&under_way](const PastEvent& e) {
+        return under_way(e) && slot(e.kind) == Slot::Foreground;
+      })) {
+    return std::nullopt;
+  }
+  // A persona with no period has no cycle, whatever rows her instance holds.
+  const CycleRows cycle = persona.period ? input.cycle : CycleRows{};
+  const Health health = persona.health;
+  const std::optional<PastEvent> cycle_state = state(cycle, health, input.now);
+  const bool on_period = cycle_state && cycle_state->kind == EventKind::Period;
+  const std::optional<PastEvent> latest_period =
+      eros::core::latest_period(cycle, health, input.now);
+  // Her next due moment, and the window before it that a scare can start in.
+  std::optional<Timestamp> due;
+  if (cycle.period) {
+    due = next_due(cycle.period->started_at, input.now);
+  }
+  std::optional<Timestamp> window;
+  if (due) {
+    window = *due - std::chrono::days(SCARE_WINDOW_DAYS);
+  }
+  const bool scare_allowed = !cycle_state && window && input.now >= *window;
+  std::optional<EventKind> background;
+  for (const PastEvent& e : input.history) {
+    if (under_way(e) && slot(e.kind) == Slot::Background) {
+      background = e.kind;
+      break;
+    }
+  }
+  const auto cooling = [&input](Timestamp started_at, std::int64_t hours) {
+    return started_at + std::chrono::hours(hours) > input.now;
+  };
+  const auto any_history = [&input](const auto& pred) {
+    return std::ranges::any_of(input.history, pred);
+  };
+  std::vector<EventKind> eligible;
+  for (const EventKind k : EventKind_ALL) {
+    if (!std::ranges::contains(input.allowed, k)) {
+      continue;
+    }
+    if (!passes_gate(k, input.intimacy_rung, persona, input.romance_compatible)) {
+      continue;
+    }
+    if (!fits(k, persona.setting)) {
+      continue;
+    }
+    bool wanted = true;
+    switch (k) {
+    case EventKind::Period:
+      wanted = !cycle.period;
+      break;
+    case EventKind::PeriodScare:
+      wanted = scare_allowed;
+      break;
+    case EventKind::Snowing:
+      wanted = (input.month == 12 || input.month == 1 || input.month == 2) &&
+               !persona.setting.contains(Setting::AlwaysRaining);
+      break;
+    case EventKind::Thundering:
+      wanted = just_rained(input.history, input.now);
+      break;
+    default:
+      break;
+    }
+    if (!wanted) {
+      continue;
+    }
+    if (any_history([&](const PastEvent& e) {
+          return e.kind == k && cooling(e.started_at, rule(k).cooldown_hours);
+        })) {
+      continue;
+    }
+    const EventCategory c = category(k);
+    if (any_history([&](const PastEvent& e) {
+          return category(e.kind) == c && cooling(e.started_at, category_rule(c).cooldown_hours);
+        })) {
+      continue;
+    }
+    if (is_offline(k, persona) && any_history([&](const PastEvent& e) {
+          return is_offline(e.kind, persona) && cooling(e.started_at, OFFLINE_COOLDOWN_HOURS);
+        })) {
+      continue;
+    }
+    const bool kept_out = (background || on_period) && is_background(k);
+    const bool ruled_out =
+        (background && rules_out(*background, k)) || (on_period && rules_out(EventKind::Period, k));
+    if (kept_out || ruled_out) {
+      continue;
+    }
+    if (const auto during = needs_background(k)) {
+      if (!std::ranges::any_of(input.history, [&](const PastEvent& e) {
+            return under_way(e) && std::ranges::contains(*during, e.kind);
+          })) {
+        continue;
+      }
+    }
+    eligible.push_back(k);
+  }
+  std::vector<std::pair<EventCategory, double>> categories;
+  for (const EventCategory c : EventCategory_ALL) {
+    if (std::ranges::any_of(eligible, [c](EventKind k) { return category(k) == c; })) {
+      categories.emplace_back(c, category_rule(c).weight * category_factor(c, persona));
+    }
+  }
+  const std::optional<EventCategory> picked_category =
+      pick<EventCategory>(categories, rolls.category);
+  if (!picked_category) {
+    return std::nullopt;
+  }
+  const EventCategory category = *picked_category;
+  const Needs* const needs = input.needs ? &*input.needs : nullptr;
+  const PastEvent* const latest = latest_period ? &*latest_period : nullptr;
+  std::vector<std::pair<EventKind, double>> kinds;
+  for (const EventKind k : eligible) {
+    if (eros::core::category(k) != category) {
+      continue;
+    }
+    const double weight =
+        rule(k).weight * needs_factor(k, needs) * indulgence_factor(k, needs) *
+        preference_factor(k, persona) * follow_factor(k, input.history, latest, input.now) *
+        prior_factor(k, persona, input.ever_had_sex) * homesick_factor(k, persona) *
+        sex_addict_factor(k, persona) * hygienic_factor(k, persona) * lucky_factor(k, persona) *
+        world_factor(k, persona) * employed_factor(k, persona) * moody_factor(k, persona) *
+        outdoorsy_factor(k, persona) * trait_factor(k, persona) *
+        sex_before_period_factor(k, input.history, window);
+    kinds.emplace_back(k, weight);
+  }
+  const std::optional<EventKind> picked = pick<EventKind>(kinds, rolls.kind);
+  if (!picked) {
+    return std::nullopt;
+  }
+  const EventKind kind = *picked;
+  Duration lasts{};
+  if (kind == EventKind::Period) {
+    lasts = std::chrono::days(period_days(health));
+  } else if (kind == EventKind::PeriodScare && due) {
+    lasts = scare_ends(*due, rolls.duration) - input.now;
+  } else {
+    lasts = eros::core::lasts(kind, rolls.duration);
+  }
+  return Drawn{.kind = kind, .lasts = lasts};
+}
+
+Duration lasts(EventKind kind, double roll) {
+  const Rule r = rule(kind);
+  if (const auto* minutes = std::get_if<Lasts::Minutes>(&r.lasts.value)) {
+    return std::chrono::minutes(minutes->_0);
+  }
+  const auto& hours = std::get<Lasts::Hours>(r.lasts.value);
+  const std::int64_t lo = hours._0;
+  const std::int64_t hi = hours._1;
+  const auto span = static_cast<double>(hi - lo + 1);
+  const std::int64_t step = std::min(
+      saturating_cast<std::int64_t>(std::floor(std::clamp(roll, 0.0, 1.0) * span)), hi - lo);
+  return std::chrono::hours(lo + step);
+}
+
+std::int64_t max_hours(const Lasts& lasts) {
+  if (const auto* minutes = std::get_if<Lasts::Minutes>(&lasts.value)) {
+    return (minutes->_0 + 59) / 60;
+  }
+  return std::get<Lasts::Hours>(lasts.value)._1;
+}
+
+Duration lookback() {
+  std::optional<std::int64_t> longest;
+  const auto consider = [&longest](std::int64_t hours) {
+    longest = longest ? std::max(*longest, hours) : hours;
+  };
+  for (const EventKind k : EventKind_ALL) {
+    const Rule r = rule(k);
+    consider(std::max(r.cooldown_hours, max_hours(r.lasts)));
+  }
+  for (const EventCategory c : EventCategory_ALL) {
+    consider(category_rule(c).cooldown_hours);
+  }
+  return std::chrono::hours(longest.value_or(0));
+}
+
+std::vector<EventKind> background_kinds() {
+  std::vector<EventKind> kinds;
+  for (const EventKind k : EventKind_ALL) {
+    if (is_background(k)) {
+      kinds.push_back(k);
+    }
+  }
+  for (const EventKind k : EventKind_SPECIAL) {
+    if (is_background(k)) {
+      kinds.push_back(k);
+    }
+  }
+  return kinds;
+}
+
+std::vector<EventKind> offline_kinds(const PersonaTraits& persona) {
+  std::vector<EventKind> kinds;
+  for (const EventKind k : EventKind_ALL) {
+    if (is_offline(k, persona)) {
+      kinds.push_back(k);
+    }
+  }
+  for (const EventKind k : EventKind_SPECIAL) {
+    if (is_offline(k, persona)) {
+      kinds.push_back(k);
+    }
+  }
+  return kinds;
+}
+
+bool is_told(EventKind kind, std::uint8_t rung, const PersonaTraits& persona) {
+  if (std::ranges::contains(EventKind_SPECIAL, kind)) {
+    return false;
+  }
+  if (kind == EventKind::Busy || kind == EventKind::InBattle) {
+    return rung >= CONFIDE_MIN_RUNG;
+  }
+  if (kind == EventKind::OutShopping && persona.female) {
+    return rung >= CONFIDE_MIN_RUNG;
+  }
+  return !is_offline(kind, persona);
 }
 
 } // namespace eros::core
