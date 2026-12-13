@@ -40,7 +40,7 @@ void from_json(const Json& j, PersonaGenome& value) {
       .name = read_required<std::string>(j, "name"),
       .system_prompt = read_required<std::string>(j, "system_prompt"),
       .tip_personality = read_optional<std::string>(j, "tip_personality"),
-      .art_metadata = read_required<Json>(j, "art_metadata"),
+      .art_metadata = read_required<Value>(j, "art_metadata"),
   };
 }
 
@@ -78,18 +78,18 @@ void from_json(const Json& j, PersonaItem& value) {
   };
 }
 
-std::vector<std::pair<ItemKind, std::string>> preset_items(const Json& art_metadata) {
+std::vector<std::pair<ItemKind, std::string>> preset_items(const Value& art_metadata) {
   std::vector<std::pair<ItemKind, std::string>> out;
   const auto lists = std::to_array<std::pair<ItemKind, std::string_view>>({
       {ItemKind::Item, "possessions"},
       {ItemKind::Clothing, "wardrobe"},
   });
   for (const auto& [kind, key] : lists) {
-    const Json* names = find_field(art_metadata, key);
+    const Value* names = find_field(art_metadata, key);
     if (names == nullptr || !names->is_array()) {
       continue;
     }
-    for (const Json& entry : *names) {
+    for (const Value& entry : *names) {
       if (!entry.is_string()) {
         continue;
       }
@@ -107,7 +107,7 @@ std::vector<std::pair<ItemKind, std::string>> preset_items(const Json& art_metad
   return out;
 }
 
-std::vector<PersonaItem> merge_items(const Json& art_metadata, std::vector<PersonaItem> instance) {
+std::vector<PersonaItem> merge_items(const Value& art_metadata, std::vector<PersonaItem> instance) {
   std::vector<PersonaItem> out;
   for (auto& [kind, name] : preset_items(art_metadata)) {
     out.push_back(PersonaItem{.kind = kind, .name = std::move(name), .gifted = false});

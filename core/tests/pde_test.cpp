@@ -77,7 +77,7 @@ CompanionPersona base_persona() {
               .name = "Mia",
               .system_prompt = "You are Mia.",
               .tip_personality = "normal",
-              .art_metadata = Json::object(),
+              .art_metadata = Value::object(),
           },
       .instance =
           PersonaInstance{

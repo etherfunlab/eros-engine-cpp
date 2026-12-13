@@ -526,6 +526,26 @@ void from_json(const Json& j, PromptTrait& value) {
   };
 }
 
+namespace {
+
+// `Option<Map<String, Value>>`: absent and null are none; any other type than an object fails.
+std::optional<std::map<std::string, Value>> read_metadata(const Json& j) {
+  const Json* field = find_field(j, "metadata");
+  if (field == nullptr || field->is_null()) {
+    return std::nullopt;
+  }
+  if (!field->is_object()) {
+    bad_type(*field, "object");
+  }
+  std::map<std::string, Value> metadata;
+  for (const auto& [key, member] : field->items()) {
+    metadata.emplace(key, member);
+  }
+  return metadata;
+}
+
+} // namespace
+
 void to_json(Json& j, const LlmAudit& value) {
   j = Json::object();
   put_optional(j, "user", value.user);
@@ -538,7 +558,7 @@ void from_json(const Json& j, LlmAudit& value) {
   value = LlmAudit{
       .user = read_optional<std::string>(j, "user"),
       .session_id = read_optional<std::string>(j, "session_id"),
-      .metadata = read_optional<std::map<std::string, Json>>(j, "metadata"),
+      .metadata = read_metadata(j),
   };
 }
 
@@ -1334,19 +1354,19 @@ std::optional<std::pair<GivenItem, std::uint8_t>> consumed(const UserAction& sel
   return std::nullopt;
 }
 
-Json stored_action(const UserAction& action, bool fkk) {
-  Json stored = action;
+Value stored_action(const UserAction& action, bool fkk) {
+  Value stored = Json(action);
   if (fkk && stored.is_object()) {
     stored["fkk"] = true;
   }
   return stored;
 }
 
-bool stored_fkk(const Json& raw) {
+bool stored_fkk(const Value& raw) {
   if (!raw.is_object()) {
     return false;
   }
-  const Json* fkk = find_field(raw, "fkk");
+  const Value* fkk = find_field(raw, "fkk");
   return fkk != nullptr && fkk->is_boolean() && fkk->get<bool>();
 }
 

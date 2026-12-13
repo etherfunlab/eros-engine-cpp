@@ -80,11 +80,6 @@ void require_object(const Json& j) {
   }
 }
 
-const Json* find_field(const Json& object, std::string_view key) {
-  const auto field = object.find(std::string{key});
-  return field == object.end() ? nullptr : &*field;
-}
-
 const Json& required_field(const Json& object, std::string_view key) {
   const Json* field = find_field(object, key);
   if (field == nullptr) {

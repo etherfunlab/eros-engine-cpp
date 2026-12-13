@@ -1441,10 +1441,10 @@ TEST_CASE("events::a_key_that_went_or_never_came_does_not_parse") {
   });
   const auto check = [](std::string_view key) {
     REQUIRE(Setting_parse(key) == std::nullopt);
-    const Json card = std::string{key};
+    const Value card = std::string{key};
     REQUIRE(Worlds::from_card(&card) == std::nullopt);
     // Beside a world that stayed it is dropped, as any unknown key is.
-    const Json beside = Json::array({"shang", std::string{key}});
+    const Value beside = Value::array({"shang", std::string{key}});
     REQUIRE(Worlds::from_card(&beside) == std::optional<Worlds>{Worlds(Setting::Shang)});
   };
   for (const std::string_view key : went) {
@@ -2267,23 +2267,24 @@ TEST_CASE("events::the_dance_taste_reads_its_three_values") {
 // Spec 2026-12-10-card-v1-7-composite-worlds-world-system-follows-the-card-and-four-keys-design.md
 // §2.1.
 TEST_CASE("events::worlds_read_a_string_or_an_array") {
-  const auto read = [](const Json& v) { return Worlds::from_card(&v); };
+  const auto read = [](const Value& v) { return Worlds::from_card(&v); };
   const auto world = [](Setting s) { return std::optional<Worlds>{Worlds(s)}; };
   // A string names one world, as an absent or unknown one names none.
-  REQUIRE(read(Json("fantasy")) == world(Setting::Fantasy));
-  REQUIRE(read(Json("modern")) == world(Setting::Modern));
-  REQUIRE(read(Json("outer_space")) == std::nullopt);
-  REQUIRE(read(Json("Fantasy")) == std::nullopt);
+  REQUIRE(read(Value("fantasy")) == world(Setting::Fantasy));
+  REQUIRE(read(Value("modern")) == world(Setting::Modern));
+  REQUIRE(read(Value("outer_space")) == std::nullopt);
+  REQUIRE(read(Value("Fantasy")) == std::nullopt);
   REQUIRE(Worlds::from_card(nullptr) == std::nullopt);
-  for (const Json& wrong : {Json(7), Json(true), Json(nullptr), Json::object({{"a", "modern"}})}) {
+  for (const Value& wrong :
+       {Value(7), Value(true), Value(nullptr), Value::object({{"a", "modern"}})}) {
     REQUIRE(read(wrong) == std::nullopt);
   }
   // An array names two to five, in the card's order.
-  const Worlds two = unwrap(read(Json::array({"shang", "unclothed"})));
+  const Worlds two = unwrap(read(Value::array({"shang", "unclothed"})));
   REQUIRE(members_of(two) == std::vector<Setting>{Setting::Shang, Setting::Unclothed});
-  REQUIRE(two != unwrap(read(Json::array({"unclothed", "shang"}))));
+  REQUIRE(two != unwrap(read(Value::array({"unclothed", "shang"}))));
   const Worlds five =
-      unwrap(read(Json::array({"shang", "unclothed", "dream", "paleolithic", "modern"})));
+      unwrap(read(Value::array({"shang", "unclothed", "dream", "paleolithic", "modern"})));
   REQUIRE(members_of(five) == std::vector<Setting>{
                                   Setting::Shang,
                                   Setting::Unclothed,
@@ -2292,13 +2293,13 @@ TEST_CASE("events::worlds_read_a_string_or_an_array") {
                                   Setting::Modern,
                               });
   // Unknown keys, non-strings and repeats are dropped.
-  REQUIRE(read(Json::array({
+  REQUIRE(read(Value::array({
               "shang",
               "pokemon",
               7,
               nullptr,
               "shang",
-              Json::array({"dream"}),
+              Value::array({"dream"}),
               "Dream",
               "unclothed",
               "shang",
@@ -2306,7 +2307,7 @@ TEST_CASE("events::worlds_read_a_string_or_an_array") {
   // More than five places: the first five places that remain, with the premises beside them (spec
   // 2026-12-12-worlds-into-premises-eight-premises-card-v1-7-2-and-event-cue-absence-design.md
   // §6).
-  REQUIRE(members_of(unwrap(read(Json::array({
+  REQUIRE(members_of(unwrap(read(Value::array({
               "shang",
               "nowhere",
               "unclothed",
@@ -2326,14 +2327,14 @@ TEST_CASE("events::worlds_read_a_string_or_an_array") {
                    });
   // One left is that world, exactly as the string reads.
   for (const std::string s : {"fantasy", "modern", "unclothed"}) {
-    REQUIRE(read(Json::array({s})) == read(Json(s)));
-    REQUIRE(read(Json::array({s, "nowhere", s, 3})) == read(Json(s)));
+    REQUIRE(read(Value::array({s})) == read(Value(s)));
+    REQUIRE(read(Value::array({s, "nowhere", s, 3})) == read(Value(s)));
   }
   // None left names no world: she lives in `modern`.
-  for (const Json& empty : {
-           Json::array(),
-           Json::array({"nowhere"}),
-           Json::array({1, nullptr, Json::array({"modern"})}),
+  for (const Value& empty : {
+           Value::array(),
+           Value::array({"nowhere"}),
+           Value::array({1, nullptr, Value::array({"modern"})}),
        }) {
     REQUIRE(read(empty) == std::nullopt);
   }
@@ -6367,19 +6368,19 @@ TEST_CASE("events::a Setting converts to the Worlds of that world alone") {
 }
 
 TEST_CASE("events::Worlds::from_card reads a string, an array, and nothing else") {
-  const Json one = "shang";
+  const Value one = "shang";
   REQUIRE(Worlds::from_card(&one) == std::optional<Worlds>{Worlds(Setting::Shang)});
-  const Json several = Json::array({"fantasy", 7, "no_such_world", "shang", "fantasy", nullptr});
+  const Value several = Value::array({"fantasy", 7, "no_such_world", "shang", "fantasy", nullptr});
   REQUIRE(Worlds::from_card(&several) == worlds_of({Setting::Fantasy, Setting::Shang}));
   REQUIRE(Worlds::from_card(nullptr) == std::nullopt);
-  const Json unknown = "no_such_world";
+  const Value unknown = "no_such_world";
   REQUIRE(Worlds::from_card(&unknown) == std::nullopt);
-  const Json empty = Json::array();
+  const Value empty = Value::array();
   REQUIRE(Worlds::from_card(&empty) == std::nullopt);
-  const Json none = nullptr;
+  const Value none = nullptr;
   REQUIRE(Worlds::from_card(&none) == std::nullopt);
-  const Json number = 3;
+  const Value number = 3;
   REQUIRE(Worlds::from_card(&number) == std::nullopt);
-  const Json object = Json::object({{"setting", "shang"}});
+  const Value object = Value::object({{"setting", "shang"}});
   REQUIRE(Worlds::from_card(&object) == std::nullopt);
 }

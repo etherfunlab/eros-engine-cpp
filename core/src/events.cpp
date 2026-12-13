@@ -1916,7 +1916,7 @@ Worlds Worlds::of(std::span<const Setting> settings) {
   return worlds;
 }
 
-std::optional<Worlds> Worlds::from_card(const Json* setting) {
+std::optional<Worlds> Worlds::from_card(const Value* setting) {
   if (setting == nullptr) {
     return std::nullopt;
   }
@@ -1927,7 +1927,7 @@ std::optional<Worlds> Worlds::from_card(const Json* setting) {
       named.push_back(*parsed);
     }
   } else if (setting->is_array()) {
-    for (const Json& key : *setting) {
+    for (const Value& key : *setting) {
       if (!key.is_string()) {
         continue;
       }

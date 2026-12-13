@@ -19,7 +19,7 @@ struct PersonaGenome {
   std::string system_prompt;
   std::optional<std::string> tip_personality;
   // JSONB: gender/age/mbti/backstory/speech_style/quirks/topics/model
-  Json art_metadata;
+  Value art_metadata;
 };
 
 void to_json(Json& j, const PersonaGenome& value);
@@ -53,12 +53,12 @@ void from_json(const Json& j, PersonaItem& value);
 // The genome's preset lists: `art_metadata.possessions` (items) and `art_metadata.wardrobe`
 // (clothing), in genome order. Non-string and blank entries are skipped and repeats collapse; the
 // engine validates nothing else (spec §3.3).
-std::vector<std::pair<ItemKind, std::string>> preset_items(const Json& art_metadata);
+std::vector<std::pair<ItemKind, std::string>> preset_items(const Value& art_metadata);
 
 // The lists the prompt renders: the genome presets, then the instance's own names in the order
 // given (newest first, as `load_companion` reads them), skipping a name already in the same list.
 // A preset the user also gave is marked `gifted`.
-std::vector<PersonaItem> merge_items(const Json& art_metadata, std::vector<PersonaItem> instance);
+std::vector<PersonaItem> merge_items(const Value& art_metadata, std::vector<PersonaItem> instance);
 
 // Joined view used by the engine pipeline.
 struct CompanionPersona {

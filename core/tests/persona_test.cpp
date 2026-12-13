@@ -51,7 +51,7 @@ Json companion_body() {
 } // namespace
 
 TEST_CASE("persona::presets_skip_blank_and_non_string_entries_and_collapse_repeats") {
-  const Json art = parse(R"({
+  const Value art = Value::parse(R"({
     "possessions": ["吉他", "  ", 3, "吉他", " 相机 "],
     "wardrobe": ["白色开衫"]
   })");
@@ -61,12 +61,12 @@ TEST_CASE("persona::presets_skip_blank_and_non_string_entries_and_collapse_repea
       {ItemKind::Clothing, "白色开衫"},
   };
   REQUIRE(preset_items(art) == expected);
-  REQUIRE(preset_items(parse("{}")).empty());
-  REQUIRE(preset_items(parse(R"({"wardrobe": "not an array"})")).empty());
+  REQUIRE(preset_items(Value::parse("{}")).empty());
+  REQUIRE(preset_items(Value::parse(R"({"wardrobe": "not an array"})")).empty());
 }
 
 TEST_CASE("persona::merge_puts_presets_first_and_marks_a_given_preset") {
-  const Json art = parse(R"({"possessions": ["吉他"], "wardrobe": ["白色开衫"]})");
+  const Value art = Value::parse(R"({"possessions": ["吉他"], "wardrobe": ["白色开衫"]})");
   std::vector<PersonaItem> instance{
       it(ItemKind::Clothing, "白色开衫", true),
       it(ItemKind::Clothing, "红色旗袍", true),
@@ -83,7 +83,7 @@ TEST_CASE("persona::merge_puts_presets_first_and_marks_a_given_preset") {
 }
 
 TEST_CASE("persona::the_same_name_in_both_lists_stays_two_entries") {
-  const Json art = parse(R"({"possessions": ["围巾"]})");
+  const Value art = Value::parse(R"({"possessions": ["围巾"]})");
   const auto merged = merge_items(art, {it(ItemKind::Clothing, "围巾", true)});
   REQUIRE(merged.size() == 2);
 }
@@ -95,7 +95,7 @@ TEST_CASE("persona::a_persona_without_items_deserializes_with_an_empty_list") {
 
 TEST_CASE("persona::the preset lists trim Unicode white space and keep inner spaces") {
   // U+3000, U+00A0, U+2003, U+0085 and U+2028 are White_Space; U+200B is not.
-  const Json art = parse(R"({
+  const Value art = Value::parse(R"({
     "possessions": ["\u3000吉他\u00a0", "\u0085", "\u200b相机", "\u2003mini  bar\u2028", "\t\r\n"]
   })");
   const std::vector<Preset> expected{
@@ -107,9 +107,9 @@ TEST_CASE("persona::the preset lists trim Unicode white space and keep inner spa
 }
 
 TEST_CASE("persona::presets of a non-object or a mistyped list are empty") {
-  REQUIRE(preset_items(Json(nullptr)).empty());
-  REQUIRE(preset_items(parse("[]")).empty());
-  REQUIRE(preset_items(parse(R"({"possessions": null, "wardrobe": {"a": "b"}})")).empty());
+  REQUIRE(preset_items(Value(nullptr)).empty());
+  REQUIRE(preset_items(Value::parse("[]")).empty());
+  REQUIRE(preset_items(Value::parse(R"({"possessions": null, "wardrobe": {"a": "b"}})")).empty());
 }
 
 TEST_CASE("persona::trimming removes exactly the Unicode White_Space characters") {
@@ -128,7 +128,7 @@ TEST_CASE("persona::trimming removes exactly the Unicode White_Space characters"
     return out;
   };
   const auto name_of = [&utf8](char32_t c) -> std::string {
-    const Json art = Json{{"possessions", Json::array({utf8(c) + "x" + utf8(c)})}};
+    const Value art = Value{{"possessions", Value::array({utf8(c) + "x" + utf8(c)})}};
     const auto presets = preset_items(art);
     if (presets.size() != 1) {
       throw std::logic_error("one preset expected");
@@ -157,7 +157,7 @@ TEST_CASE("persona::trimming removes exactly the Unicode White_Space characters"
 }
 
 TEST_CASE("persona::merge keeps a repeated instance name once and ors the gifted flags") {
-  const Json art = parse(R"({"possessions": ["吉他"]})");
+  const Value art = Value::parse(R"({"possessions": ["吉他"]})");
   const auto merged = merge_items(art, {
                                            it(ItemKind::Item, "吉他", true),
                                            it(ItemKind::Item, "吉他", false),
@@ -201,7 +201,7 @@ TEST_CASE("persona::PersonaGenome writes absent options as null and reads null o
       .name = "A",
       .system_prompt = "p",
       .tip_personality = std::nullopt,
-      .art_metadata = parse(R"({"mbti": "INFP"})"),
+      .art_metadata = Value::parse(R"({"mbti": "INFP"})"),
   };
   const Json value = Json(byoc);
   REQUIRE(value.dump() == R"({"id":null,"name":"A","system_prompt":"p","tip_personality":null,)"
@@ -218,20 +218,50 @@ TEST_CASE("persona::PersonaGenome writes absent options as null and reads null o
       from_value<PersonaGenome>(parse(R"({"name": "B", "system_prompt": "q", "art_metadata": 7})"));
   REQUIRE(bare.id == std::nullopt);
   REQUIRE(bare.tip_personality == std::nullopt);
-  REQUIRE(bare.art_metadata == Json(7));
+  REQUIRE(bare.art_metadata == Value(7));
 
   const PersonaGenome full{
       .id = uuid("123e4567-e89b-12d3-a456-426614174000"),
       .name = "C",
       .system_prompt = "r",
       .tip_personality = std::string{"sweet"},
-      .art_metadata = Json(nullptr),
+      .art_metadata = Value(nullptr),
   };
   const Json full_value = Json(full);
   REQUIRE(full_value["id"] == "123e4567-e89b-12d3-a456-426614174000");
   REQUIRE(full_value["tip_personality"] == "sweet");
   REQUIRE(full_value["art_metadata"].is_null());
   REQUIRE(from_value<PersonaGenome>(full_value).id == full.id);
+}
+
+TEST_CASE(
+    "persona::art_metadata is a serde_json::Value, so its keys come out sorted at every depth") {
+  const auto genome = from_value<PersonaGenome>(parse(R"({
+    "id": null, "name": "n", "system_prompt": "p", "tip_personality": null,
+    "art_metadata": {"z": 1, "a": {"d": 1, "c": 2}}
+  })"));
+  REQUIRE(Json(genome).dump() ==
+          R"({"id":null,"name":"n","system_prompt":"p","tip_personality":null,)"
+          R"("art_metadata":{"a":{"c":2,"d":1},"z":1}})");
+
+  Json body = companion_body();
+  body["genome"]["art_metadata"] = parse(R"({"z": 1, "a": {"d": 1, "c": 2}})");
+  body["items"] = parse(R"([{"kind": "item", "name": "x", "gifted": true}])");
+  const auto companion = from_value<CompanionPersona>(body);
+  REQUIRE(Json(companion).dump() ==
+          R"({"instance_id":"00000000-0000-0000-0000-000000000000","genome":{"id":)"
+          R"("00000000-0000-0000-0000-000000000000","name":"A","system_prompt":"p",)"
+          R"("tip_personality":null,"art_metadata":{"a":{"c":2,"d":1},"z":1}},"instance":{"id":)"
+          R"("00000000-0000-0000-0000-000000000000","genome_id":)"
+          R"("00000000-0000-0000-0000-000000000000","owner_uid":)"
+          R"("00000000-0000-0000-0000-000000000000","status":"active"},"items":[{"kind":"item",)"
+          R"("name":"x","gifted":true}]})");
+
+  const auto reordered = from_value<PersonaGenome>(parse(R"({
+    "id": null, "name": "n", "system_prompt": "p", "tip_personality": null,
+    "art_metadata": {"a": {"c": 2, "d": 1}, "z": 1}
+  })"));
+  REQUIRE(reordered.art_metadata == genome.art_metadata);
 }
 
 TEST_CASE("persona::PersonaGenome rejects a missing required field") {

@@ -344,8 +344,8 @@ TEST_CASE("types::prompt_trait_round_trips_through_serde") {
 }
 
 TEST_CASE("types::llm_audit_serde_roundtrip_full") {
-  std::map<std::string, Json> metadata;
-  metadata.emplace("plan", Json("pro"));
+  std::map<std::string, Value> metadata;
+  metadata.emplace("plan", Value("pro"));
   LlmAudit a;
   a.user = "u_abc";
   a.session_id = "conv_xyz";
@@ -644,12 +644,44 @@ TEST_CASE("types::a_stored_fkk_action_parses_without_the_key") {
 }
 
 TEST_CASE("types::stored_action_puts_fkk_beside_the_fields") {
-  REQUIRE(sorted_dump(stored_action(act<UserAction::JogTogether>(), true)) ==
-          sorted_dump(parse(R"({"type": "jog_together", "fkk": true})")));
-  REQUIRE(sorted_dump(stored_action(act<UserAction::JogTogether>(), false)) ==
-          sorted_dump(parse(R"({"type": "jog_together"})")));
-  REQUIRE(stored_fkk(parse(R"({"type": "jog_together", "fkk": true, "response": "accept"})")));
-  REQUIRE(!stored_fkk(parse(R"({"type": "jog_together"})")));
+  REQUIRE(stored_action(act<UserAction::JogTogether>(), true).dump() ==
+          Value::parse(R"({"type": "jog_together", "fkk": true})").dump());
+  REQUIRE(stored_action(act<UserAction::JogTogether>(), false).dump() ==
+          Value::parse(R"({"type": "jog_together"})").dump());
+  REQUIRE(
+      stored_fkk(Value::parse(R"({"type": "jog_together", "fkk": true, "response": "accept"})")));
+  REQUIRE(!stored_fkk(Value::parse(R"({"type": "jog_together"})")));
+}
+
+TEST_CASE("types::stored_action is a serde_json::Value, so its keys come out in byte order") {
+  REQUIRE(stored_action(give(GivenItem::Food, std::nullopt, 1), true).dump() ==
+          R"({"fkk":true,"item":"food","quantity":1,"type":"give"})");
+  REQUIRE(stored_action(act<UserAction::JogTogether>(), true).dump() ==
+          R"({"fkk":true,"type":"jog_together"})");
+  REQUIRE(stored_action(sex("x", std::nullopt, RemainClothing(), false, false), true).dump() ==
+          R"({"fkk":true,"name":"x","protection":false,"type":"sex_together"})");
+  REQUIRE(stored_action(give(GivenItem::Food, std::nullopt, 1), false).dump() ==
+          R"({"item":"food","quantity":1,"type":"give"})");
+}
+
+TEST_CASE("types::LlmAudit metadata is a serde_json::Map, sorted at every depth and compared "
+          "without key order") {
+  const auto audit = from_value<LlmAudit>(parse(R"({
+    "user": "u", "session_id": "s",
+    "metadata": {"b": {"z": 1, "a": 2}, "a": [1, {"y": 1, "x": 2}]}
+  })"));
+  REQUIRE(to_value(audit).dump() ==
+          R"({"user":"u","session_id":"s","metadata":{"a":[1,{"x":2,"y":1}],"b":{"a":2,"z":1}}})");
+  const auto reordered = from_value<LlmAudit>(parse(R"({
+    "user": "u", "session_id": "s",
+    "metadata": {"a": [1, {"x": 2, "y": 1}], "b": {"a": 2, "z": 1}}
+  })"));
+  REQUIRE(audit == reordered);
+  const auto other = from_value<LlmAudit>(parse(R"({
+    "user": "u", "session_id": "s",
+    "metadata": {"a": [1, {"x": 2, "y": 2}], "b": {"a": 2, "z": 1}}
+  })"));
+  REQUIRE(audit != other);
 }
 
 TEST_CASE("types::nine_actions_speak_emotionally") {
@@ -968,9 +1000,9 @@ TEST_CASE("types::sex_together_protection_is_written_only_when_off") {
   const Json on = parse(R"({"type": "sex_together", "protection": true})");
   REQUIRE(from_value<UserAction>(on) == plain);
   // Stored with `fkk` beside it, and read back as the action.
-  const Json stored = stored_action(a, true);
-  REQUIRE(sorted_dump(stored) ==
-          sorted_dump(parse(R"({"type": "sex_together", "protection": false, "fkk": true})")));
+  const Value stored = stored_action(a, true);
+  REQUIRE(stored.dump() ==
+          Value::parse(R"({"type": "sex_together", "protection": false, "fkk": true})").dump());
   REQUIRE(from_value<UserAction>(stored) == a);
   // What the action is does not move.
   REQUIRE(together_kind(a) == std::optional{EventKind::HavingSexTogether});
@@ -2719,7 +2751,7 @@ TEST_CASE("types::stored_fkk reads only a boolean true under the key") {
       R"({"type": "kiss", "fkk": true, "response": "accept"})",
   });
   for (const std::string_view text : set) {
-    REQUIRE(stored_fkk(parse(text)));
+    REQUIRE(stored_fkk(Value::parse(text)));
   }
   const auto unset = std::to_array<std::string_view>({
       R"({"fkk": false})",
@@ -2733,6 +2765,6 @@ TEST_CASE("types::stored_fkk reads only a boolean true under the key") {
       R"({"FKK": true})",
   });
   for (const std::string_view text : unset) {
-    REQUIRE(!stored_fkk(parse(text)));
+    REQUIRE(!stored_fkk(Value::parse(text)));
   }
 }

@@ -33,7 +33,7 @@ void from_json(const Json& j, PromptTrait& value);
 struct LlmAudit {
   std::optional<std::string> user;
   std::optional<std::string> session_id;
-  std::optional<std::map<std::string, Json>> metadata;
+  std::optional<std::map<std::string, Value>> metadata;
 
   bool operator==(const LlmAudit&) const = default;
 };
@@ -589,9 +589,9 @@ std::optional<std::pair<GivenItem, std::uint8_t>> consumed(const UserAction& sel
 
 // The action as the user row's `metadata.action` stores it: its own JSON, with `"fkk": true` beside
 // the fields when the user set `fkk`. The key is never written false.
-Json stored_action(const UserAction& action, bool fkk);
+Value stored_action(const UserAction& action, bool fkk);
 // Whether a stored `metadata.action` carries `fkk: true`.
-bool stored_fkk(const Json& raw);
+bool stored_fkk(const Value& raw);
 
 // Whether the persona accepts a user action. Decided by the PDE judge before the reply; accept
 // whenever the judge did not decide.
@@ -666,7 +666,7 @@ struct ChatResponse {
   std::string reply;
   std::optional<std::string> generation_id;
   std::optional<std::string> model;
-  std::optional<Json> usage;
+  std::optional<Value> usage;
 };
 
 } // namespace eros::core

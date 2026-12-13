@@ -706,7 +706,7 @@ public:
   // unknown keys, non-strings and repeats dropped.
   // nullopt when it names no world the engine knows; that card lives in
   // `modern` (`Worlds()`). A null `setting` is an absent key.
-  static std::optional<Worlds> from_card(const Json* setting);
+  static std::optional<Worlds> from_card(const Value* setting);
 
   bool operator==(const Worlds&) const = default;
 

@@ -20,6 +20,10 @@ namespace eros::core {
 // Objects keep insertion order, so serialised output follows field declaration order.
 using Json = nlohmann::ordered_json;
 
+// Upstream's `serde_json::Value` (and `Map<String, Value>`): objects are sorted by key bytes at
+// every depth, and equality ignores the order they were read in.
+using Value = nlohmann::json;
+
 // `dump()` of a deep copy whose object keys are sorted, recursively, by their bytes.
 std::string sorted_dump(const Json& value);
 
@@ -42,8 +46,11 @@ const std::string& unit_variant_name(const Json& j);
 // Throws Json::type_error unless `j` is an object.
 void require_object(const Json& j);
 
-// The member `key` of `object`, or nullptr when it has none.
-const Json* find_field(const Json& object, std::string_view key);
+// The member `key` of `object` (a `Json` or a `Value`), or nullptr when it has none.
+template <class J> const J* find_field(const J& object, std::string_view key) {
+  const auto field = object.find(std::string{key});
+  return field == object.end() ? nullptr : &*field;
+}
 
 // The member `key` of `object`; throws Json::other_error ("missing field `key`") when it has none.
 const Json& required_field(const Json& object, std::string_view key);
