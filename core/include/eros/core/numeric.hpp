@@ -4,6 +4,7 @@
 #include <cmath>
 #include <concepts>
 #include <limits>
+#include <type_traits>
 
 namespace eros::core {
 
@@ -23,6 +24,15 @@ template <std::integral I> I saturating_cast(double value) {
     return std::numeric_limits<I>::max();
   }
   return static_cast<I>(value);
+}
+
+// Rust's `wrapping_add`: the sum modulo 2^N. Rust's release build wraps where `+` overflows; the
+// same sum on a signed C++ integer is undefined, so a sum that a caller's value can overflow goes
+// through here.
+template <std::signed_integral I> constexpr I wrapping_add(I lhs, I rhs) {
+  using Unsigned = std::make_unsigned_t<I>;
+  return static_cast<I>(
+      static_cast<Unsigned>(static_cast<Unsigned>(lhs) + static_cast<Unsigned>(rhs)));
 }
 
 } // namespace eros::core

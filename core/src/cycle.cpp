@@ -132,7 +132,8 @@ std::optional<Timestamp> next_period_start(const CycleRows& rows, Timestamp at) 
 
 Timestamp scare_ends(Timestamp due, double roll) {
   const std::int64_t days =
-      saturating_cast<std::int64_t>(roll * static_cast<double>(SCARE_MAX_LATE_DAYS)) + 1;
+      wrapping_add(saturating_cast<std::int64_t>(roll * static_cast<double>(SCARE_MAX_LATE_DAYS)),
+                   std::int64_t{1});
   return due + Duration::days(std::clamp<std::int64_t>(days, 1, SCARE_MAX_LATE_DAYS));
 }
 

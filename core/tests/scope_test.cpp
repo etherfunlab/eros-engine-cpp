@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -436,6 +437,19 @@ TEST_CASE("scope::IntimateField_ALL lists the eight fields once, in declaration 
     REQUIRE(static_cast<std::size_t>(IntimateField_ALL.at(i)) == i);
   }
   REQUIRE(static_cast<std::size_t>(IntimateField::MentalHealth) == 7);
+}
+
+TEST_CASE("scope::profile_k wraps at the top of i32 as Rust's release build does") {
+  constexpr auto kMax = std::numeric_limits<std::int32_t>::max();
+  constexpr auto kMin = std::numeric_limits<std::int32_t>::min();
+  // `(k + 1) / 2` with `k + 1` wrapped to `i32::MIN` at tier 2.
+  REQUIRE(gate(2, 1).profile_k(kMax) == -1073741824);
+  REQUIRE(gate(1, 2).profile_k(kMax) == -1073741824);
+  REQUIRE(gate(2, 1).profile_k(kMax - 1) == 1073741823);
+  REQUIRE(gate(2, 1).profile_k(kMin) == -1073741823);
+  // Tiers that do not halve do not add.
+  REQUIRE(gate(1, 1).profile_k(kMax) == 0);
+  REQUIRE(gate(3, 1).profile_k(kMax) == kMax);
 }
 
 TEST_CASE("scope::the memory layers read tiers outside 1..=5 and integer division as Rust does") {

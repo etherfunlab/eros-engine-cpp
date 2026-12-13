@@ -4,6 +4,7 @@
 #include "text_internal.hpp"
 
 #include "eros/core/affinity.hpp"
+#include "eros/core/numeric.hpp"
 
 #include <algorithm>
 #include <array>
@@ -155,7 +156,7 @@ std::int32_t RecallGate::profile_k(std::int32_t k) const {
   case 1:
     return 0;
   case 2:
-    return (k + 1) / 2;
+    return wrapping_add(k, std::int32_t{1}) / 2;
   default:
     return k;
   }

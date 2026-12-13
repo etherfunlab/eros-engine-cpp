@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <limits>
 #include <optional>
 #include <set>
 #include <span>
@@ -645,6 +646,17 @@ std::optional<EventKind> draw_in_month(std::uint32_t month, const PersonaTraits&
 template <class T> Json to_value(const T& value) { return Json(value); }
 
 } // namespace
+
+TEST_CASE("events::max_hours wraps at the top of i64 as Rust's release build does") {
+  constexpr auto kMax = std::numeric_limits<std::int64_t>::max();
+  // `(m + 59) / 60`, with the sum wrapped to a negative number from `i64::MAX - 58` up.
+  REQUIRE(max_hours(Lasts{Lasts::Minutes(kMax)}) == -153722867280912929);
+  REQUIRE(max_hours(Lasts{Lasts::Minutes(kMax - 58)}) == -153722867280912930);
+  REQUIRE(max_hours(Lasts{Lasts::Minutes(kMax - 59)}) == 153722867280912930);
+  REQUIRE(max_hours(Lasts{Lasts::Minutes(90)}) == 2);
+  REQUIRE(max_hours(Lasts{Lasts::Minutes(30)}) == 1);
+  REQUIRE(max_hours(Lasts{Lasts::Hours(2, 7)}) == 7);
+}
 
 TEST_CASE("events::Worlds::members returns a view into the object, so a temporary is refused") {
   static_assert(kMembersOf<const Worlds&> && kMembersOf<Worlds&>);

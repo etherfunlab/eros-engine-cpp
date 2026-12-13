@@ -8,6 +8,7 @@
 
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string_view>
@@ -163,6 +164,21 @@ TEST_CASE("cycle::a_scare_ends_one_to_three_days_late") {
   for (const auto& [roll, days] : cases) {
     REQUIRE(scare_ends(t(1, 29, 8), roll) == t(1, 29, 8) + Duration::days(days));
   }
+}
+
+TEST_CASE("cycle::scare_ends reads a roll beyond the range as Rust's release build does") {
+  // `(roll * 3.0) as i64` saturates to `i64::MAX`; `+ 1` wraps to `i64::MIN`, which clamps to 1.
+  const Timestamp due = t(1, 29, 8);
+  constexpr double kInf = std::numeric_limits<double>::infinity();
+  for (const double roll : {1e20, kInf, std::numeric_limits<double>::max()}) {
+    REQUIRE(scare_ends(due, roll) == due + Duration::days(1));
+  }
+  // The other end and NaN saturate to `i64::MIN` and 0, and come out at one day without a wrap.
+  for (const double roll : {-1e20, -kInf, std::numeric_limits<double>::quiet_NaN()}) {
+    REQUIRE(scare_ends(due, roll) == due + Duration::days(1));
+  }
+  // The largest roll whose product still fits `i64` keeps the clamp at three days.
+  REQUIRE(scare_ends(due, 3.0e18) == due + Duration::days(3));
 }
 
 TEST_CASE(

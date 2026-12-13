@@ -2822,7 +2822,7 @@ Duration lasts(EventKind kind, double roll) {
 
 std::int64_t max_hours(const Lasts& lasts) {
   if (const auto* minutes = std::get_if<Lasts::Minutes>(&lasts.value)) {
-    return (minutes->_0 + 59) / 60;
+    return wrapping_add(minutes->_0, std::int64_t{59}) / 60;
   }
   return std::get<Lasts::Hours>(lasts.value)._1;
 }

@@ -529,6 +529,28 @@ TEST_CASE("support::uuid orders by bytes") {
   REQUIRE(high != low);
 }
 
+TEST_CASE("support::wrapping_add wraps as Rust's wrapping_add does") {
+  using eros::core::wrapping_add;
+  constexpr auto kMax32 = std::numeric_limits<std::int32_t>::max();
+  constexpr auto kMin32 = std::numeric_limits<std::int32_t>::min();
+  constexpr auto kMax64 = std::numeric_limits<std::int64_t>::max();
+  constexpr auto kMin64 = std::numeric_limits<std::int64_t>::min();
+  static_assert(wrapping_add(kMax32, 1) == kMin32);
+  static_assert(wrapping_add(kMin32, -1) == kMax32);
+  static_assert(wrapping_add(kMax64, std::int64_t{59}) == kMin64 + 58);
+  REQUIRE(wrapping_add(kMax32, kMax32) == -2);
+  REQUIRE(wrapping_add(kMin32, kMin32) == 0);
+  REQUIRE(wrapping_add(kMax64, std::int64_t{1}) == kMin64);
+  REQUIRE(wrapping_add(kMin64, std::int64_t{-1}) == kMax64);
+  REQUIRE(wrapping_add(std::int8_t{127}, std::int8_t{1}) == -128);
+  REQUIRE(wrapping_add(std::int8_t{-128}, std::int8_t{-1}) == 127);
+  REQUIRE(wrapping_add(std::int16_t{32767}, std::int16_t{1}) == -32768);
+  // No wrap: an ordinary sum is an ordinary sum.
+  REQUIRE(wrapping_add(40, 2) == 42);
+  REQUIRE(wrapping_add(std::int64_t{-5}, std::int64_t{3}) == -2);
+  REQUIRE(wrapping_add(kMax32, -1) == kMax32 - 1);
+}
+
 TEST_CASE("support::saturating_cast matches Rust as") {
   using eros::core::saturating_cast;
   REQUIRE(saturating_cast<std::uint8_t>(300.7) == 255);
