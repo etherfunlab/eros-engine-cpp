@@ -1629,3 +1629,64 @@ TEST_CASE("affinity::the gate commits a balance that exactly meets the threshold
   REQUIRE(negative.committed.trust == -0.5);
   REQUIRE(negative.pending.trust == 0.0);
 }
+
+// A fused multiply-add rounds once where upstream rounds twice: Rust never contracts a multiply and
+// an add. The expected values are the results of the upstream functions; for each input a fused
+// multiply-add changes the last bit.
+TEST_CASE("affinity::endpoint_boost matches upstream bit for bit where a fused multiply-add would "
+          "differ") {
+  REQUIRE(endpoint_boost(2e-5) == 0x1.762966aefe64ap-1);
+  REQUIRE(endpoint_boost(5e-5) == 0x1.762c6d0440e7ep-1);
+  REQUIRE(endpoint_boost(0.00012) == 0x1.76337bcb316f8p-1);
+}
+
+TEST_CASE("affinity::endpoint_time_decay matches upstream bit for bit where a fused multiply-add "
+          "would differ") {
+  REQUIRE(endpoint_time_decay(0.247, 0.02, 0.5) == 0x1.fd78811b1d92cp-1);
+  REQUIRE(endpoint_time_decay(0.469, 0.02, 0.5) == 0x1.fb328b6d86ec2p-1);
+}
+
+TEST_CASE("affinity::the tier targets match upstream bit for bit where a fused multiply-add would "
+          "differ") {
+  REQUIRE(tier_drop_target(AffinityLine::Chemistry, 0.0087) == -0x1.2161e4f765fd8p-3);
+  REQUIRE(tier_drop_target(AffinityLine::Chemistry, 0.3555) == 0x1.3b8b302a7a1f2p-3);
+  REQUIRE(tier_raise_target(0.0069) == 0x1.460aa64c2f838p-3);
+  REQUIRE(tier_raise_target(0.0124) == 0x1.550f6da2e25f4p-3);
+}
+
+TEST_CASE(
+    "affinity::the line moves match upstream bit for bit where a fused multiply-add would differ") {
+  // cap_line_shift pulls both axes back by one ratio of their own deltas.
+  const Affinity before = line_affinity(0.2, 0.2, 0.3, 0.1);
+  Affinity capped = before;
+  capped.trust = 1.0;
+  capped.intrigue = 0.3;
+  REQUIRE(capped.cap_line_shift(before, AffinityLine::Bond));
+  REQUIRE(capped.trust == 0x1.2c5f92c5f92c6p-1);
+  REQUIRE(capped.intrigue == 0x1.fc962fc962fc9p-3);
+
+  const Affinity before_chem = line_affinity(0.0, 0.0, 0.92, 0.92);
+  Affinity capped_chem = before_chem;
+  capped_chem.intimacy = 0.002;
+  capped_chem.tension = 0.0035;
+  REQUIRE(capped_chem.cap_line_shift(before_chem, AffinityLine::Chemistry));
+  REQUIRE(capped_chem.intimacy == 0x1.5a02859b7804ap-1);
+  REQUIRE(capped_chem.tension == 0x1.5a36d274ea493p-1);
+
+  // drop_line_tier lands the line one tier down, from the tier-4 line and from the tier-2 line.
+  const double bond_score = -0.3392;
+  const Affinity before_bond =
+      line_affinity(bond_score, bond_score * 0.9, bond_score * 0.7, bond_score * 0.6);
+  Affinity dropped = before_bond;
+  dropped.drop_line_tier(before_bond, AffinityLine::Bond);
+  REQUIRE(dropped.trust == -0x1.32ef911cf355ep-1);
+  REQUIRE(dropped.intrigue == -0x1.21919ac79702fp-1);
+
+  const double chem_score = -0.11439999999999995;
+  const Affinity before_line =
+      line_affinity(chem_score, chem_score * 0.9, chem_score * 0.7, chem_score * 0.6);
+  Affinity dropped_chem = before_line;
+  dropped_chem.drop_line_tier(before_line, AffinityLine::Chemistry);
+  REQUIRE(dropped_chem.intimacy == -0x1.04fbc478b20a0p-2);
+  REQUIRE(dropped_chem.tension == -0x1.f289ae227604cp-3);
+}
