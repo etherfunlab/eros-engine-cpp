@@ -2,3 +2,7 @@
 {"id":"harness.echo.cjk","op":"harness.echo","input":"你好，世界。😀 café \u0000\u001f"}
 {"id":"harness.echo.nested","op":"harness.echo","input":{"z":[1,2.5,-3,1.0,true,null,{"k":"v"}],"a":{"b":{"c":[]}},"dir":"{{dir}}/model_config.toml","dead":"{{dead}}/x"}}
 {"id":"harness.fake_chat.503","op":"harness.fake_chat","input":{"url":"{{base}}/api/v1/chat/completions","body":{"model":"m","messages":[{"role":"user","content":"hi"}]}},"script":{"rules":[{"match":{"path":"/api/v1/chat/completions"},"respond":{"openrouter_error":{"status":503,"code":503,"message":"upstream overloaded"}}}]}}
+{"id":"harness.error.text","op":"harness.error","input":{"kind":"Timeout","text":"took too long"}}
+{"id":"harness.error.text_at_the_dead_origin","op":"harness.error","input":{"kind":"Request","text":"error sending request for url ({{dead}}/v1/chat)"}}
+{"id":"harness.error.text_prefix","op":"harness.error","input":{"kind":"Toml","text_prefix":"bad toml: ","rest":"expected `=` at line 2 column 5"}}
+{"id":"harness.error.kind_only","op":"harness.error","input":{"kind":"Io"}}

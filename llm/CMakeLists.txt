@@ -20,9 +20,18 @@ target_link_libraries(eros_llm INTERFACE
   ada::ada)
 
 add_executable(eros_llm_tests
-  tests/deps_test.cpp)
-# The tests of a module that call its private items include `src/<m>_internal.hpp`.
-target_include_directories(eros_llm_tests PRIVATE src)
+  tests/deps_test.cpp
+  tests/fake_provider_test.cpp
+  tests/golden_json_test.cpp
+  tests/golden_runner_test.cpp
+  tests/ops/dep_url_ops.cpp
+  tests/ops/harness_ops.cpp
+  tests/support/fake_provider.cpp
+  tests/support/golden_json.cpp
+  tests/support/golden_runner.cpp)
+# The tests of a module that call its private items include `src/<m>_internal.hpp`; the test
+# support code is included as `support/<name>.hpp`.
+target_include_directories(eros_llm_tests PRIVATE src tests)
 target_compile_definitions(eros_llm_tests PRIVATE
   EROS_REPO_ROOT="${PROJECT_SOURCE_DIR}"
   EROS_PYTHON="${Python3_EXECUTABLE}")

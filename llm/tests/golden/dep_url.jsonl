@@ -1,0 +1,209 @@
+{"id":"dep.url.parse.upper_scheme_and_host","ok":"https://api.example.com/v1/Chat"}
+{"id":"dep.url.parse.default_port_http","ok":"http://example.com/a"}
+{"id":"dep.url.parse.default_port_https","ok":"https://example.com/a"}
+{"id":"dep.url.parse.default_port_ftp","ok":"ftp://example.com/f"}
+{"id":"dep.url.parse.default_port_ws","ok":"ws://example.com/s"}
+{"id":"dep.url.parse.default_port_wss","ok":"wss://example.com/s"}
+{"id":"dep.url.parse.explicit_port","ok":"http://example.com:8080/a"}
+{"id":"dep.url.parse.port_of_another_scheme","ok":"https://example.com:80/a"}
+{"id":"dep.url.parse.port_leading_zeros","ok":"http://example.com/a"}
+{"id":"dep.url.parse.port_zero","ok":"http://example.com:0/a"}
+{"id":"dep.url.parse.port_max","ok":"http://example.com:65535/a"}
+{"id":"dep.url.parse.ipv4_literal","ok":"http://127.0.0.1:3000/x"}
+{"id":"dep.url.parse.ipv4_hex_and_short","ok":"http://127.0.0.1/x"}
+{"id":"dep.url.parse.ipv4_single_number","ok":"http://192.168.1.1/x"}
+{"id":"dep.url.parse.ipv4_octal","ok":"http://192.168.0.1/x"}
+{"id":"dep.url.parse.ipv4_trailing_dot","ok":"http://1.2.3.4/x"}
+{"id":"dep.url.parse.ipv6_literal","ok":"http://[::1]:8080/x"}
+{"id":"dep.url.parse.ipv6_compressed","ok":"http://[2001:db8::1]/x"}
+{"id":"dep.url.parse.ipv6_mapped_ipv4","ok":"http://[::ffff:c0a8:1]/x"}
+{"id":"dep.url.parse.ipv6_default_port","ok":"https://[::1]/x"}
+{"id":"dep.url.parse.space_in_path_raw","ok":"http://example.com/a%20b/c"}
+{"id":"dep.url.parse.space_in_path_encoded","ok":"http://example.com/a%20b/c"}
+{"id":"dep.url.parse.space_in_query_raw","ok":"http://example.com/p?q=a%20b&r=c"}
+{"id":"dep.url.parse.space_in_query_encoded","ok":"http://example.com/p?q=a%20b"}
+{"id":"dep.url.parse.plus_in_query","ok":"http://example.com/p?q=a+b&r=%2B"}
+{"id":"dep.url.parse.quotes_in_special_query","ok":"http://example.com/?q=%27x%27%22%3C%3E`"}
+{"id":"dep.url.parse.quotes_in_other_scheme_query","ok":"foo://example.com/?q='x'%22%3C%3E`"}
+{"id":"dep.url.parse.space_in_fragment","ok":"http://example.com/#frag%20ment"}
+{"id":"dep.url.parse.special_chars_in_fragment","ok":"http://example.com/#a%22b%3Cc%3Ed%60e{f}"}
+{"id":"dep.url.parse.special_chars_in_path","ok":"http://example.com/a%7Bb%7Dc^d|e%60f%22g%3Ch%3Ei"}
+{"id":"dep.url.parse.percent_not_hex","ok":"http://example.com/a%zz%4/b?c=%zz"}
+{"id":"dep.url.parse.idna_host","ok":"http://xn--mnchen-3ya.de/stra%C3%9Fe"}
+{"id":"dep.url.parse.idna_cjk_everywhere","ok":"https://xn--r8jz45g.jp/%E3%83%91%E3%82%B9?q=%E5%80%A4#%E6%96%AD%E7%89%87"}
+{"id":"dep.url.parse.idna_upper_case","ok":"http://xn--bcher-kva.example/"}
+{"id":"dep.url.parse.idna_punycode_host","ok":"http://xn--mnchen-3ya.de/"}
+{"id":"dep.url.parse.idna_sharp_s","ok":"http://xn--fa-hia.de/"}
+{"id":"dep.url.parse.idna_fullwidth","ok":"http://example.com/"}
+{"id":"dep.url.parse.userinfo","ok":"https://user:pass@example.com/x"}
+{"id":"dep.url.parse.userinfo_escaped","ok":"https://us%20er:p%40ss%20word@example.com/"}
+{"id":"dep.url.parse.userinfo_empty","ok":"http://example.com/"}
+{"id":"dep.url.parse.userinfo_empty_password","ok":"http://user@example.com/"}
+{"id":"dep.url.parse.userinfo_only_password","ok":"http://:pw@example.com/"}
+{"id":"dep.url.parse.userinfo_special_chars","ok":"http://u%7Cser:p%5Ew%7Bd%7D@example.com/"}
+{"id":"dep.url.parse.key_in_query","ok":"https://example.com/v1?api_key=sk-abc123&model=x"}
+{"id":"dep.url.parse.trailing_dot","ok":"http://example.com./a"}
+{"id":"dep.url.parse.empty_labels","ok":"http://a..b/"}
+{"id":"dep.url.parse.triple_slash","ok":"http://example.com/a"}
+{"id":"dep.url.parse.one_slash","ok":"http://example.com/a"}
+{"id":"dep.url.parse.no_slashes","ok":"http://example.com/a"}
+{"id":"dep.url.parse.backslashes","ok":"http://example.com/a/b"}
+{"id":"dep.url.parse.file_url","ok":"file:///etc/hosts"}
+{"id":"dep.url.parse.file_localhost","ok":"file:///etc/hosts"}
+{"id":"dep.url.parse.leading_trailing_whitespace","ok":"http://example.com/a"}
+{"id":"dep.url.parse.embedded_tab_and_newline","ok":"http://example.com/"}
+{"id":"dep.url.parse.dot_segments","ok":"http://example.com/a/d"}
+{"id":"dep.url.parse.dot_segments_above_root","ok":"http://example.com/a"}
+{"id":"dep.url.parse.opaque_mailto","ok":"mailto:user@example.com"}
+{"id":"dep.url.parse.opaque_javascript","ok":"javascript:alert(1)"}
+{"id":"dep.url.parse.opaque_data","ok":"data:text/plain,hello world"}
+{"id":"dep.url.parse.host_port_without_scheme","ok":"example.com:8080/x"}
+{"id":"dep.url.parse.localhost_port_without_scheme","ok":"localhost:8080"}
+{"id":"dep.url.parse.other_scheme_host_case","ok":"foo://Example.COM/Path"}
+{"id":"dep.url.parse.other_scheme_empty_host","ok":"foo:///path"}
+{"id":"dep.url.parse.other_scheme_port","ok":"foo://example.com:80/x"}
+{"id":"dep.url.parse.unicode_path_and_query","ok":"http://example.com/%E4%BD%A0%E5%A5%BD?q=%E4%BD%A0%E5%A5%BD"}
+{"id":"dep.url.parse.empty_query_and_fragment","ok":"http://example.com/?#"}
+{"id":"dep.url.parse.no_path","ok":"http://example.com/"}
+{"id":"dep.url.parse.percent_encoded_host","ok":"http://example.com/"}
+{"id":"dep.url.parse.host_underscore","ok":"http://my_host.example/"}
+{"id":"dep.url.parse.host_leading_hyphen","ok":"http://-a-.example/"}
+{"id":"dep.url.parse.host_with_digits_tld","ok":"http://example.c0m/"}
+{"id":"dep.url.parse.long_path","ok":"http://example.com/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/b"}
+{"error":{"kind":"ParseError","text":"empty host"},"id":"dep.url.parse.error_empty_host"}
+{"error":{"kind":"ParseError","text":"empty host"},"id":"dep.url.parse.error_empty_host_after_userinfo"}
+{"error":{"kind":"ParseError","text":"empty host"},"id":"dep.url.parse.error_empty_host_before_port"}
+{"error":{"kind":"ParseError","text":"empty host"},"id":"dep.url.parse.error_scheme_only"}
+{"error":{"kind":"ParseError","text":"relative URL without a base"},"id":"dep.url.parse.error_relative_path"}
+{"error":{"kind":"ParseError","text":"relative URL without a base"},"id":"dep.url.parse.error_relative_scheme_relative"}
+{"error":{"kind":"ParseError","text":"relative URL without a base"},"id":"dep.url.parse.error_relative_query"}
+{"error":{"kind":"ParseError","text":"relative URL without a base"},"id":"dep.url.parse.error_bare_word"}
+{"error":{"kind":"ParseError","text":"relative URL without a base"},"id":"dep.url.parse.error_empty_string"}
+{"error":{"kind":"ParseError","text":"relative URL without a base"},"id":"dep.url.parse.error_spaces_only"}
+{"error":{"kind":"ParseError","text":"invalid port number"},"id":"dep.url.parse.error_port_not_numeric"}
+{"error":{"kind":"ParseError","text":"invalid port number"},"id":"dep.url.parse.error_port_too_big"}
+{"error":{"kind":"ParseError","text":"invalid IPv4 address"},"id":"dep.url.parse.error_ipv4_out_of_range"}
+{"error":{"kind":"ParseError","text":"invalid IPv4 address"},"id":"dep.url.parse.error_ipv4_five_parts"}
+{"error":{"kind":"ParseError","text":"invalid IPv4 address"},"id":"dep.url.parse.error_ipv4_like_tld"}
+{"error":{"kind":"ParseError","text":"invalid IPv6 address"},"id":"dep.url.parse.error_ipv6_unclosed"}
+{"error":{"kind":"ParseError","text":"invalid IPv6 address"},"id":"dep.url.parse.error_ipv6_bad"}
+{"error":{"kind":"ParseError","text":"invalid international domain name"},"id":"dep.url.parse.error_domain_space"}
+{"error":{"kind":"ParseError","text":"invalid international domain name"},"id":"dep.url.parse.error_domain_less_than"}
+{"error":{"kind":"ParseError","text":"invalid international domain name"},"id":"dep.url.parse.error_domain_encoded_slash"}
+{"error":{"kind":"ParseError","text":"relative URL without a base"},"id":"dep.url.parse.error_scheme_starts_with_digit"}
+{"error":{"kind":"ParseError","text":"invalid port number"},"id":"dep.url.parse.error_other_scheme_bad_port"}
+{"error":{"kind":"ParseError","text":"invalid international domain name"},"id":"dep.url.parse.idna_invalid_punycode_decodes_to_control"}
+{"error":{"kind":"ParseError","text":"invalid international domain name"},"id":"dep.url.parse.idna_invalid_punycode_trailing_hyphen"}
+{"error":{"kind":"ParseError","text":"invalid international domain name"},"id":"dep.url.parse.idna_invalid_punycode_empty_label"}
+{"error":{"kind":"ParseError","text":"invalid international domain name"},"id":"dep.url.parse.idna_invalid_punycode_second_label"}
+{"error":{"kind":"ParseError","text":"invalid international domain name"},"id":"dep.url.parse.idna_invalid_punycode_mapped_character"}
+{"error":{"kind":"ParseError","text":"invalid international domain name"},"id":"dep.url.parse.idna_invalid_punycode_not_nfc"}
+{"error":{"kind":"ParseError","text":"invalid international domain name"},"id":"dep.url.parse.idna_invalid_punycode_ascii_only"}
+{"id":"dep.url.parse.idna_valid_punycode_upper_case","ok":"http://xn--mnchen-3ya.de/"}
+{"id":"dep.url.parse.idna_valid_punycode_emoji","ok":"http://xn--ls8h/"}
+{"id":"dep.url.parse.idna_valid_punycode_sharp_s","ok":"http://xn--zca.com/"}
+{"id":"dep.url.parse.idna_titlecase_letter","ok":"http://xn--d-toa.com/"}
+{"id":"dep.url.parse.idna_dotted_capital_i","ok":"http://xn--i-9bb.com/"}
+{"id":"dep.url.parse.idna_soft_hyphen","ok":"http://ab.com/"}
+{"id":"dep.url.parse.idna_ideographic_full_stop","ok":"http://a.b/"}
+{"id":"dep.url.parse.idna_roman_numeral","ok":"http://xii.com/"}
+{"id":"dep.url.parse.idna_capital_sharp_s","ok":"http://xn--zca.com/"}
+{"id":"dep.url.parse.idna_emoji","ok":"http://xn--e28h.com/"}
+{"error":{"kind":"ParseError","text":"invalid international domain name"},"id":"dep.url.parse.idna_combining_mark_first"}
+{"id":"dep.url.parse.idna_right_to_left","ok":"http://xn--4dbb.com/"}
+{"id":"dep.url.parse.idna_percent_encoded_utf8","ok":"http://xn--6qq.com/"}
+{"id":"dep.url.parse.ipv4_two_dots","ok":"http://1.2.0.3/x"}
+{"id":"dep.url.parse.ipv4_fullwidth_digits","ok":"http://127.0.0.1/x"}
+{"id":"dep.url.parse.ipv4_zero","ok":"http://0.0.0.0/"}
+{"id":"dep.url.parse.ipv6_unspecified","ok":"http://[::]/"}
+{"id":"dep.url.parse.ipv6_embedded_ipv4","ok":"http://[::102:304]/"}
+{"id":"dep.url.parse.ipv6_eight_groups","ok":"http://[1:2:3:4:5:6:7:8]/"}
+{"id":"dep.url.parse.ipv6_longest_zero_run_compressed","ok":"http://[1:0:0:2::3]/"}
+{"id":"dep.url.parse.ipv6_all_zero","ok":"http://[::]/"}
+{"id":"dep.url.parse.ipv6_empty_port","ok":"http://[::1]/x"}
+{"id":"dep.url.parse.empty_port","ok":"http://example.com/x"}
+{"id":"dep.url.parse.caret_everywhere","ok":"http://u%5Eser:p%5Ew@example.com/a^b?c^d#e^f"}
+{"id":"dep.url.parse.caret_in_other_scheme_path","ok":"foo://h/a^b"}
+{"id":"dep.url.parse.caret_in_opaque_path","ok":"foo:a^b"}
+{"id":"dep.url.parse.caret_in_file_path","ok":"file:///a^b"}
+{"id":"dep.url.parse.caret_before_dot_segments","ok":"http://example.com/c^"}
+{"id":"dep.url.parse.caret_and_encoded_caret","ok":"http://example.com/%5E^%5e"}
+{"id":"dep.url.parse.pipe_and_backslash_in_path","ok":"http://example.com/b|c/d"}
+{"id":"dep.url.parse.lone_percent_in_path","ok":"http://example.com/%"}
+{"id":"dep.url.parse.encoded_slash_after_dots","ok":"http://example.com/..%2f"}
+{"id":"dep.url.parse.encoded_dot_segment_pair","ok":"http://example.com/x"}
+{"id":"dep.url.parse.semicolon_and_tilde_in_path","ok":"http://example.com/;x=1/~user"}
+{"id":"dep.url.parse.space_in_path_query_and_fragment","ok":"http://example.com/a%20b?c%20d#e%20f"}
+{"error":{"kind":"ParseError","text":"invalid domain character"},"id":"dep.url.parse.other_scheme_space_in_host"}
+{"id":"dep.url.parse.other_scheme_encoded_space_in_host","ok":"foo://a%20b/"}
+{"id":"dep.url.parse.other_scheme_ipv6_host","ok":"foo://[::1]/"}
+{"id":"dep.url.parse.other_scheme_ipv4_host_not_parsed","ok":"foo://0x7f.1/"}
+{"id":"dep.url.parse.other_scheme_unicode_host","ok":"foo://m%C3%BCnchen/"}
+{"id":"dep.url.parse.many_labels","ok":"http://a.b.c.d.e.f/"}
+{"id":"dep.url.parse.file_drive_letter","ok":"file:///C:/x"}
+{"id":"dep.url.parse.file_host","ok":"file://host/x"}
+{"id":"dep.url.parse.file_dot_segments_above_root","ok":"file:///b"}
+{"id":"dep.url.parse.query_backslash","ok":"http://example.com/?q=\\"}
+{"id":"dep.url.parse.query_without_path","ok":"http://example.com/?x"}
+{"id":"dep.url.parse.fragment_without_path","ok":"http://example.com/#x"}
+{"id":"dep.url.parse.default_port_then_query","ok":"http://example.com/?x"}
+{"id":"dep.url.parse.everything","ok":"http://user:pw@host:8080/p?q#f"}
+{"id":"dep.url.parse.userinfo_two_ats","ok":"http://a%40b@c/"}
+{"error":{"kind":"ParseError","text":"empty host"},"id":"dep.url.parse.scheme_only_upper_case"}
+{"id":"dep.url.parse.scheme_with_plus_dot_hyphen","ok":"h-t.t+p://x/"}
+{"id":"dep.url.parse.scheme_without_slashes","ok":"x://y"}
+{"id":"dep.url.parse.percent_not_hex_in_query","ok":"http://example.com/?%zz"}
+{"id":"dep.url.parse.lone_percent_in_query","ok":"http://example.com/?a=%"}
+{"id":"dep.url.parse.tab_in_path","ok":"http://example.com//b"}
+{"id":"dep.url.parse.very_long_host","ok":"http://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/"}
+{"id":"dep.url.parse.no_break_space_in_path","ok":"http://example.com/a%C2%A0b"}
+{"id":"dep.url.parse.line_separator_in_path","ok":"http://example.com/a%E2%80%A8b"}
+{"id":"dep.url.parse.control_characters_in_path","ok":"http://example.com/a%00b%1Fc%7Fd"}
+{"id":"dep.url.parse.emoji_in_path","ok":"http://example.com/%F0%9F%98%80"}
+{"id":"dep.url.parse.encoded_utf8_in_path","ok":"http://example.com/%E4%BD%A0"}
+{"id":"dep.url.parse.non_ascii_in_query","ok":"http://example.com/?%C3%A9"}
+{"id":"dep.url.parse.blob_url","ok":"blob:https://example.com/uuid"}
+{"id":"dep.url.parse.custom_scheme","ok":"web+demo://host/p"}
+{"id":"dep.url.parse.about_blank","ok":"about:blank"}
+{"id":"dep.url.parse.question_marks_and_hashes","ok":"http://example.com/b?c#d?e#f"}
+{"id":"dep.url.parse.dot_slash_only","ok":"http://example.com/"}
+{"id":"dep.url.parse.trailing_dot_segment","ok":"http://example.com/b/"}
+{"id":"dep.url.parse.trailing_dotdot_segment","ok":"http://example.com/"}
+{"id":"dep.url.parse.encoded_trailing_dot_segment","ok":"http://example.com/b/"}
+{"id":"dep.url.parse.ftp_userinfo","ok":"ftp://u:p@example.com/"}
+{"error":{"kind":"ParseError","text":"invalid international domain name"},"id":"dep.url.parse.error_domain_space_before_number"}
+{"error":{"kind":"ParseError","text":"invalid IPv4 address"},"id":"dep.url.parse.error_ipv4_octal_digit_nine"}
+{"error":{"kind":"ParseError","text":"invalid IPv4 address"},"id":"dep.url.parse.error_ipv4_too_large"}
+{"error":{"kind":"ParseError","text":"invalid IPv4 address"},"id":"dep.url.parse.error_ipv4_six_parts"}
+{"error":{"kind":"ParseError","text":"invalid IPv6 address"},"id":"dep.url.parse.error_ipv6_double_compression"}
+{"error":{"kind":"ParseError","text":"invalid IPv6 address"},"id":"dep.url.parse.error_ipv6_nine_groups"}
+{"error":{"kind":"ParseError","text":"invalid IPv6 address"},"id":"dep.url.parse.error_ipv6_zone_id"}
+{"error":{"kind":"ParseError","text":"invalid port number"},"id":"dep.url.parse.error_ipv6_port_too_big"}
+{"error":{"kind":"ParseError","text":"invalid port number"},"id":"dep.url.parse.error_port_negative"}
+{"error":{"kind":"ParseError","text":"invalid port number"},"id":"dep.url.parse.error_port_plus"}
+{"error":{"kind":"ParseError","text":"invalid port number"},"id":"dep.url.parse.error_port_space"}
+{"error":{"kind":"ParseError","text":"invalid port number"},"id":"dep.url.parse.error_port_trailing_letter"}
+{"error":{"kind":"ParseError","text":"invalid port number"},"id":"dep.url.parse.error_port_twice"}
+{"id":"dep.url.parse.empty_first_label","ok":"http://.com/x"}
+{"id":"dep.url.query_pairs.simple","ok":[["a","1"],["b","2"]]}
+{"id":"dep.url.query_pairs.repeated_key","ok":[["a","1"],["a","2"]]}
+{"id":"dep.url.query_pairs.no_value_and_empty_key","ok":[["a",""],["b",""],["","c"]]}
+{"id":"dep.url.query_pairs.empty_segments","ok":[["a","1"]]}
+{"id":"dep.url.query_pairs.equals_in_value","ok":[["a","b=c"]]}
+{"id":"dep.url.query_pairs.plus_and_percent","ok":[["q","a b c+d&e"]]}
+{"id":"dep.url.query_pairs.utf8_percent","ok":[["q","你好"],["r","你好"]]}
+{"id":"dep.url.query_pairs.invalid_utf8","ok":[["q","��abc"]]}
+{"id":"dep.url.query_pairs.truncated_utf8","ok":[["q","�"]]}
+{"id":"dep.url.query_pairs.truncated_then_ascii","ok":[["q","�a"]]}
+{"id":"dep.url.query_pairs.truncated_four_byte","ok":[["q","�x"]]}
+{"id":"dep.url.query_pairs.overlong","ok":[["q","��"]]}
+{"id":"dep.url.query_pairs.encoded_surrogate","ok":[["q","���"]]}
+{"id":"dep.url.query_pairs.stray_percent","ok":[["q","100%"],["r","%zz"],["s","%4"]]}
+{"id":"dep.url.query_pairs.empty_query","ok":[]}
+{"id":"dep.url.query_pairs.no_query","ok":[]}
+{"id":"dep.url.query_pairs.fragment_after","ok":[["a","1"]]}
+{"id":"dep.url.query_pairs.raw_space","ok":[["a","b c"]]}
+{"id":"dep.url.query_pairs.encoded_key","ok":[["a b","c=d"],["e f","g"]]}
+{"id":"dep.url.query_pairs.api_key_style","ok":[["key","sk-live-0123456789abcdef"],["user","a/b"]]}
+{"id":"dep.url.query_pairs.opaque_url","ok":[["subject","hi there"]]}
+{"error":{"kind":"ParseError","text":"relative URL without a base"},"id":"dep.url.query_pairs.error_relative"}
