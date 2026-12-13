@@ -20,6 +20,14 @@ namespace {
 
 using detail::bad_type;
 using detail::bad_value;
+using detail::find_field;
+using detail::put_optional;
+using detail::read_default;
+using detail::read_optional;
+using detail::read_required;
+using detail::read_value;
+using detail::require_object;
+using detail::required_field;
 using detail::string_value;
 
 template <class... Ts> struct overloaded : Ts... {
@@ -29,66 +37,6 @@ template <class... Ts> struct overloaded : Ts... {
 template <class E> using Wire = std::pair<E, std::string_view>;
 
 [[noreturn]] void bad_enumerator() { throw std::logic_error("enumerator out of range"); }
-
-// ---- Reading and writing objects ----
-
-void require_object(const Json& j) {
-  if (!j.is_object()) {
-    bad_type(j, "object");
-  }
-}
-
-const Json* find_field(const Json& object, std::string_view key) {
-  const auto field = object.find(std::string{key});
-  return field == object.end() ? nullptr : &*field;
-}
-
-const Json& required_field(const Json& object, std::string_view key) {
-  const Json* field = find_field(object, key);
-  if (field == nullptr) {
-    bad_value(object, "missing field `" + std::string{key} + "`");
-  }
-  return *field;
-}
-
-template <class T> T read_value(const Json& j) {
-  if constexpr (std::is_integral_v<T> && !std::is_same_v<T, bool>) {
-    return json_int<T>(j);
-  } else {
-    return j.get<T>();
-  }
-}
-
-// A field without a default: absent is an error.
-template <class T> T read_required(const Json& object, std::string_view key) {
-  return read_value<T>(required_field(object, key));
-}
-
-// An `Option` field: absent and null are both none.
-template <class T> std::optional<T> read_optional(const Json& object, std::string_view key) {
-  const Json* field = find_field(object, key);
-  if (field == nullptr || field->is_null()) {
-    return std::nullopt;
-  }
-  return read_value<T>(*field);
-}
-
-// A field with `#[serde(default)]`: absent is `fallback`.
-template <class T> T read_default(const Json& object, std::string_view key, T fallback) {
-  const Json* field = find_field(object, key);
-  if (field == nullptr) {
-    return fallback;
-  }
-  return read_value<T>(*field);
-}
-
-// A field with `skip_serializing_if = "Option::is_none"`.
-template <class T>
-void put_optional(Json& object, std::string_view key, const std::optional<T>& value) {
-  if (value) {
-    object[std::string{key}] = *value;
-  }
-}
 
 std::optional<std::string_view> as_deref(const std::optional<std::string>& value) {
   if (value) {

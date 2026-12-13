@@ -8,9 +8,11 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 
 namespace eros::core {
@@ -31,6 +33,15 @@ namespace detail {
 
 // The string `j` holds; throws Json::type_error for any other type.
 const std::string& string_value(const Json& j);
+
+// Throws Json::type_error unless `j` is an object.
+void require_object(const Json& j);
+
+// The member `key` of `object`, or nullptr when it has none.
+const Json* find_field(const Json& object, std::string_view key);
+
+// The member `key` of `object`; throws Json::other_error ("missing field `key`") when it has none.
+const Json& required_field(const Json& object, std::string_view key);
 
 } // namespace detail
 
@@ -77,5 +88,49 @@ template <std::integral I> I json_int(const Json& j) {
   }
   detail::bad_type(j, "integer");
 }
+
+namespace detail {
+
+// `j` as a `T`, as serde reads it: an integer through `json_int`, anything else through `get<T>()`.
+template <class T> T read_value(const Json& j) {
+  if constexpr (std::is_integral_v<T> && !std::is_same_v<T, bool>) {
+    return json_int<T>(j);
+  } else {
+    return j.get<T>();
+  }
+}
+
+// A field without a default: absent is an error.
+template <class T> T read_required(const Json& object, std::string_view key) {
+  return read_value<T>(required_field(object, key));
+}
+
+// An `Option` field: absent and null are both none.
+template <class T> std::optional<T> read_optional(const Json& object, std::string_view key) {
+  const Json* field = find_field(object, key);
+  if (field == nullptr || field->is_null()) {
+    return std::nullopt;
+  }
+  return read_value<T>(*field);
+}
+
+// A field with `#[serde(default)]`: absent is `fallback`.
+template <class T> T read_default(const Json& object, std::string_view key, T fallback) {
+  const Json* field = find_field(object, key);
+  if (field == nullptr) {
+    return fallback;
+  }
+  return read_value<T>(*field);
+}
+
+// A field with `skip_serializing_if = "Option::is_none"`: written only when it holds a value.
+template <class T>
+void put_optional(Json& object, std::string_view key, const std::optional<T>& value) {
+  if (value) {
+    object[std::string{key}] = *value;
+  }
+}
+
+} // namespace detail
 
 } // namespace eros::core

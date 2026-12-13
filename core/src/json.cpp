@@ -57,6 +57,25 @@ const std::string& string_value(const Json& j) {
   return j.get_ref<const std::string&>();
 }
 
+void require_object(const Json& j) {
+  if (!j.is_object()) {
+    bad_type(j, "object");
+  }
+}
+
+const Json* find_field(const Json& object, std::string_view key) {
+  const auto field = object.find(std::string{key});
+  return field == object.end() ? nullptr : &*field;
+}
+
+const Json& required_field(const Json& object, std::string_view key) {
+  const Json* field = find_field(object, key);
+  if (field == nullptr) {
+    bad_value(object, "missing field `" + std::string{key} + "`");
+  }
+  return *field;
+}
+
 } // namespace detail
 
 } // namespace eros::core
