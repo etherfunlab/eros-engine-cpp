@@ -159,9 +159,8 @@ class CoverageTest(unittest.TestCase):
         result = self.run_coverage("--module", "m")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(self.missing(result, "name"), ITEMS)
-        # Structs and enums need a name, not a case: every other item needs both.
-        cased = [item for item in ITEMS if item not in ("Client", "Wrapper", "Kind")]
-        self.assertEqual(self.missing(result, "case"), [f"m.{item}" for item in cased])
+        # Every item needs a case, types included.
+        self.assertEqual(self.missing(result, "case"), [f"m.{item}" for item in ITEMS])
         self.assertEqual(self.missing(result, "test"), ["m::first_test"])
 
     def test_cfg_test_impl_skipped(self) -> None:
@@ -228,6 +227,23 @@ class CoverageTest(unittest.TestCase):
         self.assertEqual(self.missing(result, "case"), ["m.B"])
         self.assertEqual(self.missing(result, "test"), ["m::three"])
         self.assertEqual(result.stdout.splitlines()[-1], "coverage: 4 items, 3 tests, 3 missing")
+
+    def test_struct_and_enum_need_a_covering_case(self) -> None:
+        self.write_upstream("m", "pub struct Resolved {\n    pub a: u8,\n}\n\npub enum Kind {\n    A,\n}\n")
+        self.write_header("m.hpp", "struct Resolved {}; enum class Kind {};\n")
+        self.write_cases("m", {"id": "c1", "op": "m.resolve", "input": 1})
+        result = self.run_coverage("--module", "m")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(self.missing(result, "name"), [])
+        self.assertEqual(self.missing(result, "case"), ["m.Resolved", "m.Kind"])
+
+        self.write_cases(
+            "m",
+            {"id": "c1", "op": "m.resolve", "input": 1, "covers": ["m.Resolved", "Kind"]},
+        )
+        result = self.run_coverage("--module", "m")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout, "coverage: 2 items, 0 tests, 0 missing\n")
 
     def test_a_case_may_hold_a_unicode_line_separator(self) -> None:
         self.write_upstream("m", "pub fn real() {}\n")

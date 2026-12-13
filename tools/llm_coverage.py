@@ -14,8 +14,8 @@ It prints a line per gap and exits 1 when there is any:
 
     missing name: <item>         the identifier is not a whole word in llm/include/eros/llm/*.hpp
                                  (`Type::new` is a constructor, so `Type` is the identifier)
-    missing case: <m>.<item>     no case names the item; a fn, const or method needs one, a
-                                 struct or enum does not
+    missing case: <m>.<item>     no case names the item (every collected item needs one; a case
+                                 names a type through `covers`)
     missing test: <m>::<test>    no case lists the test in `from_test` and `unmined.txt` does not
 
 A case names an item through its `op` or an entry of `covers`, written `<m>.<item>`; an entry
@@ -73,7 +73,6 @@ TOKEN = re.compile(
 class Item:
     display: str  # `name` or `Type::method`
     word: str  # the identifier the headers must hold
-    needs_case: bool
 
 
 def extract_tests(source: str) -> list[str]:
@@ -179,16 +178,16 @@ def public_items(source: str) -> list[Item]:
                 impl_braces[brace] = kind
         elif not contexts:
             if token.group("fn"):
-                add(Item(token.group("fn"), token.group("fn"), True))
+                add(Item(token.group("fn"), token.group("fn")))
             elif token.group("const"):
-                add(Item(token.group("const"), token.group("const"), True))
+                add(Item(token.group("const"), token.group("const")))
             else:
-                add(Item(token.group("type"), token.group("type"), False))
+                add(Item(token.group("type"), token.group("type")))
         elif len(contexts) == 1 and contexts[0] is not None:
             name = token.group("fn") or token.group("const")
             if name:
                 word = contexts[0] if name == "new" else name
-                add(Item(f"{contexts[0]}::{name}", word, True))
+                add(Item(f"{contexts[0]}::{name}", word))
     return items
 
 
@@ -269,7 +268,7 @@ def check(upstream: Path, repo: Path, wanted: list[str]) -> tuple[list[str], int
         lines += [
             f"missing case: {module}.{item.display}"
             for item in items
-            if item.needs_case and f"{module}.{item.display}" not in named
+            if f"{module}.{item.display}" not in named
         ]
         lines += [
             f"missing test: {module}::{test}"
