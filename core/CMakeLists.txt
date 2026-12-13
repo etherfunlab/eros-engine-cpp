@@ -13,6 +13,7 @@ add_library(eros_core STATIC
   src/relationship.cpp
   src/scope.cpp
   src/time.cpp
+  src/tone.cpp
   src/types.cpp
   src/uuid.cpp)
 target_include_directories(eros_core PUBLIC include)
@@ -30,6 +31,7 @@ add_executable(eros_core_tests
   tests/scope_test.cpp
   tests/support_test.cpp
   tests/text_test.cpp
+  tests/tone_test.cpp
   tests/types_test.cpp)
 # The tests of a module that call its private items include `src/<m>_internal.hpp`.
 target_include_directories(eros_core_tests PRIVATE src)
