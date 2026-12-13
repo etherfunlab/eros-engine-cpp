@@ -1,0 +1,4 @@
+{"id":"harness.echo.ascii","ok":"plain text with \"quotes\", a tab\t, a \\ backslash and a / slash"}
+{"id":"harness.echo.cjk","ok":"你好，世界。😀 café \u0000\u001f"}
+{"id":"harness.echo.nested","ok":{"a":{"b":{"c":[]}},"dead":"{{dead}}/x","dir":"{{dir}}/model_config.toml","z":[1,2.5,-3,1.0,true,null,{"k":"v"}]}}
+{"id":"harness.fake_chat.503","ok":{"body":"{\"error\":{\"code\":503,\"message\":\"upstream overloaded\"}}","status":503},"requests":[{"body":{"messages":[{"content":"hi","role":"user"}],"model":"m"},"headers":{"content-type":"application/json"},"method":"POST","path":"/api/v1/chat/completions"}]}
