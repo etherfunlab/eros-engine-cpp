@@ -9,10 +9,13 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -57,6 +60,243 @@ std::vector<EventKind> sorted_by_name(std::vector<EventKind> kinds) {
   std::ranges::sort(kinds, {}, [](EventKind k) { return as_str(k); });
   return kinds;
 }
+
+// `a.into_iter().chain(b)...`.
+template <class... Ranges> std::vector<EventKind> chain(const Ranges&... ranges) {
+  std::vector<EventKind> kinds;
+  (kinds.insert(kinds.end(), std::ranges::begin(ranges), std::ranges::end(ranges)), ...);
+  return kinds;
+}
+
+// The conflict kinds by family (spec 2026-12-04-conflict-events-by-target-design.md §4.1).
+constexpr std::array<EventKind, 4> WANT_QUARREL{
+    WantQuarrel,
+    WantQuarrelStranger,
+    WantQuarrelSuperior,
+    WantQuarrelClient,
+};
+constexpr std::array<EventKind, 3> SCOLDED_BY{
+    ScoldedByStranger,
+    ScoldedBySuperior,
+    ScoldedByClient,
+};
+constexpr std::array<EventKind, 3> HIT{HitStranger, HitSuperior, HitClient};
+constexpr std::array<EventKind, 3> GOT_HIT_BY{
+    GotHitByStranger,
+    GotHitBySuperior,
+    GotHitByClient,
+};
+
+PersonaTraits female() { return PersonaTraits{.female = true, .period = true}; }
+
+// `Worlds::of(&[...])`: a span does not take a braced list before C++26.
+Worlds worlds_of(std::initializer_list<Setting> settings) {
+  return Worlds::of(std::span<const Setting>(settings.begin(), settings.size()));
+}
+
+// `worlds.members()`.
+std::vector<Setting> members_of(const Worlds& worlds) {
+  const std::span<const Setting> members = worlds.members();
+  return {members.begin(), members.end()};
+}
+
+// Spec 2026-12-09-card-v1-6-1-design.md §7.3, row for row: `x` fits, `.` does not. Columns, in
+// `FIT_COLUMNS` order.
+constexpr auto FIT_TABLE = std::to_array<std::pair<EventKind, std::string_view>>({
+    {PoliceEncounter, "x.xxx....x......x.xxx.x."},
+    {Showering, "x.xxx....x.xxx.xxxxxx.x."},
+    {TakingSelfie, "x..xx...........xxx.x.x."},
+    {Gaming, "x..xx...........xxx.x.x."},
+    {WatchingShow, "x.xxxxxxxxxxxx.xxxxxx.x."},
+    {BusinessTrip, "x.xxx..xxx.xxx..xxxxx.x."},
+    {Hospitalized, "x.x.x....x......xxxxx.x."},
+    {PostSurgery, "x.x.x....x......xxxxx.x."},
+    {TempWork, "x.xxx..xxx.xxx..xxxxx.x."},
+    {WantToQuitJob, "x.xxx..xxx.xxx..x.xxx.x."},
+    {OnACruise, "x.x.x....x......xxxxx.x."},
+    {OnABus, "x...x...........xxxxx.x."},
+    {OnATaxi, "x...x...........xxxxx.x."},
+    {OnATrain, "x.xxx....x......xxxxx.x."},
+    {OnAPlane, "x...............xxxxx.x."},
+    {Driving, "xx.xx...........xxxxx.x."},
+    {SawBag, "x.x.x..xxxxxxx..x.xxx.x."},
+    {SawClothes, "x.x.x..xxxxxxx..x.xx..x."},
+    {OutShopping, "x.x.x..xxxxxxx..x.xxx.x."},
+    {AdmiringArt, "x.x.x..xxx.xxx..xxxxx.x."},
+    {CyclingTogether, "xxx.x....x......xxxxx.x."},
+    {DiscoTogether, "x..xx...........xxx.x.x."},
+    {HouseViewingTogether, "x.x.x..xxx.xxx..x.xxx.x."},
+    {OnHighSpeedRailTogether, "x..xx...........xxx.x.x."},
+    {OnTheRoad, ".x..xxxxx.xxxxxx..x..x.x"},
+    {OnACarriage, "..x..xxxxxxxxx.x..x..x.x"},
+    {FightingTogether, "xx.xxxxxx.xxxxxxx.xx.x.x"},
+    // Spec 2026-12-09-world-classes-six-together-actions-leaf-makeup-thunder-design.md §4.3.
+    {CarBuyingTogether, "xxxxx....x......x.xxx.x."},
+});
+
+constexpr std::array<Setting, 24> FIT_COLUMNS{
+    Setting::Cyberpunk,      Setting::Wasteland,
+    Setting::Steampunk,      Setting::Digital,
+    Setting::MonsterTrainer, Setting::Ancient,
+    Setting::Medieval,       Setting::Renaissance,
+    Setting::AgeOfDiscovery, Setting::IndustrialRevolution,
+    Setting::Mmorpg,         Setting::AncientRome,
+    Setting::AncientGreece,  Setting::AncientEgypt,
+    Setting::Paleolithic,    Setting::Shang,
+    Setting::Space,          Setting::CommunistUtopia,
+    Setting::Dream,          Setting::WartimeSpy,
+    Setting::Unclothed,      Setting::BattleMaidens,
+    Setting::Modern,         Setting::Fantasy,
+};
+
+// The kinds of `FIT_TABLE` that fit `setting`.
+std::vector<EventKind> bound_kinds(Setting setting) {
+  std::vector<EventKind> kinds;
+  for (const auto& row : FIT_TABLE) {
+    if (fits(row.first, setting)) {
+      kinds.push_back(row.first);
+    }
+  }
+  return kinds;
+}
+
+// Spec 2026-12-10-break-up-chemistry-ex-relations-seven-actions-and-card-v1-6-2-worlds-design.md
+// §6.1, world for world: the bound kinds each has, in the row order of `FIT_TABLE`; `x` has it,
+// `.` does not.
+constexpr auto WORLD_ROWS = std::to_array<std::pair<Setting, std::string_view>>({
+    {Setting::WizardSchool, ".x..x........x..xxx.....xxx."},
+    {Setting::Technocracy, "xxxxxxxxxxxxxxxxxxxxxxxx...x"},
+    {Setting::Upheaval, "xx..xxxxxxxxxxxxxxxxx.x..x.x"},
+    {Setting::Rebuilding, "xx..xxxxxxxxxxxxxxxxx.x....x"},
+    {Setting::AlienArrival, "xxxxxxxxxxxxxxxxxxxxxxxx...x"},
+    {Setting::DawnOfCreation, "........................x.x."},
+    {Setting::DrownedWorld, "..........x...............x."},
+    {Setting::UncannyPowers, "xxxxxxxxxxxxxxxxxxxxxxxx..xx"},
+    {Setting::Artists, "xxxxxxxxxxxxxxxxxxxxxxxx...x"},
+    {Setting::Philosophers, "xxxxxxxxxxxxxxxxxxxxxxxx...x"},
+    {Setting::Economists, "xxxxxxxxxxxxxxxxxxxxxxxx...x"},
+    {Setting::DarkAge, "........................xxx."},
+    {Setting::EternalNight, "xxxxxxxxxxxxxxxxxxxxxxxx...x"},
+    {Setting::EternalDay, "xxxxxxxxxxxxxxxxxxxxxxxx...x"},
+    {Setting::Frozen, "...............x....x...x.xx"},
+    {Setting::Rainforest, "........................x.x."},
+    {Setting::Outbreak, "xxxxxxxxxxxxxxxxxxxxxxxx..xx"},
+    {Setting::SurvivalCrisis, "xxxxxxxxxxxxxxxxxxxxxxxx...x"},
+    {Setting::BodyCult, ".x..xx..xx......xxxx..x.xxx."},
+    {Setting::LastTrain, "xx..x.xxxx...x............x."},
+    {Setting::BoomYears, "xx.xxxxxxxxxxxxxxxxxxxxx...x"},
+    {Setting::ArabianNights, ".x..xx..xx......xxxx..x.xxx."},
+});
+
+// Spec 2026-12-10-one-pass-over-the-worlds-the-nature-class-world-rules-four-give-items-and-two-
+// life-events-design.md §3 and §4.2, world for world: the bound kinds each has alone, in the row
+// order of `FIT_TABLE`; `x` has it, `.` does not. `steppe`, now of the nature class, and `harmony`;
+// then the new places by class (modern, fantasy, scifi, nature) and the new premises, which read
+// `modern`'s list.
+constexpr auto MORE_WORLD_ROWS = std::to_array<std::pair<Setting, std::string_view>>({
+    {Setting::Steppe, "xxxxxxxxxxxxxxxxxxx.x...xx.x"},
+    {Setting::Harmony, "....x...................xxx."},
+    {Setting::GreatDepression, "xx..xxxxxxxxxxxxxxxxx.x..x.x"},
+    {Setting::CrimeCity, "xxxxxxxxxxxxxxxxxxxxxxxx..xx"},
+    {Setting::BeastfolkTown, "xxxxxxxxxxxxxxxxxxxxxxxx...x"},
+    {Setting::NinjaVillage, "........................xxx."},
+    {Setting::FairyTale, "....x...................xxx."},
+    {Setting::Vikings, "........................xxx."},
+    {Setting::Vedic, "....x...................xxx."},
+    {Setting::Mesopotamia, ".x..xx..xx......xxxx..x.xxx."},
+    {Setting::DinosaurAge, "........................x.x."},
+    {Setting::Atlantis, ".x..xx..xx......xxxx..x.xx.."},
+    {Setting::SlaveFeudal, "....x...................xxx."},
+    {Setting::SilkRoad, "....xx..xx......xxxx..x.xxx."},
+    {Setting::Mesoamerica, "....x...................xxx."},
+    {Setting::LandOfTheDead, "....x...................xxx."},
+    {Setting::Atompunk, "xx..xxxxxxx..x..xxxxx.x..x.x"},
+    {Setting::DeepSpace, "xxxxxxxxxxxxxxxxxxxxxxxx..xx"},
+    {Setting::MechaWar, "xxxxxxxxxxxxxxxxxxxxxxxx..xx"},
+    {Setting::Nature, "xxxxxxxxxxxxxxxxxxx.x...xx.x"},
+    {Setting::Seaside, "xxxxxxxxxxxxxxxxxxx.x...xx.x"},
+    {Setting::RemoteIsland, "xxxxx.xxxxxxx..xxxx.x...x..x"},
+    {Setting::WildWest, "xx..xxxxxxx..x..xxx.x...xxxx"},
+    {Setting::PoliceState, "xxxxxxxxxxxxxxxxxxxxxxxx...x"},
+    {Setting::PenguinRule, "xxxxxxxxxxxxxxxxxxxxxxxx...x"},
+    {Setting::TimeCurrency, "xxxxxxxxxxxxxxxxxxxxxxxx...x"},
+    {Setting::Drinkers, "xxxxxxxxxxxxxxxxxxxxxxxx...x"},
+    {Setting::ErosFirst, "xxxxxxxxxxxxxxxxxxxxxxxx...x"},
+    {Setting::NoUnderwear, "xxxxxxxxxxxxxxxxxxxxxxxx...x"},
+    {Setting::NoOuterwear, "xxxxxxxxxxxxxxxxxxxxxxxx...x"},
+    {Setting::LeafClothes, "xxxxxxxxxxxxxxxxxxxxxxxx...x"},
+    {Setting::NoFirearms, "xxxxxxxxxxxxxxxxxxxxxxxx...x"},
+    {Setting::AlwaysRaining, "xxxxxxxxxxxxxxxxxxxxxxxx...x"},
+    {Setting::NoToilets, "xxxxxxxxxxxxxxxxxxxxxxxx...x"},
+    // Spec 2026-12-13-five-accessories-shoes-six-card-keys-two-worlds-windsurf-five-life-events-
+    // served-model-and-card-v1-7-3-design.md §7: a premise, and a place with `cyberpunk`'s list.
+    {Setting::Undersea, "xxxxxxxxxxxxxxxxxxxxxxxx...x"},
+    {Setting::VideoGame, "xxxxxxxxxxxxxxxxxxxxxxxx..xx"},
+});
+
+// The twenty-four premises (§3.2; spec 2026-12-12-worlds-into-premises-eight-premises-card-v1-7-2-
+// and-event-cue-absence-design.md §5).
+constexpr std::array<Setting, 25> PREMISES{
+    Setting::Unclothed,      Setting::Technocracy,   Setting::AlienArrival,  Setting::Artists,
+    Setting::Philosophers,   Setting::Economists,    Setting::EternalNight,  Setting::EternalDay,
+    Setting::SurvivalCrisis, Setting::PoliceState,   Setting::PenguinRule,   Setting::TimeCurrency,
+    Setting::Drinkers,       Setting::ErosFirst,     Setting::NoUnderwear,   Setting::NoOuterwear,
+    Setting::LeafClothes,    Setting::NoFirearms,    Setting::AlwaysRaining, Setting::Ancient,
+    Setting::Nature,         Setting::UncannyPowers, Setting::CrimeCity,     Setting::NoToilets,
+    Setting::Undersea,
+};
+
+// The premises that bring no list of their own: every premise but the four that were places before
+// v3.0.2 (§5.1, §5.3).
+constexpr std::array<Setting, 21> LISTLESS{
+    Setting::Unclothed,      Setting::Technocracy, Setting::AlienArrival,  Setting::Artists,
+    Setting::Philosophers,   Setting::Economists,  Setting::EternalNight,  Setting::EternalDay,
+    Setting::SurvivalCrisis, Setting::PoliceState, Setting::PenguinRule,   Setting::TimeCurrency,
+    Setting::Drinkers,       Setting::ErosFirst,   Setting::NoUnderwear,   Setting::NoOuterwear,
+    Setting::LeafClothes,    Setting::NoFirearms,  Setting::AlwaysRaining, Setting::NoToilets,
+    Setting::Undersea,
+};
+
+// The four kinds a world without clothes takes with it (§2.2).
+constexpr std::array<EventKind, 4> CLOTHES_KINDS{Strip, Streaking, ChangingClothes, SawClothes};
+
+// Spec 2026-11-08-strip-and-world-setting-design.md §4; spec 2026-11-16-prune-life-events-design.md
+// §4.3; spec 2026-11-24-focused-tone-four-together-actions-and-user-gender-design.md §4, §6; spec
+// 2026-12-08-card-v1-5-persona-keys-weather-rides-and-coat-design.md §5.
+constexpr std::array<EventKind, 28> MODERN_ONLY{
+    OnATaxi,
+    OnACruise,
+    OnABus,
+    OnATrain,
+    OnAPlane,
+    Driving,
+    PoliceEncounter,
+    Showering,
+    TakingSelfie,
+    Gaming,
+    WatchingShow,
+    BusinessTrip,
+    Hospitalized,
+    PostSurgery,
+    TempWork,
+    SawBag,
+    SawClothes,
+    OutShopping,
+    WantToQuitJob,
+    AdmiringArt,
+    CyclingTogether,
+    DiscoTogether,
+    HouseViewingTogether,
+    OnHighSpeedRailTogether,
+    CarBuyingTogether,
+    WatchingTv,
+    ListeningToRadio,
+    ReadingNewspaper,
+};
+
+// Spec 2026-11-19-vehicles-actions-species-design.md §3; spec
+// 2026-12-08-card-v1-5-persona-keys-weather-rides-and-coat-design.md §5.
+constexpr std::array<EventKind, 3> FANTASY_ONLY{OnTheRoad, OnACarriage, FightingTogether};
 
 template <class T> Json to_value(const T& value) { return Json(value); }
 
@@ -399,6 +639,917 @@ TEST_CASE("events::the_naturism_counterparts_are_the_twelve") {
     REQUIRE(has_naturism_counterpart(k));
   }
   REQUIRE(!has_naturism_counterpart(WindsurfingTogether));
+}
+
+TEST_CASE("events::health_parses_its_three_values") {
+  REQUIRE(Health_parse("weak") == Health::Weak);
+  REQUIRE(Health_parse("normal") == Health::Normal);
+  REQUIRE(Health_parse("strong") == Health::Strong);
+  REQUIRE(Health_parse("fragile") == std::nullopt);
+  REQUIRE(Health_default() == Health::Normal);
+}
+
+TEST_CASE("events::offline_follows_the_persona") {
+  const PersonaTraits male{};
+  const PersonaTraits she = female();
+  for (const PersonaTraits* persona : {&male, &she}) {
+    for (const EventKind k : {BrosGathering, SisGathering, AwayFromPhone, Busy, InBattle, Asleep}) {
+      REQUIRE(is_offline(k, *persona));
+    }
+    for (const EventKind k : {SawBag, SawClothes, Reading}) {
+      REQUIRE(!is_offline(k, *persona));
+    }
+  }
+  REQUIRE(is_offline(OutShopping, she));
+  REQUIRE(!is_offline(OutShopping, male));
+  const auto offline = std::to_array<EventKind>({
+      AwayFromPhone,
+      Busy,
+      InBattle,
+      Asleep,
+      OutShopping,
+      BrosGathering,
+      SisGathering,
+      HavingSex,
+  });
+  for (const EventKind k : EventKind_ALL) {
+    REQUIRE(may_be_offline(k) == std::ranges::contains(offline, k));
+  }
+}
+
+TEST_CASE("events::follow_table_is_what_the_spec_says") {
+  const auto table = std::to_array<std::pair<EventKind, EventKind>>({
+      {ExMessage, HavingSex},
+      {SuddenDesire, HavingSex},
+      {Sick, PeriodScare},
+      {HavingSex, PregnancyScare},
+      {BusinessTrip, OnTheWay},
+      {BusinessTrip, Busy},
+      {BusinessTrip, TempWork},
+      {ShortTrip, OnTheRoad},
+      {LongTrip, AdmiringScenery},
+      {HometownVisit, TakingSelfie},
+      {TravelingTogether, OnTheRoad},
+      {TravelingTogether, AdmiringScenery},
+      {TravelingTogether, TakingSelfie},
+      {HometownVisit, BrosGathering},
+      {HometownVisit, SisGathering},
+      {Hospitalized, Reading},
+      {PostSurgery, Gaming},
+      {Period, Irritable},
+      {Period, Unwell},
+      {Breakup, Irritable},
+      {InBattle, Irritable},
+      {GotBumped, Unwell},
+      {WorkingOut, Showering},
+      {WorkingOut, Bathing},
+  });
+  for (const auto& [prior, kind] : table) {
+    REQUIRE(follows(prior, kind));
+  }
+  // Spec 2026-12-04-conflict-events-by-target-design.md §4.3.
+  for (const EventKind k : chain(WANT_QUARREL, SCOLDED_BY)) {
+    REQUIRE(follows(k, Irritable));
+  }
+  for (const EventKind k : GOT_HIT_BY) {
+    REQUIRE(follows(k, Unwell));
+  }
+  for (const EventKind k : {ScoldedBySuperior, ScoldedByClient}) {
+    REQUIRE(follows(k, WantToQuitJob));
+  }
+  for (const EventKind k : WANT_QUARREL) {
+    REQUIRE(follows(k, PonderingLife));
+  }
+  for (const EventKind k : {ScoldedByStranger, HitStranger, HitSuperior, HitClient}) {
+    REQUIRE(!follows(k, WantToQuitJob));
+    REQUIRE(!follows(k, PonderingLife));
+  }
+  for (const EventKind k : chain(HIT, GOT_HIT_BY)) {
+    REQUIRE(!follows(k, Irritable));
+  }
+  for (const EventKind k : HIT) {
+    REQUIRE(!follows(k, Unwell));
+  }
+  REQUIRE(!follows(Reading, HavingSex));
+  REQUIRE(!follows(HavingSex, HavingSex));
+}
+
+// Spec 2026-11-23-twelve-together-actions-and-propose-design.md §6: bed with the user leads to a
+// scare as her own sex does, and ends her virginity.
+TEST_CASE("events::sex_together_counts_as_sex") {
+  REQUIRE(follows(HavingSexTogether, PregnancyScare));
+  REQUIRE(!follows(HavingSexTogether, HavingSex));
+  REQUIRE(!follows(AsleepTogether, PregnancyScare));
+  REQUIRE(EventKind_SEX == std::array<EventKind, 3>{HavingSex, JustHaveSex, HavingSexTogether});
+}
+
+// Spec 2026-12-12-worlds-into-premises-eight-premises-card-v1-7-2-and-event-cue-absence-design.md
+// §6: five places and eight premises, counted apart, in the card's order.
+TEST_CASE("events::five_places_and_eight_premises_are_kept_apart") {
+  using enum Setting;
+  REQUIRE(members_of(worlds_of({
+              Shang,
+              Fantasy,
+              Medieval,
+              Vikings,
+              Vedic,
+              Renaissance,
+              Unclothed,
+              Artists,
+              Philosophers,
+              Economists,
+              EternalNight,
+              EternalDay,
+              PoliceState,
+              PenguinRule,
+              Drinkers,
+              Ancient,
+          })) == std::vector<Setting>{
+                     Shang,
+                     Fantasy,
+                     Medieval,
+                     Vikings,
+                     Vedic,
+                     Unclothed,
+                     Artists,
+                     Philosophers,
+                     Economists,
+                     EternalNight,
+                     EternalDay,
+                     PoliceState,
+                     PenguinRule,
+                 });
+  // A sixth place does not push out a later premise.
+  Worlds w = worlds_of({Shang, Fantasy, Medieval, Vikings, Vedic, Renaissance, NoFirearms});
+  REQUIRE((w.contains(NoFirearms) && !w.contains(Renaissance)));
+  // A ninth premise does not push out a later place.
+  w = worlds_of({
+      Unclothed,
+      Artists,
+      Philosophers,
+      Economists,
+      EternalNight,
+      EternalDay,
+      PoliceState,
+      PenguinRule,
+      Drinkers,
+      Shang,
+  });
+  REQUIRE((w.contains(Shang) && !w.contains(Drinkers)));
+  // Places and premises interleave as the card writes them.
+  REQUIRE(members_of(worlds_of({Artists, Shang, Ancient})) ==
+          std::vector<Setting>{Artists, Shang, Ancient});
+}
+
+// §5.1: with no place among her worlds, `ancient` gives the list, then `nature`, then `modern`; a
+// place among them decides alone.
+TEST_CASE("events::ancient_then_nature_then_modern_give_the_list_without_a_place") {
+  using enum Setting;
+  for (const Setting alone : {Ancient, Nature, UncannyPowers, CrimeCity, NoToilets}) {
+    for (const EventKind k : WORLD_BOUND) {
+      REQUIRE(fits(k, worlds_of({alone})) == fits(k, alone));
+    }
+  }
+  REQUIRE(
+      (fits(WatchingShow, Ancient) && !fits(OnAPlane, Ancient) && !fits(TakingSelfie, Ancient)));
+  for (const EventKind k : WORLD_BOUND) {
+    REQUIRE(fits(k, worlds_of({Ancient, Philosophers})) == fits(k, Ancient));
+    REQUIRE(fits(k, worlds_of({Nature, Ancient})) == fits(k, Ancient));
+    REQUIRE(fits(k, worlds_of({Nature, Artists})) == fits(k, Nature));
+    REQUIRE(fits(k, worlds_of({Shang, Ancient})) == fits(k, Shang));
+    REQUIRE(fits(k, worlds_of({Fantasy, Nature})) == fits(k, Fantasy));
+  }
+  REQUIRE(!fits(OnAPlane, worlds_of({Fantasy, Nature})));
+  // The replacement §4.1 names for `savanna` has its list.
+  const Worlds savanna = worlds_of({Paleolithic, Nature, NoToilets});
+  for (const EventKind k : WORLD_BOUND) {
+    REQUIRE(fits(k, savanna) == fits(k, DawnOfCreation));
+  }
+  REQUIRE(!savanna.has_toilets());
+}
+
+// §5.3: `uncanny_powers` and `crime_city` give the fight over any place, and nothing else; a world
+// without weapons still takes it away.
+TEST_CASE("events::uncanny_powers_and_crime_city_give_the_fight") {
+  using enum Setting;
+  REQUIRE(!fits(FightingTogether, Modern));
+  for (const Setting p : {UncannyPowers, CrimeCity}) {
+    REQUIRE(fits(FightingTogether, p));
+    REQUIRE(fits(FightingTogether, worlds_of({Modern, p})));
+    REQUIRE(fits(FightingTogether, worlds_of({p, Artists})));
+    REQUIRE(!fits(FightingTogether, worlds_of({Atlantis, p})));
+    for (const EventKind k : WORLD_BOUND) {
+      if (k != FightingTogether) {
+        REQUIRE(fits(k, worlds_of({Shang, p})) == fits(k, Shang));
+      }
+    }
+  }
+}
+
+// Spec 2026-12-12-worlds-into-premises-eight-premises-card-v1-7-2-and-event-cue-absence-design.md
+// §5.4: `crime_city`, alone or among her worlds, reads a neutral or absent `risky` as `love` and an
+// absent `loves_stealing` as `true`; what the card writes otherwise is kept.
+TEST_CASE("events::crime_city_reads_risky_and_loves_stealing") {
+  using enum Setting;
+  const std::array<Worlds, 3> worlds{
+      Worlds(CrimeCity),
+      worlds_of({Shang, CrimeCity}),
+      worlds_of({CrimeCity, Artists}),
+  };
+  for (const Worlds& w : worlds) {
+    REQUIRE(w.risky(Taste::Neutral) == Taste::Love);
+    REQUIRE(w.risky(Taste::Dislike) == Taste::Dislike);
+    REQUIRE(w.risky(Taste::Love) == Taste::Love);
+    REQUIRE(w.loves_stealing(std::nullopt));
+    REQUIRE(w.loves_stealing(true));
+    REQUIRE(!w.loves_stealing(false));
+  }
+  for (const Setting s : Setting_ALL) {
+    if (s == CrimeCity) {
+      continue;
+    }
+    REQUIRE(Worlds(s).risky(Taste::Neutral) == Taste::Neutral);
+    REQUIRE(!Worlds(s).loves_stealing(std::nullopt));
+  }
+}
+
+// §5.2: the nature premise over any place carries the class's effects, its steward line once.
+TEST_CASE("events::the_nature_premise_lives_off_the_land_over_any_place") {
+  using enum Setting;
+  REQUIRE(worlds_of({Medieval, Nature}).lives_off_the_land());
+  REQUIRE(worlds_of({Medieval, Nature}).clothing_lines().size() == 1);
+  REQUIRE(worlds_of({Seaside, Nature, Steppe}).clothing_lines().size() == 1);
+  REQUIRE(!worlds_of({Medieval, Ancient}).lives_off_the_land());
+}
+
+// Spec 2026-12-12-worlds-into-premises-eight-premises-card-v1-7-2-and-event-cue-absence-design.md
+// §4, §5: eighty worlds, six keys gone with no alias, `no_toilets` new, and twenty-four premises.
+TEST_CASE("events::six_worlds_are_gone_and_no_toilets_is_new") {
+  REQUIRE(Setting_ALL.size() == 82);
+  for (const std::string_view gone :
+       {"doomsday_eve", "cataclysm", "iron_curtain", "literati", "savanna", "mythology"}) {
+    REQUIRE(Setting_parse(gone) == std::nullopt);
+  }
+  REQUIRE(Setting_parse("no_toilets") == Setting::NoToilets);
+  REQUIRE(is_premise(Setting::NoToilets));
+  REQUIRE(!has_toilets(Setting::NoToilets));
+  REQUIRE(std::ranges::count_if(Setting_ALL, [](Setting s) { return !has_toilets(s); }) == 1);
+  REQUIRE(std::ranges::count_if(Setting_ALL, [](Setting s) { return is_premise(s); }) == 25);
+  for (const Setting p :
+       {Setting::Ancient, Setting::Nature, Setting::UncannyPowers, Setting::CrimeCity}) {
+    REQUIRE(is_premise(p));
+  }
+}
+
+TEST_CASE("events::setting_parses_every_world") {
+  REQUIRE(Setting_parse("modern") == Setting::Modern);
+  REQUIRE(Setting_parse("fantasy") == Setting::Fantasy);
+  REQUIRE(Setting_parse("cyberpunk") == Setting::Cyberpunk);
+  REQUIRE(Setting_parse("wasteland") == Setting::Wasteland);
+  REQUIRE(Setting_parse("steampunk") == Setting::Steampunk);
+  REQUIRE(Setting_parse("digital") == Setting::Digital);
+  REQUIRE(Setting_parse("monster_trainer") == Setting::MonsterTrainer);
+  REQUIRE(Setting_parse("ancient") == Setting::Ancient);
+  REQUIRE(Setting_parse("medieval") == Setting::Medieval);
+  REQUIRE(Setting_parse("renaissance") == Setting::Renaissance);
+  REQUIRE(Setting_parse("age_of_discovery") == Setting::AgeOfDiscovery);
+  REQUIRE(Setting_parse("industrial_revolution") == Setting::IndustrialRevolution);
+  const auto words = std::to_array<std::pair<std::string_view, Setting>>({
+      {"mmorpg", Setting::Mmorpg},
+      {"steppe", Setting::Steppe},
+      {"ancient_rome", Setting::AncientRome},
+      {"ancient_greece", Setting::AncientGreece},
+      {"ancient_egypt", Setting::AncientEgypt},
+      {"paleolithic", Setting::Paleolithic},
+      {"shang", Setting::Shang},
+      {"space", Setting::Space},
+      {"communist_utopia", Setting::CommunistUtopia},
+      {"dream", Setting::Dream},
+      {"wartime_spy", Setting::WartimeSpy},
+      {"unclothed", Setting::Unclothed},
+      {"battle_maidens", Setting::BattleMaidens},
+      {"wizard_school", Setting::WizardSchool},
+      {"technocracy", Setting::Technocracy},
+      {"upheaval", Setting::Upheaval},
+      {"rebuilding", Setting::Rebuilding},
+      {"alien_arrival", Setting::AlienArrival},
+      {"dawn_of_creation", Setting::DawnOfCreation},
+      {"drowned_world", Setting::DrownedWorld},
+      {"uncanny_powers", Setting::UncannyPowers},
+      {"artists", Setting::Artists},
+      {"philosophers", Setting::Philosophers},
+      {"economists", Setting::Economists},
+      {"dark_age", Setting::DarkAge},
+      {"eternal_night", Setting::EternalNight},
+      {"eternal_day", Setting::EternalDay},
+      {"frozen", Setting::Frozen},
+      {"rainforest", Setting::Rainforest},
+      {"harmony", Setting::Harmony},
+      {"outbreak", Setting::Outbreak},
+      {"survival_crisis", Setting::SurvivalCrisis},
+      {"body_cult", Setting::BodyCult},
+      {"last_train", Setting::LastTrain},
+      {"boom_years", Setting::BoomYears},
+      {"arabian_nights", Setting::ArabianNights},
+      {"great_depression", Setting::GreatDepression},
+      {"crime_city", Setting::CrimeCity},
+      {"beastfolk_town", Setting::BeastfolkTown},
+      {"ninja_village", Setting::NinjaVillage},
+      {"fairy_tale", Setting::FairyTale},
+      {"vikings", Setting::Vikings},
+      {"vedic", Setting::Vedic},
+      {"mesopotamia", Setting::Mesopotamia},
+      {"dinosaur_age", Setting::DinosaurAge},
+      {"atlantis", Setting::Atlantis},
+      {"slave_feudal", Setting::SlaveFeudal},
+      {"silk_road", Setting::SilkRoad},
+      {"mesoamerica", Setting::Mesoamerica},
+      {"land_of_the_dead", Setting::LandOfTheDead},
+      {"atompunk", Setting::Atompunk},
+      {"deep_space", Setting::DeepSpace},
+      {"mecha_war", Setting::MechaWar},
+      {"nature", Setting::Nature},
+      {"seaside", Setting::Seaside},
+      {"remote_island", Setting::RemoteIsland},
+      {"wild_west", Setting::WildWest},
+      {"police_state", Setting::PoliceState},
+      {"penguin_rule", Setting::PenguinRule},
+      {"time_currency", Setting::TimeCurrency},
+      {"drinkers", Setting::Drinkers},
+      {"eros_first", Setting::ErosFirst},
+      {"no_underwear", Setting::NoUnderwear},
+      {"no_outerwear", Setting::NoOuterwear},
+      {"leaf_clothes", Setting::LeafClothes},
+      {"no_firearms", Setting::NoFirearms},
+      {"always_raining", Setting::AlwaysRaining},
+      {"no_toilets", Setting::NoToilets},
+      {"undersea", Setting::Undersea},
+      {"video_game", Setting::VideoGame},
+  });
+  for (const auto& [word, world] : words) {
+    REQUIRE(Setting_parse(word) == world);
+    REQUIRE(std::ranges::contains(Setting_ALL, world));
+  }
+  REQUIRE(Setting_ALL.size() == 82);
+  for (std::size_t i = 0; i < Setting_ALL.size(); ++i) {
+    REQUIRE(!std::ranges::contains(Setting_ALL.begin(), Setting_ALL.begin() + i, Setting_ALL[i]));
+  }
+  const auto others = std::to_array<std::string_view>({
+      "outer_space",
+      "Cyberpunk",
+      "steam-punk",
+      " digital",
+      "monster-trainer",
+      "pokemon",
+      "Medieval",
+      "industrial",
+      "maplestory",
+      "race_car",
+      "rome",
+      "egypt",
+      "",
+  });
+  for (const std::string_view other : others) {
+    REQUIRE(Setting_parse(other) == std::nullopt);
+  }
+  REQUIRE(Setting_default() == Setting::Modern);
+}
+
+// Spec 2026-12-10-one-pass-over-the-worlds-the-nature-class-world-rules-four-give-items-and-two-
+// life-events-design.md §3.3, §3.4: a released key that went is an unknown key, with no alias, and
+// so is every world asked for and not added; a card that writes one lives in `modern`.
+TEST_CASE("events::a_key_that_went_or_never_came_does_not_parse") {
+  const auto went = std::to_array<std::string_view>({
+      "hellenistic",
+      "racing",
+      "high_fantasy",
+      "agrarian",
+      "uploaded",
+      "scientists",
+      "harmony_ru",
+      "harmony_dao",
+      "harmony_fo",
+      "card_duelists",
+      "anime",
+      "cooking_duels",
+      "ai_rule",
+      "simulation",
+      // Spec 2026-12-11-ask-wear-accessory-four-worlds-removed-and-card-v1-7-1-design.md §5.
+      "edo",
+      "great_leap",
+      "late_qing",
+      "war_torn",
+  });
+  REQUIRE(went.size() == 18);
+  const auto never_added = std::to_array<std::string_view>({
+      "poland",
+      "baltic",
+      "hawaii",
+      "kazakhstan",
+      "mongolia",
+      "caucasus",
+      "berlin",
+      "scotland",
+      "java",
+      "mexico",
+      "macau",
+      "portugal",
+      "interwar_vienna",
+      "balkan_powder_keg",
+      "victorian_hong_kong",
+      "minguo",
+      "holy_roman_empire",
+      "feudal_wars",
+      "babylon",
+      "dutch_east_india",
+      "pirates",
+      "matriarchal_tribe",
+      "superheroes",
+      "galactic_war",
+      "twisted_fairy_tale",
+      "manga_artists",
+      "mathematics_supreme",
+      "alien_visitor",
+      "global_village",
+      "analog_era",
+      "fengshen",
+      "iga",
+      "aztec",
+      "fortress_city",
+      "starship_explorers",
+      "moon",
+      "koga",
+      "maya",
+      "vedic_india",
+      "surveillance_state",
+      "doll_land",
+      "social_experiment",
+      "gatherers",
+      "zen",
+      "madness",
+      "speechless",
+      "no_cameras",
+      "no_computers",
+      "all_women",
+      "all_men",
+      "everyone_armed",
+      "foul_mouthed",
+      "sweet_talk",
+  });
+  const auto check = [](std::string_view key) {
+    REQUIRE(Setting_parse(key) == std::nullopt);
+    const Json card = std::string{key};
+    REQUIRE(Worlds::from_card(&card) == std::nullopt);
+    // Beside a world that stayed it is dropped, as any unknown key is.
+    const Json beside = Json::array({"shang", std::string{key}});
+    REQUIRE(Worlds::from_card(&beside) == std::optional<Worlds>{Worlds(Setting::Shang)});
+  };
+  for (const std::string_view key : went) {
+    check(key);
+  }
+  for (const std::string_view key : never_added) {
+    check(key);
+  }
+}
+
+TEST_CASE("events::the_fit_table") {
+  for (const auto& [kind, row] : FIT_TABLE) {
+    REQUIRE(row.size() == FIT_COLUMNS.size());
+    for (std::size_t i = 0; i < FIT_COLUMNS.size(); ++i) {
+      REQUIRE(fits(kind, FIT_COLUMNS[i]) == (row[i] == 'x'));
+    }
+  }
+}
+
+TEST_CASE("events::the_v1_6_2_worlds_have_their_bound_kinds") {
+  for (const auto& [setting, row] : WORLD_ROWS) {
+    REQUIRE(row.size() == FIT_TABLE.size());
+    for (std::size_t i = 0; i < FIT_TABLE.size(); ++i) {
+      REQUIRE(fits(FIT_TABLE[i].first, setting) == (row[i] == 'x'));
+    }
+  }
+  // With the twenty-four of `FIT_COLUMNS` and the thirty-six of `MORE_WORLD_ROWS`, every world
+  // there is.
+  for (const Setting s : Setting_ALL) {
+    const auto has_row = [s](const auto& rows) {
+      return std::ranges::any_of(rows, [s](const auto& row) { return row.first == s; });
+    };
+    REQUIRE(std::ranges::contains(FIT_COLUMNS, s) ==
+            !(has_row(WORLD_ROWS) || has_row(MORE_WORLD_ROWS)));
+  }
+}
+
+// §6.1: the drowned world keeps the cruise alone of its class's base and fights; the train keeps
+// what a train can hold, and fights.
+TEST_CASE("events::the_drowned_world_and_the_last_train_have_short_lists") {
+  REQUIRE(bound_kinds(Setting::DrownedWorld) ==
+          std::vector<EventKind>{OnACruise, FightingTogether});
+  REQUIRE(bound_kinds(Setting::LastTrain) == std::vector<EventKind>{
+                                                 PoliceEncounter,
+                                                 Showering,
+                                                 WatchingShow,
+                                                 Hospitalized,
+                                                 PostSurgery,
+                                                 TempWork,
+                                                 WantToQuitJob,
+                                                 OnATrain,
+                                                 FightingTogether,
+                                             });
+}
+
+// §6.1: the worlds whose list is another world's.
+TEST_CASE("events::some_v1_6_2_worlds_copy_a_column") {
+  using S = Setting;
+  const auto copies = std::to_array<std::pair<Setting, Setting>>({
+      {S::BodyCult, S::AncientRome},
+      {S::ArabianNights, S::AncientRome},
+      {S::Frozen, S::Wasteland},
+      {S::DawnOfCreation, S::Paleolithic},
+      {S::Rainforest, S::Paleolithic},
+      {S::Harmony, S::Ancient},
+      {S::DarkAge, S::Fantasy},
+      {S::Technocracy, S::Modern},
+      {S::AlienArrival, S::Modern},
+      {S::Artists, S::Modern},
+      {S::Philosophers, S::Modern},
+      {S::Economists, S::Modern},
+      {S::EternalNight, S::Modern},
+      {S::EternalDay, S::Modern},
+      {S::SurvivalCrisis, S::Modern},
+  });
+  for (const EventKind k : every()) {
+    for (const auto& [copy, source] : copies) {
+      REQUIRE(fits(k, copy) == fits(k, source));
+    }
+  }
+}
+
+// §6.2: in `outbreak` an absent `hygienic` reads `true` and what the card writes is kept; every
+// other world reads the card as it is.
+TEST_CASE("events::outbreak_reads_an_absent_hygienic_as_true") {
+  REQUIRE(hygienic(Setting::Outbreak, std::nullopt) == true);
+  REQUIRE(hygienic(Setting::Outbreak, true) == true);
+  REQUIRE(hygienic(Setting::Outbreak, false) == false);
+  for (const Setting s : Setting_ALL) {
+    if (s == Setting::Outbreak) {
+      continue;
+    }
+    for (const std::optional<bool> card :
+         {std::optional<bool>{}, std::optional{true}, std::optional{false}}) {
+      REQUIRE(hygienic(s, card) == card);
+    }
+  }
+}
+
+// §6.2: in `boom_years` `loves_money` reads `true` unless the card writes `false`; every other
+// world reads `true` only for a `true`.
+TEST_CASE("events::boom_years_reads_loves_money_unless_the_card_says_no") {
+  REQUIRE(loves_money(Setting::BoomYears, std::nullopt));
+  REQUIRE(loves_money(Setting::BoomYears, true));
+  REQUIRE(!loves_money(Setting::BoomYears, false));
+  for (const Setting s : Setting_ALL) {
+    if (s == Setting::BoomYears) {
+      continue;
+    }
+    REQUIRE(!loves_money(s, std::nullopt));
+    REQUIRE(loves_money(s, true));
+    REQUIRE(!loves_money(s, false));
+  }
+}
+
+TEST_CASE("events::the_new_and_the_moved_worlds_have_their_bound_kinds") {
+  for (const auto& [setting, row] : MORE_WORLD_ROWS) {
+    REQUIRE(row.size() == FIT_TABLE.size());
+    for (std::size_t i = 0; i < FIT_TABLE.size(); ++i) {
+      const EventKind kind = FIT_TABLE[i].first;
+      REQUIRE(fits(kind, setting) == (row[i] == 'x'));
+      REQUIRE(fits(kind, worlds_of({setting})) == (row[i] == 'x'));
+    }
+  }
+  REQUIRE(Setting_ALL.size() == 82);
+  for (std::size_t i = 0; i < MORE_WORLD_ROWS.size(); ++i) {
+    for (std::size_t j = 0; j < i; ++j) {
+      REQUIRE(MORE_WORLD_ROWS[j].first != MORE_WORLD_ROWS[i].first);
+    }
+  }
+  // Every one of them has clothes, every one but `no_toilets` has toilets, and the kinds bound to
+  // no world fit each.
+  for (const auto& row : MORE_WORLD_ROWS) {
+    const Setting s = row.first;
+    REQUIRE(has_clothes(s));
+    REQUIRE(has_toilets(s) == (s != Setting::NoToilets));
+    const auto unbound = std::to_array<EventKind>({
+        Strip,
+        Streaking,
+        ChangingClothes,
+        UsingToilet,
+        Raining,
+        Reading,
+        FlashOfInspiration,
+        Creating,
+        HuntingTogether,
+        SparringTogether,
+    });
+    for (const EventKind k : unbound) {
+      REQUIRE(fits(k, s));
+    }
+  }
+}
+
+// §4.1, §4.2: the nature class's base is `modern`'s without the disco, the high-speed rail, the
+// gallery and the house viewing, and with the road on foot and the carriage; its seven worlds each
+// have their list, `drowned_world` and `frozen` the ones they had in the scifi class.
+TEST_CASE("events::the_nature_class_and_its_seven_worlds") {
+  const std::vector<EventKind> base_list{
+      PoliceEncounter, Showering,    TakingSelfie,      Gaming,      WatchingShow,
+      BusinessTrip,    Hospitalized, PostSurgery,       TempWork,    WantToQuitJob,
+      OnACruise,       OnABus,       OnATaxi,           OnATrain,    OnAPlane,
+      Driving,         SawBag,       SawClothes,        OutShopping, CyclingTogether,
+      OnTheRoad,       OnACarriage,  CarBuyingTogether,
+  };
+  const std::vector<EventKind> modern = bound_kinds(Setting::Modern);
+  for (const auto& entry : FIT_TABLE) {
+    const EventKind k = entry.first;
+    bool want = std::ranges::contains(modern, k);
+    switch (k) {
+    case DiscoTogether:
+    case OnHighSpeedRailTogether:
+    case AdmiringArt:
+    case HouseViewingTogether:
+      want = false;
+      break;
+    case OnTheRoad:
+    case OnACarriage:
+      want = true;
+      break;
+    default:
+      break;
+    }
+    REQUIRE(std::ranges::contains(base_list, k) == want);
+    REQUIRE(std::ranges::contains(base(WorldClass::Nature), k) == want);
+  }
+  for (const Setting s : {Setting::Nature, Setting::Steppe, Setting::Seaside}) {
+    REQUIRE(bound_kinds(s) == base_list);
+  }
+  REQUIRE(
+      bound_kinds(Setting::RemoteIsland) ==
+      std::vector<EventKind>{
+          PoliceEncounter,   Showering, TakingSelfie,  Gaming,      WatchingShow,    Hospitalized,
+          PostSurgery,       TempWork,  WantToQuitJob, OnACruise,   OnABus,          OnATaxi,
+          Driving,           SawBag,    SawClothes,    OutShopping, CyclingTogether, OnTheRoad,
+          CarBuyingTogether,
+      });
+  REQUIRE(bound_kinds(Setting::WildWest) == std::vector<EventKind>{
+                                                PoliceEncounter,
+                                                Showering,
+                                                WatchingShow,
+                                                BusinessTrip,
+                                                Hospitalized,
+                                                PostSurgery,
+                                                TempWork,
+                                                WantToQuitJob,
+                                                OnACruise,
+                                                OnATrain,
+                                                SawBag,
+                                                SawClothes,
+                                                OutShopping,
+                                                CyclingTogether,
+                                                OnTheRoad,
+                                                OnACarriage,
+                                                FightingTogether,
+                                                CarBuyingTogether,
+                                            });
+  REQUIRE(bound_kinds(Setting::DrownedWorld) ==
+          std::vector<EventKind>{OnACruise, FightingTogether});
+  REQUIRE(bound_kinds(Setting::Frozen) == std::vector<EventKind>{
+                                              Driving,
+                                              CyclingTogether,
+                                              OnTheRoad,
+                                              FightingTogether,
+                                              CarBuyingTogether,
+                                          });
+  const auto nature = std::to_array<Setting>({
+      Setting::Nature,
+      Setting::Steppe,
+      Setting::Seaside,
+      Setting::RemoteIsland,
+      Setting::WildWest,
+      Setting::DrownedWorld,
+      Setting::Frozen,
+  });
+  for (const Setting s : Setting_ALL) {
+    REQUIRE((class_(s) == WorldClass::Nature) == std::ranges::contains(nature, s));
+  }
+  // `nature` is a premise of the class; the six others are places.
+  REQUIRE(is_premise(Setting::Nature));
+  for (const Setting s : nature) {
+    REQUIRE(is_premise(s) == (s == Setting::Nature));
+    REQUIRE((has_clothes(s) && has_toilets(s)));
+    REQUIRE((has_weapons(s) && has_firearms(s)));
+  }
+  // A world before industry stays in the fantasy class.
+  const auto before_industry = std::to_array<Setting>({
+      Setting::Rainforest,
+      Setting::Paleolithic,
+      Setting::DawnOfCreation,
+      Setting::Vikings,
+      Setting::DinosaurAge,
+  });
+  for (const Setting s : before_industry) {
+    REQUIRE(class_(s) == WorldClass::Fantasy);
+  }
+  // Among several worlds a nature place gives what it has, as any place does, and is found by its
+  // class.
+  const Worlds village = worlds_of({Setting::Fantasy, Setting::Seaside, Setting::Drinkers});
+  REQUIRE((fits(OnAPlane, village) && fits(FightingTogether, village)));
+  REQUIRE((!fits(DiscoTogether, village) && !fits(AdmiringArt, village)));
+  const auto of_nature = [](const Worlds& w) {
+    return std::ranges::any_of(w.members(),
+                               [](Setting s) { return class_(s) == WorldClass::Nature; });
+  };
+  REQUIRE((of_nature(village) && of_nature(Worlds(Setting::Seaside))));
+  REQUIRE(!of_nature(worlds_of({Setting::Fantasy, Setting::Drinkers})));
+}
+
+// §3.2: a listless premise alone reads `modern`'s list, and laid over a place it brings none of it;
+// fifty-seven of the eighty-two worlds are places.
+TEST_CASE("events::a_premise_brings_no_list") {
+  for (const Setting s : Setting_ALL) {
+    REQUIRE(is_premise(s) == std::ranges::contains(PREMISES, s));
+  }
+  REQUIRE(Setting_ALL.size() - PREMISES.size() == 57);
+  for (const Setting premise : LISTLESS) {
+    REQUIRE(class_(premise) == WorldClass::Modern);
+    for (const EventKind k : every()) {
+      const bool bare = premise == Setting::Unclothed && std::ranges::contains(CLOTHES_KINDS, k);
+      const bool modern = fits(k, Setting::Modern) && !bare;
+      REQUIRE(fits(k, premise) == modern);
+      // Over a place it adds nothing: `shang` has no plane and no selfie of its own.
+      for (const Worlds& over :
+           {worlds_of({Setting::Shang, premise}), worlds_of({premise, Setting::Shang})}) {
+        REQUIRE(fits(k, over) == (fits(k, Setting::Shang) && !bare));
+      }
+      // With another premise and no place, `modern`'s list.
+      const Worlds two = worlds_of({premise, Setting::EternalNight});
+      REQUIRE(fits(k, two) == modern);
+    }
+  }
+  for (const Setting premise : {Setting::PoliceState, Setting::AlienArrival}) {
+    REQUIRE((fits(OnAPlane, premise) && fits(TakingSelfie, premise)));
+    const Worlds court = worlds_of({Setting::Shang, premise});
+    REQUIRE((!fits(OnAPlane, court) && !fits(TakingSelfie, court)));
+  }
+}
+
+// Spec 2026-12-09-world-classes-six-together-actions-leaf-makeup-thunder-design.md §2.1; spec
+// 2026-12-10-one-pass-over-the-worlds-the-nature-class-world-rules-four-give-items-and-two-life-
+// events-design.md §3, §4.2. A premise is of the modern class, whose list it reads alone.
+TEST_CASE("events::each_world_has_its_class") {
+  using S = Setting;
+  const std::vector<Setting> modern_class{
+      S::Modern,          S::MonsterTrainer, S::IndustrialRevolution,
+      S::CommunistUtopia, S::Dream,          S::WartimeSpy,
+      S::Unclothed,       S::Technocracy,    S::Upheaval,
+      S::Rebuilding,      S::AlienArrival,   S::UncannyPowers,
+      S::Artists,         S::Philosophers,   S::Economists,
+      S::EternalNight,    S::EternalDay,     S::Outbreak,
+      S::SurvivalCrisis,  S::BoomYears,      S::GreatDepression,
+      S::CrimeCity,       S::BeastfolkTown,  S::PoliceState,
+      S::PenguinRule,     S::TimeCurrency,   S::Drinkers,
+      S::ErosFirst,       S::NoUnderwear,    S::NoOuterwear,
+      S::LeafClothes,     S::NoFirearms,     S::AlwaysRaining,
+      S::NoToilets,       S::Undersea,
+  };
+  const std::vector<Setting> fantasy_class{
+      S::Fantasy,    S::Ancient,       S::Medieval,      S::Renaissance,    S::AgeOfDiscovery,
+      S::Mmorpg,     S::AncientRome,   S::AncientGreece, S::AncientEgypt,   S::Paleolithic,
+      S::Shang,      S::BattleMaidens, S::WizardSchool,  S::DawnOfCreation, S::DarkAge,
+      S::Rainforest, S::Harmony,       S::BodyCult,      S::ArabianNights,  S::NinjaVillage,
+      S::FairyTale,  S::Vikings,       S::Vedic,         S::Mesopotamia,    S::DinosaurAge,
+      S::Atlantis,   S::SlaveFeudal,   S::SilkRoad,      S::Mesoamerica,    S::LandOfTheDead,
+  };
+  const std::vector<Setting> scifi_class{
+      S::Wasteland, S::Steampunk, S::Space, S::LastTrain, S::Atompunk, S::DeepSpace, S::MechaWar,
+  };
+  const std::vector<Setting> cyber_class{
+      S::Cyberpunk,
+      S::Digital,
+      S::VideoGame,
+  };
+  const std::vector<Setting> nature_class{
+      S::Steppe, S::DrownedWorld, S::Frozen, S::Nature, S::Seaside, S::RemoteIsland, S::WildWest,
+  };
+  const std::vector<std::pair<WorldClass, std::vector<Setting>>> classes{
+      {WorldClass::Modern, modern_class}, {WorldClass::Fantasy, fantasy_class},
+      {WorldClass::Scifi, scifi_class},   {WorldClass::Cyber, cyber_class},
+      {WorldClass::Nature, nature_class},
+  };
+  std::vector<Setting> seen;
+  for (const auto& [world_class, worlds] : classes) {
+    for (const Setting s : worlds) {
+      REQUIRE(class_(s) == world_class);
+      REQUIRE(!std::ranges::contains(seen, s));
+      seen.push_back(s);
+    }
+  }
+  REQUIRE(seen.size() == Setting_ALL.size());
+  REQUIRE(class_(Setting_default()) == WorldClass::Modern);
+}
+
+// Spec 2026-12-09-world-classes-six-together-actions-leaf-makeup-thunder-design.md §4.3: a car is
+// bought in every world of the modern, scifi and cyber classes but `communist_utopia`, and in no
+// fantasy one. Nor in `drowned_world` and `last_train`, which remove it (spec
+// 2026-12-10-break-up-chemistry-ex-relations-seven-actions-and-card-v1-6-2-worlds-design.md §6.1).
+TEST_CASE("events::every_world_class_but_fantasy_buys_cars") {
+  for (const Setting s : Setting_ALL) {
+    REQUIRE(fits(CarBuyingTogether, s) ==
+            (class_(s) != WorldClass::Fantasy && s != Setting::CommunistUtopia &&
+             s != Setting::DrownedWorld && s != Setting::LastTrain));
+  }
+}
+
+// The worlds whose column copies another's (§7.3).
+TEST_CASE("events::some_worlds_copy_a_column") {
+  using S = Setting;
+  const auto copies = std::to_array<std::pair<Setting, Setting>>({
+      {S::AgeOfDiscovery, S::Renaissance},
+      {S::IndustrialRevolution, S::Steampunk},
+      {S::Medieval, S::Ancient},
+      {S::AncientGreece, S::AncientRome},
+      {S::AncientEgypt, S::AncientRome},
+      {S::Space, S::Cyberpunk},
+      {S::BattleMaidens, S::Fantasy},
+  });
+  for (const EventKind k : every()) {
+    for (const auto& [copy, source] : copies) {
+      REQUIRE(fits(k, copy) == fits(k, source));
+    }
+  }
+}
+
+// Spec 2026-12-09-unclothed-world-battle-maidens-and-four-wear-styles-design.md §2.1.
+TEST_CASE("events::strip_and_streaking_fit_every_world_but_unclothed") {
+  for (const Setting s : Setting_ALL) {
+    REQUIRE(fits(Strip, s) == has_clothes(s));
+    REQUIRE(fits(Streaking, s) == has_clothes(s));
+  }
+  REQUIRE(!has_clothes(Setting::Unclothed));
+  REQUIRE(has_clothes(Setting::BattleMaidens));
+}
+
+TEST_CASE("events::every_other_kind_fits_every_world") {
+  for (const EventKind k : every()) {
+    const bool bound =
+        std::ranges::any_of(FIT_TABLE, [k](const auto& row) { return row.first == k; });
+    if (bound || k == Strip || k == Streaking || k == ChangingClothes || k == WatchingTv ||
+        k == ListeningToRadio || k == ReadingNewspaper) {
+      continue;
+    }
+    for (const Setting setting : Setting_ALL) {
+      REQUIRE(fits(k, setting));
+    }
+  }
+}
+
+// Spec 2026-12-09-card-v1-6-1-design.md §5.4.
+TEST_CASE("events::an_animal_she_loves_weighs_the_encounters") {
+  const auto with = [](bool animal_lover, bool bird_lover) {
+    return PersonaTraits{.animal_lover = animal_lover, .bird_lover = bird_lover};
+  };
+  const auto f = trait_factor;
+  const auto cases = std::to_array<std::tuple<PersonaTraits, double, double>>({
+      {with(false, false), 1.0, 1.0},
+      {with(true, false), PREFERENCE_FACTOR, 1.0},
+      {with(true, true), PREFERENCE_FACTOR, PREFERENCE_FACTOR},
+  });
+  for (const auto& [p, animal, bird] : cases) {
+    REQUIRE(std::abs(f(AnimalEncounter, p) - animal) < 1e-9);
+    REQUIRE(std::abs(f(BirdEncounter, p) - bird) < 1e-9);
+    REQUIRE(std::abs(f(Reading, p) - 1.0) < 1e-9);
+    // Neither is gated, whatever the card says.
+    for (const EventKind k : {AnimalEncounter, BirdEncounter}) {
+      REQUIRE(passes_gate(k, 3, p, false));
+    }
+  }
+}
+
+TEST_CASE("events::modern_only_kinds_never_fit_fantasy") {
+  for (const EventKind k : every()) {
+    REQUIRE(fits(k, Setting::Modern) == !std::ranges::contains(FANTASY_ONLY, k));
+    REQUIRE(fits(k, Setting::Fantasy) == !std::ranges::contains(MODERN_ONLY, k));
+  }
+}
+
+TEST_CASE("events::strip_is_a_short_photo_kind") {
+  REQUIRE(category(Strip) == EventCategory::Short);
+  REQUIRE(is_photo(Strip));
+  REQUIRE(EventKind_parse("strip") == Strip);
+  REQUIRE(fits(Strip, Setting::Fantasy));
+}
+
+TEST_CASE("events::strip_follows_desire_and_leads_to_sex") {
+  REQUIRE(follows(SuddenDesire, Strip));
+  REQUIRE(follows(Strip, HavingSex));
 }
 
 TEST_CASE("events::EventCategory wire string table round-trips") {
@@ -944,4 +2095,70 @@ TEST_CASE("events::only the two scares are false alarms") {
 TEST_CASE("events::the sex kinds and the kinds she wakes from") {
   REQUIRE(EventKind_SEX == std::array<EventKind, 3>{HavingSex, JustHaveSex, HavingSexTogether});
   REQUIRE(EventKind_WAKES_FROM == std::array<EventKind, 2>{AsleepTogether, HavingSexTogether});
+}
+
+TEST_CASE("events::Setting_ALL lists every enumerator once, in declaration order") {
+  REQUIRE(Setting_ALL.size() == 82);
+  for (std::size_t i = 0; i < Setting_ALL.size(); ++i) {
+    REQUIRE(static_cast<std::size_t>(Setting_ALL[i]) == i);
+  }
+  REQUIRE(Setting_ALL.front() == Setting::Modern);
+  REQUIRE(Setting_ALL.back() == Setting::VideoGame);
+}
+
+TEST_CASE("events::clothing_line carries the four steward lines") {
+  REQUIRE(clothing_line(Setting::NoUnderwear) == "这个世界没有人穿内衣");
+  REQUIRE(clothing_line(Setting::NoOuterwear) ==
+          "这个世界的人只穿内衣、泳装、浴袍、浴巾或性感睡衣，不穿外衣");
+  REQUIRE(clothing_line(Setting::LeafClothes) == "这个世界的衣服只有树叶做的");
+  const auto nature = std::to_array<Setting>({
+      Setting::Steppe,
+      Setting::DrownedWorld,
+      Setting::Frozen,
+      Setting::Nature,
+      Setting::Seaside,
+      Setting::RemoteIsland,
+      Setting::WildWest,
+  });
+  for (const Setting s : nature) {
+    REQUIRE(clothing_line(s) == "她生活在大自然里：穿着耐用、方便干活，跟着天气和时令走");
+  }
+  for (const Setting s : Setting_ALL) {
+    if (s != Setting::NoUnderwear && s != Setting::NoOuterwear && s != Setting::LeafClothes &&
+        !std::ranges::contains(nature, s)) {
+      REQUIRE(clothing_line(s) == std::nullopt);
+    }
+  }
+}
+
+TEST_CASE("events::a Setting converts to the Worlds of that world alone") {
+  const Worlds modern;
+  REQUIRE(modern == Worlds(Setting::Modern));
+  REQUIRE(members_of(modern) == std::vector<Setting>{Setting::Modern});
+  const Worlds shang = Setting::Shang;
+  REQUIRE(members_of(shang) == std::vector<Setting>{Setting::Shang});
+  REQUIRE(shang == worlds_of({Setting::Shang, Setting::Shang}));
+  REQUIRE(shang != modern);
+  REQUIRE(worlds_of({}) == modern);
+  REQUIRE(members_of(worlds_of({Setting::Fantasy, Setting::Shang})).size() == 2);
+  REQUIRE(worlds_of({Setting::Fantasy, Setting::Shang}) !=
+          worlds_of({Setting::Shang, Setting::Fantasy}));
+}
+
+TEST_CASE("events::Worlds::from_card reads a string, an array, and nothing else") {
+  const Json one = "shang";
+  REQUIRE(Worlds::from_card(&one) == std::optional<Worlds>{Worlds(Setting::Shang)});
+  const Json several = Json::array({"fantasy", 7, "no_such_world", "shang", "fantasy", nullptr});
+  REQUIRE(Worlds::from_card(&several) == worlds_of({Setting::Fantasy, Setting::Shang}));
+  REQUIRE(Worlds::from_card(nullptr) == std::nullopt);
+  const Json unknown = "no_such_world";
+  REQUIRE(Worlds::from_card(&unknown) == std::nullopt);
+  const Json empty = Json::array();
+  REQUIRE(Worlds::from_card(&empty) == std::nullopt);
+  const Json none = nullptr;
+  REQUIRE(Worlds::from_card(&none) == std::nullopt);
+  const Json number = 3;
+  REQUIRE(Worlds::from_card(&number) == std::nullopt);
+  const Json object = Json::object({{"setting", "shang"}});
+  REQUIRE(Worlds::from_card(&object) == std::nullopt);
 }

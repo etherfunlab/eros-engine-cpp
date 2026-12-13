@@ -7,8 +7,11 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <optional>
+#include <span>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <variant>
 #include <vector>
@@ -209,9 +212,9 @@ struct CategoryRule {
 }
 
 // The lowest intimacy rung at which she confides an ex or a breakup.
-[[maybe_unused]] constexpr std::uint8_t CONFIDE_MIN_RUNG = 2;
+constexpr std::uint8_t CONFIDE_MIN_RUNG = 2;
 // The lowest intimacy rung at which she tells of sudden desire.
-[[maybe_unused]] constexpr std::uint8_t DESIRE_MIN_RUNG = 3;
+constexpr std::uint8_t DESIRE_MIN_RUNG = 3;
 // How long after it ended a prior stays live.
 [[maybe_unused]] constexpr std::int64_t FOLLOW_WINDOW_HOURS = 48;
 // Hours after any offline kind started before any offline kind can start
@@ -991,6 +994,97 @@ bool is_false_alarm(EventKind self) {
   return self == EventKind::PeriodScare || self == EventKind::PregnancyScare;
 }
 
+Place place(EventKind self) {
+  using enum EventKind;
+  switch (self) {
+  case PoliceEncounter:
+  case AnimalEncounter:
+  case OnTheWay:
+  case GotBumped:
+  case AdmiringScenery:
+  case BirdEncounter:
+  case WantToSeeSea:
+  case WantHotSpring:
+  case WantToPlayWater:
+  case GotLost:
+  case MissedRide:
+  case OnTheRoad:
+  case WantToGoOut:
+  case OnABoat:
+  case OnACruise:
+  case OnABus:
+  case OnATrain:
+  case OnAPlane:
+  case Driving:
+  case OnATaxi:
+  case OnACarriage:
+  case WantQuarrelStranger:
+  case ScoldedByStranger:
+  case HitStranger:
+  case GotHitByStranger:
+    return Place::Outdoor;
+  case Showering:
+  case Bathing:
+  case AdmiringArt:
+  case WantSauna:
+  case Reading:
+  case Gaming:
+  case WantToGoHome:
+  case UsingToilet:
+  case WantQuarrelSuperior:
+  case WantQuarrelClient:
+  case ScoldedBySuperior:
+  case ScoldedByClient:
+  case HitSuperior:
+  case HitClient:
+  case GotHitBySuperior:
+  case GotHitByClient:
+  case DoingMakeup:
+  case ChangingClothes:
+  case Creating:
+  case WatchingTv:
+    return Place::Indoor;
+  default:
+    return Place::Neutral;
+  }
+}
+
+std::optional<Undress> dressing_undress(EventKind self, Taste decorum) {
+  switch (self) {
+  case EventKind::ChangingClothes:
+    return Undress::Half;
+  case EventKind::DoingMakeup:
+    return decorum != Taste::Love ? std::optional<Undress>{Undress::Half} : std::nullopt;
+  default:
+    return std::nullopt;
+  }
+}
+
+bool is_offline(EventKind self, const PersonaTraits& persona) {
+  if (self == EventKind::OutShopping) {
+    return persona.female;
+  }
+  return may_be_offline(self);
+}
+
+bool fits(EventKind self, const Worlds& worlds) {
+  bool exists = true;
+  switch (self) {
+  case EventKind::Strip:
+  case EventKind::Streaking:
+  case EventKind::ChangingClothes:
+  case EventKind::SawClothes:
+    exists = worlds.has_clothes();
+    break;
+  case EventKind::FightingTogether:
+    exists = worlds.has_weapons();
+    break;
+  default:
+    break;
+  }
+  return exists && (!std::ranges::contains(WORLD_BOUND, self) || worlds.has_bound(self));
+}
+
 Rule rule(EventKind kind) {
   using enum EventKind;
   switch (kind) {
@@ -1294,6 +1388,1183 @@ Rule rule(EventKind kind) {
     return Rule{.weight = 0.0, .cooldown_hours = 0, .lasts = Lasts{Lasts::Hours(1, 1)}};
   }
   throw std::logic_error("enumerator out of range");
+}
+
+namespace {
+
+// A `&'static [EventKind]` literal: one array per distinct list, as Rust's rvalue static promotion
+// makes it.
+template <EventKind... Ks> std::span<const EventKind> kinds() {
+  static constexpr std::array<EventKind, sizeof...(Ks)> LIST{Ks...};
+  return LIST;
+}
+
+// `matches!(k, A | B | ...)`.
+bool one_of(EventKind k, std::initializer_list<EventKind> set) {
+  return std::ranges::contains(set, k);
+}
+
+constexpr auto SETTING_WIRE = std::to_array<Wire<Setting>>({
+    {Setting::Modern, "modern"},
+    {Setting::Fantasy, "fantasy"},
+    {Setting::Cyberpunk, "cyberpunk"},
+    {Setting::Wasteland, "wasteland"},
+    {Setting::Steampunk, "steampunk"},
+    {Setting::Digital, "digital"},
+    {Setting::MonsterTrainer, "monster_trainer"},
+    {Setting::Ancient, "ancient"},
+    {Setting::Medieval, "medieval"},
+    {Setting::Renaissance, "renaissance"},
+    {Setting::AgeOfDiscovery, "age_of_discovery"},
+    {Setting::IndustrialRevolution, "industrial_revolution"},
+    {Setting::Mmorpg, "mmorpg"},
+    {Setting::Steppe, "steppe"},
+    {Setting::AncientRome, "ancient_rome"},
+    {Setting::AncientGreece, "ancient_greece"},
+    {Setting::AncientEgypt, "ancient_egypt"},
+    {Setting::Paleolithic, "paleolithic"},
+    {Setting::Shang, "shang"},
+    {Setting::Space, "space"},
+    {Setting::CommunistUtopia, "communist_utopia"},
+    {Setting::Dream, "dream"},
+    {Setting::WartimeSpy, "wartime_spy"},
+    {Setting::Unclothed, "unclothed"},
+    {Setting::BattleMaidens, "battle_maidens"},
+    {Setting::WizardSchool, "wizard_school"},
+    {Setting::Technocracy, "technocracy"},
+    {Setting::Upheaval, "upheaval"},
+    {Setting::Rebuilding, "rebuilding"},
+    {Setting::AlienArrival, "alien_arrival"},
+    {Setting::DawnOfCreation, "dawn_of_creation"},
+    {Setting::DrownedWorld, "drowned_world"},
+    {Setting::UncannyPowers, "uncanny_powers"},
+    {Setting::Artists, "artists"},
+    {Setting::Philosophers, "philosophers"},
+    {Setting::Economists, "economists"},
+    {Setting::DarkAge, "dark_age"},
+    {Setting::EternalNight, "eternal_night"},
+    {Setting::EternalDay, "eternal_day"},
+    {Setting::Frozen, "frozen"},
+    {Setting::Rainforest, "rainforest"},
+    {Setting::Harmony, "harmony"},
+    {Setting::Outbreak, "outbreak"},
+    {Setting::SurvivalCrisis, "survival_crisis"},
+    {Setting::BodyCult, "body_cult"},
+    {Setting::LastTrain, "last_train"},
+    {Setting::BoomYears, "boom_years"},
+    {Setting::ArabianNights, "arabian_nights"},
+    {Setting::GreatDepression, "great_depression"},
+    {Setting::CrimeCity, "crime_city"},
+    {Setting::BeastfolkTown, "beastfolk_town"},
+    {Setting::NinjaVillage, "ninja_village"},
+    {Setting::FairyTale, "fairy_tale"},
+    {Setting::Vikings, "vikings"},
+    {Setting::Vedic, "vedic"},
+    {Setting::Mesopotamia, "mesopotamia"},
+    {Setting::DinosaurAge, "dinosaur_age"},
+    {Setting::Atlantis, "atlantis"},
+    {Setting::SlaveFeudal, "slave_feudal"},
+    {Setting::SilkRoad, "silk_road"},
+    {Setting::Mesoamerica, "mesoamerica"},
+    {Setting::LandOfTheDead, "land_of_the_dead"},
+    {Setting::Atompunk, "atompunk"},
+    {Setting::DeepSpace, "deep_space"},
+    {Setting::MechaWar, "mecha_war"},
+    {Setting::Nature, "nature"},
+    {Setting::Seaside, "seaside"},
+    {Setting::RemoteIsland, "remote_island"},
+    {Setting::WildWest, "wild_west"},
+    {Setting::PoliceState, "police_state"},
+    {Setting::PenguinRule, "penguin_rule"},
+    {Setting::TimeCurrency, "time_currency"},
+    {Setting::Drinkers, "drinkers"},
+    {Setting::ErosFirst, "eros_first"},
+    {Setting::NoUnderwear, "no_underwear"},
+    {Setting::NoOuterwear, "no_outerwear"},
+    {Setting::LeafClothes, "leaf_clothes"},
+    {Setting::NoFirearms, "no_firearms"},
+    {Setting::AlwaysRaining, "always_raining"},
+    {Setting::NoToilets, "no_toilets"},
+    {Setting::Undersea, "undersea"},
+    {Setting::VideoGame, "video_game"},
+});
+
+// The bound kinds this world has beyond its class's base (§2.3).
+std::span<const EventKind> adds(Setting self) {
+  using enum EventKind;
+  static constexpr std::array<EventKind, 9> RENAISSANCE{
+      WatchingShow, BusinessTrip, TempWork,    WantToQuitJob,        SawBag,
+      SawClothes,   OutShopping,  AdmiringArt, HouseViewingTogether,
+  };
+  static constexpr std::array<EventKind, 10> CLASSICAL{
+      WatchingShow, BusinessTrip, TempWork,    WantToQuitJob,        SawBag,
+      SawClothes,   OutShopping,  AdmiringArt, HouseViewingTogether, Showering,
+  };
+  switch (self) {
+  case Setting::IndustrialRevolution:
+  case Setting::Upheaval:
+  case Setting::GreatDepression:
+    return kinds<OnACarriage>();
+  case Setting::WartimeSpy:
+  case Setting::UncannyPowers:
+  case Setting::Outbreak:
+  case Setting::LastTrain:
+  case Setting::CrimeCity:
+  case Setting::WildWest:
+  case Setting::DrownedWorld:
+  case Setting::Frozen:
+    return kinds<FightingTogether>();
+  case Setting::MonsterTrainer:
+    return kinds<OnTheRoad, FightingTogether>();
+  case Setting::Ancient:
+  case Setting::Medieval:
+  case Setting::Harmony:
+  case Setting::FairyTale:
+  case Setting::Vedic:
+  case Setting::SlaveFeudal:
+  case Setting::Mesoamerica:
+  case Setting::LandOfTheDead:
+    return kinds<WatchingShow>();
+  case Setting::Shang:
+    return kinds<WatchingShow, Showering>();
+  case Setting::Renaissance:
+  case Setting::AgeOfDiscovery:
+  case Setting::SilkRoad:
+    return RENAISSANCE;
+  case Setting::AncientRome:
+  case Setting::AncientGreece:
+  case Setting::AncientEgypt:
+  case Setting::BodyCult:
+  case Setting::ArabianNights:
+  case Setting::Mesopotamia:
+  case Setting::Atlantis:
+    return CLASSICAL;
+  case Setting::Mmorpg:
+    return kinds<WatchingShow, SawBag, SawClothes, OutShopping>();
+  case Setting::WizardSchool:
+    return kinds<OnATrain, WatchingShow, SawBag, SawClothes, OutShopping, Showering>();
+  case Setting::Wasteland:
+    return kinds<Driving, OnTheRoad, FightingTogether, ListeningToRadio>();
+  case Setting::Space:
+  case Setting::DeepSpace:
+  case Setting::MechaWar:
+    return kinds<TakingSelfie, Gaming, OnABus, OnATaxi, OnAPlane, Driving, DiscoTogether,
+                 OnHighSpeedRailTogether, FightingTogether, WatchingTv, ListeningToRadio>();
+  case Setting::Steampunk:
+    return kinds<ReadingNewspaper>();
+  case Setting::Atompunk:
+    return kinds<WatchingTv, ListeningToRadio, ReadingNewspaper>();
+  default:
+    return {};
+  }
+}
+
+// The bound kinds of its class's base this world lacks (§2.3).
+std::span<const EventKind> removes(Setting self) {
+  using enum EventKind;
+  switch (self) {
+  case Setting::IndustrialRevolution:
+    return kinds<TakingSelfie, Gaming, OnABus, OnATaxi, OnAPlane, Driving, DiscoTogether,
+                 OnHighSpeedRailTogether, WatchingTv, ListeningToRadio>();
+  case Setting::WartimeSpy:
+  case Setting::Upheaval:
+  case Setting::Rebuilding:
+  case Setting::GreatDepression:
+    return kinds<TakingSelfie, Gaming, DiscoTogether, OnHighSpeedRailTogether, WatchingTv>();
+  case Setting::BoomYears:
+    return kinds<TakingSelfie>();
+  case Setting::CommunistUtopia:
+    return kinds<PoliceEncounter, SawBag, SawClothes, OutShopping, HouseViewingTogether,
+                 WantToQuitJob, CarBuyingTogether>();
+  case Setting::MonsterTrainer:
+    return kinds<OnAPlane>();
+  case Setting::Unclothed:
+    return kinds<SawClothes>();
+  case Setting::Paleolithic:
+  case Setting::Space:
+  case Setting::DawnOfCreation:
+  case Setting::Rainforest:
+  case Setting::DinosaurAge:
+  case Setting::DeepSpace:
+  case Setting::MechaWar:
+    return kinds<OnACarriage>();
+  case Setting::Atlantis:
+    return kinds<FightingTogether>();
+  case Setting::RemoteIsland:
+    return kinds<OnAPlane, OnATrain, BusinessTrip, OnACarriage>();
+  case Setting::WildWest:
+    return kinds<TakingSelfie, Gaming, OnABus, OnATaxi, OnAPlane, Driving, WatchingTv,
+                 ListeningToRadio>();
+  case Setting::Wasteland:
+    return kinds<PoliceEncounter, Showering, WatchingShow, BusinessTrip, Hospitalized, PostSurgery,
+                 TempWork, WantToQuitJob, OnACruise, OnATrain, SawBag, SawClothes, OutShopping,
+                 AdmiringArt, HouseViewingTogether, OnACarriage>();
+  case Setting::Frozen:
+    return kinds<PoliceEncounter, Showering, TakingSelfie, Gaming, WatchingShow, BusinessTrip,
+                 Hospitalized, PostSurgery, TempWork, WantToQuitJob, OnACruise, OnABus, OnATaxi,
+                 OnATrain, OnAPlane, SawBag, SawClothes, OutShopping, OnACarriage, WatchingTv,
+                 ReadingNewspaper>();
+  case Setting::DrownedWorld:
+    return kinds<PoliceEncounter, Showering, TakingSelfie, Gaming, WatchingShow, BusinessTrip,
+                 Hospitalized, PostSurgery, TempWork, WantToQuitJob, OnABus, OnATaxi, OnATrain,
+                 OnAPlane, Driving, SawBag, SawClothes, OutShopping, CyclingTogether, OnTheRoad,
+                 OnACarriage, CarBuyingTogether, WatchingTv, ListeningToRadio, ReadingNewspaper>();
+  case Setting::LastTrain:
+    return kinds<BusinessTrip, OnACruise, SawBag, SawClothes, OutShopping, AdmiringArt,
+                 CyclingTogether, HouseViewingTogether, OnACarriage, CarBuyingTogether>();
+  case Setting::Digital:
+    return kinds<Hospitalized, PostSurgery, OnACruise, OnABus, OnATaxi, OnAPlane, SawBag,
+                 SawClothes, OutShopping, AdmiringArt, CyclingTogether, HouseViewingTogether>();
+  default:
+    return {};
+  }
+}
+
+} // namespace
+
+std::optional<Health> Health_parse(std::string_view s) {
+  if (s == "weak") {
+    return Health::Weak;
+  }
+  if (s == "normal") {
+    return Health::Normal;
+  }
+  if (s == "strong") {
+    return Health::Strong;
+  }
+  return std::nullopt;
+}
+
+bool has_clothes(Setting self) { return self != Setting::Unclothed; }
+
+bool has_toilets(Setting self) { return self != Setting::NoToilets; }
+
+bool has_firearms(Setting self) { return self != Setting::NoFirearms && has_weapons(self); }
+
+bool has_weapons(Setting self) { return self != Setting::Atlantis; }
+
+std::optional<std::string_view> clothing_line(Setting self) {
+  switch (self) {
+  case Setting::NoUnderwear:
+    return "这个世界没有人穿内衣";
+  case Setting::NoOuterwear:
+    return "这个世界的人只穿内衣、泳装、浴袍、浴巾或性感睡衣，不穿外衣";
+  case Setting::LeafClothes:
+    return "这个世界的衣服只有树叶做的";
+  default:
+    if (class_(self) == WorldClass::Nature) {
+      return "她生活在大自然里：穿着耐用、方便干活，跟着天气和时令走";
+    }
+    return std::nullopt;
+  }
+}
+
+bool wears(Setting self, WearStyle style) {
+  using enum WearStyle;
+  switch (self) {
+  case Setting::NoUnderwear:
+    return style != Underwear && style != Lingerie;
+  case Setting::NoOuterwear:
+    return style == Underwear || style == Lingerie || style == SexyPajamas || style == Swimsuit ||
+           style == Bathrobe || style == Towel;
+  case Setting::LeafClothes:
+    return style == Leaves || style == Leaf;
+  default:
+    return true;
+  }
+}
+
+bool is_premise(Setting self) {
+  switch (self) {
+  case Setting::Unclothed:
+  case Setting::Technocracy:
+  case Setting::AlienArrival:
+  case Setting::Artists:
+  case Setting::Philosophers:
+  case Setting::Economists:
+  case Setting::EternalNight:
+  case Setting::EternalDay:
+  case Setting::SurvivalCrisis:
+  case Setting::PoliceState:
+  case Setting::PenguinRule:
+  case Setting::TimeCurrency:
+  case Setting::Drinkers:
+  case Setting::ErosFirst:
+  case Setting::NoUnderwear:
+  case Setting::NoOuterwear:
+  case Setting::LeafClothes:
+  case Setting::NoFirearms:
+  case Setting::AlwaysRaining:
+  case Setting::Ancient:
+  case Setting::Nature:
+  case Setting::UncannyPowers:
+  case Setting::CrimeCity:
+  case Setting::NoToilets:
+  case Setting::Undersea:
+    return true;
+  default:
+    return false;
+  }
+}
+
+std::optional<bool> hygienic(Setting self, std::optional<bool> card) {
+  if (card) {
+    return card;
+  }
+  return self == Setting::Outbreak ? std::optional<bool>{true} : std::nullopt;
+}
+
+bool loves_money(Setting self, std::optional<bool> card) {
+  return card.value_or(self == Setting::BoomYears);
+}
+
+Taste risky(Setting self, Taste card) {
+  if (card == Taste::Neutral && self == Setting::CrimeCity) {
+    return Taste::Love;
+  }
+  return card;
+}
+
+bool loves_stealing(Setting self, std::optional<bool> card) {
+  return card.value_or(self == Setting::CrimeCity);
+}
+
+std::optional<bool> alcoholic(Setting self, std::optional<bool> card) {
+  if (card) {
+    return card;
+  }
+  return self == Setting::Drinkers ? std::optional<bool>{true} : std::nullopt;
+}
+
+std::optional<bool> sex_addict(Setting self, std::optional<bool> card) {
+  if (card) {
+    return card;
+  }
+  return self == Setting::ErosFirst ? std::optional<bool>{true} : std::nullopt;
+}
+
+WorldClass class_(Setting self) {
+  switch (self) {
+  case Setting::Modern:
+  case Setting::MonsterTrainer:
+  case Setting::IndustrialRevolution:
+  case Setting::CommunistUtopia:
+  case Setting::Dream:
+  case Setting::WartimeSpy:
+  case Setting::Unclothed:
+  case Setting::Technocracy:
+  case Setting::Upheaval:
+  case Setting::Rebuilding:
+  case Setting::AlienArrival:
+  case Setting::UncannyPowers:
+  case Setting::Artists:
+  case Setting::Philosophers:
+  case Setting::Economists:
+  case Setting::EternalNight:
+  case Setting::EternalDay:
+  case Setting::Outbreak:
+  case Setting::SurvivalCrisis:
+  case Setting::BoomYears:
+  case Setting::GreatDepression:
+  case Setting::CrimeCity:
+  case Setting::BeastfolkTown:
+  case Setting::PoliceState:
+  case Setting::PenguinRule:
+  case Setting::TimeCurrency:
+  case Setting::Drinkers:
+  case Setting::ErosFirst:
+  case Setting::NoUnderwear:
+  case Setting::NoOuterwear:
+  case Setting::LeafClothes:
+  case Setting::NoFirearms:
+  case Setting::AlwaysRaining:
+  case Setting::NoToilets:
+  case Setting::Undersea:
+    return WorldClass::Modern;
+  case Setting::Fantasy:
+  case Setting::Ancient:
+  case Setting::Medieval:
+  case Setting::Renaissance:
+  case Setting::AgeOfDiscovery:
+  case Setting::Mmorpg:
+  case Setting::AncientRome:
+  case Setting::AncientGreece:
+  case Setting::AncientEgypt:
+  case Setting::Paleolithic:
+  case Setting::Shang:
+  case Setting::BattleMaidens:
+  case Setting::WizardSchool:
+  case Setting::DawnOfCreation:
+  case Setting::DarkAge:
+  case Setting::Rainforest:
+  case Setting::Harmony:
+  case Setting::BodyCult:
+  case Setting::ArabianNights:
+  case Setting::NinjaVillage:
+  case Setting::FairyTale:
+  case Setting::Vikings:
+  case Setting::Vedic:
+  case Setting::Mesopotamia:
+  case Setting::DinosaurAge:
+  case Setting::Atlantis:
+  case Setting::SlaveFeudal:
+  case Setting::SilkRoad:
+  case Setting::Mesoamerica:
+  case Setting::LandOfTheDead:
+    return WorldClass::Fantasy;
+  case Setting::Wasteland:
+  case Setting::Steampunk:
+  case Setting::Space:
+  case Setting::LastTrain:
+  case Setting::Atompunk:
+  case Setting::DeepSpace:
+  case Setting::MechaWar:
+    return WorldClass::Scifi;
+  case Setting::Cyberpunk:
+  case Setting::Digital:
+  case Setting::VideoGame:
+    return WorldClass::Cyber;
+  case Setting::Steppe:
+  case Setting::DrownedWorld:
+  case Setting::Frozen:
+  case Setting::Nature:
+  case Setting::Seaside:
+  case Setting::RemoteIsland:
+  case Setting::WildWest:
+    return WorldClass::Nature;
+  }
+  throw std::logic_error("enumerator out of range");
+}
+
+bool has_bound(Setting self, EventKind kind) {
+  if (self == Setting::Dream) {
+    return std::ranges::contains(WORLD_BOUND, kind);
+  }
+  return (std::ranges::contains(base(class_(self)), kind) ||
+          std::ranges::contains(adds(self), kind)) &&
+         !std::ranges::contains(removes(self), kind);
+}
+
+std::span<const EventKind> base(WorldClass self) {
+  using enum EventKind;
+  switch (self) {
+  case WorldClass::Modern:
+    return kinds<PoliceEncounter, Showering, TakingSelfie, Gaming, WatchingShow, BusinessTrip,
+                 Hospitalized, PostSurgery, TempWork, WantToQuitJob, OnACruise, OnABus, OnATaxi,
+                 OnATrain, OnAPlane, Driving, SawBag, SawClothes, OutShopping, AdmiringArt,
+                 CyclingTogether, DiscoTogether, HouseViewingTogether, OnHighSpeedRailTogether,
+                 CarBuyingTogether, WatchingTv, ListeningToRadio, ReadingNewspaper>();
+  case WorldClass::Fantasy:
+    return kinds<OnTheRoad, OnACarriage, FightingTogether>();
+  case WorldClass::Scifi:
+    return kinds<PoliceEncounter, Showering, WatchingShow, BusinessTrip, Hospitalized, PostSurgery,
+                 TempWork, WantToQuitJob, OnACruise, OnATrain, SawBag, SawClothes, OutShopping,
+                 AdmiringArt, CyclingTogether, HouseViewingTogether, OnACarriage,
+                 CarBuyingTogether>();
+  case WorldClass::Cyber:
+    return kinds<PoliceEncounter, Showering, TakingSelfie, Gaming, WatchingShow, BusinessTrip,
+                 Hospitalized, PostSurgery, TempWork, WantToQuitJob, OnACruise, OnABus, OnATaxi,
+                 OnATrain, OnAPlane, Driving, SawBag, SawClothes, OutShopping, AdmiringArt,
+                 CyclingTogether, DiscoTogether, HouseViewingTogether, OnHighSpeedRailTogether,
+                 FightingTogether, CarBuyingTogether, WatchingTv, ListeningToRadio>();
+  case WorldClass::Nature:
+    return kinds<PoliceEncounter, Showering, TakingSelfie, Gaming, WatchingShow, BusinessTrip,
+                 Hospitalized, PostSurgery, TempWork, WantToQuitJob, OnACruise, OnABus, OnATaxi,
+                 OnATrain, OnAPlane, Driving, SawBag, SawClothes, OutShopping, CyclingTogether,
+                 OnTheRoad, OnACarriage, CarBuyingTogether, WatchingTv, ListeningToRadio,
+                 ReadingNewspaper>();
+  }
+  throw std::logic_error("enumerator out of range");
+}
+
+std::optional<Setting> Setting_parse(std::string_view s) {
+  for (const Wire<Setting>& entry : SETTING_WIRE) {
+    if (entry.second == s) {
+      return entry.first;
+    }
+  }
+  return std::nullopt;
+}
+
+Worlds Worlds::of(std::span<const Setting> settings) {
+  Worlds worlds;
+  worlds.members_.fill(settings.empty() ? Setting_default() : settings.front());
+  worlds.len_ = 0;
+  std::size_t places = 0;
+  std::size_t premises = 0;
+  for (const Setting setting : settings) {
+    if (worlds.contains(setting)) {
+      continue;
+    }
+    std::size_t& count = is_premise(setting) ? premises : places;
+    const std::size_t cap = is_premise(setting) ? PREMISES : PLACES;
+    if (count < cap) {
+      ++count;
+      worlds.members_[worlds.len_] = setting;
+      ++worlds.len_;
+    }
+  }
+  worlds.len_ = std::max<std::size_t>(worlds.len_, 1);
+  return worlds;
+}
+
+std::optional<Worlds> Worlds::from_card(const Json* setting) {
+  if (setting == nullptr) {
+    return std::nullopt;
+  }
+  std::vector<Setting> named;
+  if (setting->is_string()) {
+    if (const std::optional<Setting> parsed =
+            Setting_parse(setting->get_ref<const std::string&>())) {
+      named.push_back(*parsed);
+    }
+  } else if (setting->is_array()) {
+    for (const Json& key : *setting) {
+      if (!key.is_string()) {
+        continue;
+      }
+      if (const std::optional<Setting> parsed = Setting_parse(key.get_ref<const std::string&>())) {
+        named.push_back(*parsed);
+      }
+    }
+  }
+  if (named.empty()) {
+    return std::nullopt;
+  }
+  return Worlds::of(named);
+}
+
+std::span<const Setting> Worlds::members() const {
+  return std::span<const Setting>(members_).first(len_);
+}
+
+bool Worlds::contains(Setting setting) const { return std::ranges::contains(members(), setting); }
+
+bool Worlds::has_clothes() const {
+  return std::ranges::all_of(members(), [](Setting s) { return eros::core::has_clothes(s); });
+}
+
+bool Worlds::has_toilets() const {
+  return std::ranges::all_of(members(), [](Setting s) { return eros::core::has_toilets(s); });
+}
+
+bool Worlds::has_firearms() const {
+  return std::ranges::all_of(members(), [](Setting s) { return eros::core::has_firearms(s); });
+}
+
+bool Worlds::has_weapons() const {
+  return std::ranges::all_of(members(), [](Setting s) { return eros::core::has_weapons(s); });
+}
+
+std::vector<std::string_view> Worlds::clothing_lines() const {
+  std::vector<std::string_view> lines;
+  for (const Setting s : members()) {
+    const std::optional<std::string_view> line = clothing_line(s);
+    if (line && !std::ranges::contains(lines, *line)) {
+      lines.push_back(*line);
+    }
+  }
+  return lines;
+}
+
+bool Worlds::wears(WearStyle style) const {
+  return std::ranges::all_of(members(), [style](Setting s) { return eros::core::wears(s, style); });
+}
+
+bool Worlds::lives_off_the_land() const {
+  return std::ranges::any_of(members(), [](Setting s) { return class_(s) == WorldClass::Nature; });
+}
+
+std::optional<bool> Worlds::hygienic(std::optional<bool> card) const {
+  if (card) {
+    return card;
+  }
+  for (const Setting s : members()) {
+    if (const std::optional<bool> read = eros::core::hygienic(s, std::nullopt)) {
+      return read;
+    }
+  }
+  return std::nullopt;
+}
+
+bool Worlds::loves_money(std::optional<bool> card) const {
+  return std::ranges::any_of(members(),
+                             [card](Setting s) { return eros::core::loves_money(s, card); });
+}
+
+Taste Worlds::risky(Taste card) const {
+  for (const Setting s : members()) {
+    const Taste read = eros::core::risky(s, card);
+    if (read != card) {
+      return read;
+    }
+  }
+  return card;
+}
+
+bool Worlds::loves_stealing(std::optional<bool> card) const {
+  return std::ranges::any_of(members(),
+                             [card](Setting s) { return eros::core::loves_stealing(s, card); });
+}
+
+std::optional<bool> Worlds::alcoholic(std::optional<bool> card) const {
+  if (card) {
+    return card;
+  }
+  for (const Setting s : members()) {
+    if (const std::optional<bool> read = eros::core::alcoholic(s, std::nullopt)) {
+      return read;
+    }
+  }
+  return std::nullopt;
+}
+
+std::optional<bool> Worlds::sex_addict(std::optional<bool> card) const {
+  if (card) {
+    return card;
+  }
+  for (const Setting s : members()) {
+    if (const std::optional<bool> read = eros::core::sex_addict(s, std::nullopt)) {
+      return read;
+    }
+  }
+  return std::nullopt;
+}
+
+bool Worlds::has_bound(EventKind kind) const {
+  const std::span<const Setting> all = members();
+  if (all.size() == 1) {
+    return eros::core::has_bound(all.front(), kind);
+  }
+  const bool fights = kind == EventKind::FightingTogether &&
+                      (contains(Setting::UncannyPowers) || contains(Setting::CrimeCity));
+  const auto is_place = [](Setting s) { return !is_premise(s); };
+  if (std::ranges::none_of(all, is_place)) {
+    Setting lister = Setting::Modern;
+    for (const Setting s : {Setting::Ancient, Setting::Nature}) {
+      if (contains(s)) {
+        lister = s;
+        break;
+      }
+    }
+    return fights || eros::core::has_bound(lister, kind);
+  }
+  return fights || std::ranges::any_of(all, [kind, &is_place](Setting s) {
+           return is_place(s) && eros::core::has_bound(s, kind);
+         });
+}
+
+std::optional<Employment> Employment_parse(std::string_view s) {
+  if (s == "free") {
+    return Employment::Free;
+  }
+  if (s == "part_time") {
+    return Employment::PartTime;
+  }
+  if (s == "full_time") {
+    return Employment::FullTime;
+  }
+  return std::nullopt;
+}
+
+std::optional<Taste> Taste_parse(std::string_view s) {
+  if (s == "love") {
+    return Taste::Love;
+  }
+  if (s == "neutral") {
+    return Taste::Neutral;
+  }
+  if (s == "dislike") {
+    return Taste::Dislike;
+  }
+  return std::nullopt;
+}
+
+std::optional<Outdoorsy> Outdoorsy_parse(std::string_view s) {
+  if (s == "outdoor") {
+    return Outdoorsy::Outdoor;
+  }
+  if (s == "neutral") {
+    return Outdoorsy::Neutral;
+  }
+  if (s == "indoor") {
+    return Outdoorsy::Indoor;
+  }
+  return std::nullopt;
+}
+
+std::optional<Health> PersonaTraits::cycle_health() const {
+  return period ? std::optional<Health>{health} : std::nullopt;
+}
+
+bool passes_gate(EventKind kind, std::uint8_t rung, const PersonaTraits& persona,
+                 bool romance_compatible) {
+  using enum EventKind;
+  switch (kind) {
+  case Strip:
+  case Streaking:
+    return rung >= DESIRE_MIN_RUNG && romance_compatible;
+  case ExMessage:
+  case Breakup:
+  case ExWantsBack:
+    return rung >= CONFIDE_MIN_RUNG;
+  case SuddenDesire:
+  case JustHaveSex:
+    return rung >= DESIRE_MIN_RUNG;
+  case HavingSex:
+    return persona.sex_addict == true;
+  case Masturbating:
+    return persona.sex_addict == true && rung >= DESIRE_MIN_RUNG;
+  case Drinking:
+    return persona.habits.alcoholic == true;
+  case Smoking:
+    return persona.habits.smoking == true;
+  case SmokingWeed:
+    return persona.habits.drug == true;
+  case WantToQuitJob:
+    return persona.employed != Employment::Free;
+  case SawBag:
+  case SawClothes:
+  case DoingMakeup:
+  case ChangingClothes:
+    return persona.female;
+  case Period:
+    return persona.period;
+  case PeriodScare:
+    return persona.period && rung >= CONFIDE_MIN_RUNG;
+  case PregnancyScare:
+    return persona.female && !persona.machine && rung >= DESIRE_MIN_RUNG;
+  case UsingToilet:
+    return !persona.machine && persona.setting.has_toilets();
+  // Under the sea there is no weather, and no sea to go and see (spec
+  // 2026-12-13-five-accessories-shoes-six-card-keys-two-worlds-windsurf-
+  // five-life-events-served-model-and-card-v1-7-3-design.md §7).
+  case Raining:
+  case Snowing:
+  case Thundering:
+  case WantToSeeSea:
+    return !persona.setting.contains(Setting::Undersea);
+  case Gaming:
+    return persona.gamer != false;
+  default:
+    return true;
+  }
+}
+
+double needs_factor(EventKind kind, const Needs* needs) {
+  using enum EventKind;
+  if (needs == nullptr) {
+    return 1.0;
+  }
+  const Needs& n = *needs;
+  switch (kind) {
+  case ExMessage:
+    if (n.emotional == NeedLevel::High) {
+      return 3.0;
+    }
+    break;
+  case AnimalEncounter:
+  case Irritable:
+  case WantQuarrel:
+  case WantQuarrelStranger:
+  case WantQuarrelSuperior:
+  case WantQuarrelClient:
+    if (n.emotional == NeedLevel::High) {
+      return 2.0;
+    }
+    break;
+  case WantToGoOut:
+    if (n.outing == NeedLevel::High) {
+      return 3.0;
+    }
+    break;
+  case WantToSeeSea:
+    if (n.outing == NeedLevel::High) {
+      return 2.0;
+    }
+    break;
+  case WantToGoHome:
+    if (n.outing == NeedLevel::Low) {
+      return 3.0;
+    }
+    break;
+  default:
+    break;
+  }
+  return 1.0;
+}
+
+double indulgence_factor(EventKind kind, const Needs* needs) {
+  using enum EventKind;
+  if (needs == nullptr) {
+    return 1.0;
+  }
+  switch (kind) {
+  case WantToGoOut:
+  case Irritable:
+    if (needs->indulgence == NeedLevel::High) {
+      return 2.0;
+    }
+    break;
+  case Drinking:
+  case Smoking:
+  case SmokingWeed:
+    if (needs->indulgence == NeedLevel::High) {
+      return 3.0;
+    }
+    break;
+  default:
+    break;
+  }
+  return 1.0;
+}
+
+namespace {
+
+// How the persona's settings scale a category in the first stage.
+[[maybe_unused]] double category_factor(EventCategory category, const PersonaTraits& persona) {
+  switch (category) {
+  case EventCategory::Body:
+    switch (persona.health) {
+    case Health::Weak:
+      return 2.0;
+    case Health::Normal:
+      return 1.0;
+    case Health::Strong:
+      return 0.5;
+    }
+    throw std::logic_error("enumerator out of range");
+  case EventCategory::Trip:
+    return persona.prefer_trip ? PREFERENCE_FACTOR : 1.0;
+  default:
+    return 1.0;
+  }
+}
+
+} // namespace
+
+double preference_factor(EventKind kind, const PersonaTraits& persona) {
+  if (category(kind) == EventCategory::Mid && std::ranges::contains(persona.prefer_events, kind)) {
+    return PREFERENCE_FACTOR;
+  }
+  return 1.0;
+}
+
+bool follows(EventKind prior, EventKind kind) {
+  using enum EventKind;
+  // One `(priors, kinds)` pattern of the `matches!`.
+  const auto pattern = [prior, kind](std::initializer_list<EventKind> priors,
+                                     std::initializer_list<EventKind> followers) {
+    return one_of(prior, priors) && one_of(kind, followers);
+  };
+  return pattern({ExMessage, SuddenDesire, Strip}, {HavingSex, JustHaveSex}) ||
+         pattern({SuddenDesire}, {Strip, Masturbating}) || pattern({Sick}, {PeriodScare}) ||
+         pattern({HavingSex, JustHaveSex, HavingSexTogether}, {PregnancyScare}) ||
+         pattern({BusinessTrip}, {OnTheWay, Busy, TempWork}) ||
+         pattern({ShortTrip, LongTrip, HometownVisit, TravelingTogether},
+                 {OnTheRoad, AdmiringScenery, TakingSelfie}) ||
+         pattern({HometownVisit}, {BrosGathering, SisGathering}) ||
+         pattern({Hospitalized, PostSurgery},
+                 {Reading, Gaming, WatchingTv, ListeningToRadio, ReadingNewspaper}) ||
+         pattern({Period}, {Irritable, Unwell}) ||
+         pattern(
+             {
+                 Breakup,
+                 WantQuarrel,
+                 WantQuarrelStranger,
+                 WantQuarrelSuperior,
+                 WantQuarrelClient,
+                 ScoldedByStranger,
+                 ScoldedBySuperior,
+                 ScoldedByClient,
+                 InBattle,
+             },
+             {Irritable}) ||
+         pattern({GotHitByStranger, GotHitBySuperior, GotHitByClient, GotBumped}, {Unwell}) ||
+         pattern({WorkingOut}, {Showering, Bathing}) ||
+         pattern({ExMessage, Breakup}, {ExWantsBack}) ||
+         pattern({ScoldedBySuperior, ScoldedByClient, TempWork}, {WantToQuitJob}) ||
+         pattern(
+             {
+                 Breakup,
+                 WantQuarrel,
+                 WantQuarrelStranger,
+                 WantQuarrelSuperior,
+                 WantQuarrelClient,
+                 WantToQuitJob,
+             },
+             {PonderingLife}) ||
+         pattern({PonderingLife}, {WantToSeeSea}) || pattern({Raining}, {Thundering}) ||
+         pattern({FlashOfInspiration}, {Creating});
+}
+
+double prior_factor(EventKind kind, const PersonaTraits& persona, bool ever_had_sex) {
+  switch (kind) {
+  case EventKind::HavingSex:
+  case EventKind::JustHaveSex:
+    if (persona.is_virgin && !ever_had_sex) {
+      return UNLIKELY_FACTOR;
+    }
+    break;
+  case EventKind::PregnancyScare:
+    if (!ever_had_sex) {
+      return UNLIKELY_FACTOR;
+    }
+    break;
+  default:
+    break;
+  }
+  return 1.0;
+}
+
+namespace {
+
+// How `homesick` steers a trip within its category (spec §5): home three
+// times or a third as likely, and leisure trips a third as likely for a
+// persona whose home is her base. `business_trip` is work and untouched.
+[[maybe_unused]] double homesick_factor(EventKind kind, const PersonaTraits& persona) {
+  using enum EventKind;
+  if (kind == HometownVisit && persona.homesick == true) {
+    return PREFERENCE_FACTOR;
+  }
+  if ((kind == HometownVisit && persona.homesick == false) ||
+      ((kind == ShortTrip || kind == LongTrip) && persona.homesick == true)) {
+    return 1.0 / PREFERENCE_FACTOR;
+  }
+  return 1.0;
+}
+
+} // namespace
+
+double sex_addict_factor(EventKind kind, const PersonaTraits& persona) {
+  using enum EventKind;
+  if (kind == SuddenDesire || kind == Strip || kind == Streaking || kind == JustHaveSex) {
+    if (persona.sex_addict == true) {
+      return PREFERENCE_FACTOR;
+    }
+    if (persona.sex_addict == false) {
+      return 1.0 / PREFERENCE_FACTOR;
+    }
+  }
+  return 1.0;
+}
+
+double hygienic_factor(EventKind kind, const PersonaTraits& persona) {
+  using enum EventKind;
+  if (kind == Showering || kind == Bathing || kind == WantHotSpring || kind == WantSauna) {
+    if (persona.hygienic == true) {
+      return PREFERENCE_FACTOR;
+    }
+    if (persona.hygienic == false) {
+      return 1.0 / PREFERENCE_FACTOR;
+    }
+  }
+  return 1.0;
+}
+
+double lucky_factor(EventKind kind, const PersonaTraits& persona) {
+  using enum EventKind;
+  if (kind == GotBumped || kind == GotLost || kind == MissedRide) {
+    if (persona.lucky == true) {
+      return 1.0 / PREFERENCE_FACTOR;
+    }
+    if (persona.lucky == false) {
+      return PREFERENCE_FACTOR;
+    }
+  }
+  return 1.0;
+}
+
+double world_factor(EventKind kind, const PersonaTraits& persona) {
+  using enum EventKind;
+  const Worlds worlds = persona.setting;
+  bool weighs = false;
+  switch (kind) {
+  case Raining:
+    weighs = worlds.contains(Setting::AlwaysRaining);
+    break;
+  case FlashOfInspiration:
+  case Creating:
+    weighs = worlds.contains(Setting::Artists);
+    break;
+  default:
+    break;
+  }
+  return weighs ? PREFERENCE_FACTOR : 1.0;
+}
+
+double employed_factor(EventKind kind, const PersonaTraits& persona) {
+  using enum EventKind;
+  const bool work = one_of(kind, {
+                                     TempWork,
+                                     BusinessTrip,
+                                     WantQuarrelSuperior,
+                                     WantQuarrelClient,
+                                     ScoldedBySuperior,
+                                     ScoldedByClient,
+                                     HitSuperior,
+                                     HitClient,
+                                     GotHitBySuperior,
+                                     GotHitByClient,
+                                 });
+  if (work && persona.employed == Employment::Free) {
+    return 1.0 / PREFERENCE_FACTOR;
+  }
+  if (work && persona.employed == Employment::FullTime) {
+    return PREFERENCE_FACTOR;
+  }
+  return 1.0;
+}
+
+double moody_factor(EventKind kind, const PersonaTraits& persona) {
+  using enum EventKind;
+  const bool conflict = one_of(kind, {
+                                         WantQuarrel,
+                                         WantQuarrelStranger,
+                                         WantQuarrelSuperior,
+                                         WantQuarrelClient,
+                                         ScoldedByStranger,
+                                         ScoldedBySuperior,
+                                         ScoldedByClient,
+                                         HitStranger,
+                                         HitSuperior,
+                                         HitClient,
+                                         GotHitByStranger,
+                                         GotHitBySuperior,
+                                         GotHitByClient,
+                                     });
+  if (conflict && persona.moody == true) {
+    return PREFERENCE_FACTOR;
+  }
+  if (conflict && persona.moody == false) {
+    return 1.0 / PREFERENCE_FACTOR;
+  }
+  return 1.0;
+}
+
+double outdoorsy_factor(EventKind kind, const PersonaTraits& persona) {
+  const Place at = place(kind);
+  if ((persona.outdoorsy == Outdoorsy::Outdoor && at == Place::Outdoor) ||
+      (persona.outdoorsy == Outdoorsy::Indoor && at == Place::Indoor)) {
+    return PREFERENCE_FACTOR;
+  }
+  if ((persona.outdoorsy == Outdoorsy::Outdoor && at == Place::Indoor) ||
+      (persona.outdoorsy == Outdoorsy::Indoor && at == Place::Outdoor)) {
+    return 1.0 / PREFERENCE_FACTOR;
+  }
+  return 1.0;
+}
+
+double trait_factor(EventKind kind, const PersonaTraits& persona) {
+  using enum EventKind;
+  const auto taste = [](Taste t) {
+    switch (t) {
+    case Taste::Love:
+      return PREFERENCE_FACTOR;
+    case Taste::Dislike:
+      return 1.0 / PREFERENCE_FACTOR;
+    case Taste::Neutral:
+      return 1.0;
+    }
+    throw std::logic_error("enumerator out of range");
+  };
+  switch (kind) {
+  case Reading:
+    return taste(persona.reading);
+  case TakingSelfie:
+    if (persona.narcissistic) {
+      return PREFERENCE_FACTOR;
+    }
+    break;
+  case Gaming:
+    if (persona.gamer == true) {
+      return PREFERENCE_FACTOR;
+    }
+    break;
+  case AnimalEncounter:
+    if (persona.animal_lover) {
+      return PREFERENCE_FACTOR;
+    }
+    break;
+  case BirdEncounter:
+    if (persona.bird_lover) {
+      return PREFERENCE_FACTOR;
+    }
+    break;
+  case WantHotSpring:
+  case WantSauna:
+    if (persona.fear_heat) {
+      return 1.0 / PREFERENCE_FACTOR;
+    }
+    break;
+  case WantToSeeSea:
+  case OnABoat:
+  case OnACruise:
+    return taste(persona.sea_activities);
+  case WantToPlayWater:
+  case WantToSwim:
+    return taste(persona.water);
+  case WatchingTv:
+    return taste(persona.tv);
+  case ListeningToRadio:
+    return taste(persona.radio);
+  case PoliceEncounter:
+    if (persona.loves_stealing) {
+      return PREFERENCE_FACTOR;
+    }
+    break;
+  default:
+    break;
+  }
+  return 1.0;
+}
+
+std::optional<std::span<const EventKind>> needs_background(EventKind kind) {
+  using enum EventKind;
+  switch (kind) {
+  case GotLost:
+  case OnACruise:
+    return kinds<ShortTrip, LongTrip, HometownVisit, TravelingTogether>();
+  case MissedRide:
+  case OnTheWay:
+  case OnTheRoad:
+  case OnABoat:
+  case OnABus:
+  case OnATrain:
+  case OnAPlane:
+  case Driving:
+  case OnATaxi:
+  case OnACarriage:
+    return kinds<BusinessTrip, ShortTrip, LongTrip, HometownVisit, TravelingTogether>();
+  default:
+    return std::nullopt;
+  }
+}
+
+bool rules_out(EventKind background, EventKind kind) {
+  using enum EventKind;
+  switch (background) {
+  case Hospitalized:
+  case PostSurgery:
+    return one_of(kind,
+                  {
+                      TempWork,          PoliceEncounter,  AnimalEncounter, WantQuarrelStranger,
+                      ScoldedByStranger, HitStranger,      HitSuperior,     HitClient,
+                      GotHitByStranger,  GotHitBySuperior, GotHitByClient,  WorkingOut,
+                      OnTheWay,          InBattle,         GotBumped,       SawBag,
+                      SawClothes,        OutShopping,      BrosGathering,   SisGathering,
+                      AdmiringScenery,   AdmiringArt,      WatchingShow,    OnTheRoad,
+                      HavingSex,         BirdEncounter,    Streaking,       GotLost,
+                      Drinking,          Smoking,          SmokingWeed,     JustHaveSex,
+                  });
+  case Period:
+    return is_false_alarm(kind);
+  // She is with the user: nothing takes her out of reach.
+  case TravelingTogether:
+    return may_be_offline(kind) || kind == JustHaveSex;
+  default:
+    return false;
+  }
 }
 
 } // namespace eros::core
