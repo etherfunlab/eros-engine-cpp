@@ -4,6 +4,7 @@ find_package(nlohmann_json CONFIG REQUIRED)
 add_library(eros_core STATIC
   src/affinity.cpp
   src/effects.cpp
+  src/events.cpp
   src/ghost.cpp
   src/json.cpp
   src/needs.cpp
@@ -19,6 +20,7 @@ target_link_libraries(eros_core PUBLIC nlohmann_json::nlohmann_json PRIVATE eros
 add_executable(eros_core_tests
   tests/affinity_test.cpp
   tests/effects_test.cpp
+  tests/events_test.cpp
   tests/ghost_test.cpp
   tests/needs_test.cpp
   tests/persona_test.cpp
