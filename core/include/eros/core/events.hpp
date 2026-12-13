@@ -820,7 +820,7 @@ struct PersonaTraits {
   // `art_metadata.gender` is `"female"`: the gate on the shopping finds
   // and `pregnancy_scare`, and what takes `out_shopping` offline.
   bool female = false;
-  Health health = Health::Normal;
+  Health health = Health_default();
   bool prefer_trip = false;
   // Weighs only `mid` kinds; any other kind listed has no effect.
   // GCC warns when a designated initialiser skips a member that has no initialiser, so this one
@@ -848,7 +848,7 @@ struct PersonaTraits {
   std::optional<bool> hygienic = std::nullopt;
   // `art_metadata.employed`: scales the work kinds; `Free` never wants to
   // quit a job.
-  Employment employed = Employment::PartTime;
+  Employment employed = Employment_default();
   // `art_metadata.moody`: `true` or `false` scales the thirteen conflict
   // kinds; nullopt leaves them be.
   std::optional<bool> moody = std::nullopt;
@@ -857,23 +857,23 @@ struct PersonaTraits {
   // her worlds read it (`Worlds::alcoholic`).
   Habits habits{};
   // `art_metadata.outdoorsy`: scales the outdoor and indoor kinds.
-  Outdoorsy outdoorsy = Outdoorsy::Neutral;
+  Outdoorsy outdoorsy = Outdoorsy_default();
   // `art_metadata.dance`, `naturism`, `risky`: read by the taste roll,
   // not by the draw.
-  Taste dance = Taste::Neutral;
-  Taste naturism = Taste::Neutral;
+  Taste dance = Taste_default();
+  Taste naturism = Taste_default();
   // `risky` as her worlds read it (`Worlds::risky`).
-  Taste risky = Taste::Neutral;
+  Taste risky = Taste_default();
   // `art_metadata.reading`: a reply sentence, and what the draw reads on
   // the `reading` life event: three times as likely for `love`, a third as
   // likely for `dislike` (spec 2026-12-08-card-v1-5-persona-keys-weather-
   // rides-and-coat-design.md §2).
-  Taste reading = Taste::Neutral;
+  Taste reading = Taste_default();
   // `art_metadata.bet`: a reply sentence, and what the taste roll reads on
   // a `bet` action when it is `love` or `dislike`, ahead of `risky` (spec
   // 2026-12-08-card-v1-5-persona-keys-weather-rides-and-coat-design.md
   // §2.2).
-  Taste bet = Taste::Neutral;
+  Taste bet = Taste_default();
   // `art_metadata.loves_money` as her worlds read it
   // (`Worlds::loves_money`): `true` only for a JSON `true`, or for an
   // absent key in `boom_years`. A reply sentence, and the taste roll reads
@@ -922,19 +922,19 @@ struct PersonaTraits {
   // `art_metadata.underwear`: a reply sentence, a line for the wardrobe
   // steward, and what the taste roll reads on an `ask_wear` of `underwear`
   // or `lingerie` when it is `love` or `dislike` (spec 2026-12-09-card-v1-6-1-design.md §5.5).
-  Taste underwear = Taste::Neutral;
+  Taste underwear = Taste_default();
   // `art_metadata.fighting` and `camping`: a reply sentence each, and what
   // the taste roll reads on a `fight_together` or `spar_together` ahead of
   // `risky` when it is `love` or `dislike`, and on a `camp_together`
   // (spec 2026-12-09-world-classes-six-together-actions-leaf-makeup-
   // thunder-design.md §5).
-  Taste fighting = Taste::Neutral;
-  Taste camping = Taste::Neutral;
+  Taste fighting = Taste_default();
+  Taste camping = Taste_default();
   // `art_metadata.decorum`: a reply sentence, a line for the wardrobe
   // steward, and, as `love`, what keeps her dressed while she does her
   // makeup (spec 2026-12-09-world-classes-six-together-actions-leaf-
   // makeup-thunder-design.md §6.2).
-  Taste decorum = Taste::Neutral;
+  Taste decorum = Taste_default();
   // `art_metadata.lucky`: a reply sentence, and `true` or `false` scales
   // the three mishap kinds (`got_bumped`, `got_lost`, `missed_ride`);
   // nullopt leaves them be (spec 2026-12-10-card-v1-7-composite-worlds-
@@ -956,11 +956,11 @@ struct PersonaTraits {
   // and a scuba dive ahead of `risky`, `water` on a swim, and `jewelry` on
   // a give of jewellery and on a necklace or earrings she is asked to
   // wear.
-  Taste sea_activities = Taste::Neutral;
-  Taste water = Taste::Neutral;
-  Taste tv = Taste::Neutral;
-  Taste radio = Taste::Neutral;
-  Taste jewelry = Taste::Neutral;
+  Taste sea_activities = Taste_default();
+  Taste water = Taste_default();
+  Taste tv = Taste_default();
+  Taste radio = Taste_default();
+  Taste jewelry = Taste_default();
   // `art_metadata.species` is `robot` or `android`: never draws
   // `pregnancy_scare` or `using_toilet`, and never has a period (spec
   // 2026-11-19-vehicles-actions-species-design.md §5; spec 2026-11-20-
