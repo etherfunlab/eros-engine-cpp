@@ -22,4 +22,5 @@ find_package(Catch2 3 CONFIG REQUIRED)
 include(Catch)
 enable_testing()
 
+add_subdirectory(core)
 add_subdirectory(server)

@@ -19,6 +19,7 @@ New features go design → spec → plan → implementation. Specs go in `docs/s
 | Path | What |
 |---|---|
 | `docs/superpowers/` | Specs and plans |
+| `core/` | The `eros_core` library: value types every module uses (JSON, timestamps, UUIDs, numeric casts), and the port of `eros-engine-core` built on them |
 | `server/` | The `eros-engine-cpp` executable: command line, and later the HTTP server and pipelines |
 | `carried/` | Files carried byte-for-byte from eros-engine at the tag in `UPSTREAM`, at their upstream paths |
 | `tools/` | Repository scripts and the pinned lint tool versions |
