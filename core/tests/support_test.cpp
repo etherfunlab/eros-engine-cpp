@@ -69,6 +69,24 @@ std::string reprint(std::string_view text) {
   return parsed ? eros::core::format_rfc3339(*parsed) : "rejected";
 }
 
+// Whether the call is well formed for an argument of the value category `Source`. Each of these
+// functions returns a view into its argument, so a temporary must be refused: it is gone before the
+// view is read.
+template <class Source>
+constexpr bool kFieldsTake =
+    requires(Source&& source) { eros::core::detail::Fields{std::forward<Source>(source)}; };
+template <class Source>
+constexpr bool kStringValueTakes =
+    requires(Source&& source) { eros::core::detail::string_value(std::forward<Source>(source)); };
+template <class Source>
+constexpr bool kUnitVariantNameTakes = requires(Source&& source) {
+  eros::core::detail::unit_variant_name(std::forward<Source>(source));
+};
+template <class Source>
+constexpr bool kFindFieldTakes = requires(Source&& source) {
+  eros::core::detail::find_field(std::forward<Source>(source), "x");
+};
+
 } // namespace
 
 TEST_CASE("support::rfc3339 output follows chrono AutoSi with Z") {
@@ -554,6 +572,27 @@ TEST_CASE("support::read_value refuses types that get<T>() would read more lenie
   static_assert(!ReadsLeniently<Timestamp>);
   REQUIRE(eros::core::detail::read_value<double>(Json(3)) == 3.0);
   REQUIRE_THROWS_AS(eros::core::detail::read_value<double>(Json(true)), Json::type_error);
+}
+
+TEST_CASE("support::a view into a Json argument is refused for a temporary") {
+  using eros::core::Value;
+  using eros::core::detail::Fields;
+  static_assert(kFieldsTake<const Json&> && kFieldsTake<Json&>);
+  static_assert(!kFieldsTake<Json> && !kFieldsTake<const Json>);
+  static_assert(kStringValueTakes<const Json&> && kStringValueTakes<Json&>);
+  static_assert(!kStringValueTakes<Json> && !kStringValueTakes<const Json>);
+  static_assert(kUnitVariantNameTakes<const Json&> && kUnitVariantNameTakes<Json&>);
+  static_assert(!kUnitVariantNameTakes<Json> && !kUnitVariantNameTakes<const Json>);
+  static_assert(kFindFieldTakes<const Json&> && kFindFieldTakes<const Value&>);
+  static_assert(!kFindFieldTakes<Json> && !kFindFieldTakes<Value>);
+
+  // A named object still reads.
+  const Json object = Json::parse(R"({"x":1})");
+  Fields fields{object};
+  REQUIRE(fields.required<std::int64_t>("x") == 1);
+  REQUIRE(eros::core::detail::find_field(object, "x") == &object["x"]);
+  const Json text("s");
+  REQUIRE(eros::core::detail::string_value(text) == "s");
 }
 
 TEST_CASE("support::json_int rejects floats, strings and out-of-range values") {

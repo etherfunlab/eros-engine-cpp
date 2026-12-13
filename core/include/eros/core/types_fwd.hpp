@@ -577,9 +577,11 @@ std::optional<std::string> together_text(const UserAction& self);
 // every other action.
 std::optional<std::string> dance_words(const UserAction& self);
 // The style and the name of an `ask_wear`; nullopt for every other action. The name views the
-// action's own text.
+// action's own text, so a temporary action is refused.
 std::optional<std::pair<std::optional<WearStyle>, std::optional<std::string_view>>>
 wear(const UserAction& self);
+std::optional<std::pair<std::optional<WearStyle>, std::optional<std::string_view>>>
+wear(const UserAction&&) = delete;
 // The accessory of an `ask_wear_accessory`; nullopt for every other action.
 std::optional<Accessory> accessory(const UserAction& self);
 // What this action has her take, and how many: a `give` its item and quantity, a habit action one

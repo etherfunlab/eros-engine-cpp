@@ -710,8 +710,10 @@ public:
 
   bool operator==(const Worlds&) const = default;
 
-  // Her worlds, in the card's order.
-  [[nodiscard]] std::span<const Setting> members() const;
+  // Her worlds, in the card's order. The span views this object's own array, so a temporary is
+  // refused.
+  [[nodiscard]] std::span<const Setting> members() const&;
+  [[nodiscard]] std::span<const Setting> members() const&& = delete;
 
   [[nodiscard]] bool contains(Setting setting) const;
 

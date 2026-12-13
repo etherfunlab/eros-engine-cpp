@@ -36,19 +36,24 @@ namespace detail {
 // Throws Json::other_error: `at` has the right type but a value the caller does not accept.
 [[noreturn]] void bad_value(const Json& at, const std::string& message);
 
-// The string `j` holds; throws Json::type_error for any other type.
+// The string `j` holds; throws Json::type_error for any other type. The string is `j`'s own, so a
+// temporary is refused.
 const std::string& string_value(const Json& j);
+const std::string& string_value(const Json&&) = delete;
 
 // The wire string of a fieldless variant, as serde reads it: `"variant"` or `{"variant": null}`.
 // Throws Json::type_error for any other type of value, or a key that holds data, and
 // Json::other_error for an object of any other size.
 const std::string& unit_variant_name(const Json& j);
+const std::string& unit_variant_name(const Json&&) = delete;
 
-// The member `key` of `object` (a `Json` or a `Value`), or nullptr when it has none.
+// The member `key` of `object` (a `Json` or a `Value`), or nullptr when it has none. The pointer
+// is into `object`, so a temporary is refused.
 template <class J> const J* find_field(const J& object, std::string_view key) {
   const auto field = object.find(std::string{key});
   return field == object.end() ? nullptr : &*field;
 }
+template <class J> const J* find_field(const J&&, std::string_view) = delete;
 
 } // namespace detail
 
@@ -130,8 +135,10 @@ enum class Reading : std::uint8_t { Direct, Buffered };
 // unknown members are ignored.
 class Fields {
 public:
-  // Throws Json::type_error unless `source` is an object or an array.
+  // Throws Json::type_error unless `source` is an object or an array. `source` must outlive the
+  // `Fields`, which refers to it; a temporary is refused.
   explicit Fields(const Json& source, Reading reading = Reading::Direct);
+  explicit Fields(const Json&&, Reading = Reading::Direct) = delete;
 
   // The next field: the member `key` of an object, the next element of an array. nullptr when
   // there is none.

@@ -1941,7 +1941,7 @@ std::optional<Worlds> Worlds::from_card(const Value* setting) {
   return Worlds::of(named);
 }
 
-std::span<const Setting> Worlds::members() const {
+std::span<const Setting> Worlds::members() const& {
   return std::span<const Setting>(members_).first(len_);
 }
 

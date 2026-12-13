@@ -138,6 +138,11 @@ Worlds worlds_of(std::initializer_list<Setting> settings) {
   return Worlds::of(std::span<const Setting>(settings.begin(), settings.size()));
 }
 
+// Whether `members()` is callable on a `Worlds` of the value category `Source`: the span views the
+// object's own array, so a temporary must be refused.
+template <class Source>
+constexpr bool kMembersOf = requires(Source&& source) { std::forward<Source>(source).members(); };
+
 // `worlds.members()`.
 std::vector<Setting> members_of(const Worlds& worlds) {
   const std::span<const Setting> members = worlds.members();
@@ -640,6 +645,15 @@ std::optional<EventKind> draw_in_month(std::uint32_t month, const PersonaTraits&
 template <class T> Json to_value(const T& value) { return Json(value); }
 
 } // namespace
+
+TEST_CASE("events::Worlds::members returns a view into the object, so a temporary is refused") {
+  static_assert(kMembersOf<const Worlds&> && kMembersOf<Worlds&>);
+  static_assert(!kMembersOf<Worlds> && !kMembersOf<const Worlds>);
+  const Worlds worlds = worlds_of({Setting::Seaside, Setting::Modern});
+  const std::span<const Setting> members = worlds.members();
+  REQUIRE(members.size() == 2);
+  REQUIRE(members[0] == Setting::Seaside);
+}
 
 TEST_CASE("events::every_category_holds_its_kinds") {
   const auto count = [](EventCategory c) {

@@ -31,6 +31,11 @@ namespace {
 
 using Consumed = std::optional<std::pair<GivenItem, std::uint8_t>>;
 
+// Whether `wear` takes an argument of the value category `Source`: the name it returns views the
+// action's own text, so a temporary action must be refused.
+template <class Source>
+constexpr bool kWearTakes = requires(Source&& source) { wear(std::forward<Source>(source)); };
+
 Consumed took(GivenItem item, std::uint8_t quantity) { return {{item, quantity}}; }
 
 // A user action of the variant `V`.
@@ -1645,16 +1650,28 @@ TEST_CASE("types::ask_wear_follows_its_group") {
   }
   REQUIRE(refuses(UserAction::ask_wear(), {Chemistry}));
   using Worn = std::pair<std::optional<WearStyle>, std::optional<std::string_view>>;
-  REQUIRE(wear(UserAction::ask_wear()) == std::optional{Worn{std::nullopt, std::nullopt}});
-  REQUIRE(wear(wearing(WearStyle::Custom, "x")) ==
+  const UserAction bare = UserAction::ask_wear();
+  const UserAction custom = wearing(WearStyle::Custom, "x");
+  const UserAction strip = act<UserAction::AskStrip>();
+  REQUIRE(wear(bare) == std::optional{Worn{std::nullopt, std::nullopt}});
+  REQUIRE(wear(custom) ==
           std::optional{Worn{WearStyle::Custom, std::optional<std::string_view>{"x"}}});
-  REQUIRE(wear(act<UserAction::AskStrip>()) == std::nullopt);
+  REQUIRE(wear(strip) == std::nullopt);
   for (const WearStyle s : WearStyle_ALL) {
     const UserAction a = wearing(s, std::nullopt);
     REQUIRE(!is_passion(a));
     REQUIRE(together_kind(a) == std::nullopt);
     REQUIRE(consumed(a) == std::nullopt);
   }
+}
+
+TEST_CASE("types::wear returns a view into its argument, so a temporary is refused") {
+  static_assert(kWearTakes<const UserAction&> && kWearTakes<UserAction&>);
+  static_assert(!kWearTakes<UserAction> && !kWearTakes<const UserAction>);
+  const UserAction custom = wearing(WearStyle::Custom, "kept");
+  const auto worn = wear(custom);
+  REQUIRE(worn == std::optional{std::pair{std::optional{WearStyle::Custom},
+                                          std::optional<std::string_view>{"kept"}}});
 }
 
 TEST_CASE("types::wear_styles_kept_in_the_water") {
