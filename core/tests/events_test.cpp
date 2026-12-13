@@ -79,6 +79,16 @@ template <class... Ranges> std::vector<EventKind> chain(const Ranges&... ranges)
 
 constexpr double E = 1e-9;
 
+// `needs_background(a) == needs_background(b)`: a span has no `==`.
+bool same_background(EventKind a, EventKind b) {
+  const std::optional<std::span<const EventKind>> x = needs_background(a);
+  const std::optional<std::span<const EventKind>> y = needs_background(b);
+  if (!x || !y) {
+    return x.has_value() == y.has_value();
+  }
+  return std::ranges::equal(*x, *y);
+}
+
 // The conflict kinds by family (spec 2026-12-04-conflict-events-by-target-design.md §4.1).
 constexpr std::array<EventKind, 4> WANT_QUARREL{
     WantQuarrel,
@@ -106,6 +116,12 @@ PersonaTraits female() { return PersonaTraits{.female = true, .period = true}; }
 PersonaTraits addict(std::optional<bool> sex_addict) {
   return PersonaTraits{.sex_addict = sex_addict};
 }
+
+PersonaTraits with_hygienic(std::optional<bool> hygienic) {
+  return PersonaTraits{.hygienic = hygienic};
+}
+
+PersonaTraits with_employed(Employment employed) { return PersonaTraits{.employed = employed}; }
 
 // `[None, Some(true), Some(false)]`.
 constexpr std::array<std::optional<bool>, 3> CARDS{std::nullopt, true, false};
@@ -339,6 +355,17 @@ constexpr std::array<EventKind, 28> MODERN_ONLY{
 // 2026-12-08-card-v1-5-persona-keys-weather-rides-and-coat-design.md §5.
 constexpr std::array<EventKind, 3> FANTASY_ONLY{OnTheRoad, OnACarriage, FightingTogether};
 
+// Spec 2026-11-19-vehicles-actions-species-design.md §2.
+constexpr auto VEHICLES =
+    std::to_array<std::tuple<EventKind, std::string_view, std::int64_t, std::int64_t>>({
+        {OnABoat, "on_a_boat", 1, 2},
+        {OnACruise, "on_a_cruise", 2, 4},
+        {OnABus, "on_a_bus", 2, 4},
+        {OnATrain, "on_a_train", 2, 4},
+        {OnAPlane, "on_a_plane", 2, 4},
+        {Driving, "driving", 1, 3},
+    });
+
 Timestamp now() {
   using namespace std::chrono;
   return sys_days{2026y / 10 / 15} + 12h;
@@ -356,6 +383,16 @@ PastEvent past(EventKind kind, int started_hours_ago, int lasts_hours) {
       .kind = kind,
       .started_at = started_at,
       .ends_at = started_at + std::chrono::hours(lasts_hours),
+  };
+}
+
+// `kind` started `started` minutes ago and lasting `lasts` minutes.
+PastEvent past_minutes(EventKind kind, std::int64_t started, std::int64_t lasts) {
+  const Timestamp started_at = now() - std::chrono::minutes(started);
+  return PastEvent{
+      .kind = kind,
+      .started_at = started_at,
+      .ends_at = started_at + std::chrono::minutes(lasts),
   };
 }
 
@@ -417,6 +454,26 @@ std::optional<EventKind> pick_romantic(std::uint8_t rung, std::span<const EventK
           .cycle = CycleRows(),
       },
       r));
+}
+
+// `draw` for `persona` at rung 3 in a romance-compatible pair: every gate of the clothes kinds
+// open.
+std::optional<EventKind> pick_romantic_as(const PersonaTraits& persona,
+                                          std::span<const EventKind> allowed) {
+  return drawn_kind(draw(
+      DrawInput{
+          .now = now(),
+          .month = month_of(now()),
+          .needs = std::nullopt,
+          .intimacy_rung = 3,
+          .persona = &persona,
+          .history = {},
+          .allowed = allowed,
+          .ever_had_sex = false,
+          .romance_compatible = true,
+          .cycle = CycleRows(),
+      },
+      rolls(0.0, 0.0)));
 }
 
 // A female persona at rung 3 without needs: every gate open.
@@ -4297,6 +4354,1433 @@ TEST_CASE("events::the_eight_short_kinds") {
   REQUIRE(as_str(WantToSeeSea) == "want_to_see_sea");
   REQUIRE(as_str(WantHotSpring) == "want_hot_spring");
   REQUIRE(as_str(WantSauna) == "want_sauna");
+}
+
+TEST_CASE("events::the_eight_gates") {
+  const PersonaTraits p;
+  REQUIRE(!passes_gate(ExWantsBack, 1, p, false));
+  REQUIRE(passes_gate(ExWantsBack, 2, p, false));
+  REQUIRE(!passes_gate(Streaking, 3, p, false));
+  REQUIRE(!passes_gate(Streaking, 2, p, true));
+  REQUIRE(passes_gate(Streaking, 3, p, true));
+  REQUIRE(passes_gate(PonderingLife, 0, p, false));
+  // Not compatible at rung 3: never drawn.
+  REQUIRE(pick_ever(p, false, std::array{Streaking}, rolls(0.0, 0.0)) == std::nullopt);
+}
+
+// An outdoor persona draws an outdoor kind she would not otherwise: the factor reaches the draw.
+TEST_CASE("events::an_outdoor_persona_leans_outdoors") {
+  const std::array only{Reading, WantToGoOut};
+  const Rolls roll = rolls(0.0, 0.45);
+  const auto at = [&only, roll](const PersonaTraits& p) {
+    return pick_with(p, std::nullopt, 1, {}, only, roll);
+  };
+  REQUIRE(at(PersonaTraits{}) == Reading);
+  const PersonaTraits out{.outdoorsy = Outdoorsy::Outdoor};
+  REQUIRE(at(out) == WantToGoOut);
+}
+
+TEST_CASE("events::hygienic_scales_the_bathing_kinds") {
+  for (const EventKind k : {Showering, Bathing, WantHotSpring, WantSauna}) {
+    REQUIRE(hygienic_factor(k, with_hygienic(true)) == 3.0);
+    REQUIRE(hygienic_factor(k, with_hygienic(false)) == 1.0 / 3.0);
+    REQUIRE(hygienic_factor(k, with_hygienic(std::nullopt)) == 1.0);
+  }
+  REQUIRE(hygienic_factor(PonderingLife, with_hygienic(true)) == 1.0);
+  // Draw order is `ALL` order: Showering, PonderingLife, both 2.
+  const std::array both{Showering, PonderingLife};
+  const auto at = [&both](const PersonaTraits& p, double k) {
+    return pick_ever(p, false, both, rolls(0.0, k));
+  };
+  // true: 6, 2 — Showering below .75.
+  REQUIRE(at(with_hygienic(true), 0.7) == Showering);
+  REQUIRE(at(with_hygienic(true), 0.8) == PonderingLife);
+  // false: 2/3, 2 — Showering below .25.
+  REQUIRE(at(with_hygienic(false), 0.2) == Showering);
+  REQUIRE(at(with_hygienic(false), 0.3) == PonderingLife);
+  // unset: 2, 2 — Showering below .5.
+  REQUIRE(at(with_hygienic(std::nullopt), 0.45) == Showering);
+  REQUIRE(at(with_hygienic(std::nullopt), 0.55) == PonderingLife);
+}
+
+TEST_CASE("events::employed_scales_the_work_kinds") {
+  for (const EventKind k : {
+           TempWork,
+           BusinessTrip,
+           WantQuarrelSuperior,
+           WantQuarrelClient,
+           ScoldedBySuperior,
+           ScoldedByClient,
+           HitSuperior,
+           HitClient,
+           GotHitBySuperior,
+           GotHitByClient,
+       }) {
+    REQUIRE(employed_factor(k, with_employed(Employment::Free)) == 1.0 / 3.0);
+    REQUIRE(employed_factor(k, with_employed(Employment::PartTime)) == 1.0);
+    REQUIRE(employed_factor(k, with_employed(Employment::FullTime)) == 3.0);
+  }
+  for (const EventKind k : {
+           Reading,
+           WantQuarrel,
+           WantQuarrelStranger,
+           ScoldedByStranger,
+           HitStranger,
+           GotHitByStranger,
+       }) {
+    for (const Employment e : {Employment::Free, Employment::PartTime, Employment::FullTime}) {
+      REQUIRE(employed_factor(k, with_employed(e)) == 1.0);
+    }
+  }
+  // Draw order is `ALL` order: WantQuarrel (0.25), ScoldedBySuperior (1/3).
+  const std::array both{WantQuarrel, ScoldedBySuperior};
+  const auto at = [&both](const PersonaTraits& p, double k) {
+    return pick_ever(p, false, both, rolls(0.0, k));
+  };
+  // full_time: 0.25, 1 — WantQuarrel below .2.
+  const PersonaTraits full = with_employed(Employment::FullTime);
+  REQUIRE(at(full, 0.15) == WantQuarrel);
+  REQUIRE(at(full, 0.25) == ScoldedBySuperior);
+  // free: 0.25, 1/9 — WantQuarrel below .69.
+  const PersonaTraits free = with_employed(Employment::Free);
+  REQUIRE(at(free, 0.65) == WantQuarrel);
+  REQUIRE(at(free, 0.75) == ScoldedBySuperior);
+}
+
+TEST_CASE("events::moody_multiplies_with_employed_and_needs") {
+  // police 1 : want_quarrel_superior 0.25 x employed 3 x needs 2 = 1.5 — 0.3 x 2.5 = 0.75 lands on
+  // police; x moody 3 = 4.5 — 0.3 x 5.5 = 1.65 lands on want_quarrel_superior; 0.1 x 5.5 = 0.55
+  // still lands on police, where moody applied twice (13.5) would not.
+  const auto p = [](std::optional<bool> moody) {
+    PersonaTraits traits = female();
+    traits.moody = moody;
+    traits.employed = Employment::FullTime;
+    return traits;
+  };
+  const auto at = [](const PersonaTraits& persona, double roll) {
+    return pick_with(persona, needs(NeedLevel::High), 3, {},
+                     std::array{PoliceEncounter, WantQuarrelSuperior}, rolls(0.0, roll));
+  };
+  REQUIRE(at(p(std::nullopt), 0.3) == PoliceEncounter);
+  REQUIRE(at(p(true), 0.3) == WantQuarrelSuperior);
+  REQUIRE(at(p(true), 0.1) == PoliceEncounter);
+}
+
+TEST_CASE("events::a_free_persona_never_wants_to_quit") {
+  const std::array only{WantToQuitJob};
+  const auto at = [&only](Employment e) {
+    return pick_ever(with_employed(e), false, only, rolls(0.0, 0.0));
+  };
+  REQUIRE(at(Employment::Free) == std::nullopt);
+  REQUIRE(at(Employment::PartTime) == WantToQuitJob);
+  REQUIRE(at(Employment::FullTime) == WantToQuitJob);
+}
+
+TEST_CASE("events::the_stock_lost_habit_and_sex_kinds") {
+  const auto cases =
+      std::to_array<std::tuple<EventKind, std::string_view, double, std::int64_t, Duration>>({
+          {GotLost, "got_lost", 3.0, 48, std::chrono::hours(1)},
+          {Drinking, "drinking", 2.0, 12, std::chrono::minutes(30)},
+          {Smoking, "smoking", 2.0, 12, std::chrono::minutes(30)},
+          {SmokingWeed, "smoking_weed", 2.0, 12, std::chrono::minutes(30)},
+          {JustHaveSex, "just_have_sex", 1.0, 48, std::chrono::minutes(30)},
+          {Masturbating, "masturbating", 1.0, 24, std::chrono::minutes(30)},
+          {MissedRide, "missed_ride", 3.0, 48, std::chrono::hours(1)},
+      });
+  for (const auto& [k, wire, w, cd, want] : cases) {
+    REQUIRE(as_str(k) == wire);
+    REQUIRE(EventKind_parse(wire) == k);
+    REQUIRE(std::ranges::contains(EventKind_ALL, k));
+    REQUIRE(category(k) == EventCategory::Short);
+    REQUIRE(rule(k).weight == w);
+    REQUIRE(rule(k).cooldown_hours == cd);
+    REQUIRE(lasts(k, 0.5) == want);
+    REQUIRE((!may_be_offline(k) && !is_photo(k)));
+    REQUIRE(is_told(k, 3, PersonaTraits{}));
+    REQUIRE(fits(k, Setting::Fantasy));
+  }
+}
+
+TEST_CASE("events::having_sex_and_masturbating_only_for_a_sex_addict") {
+  for (const PersonaTraits& p : std::array{addict(std::nullopt), addict(false)}) {
+    REQUIRE(!passes_gate(HavingSex, 5, p, true));
+    REQUIRE(!passes_gate(Masturbating, 5, p, true));
+    REQUIRE(pick_ever(p, true, std::array{HavingSex}, rolls(0.0, 0.0)) == std::nullopt);
+  }
+  const PersonaTraits yes = addict(true);
+  REQUIRE(passes_gate(HavingSex, 0, yes, false));
+  REQUIRE(passes_gate(Masturbating, 3, yes, false));
+  REQUIRE(!passes_gate(Masturbating, 2, yes, false));
+}
+
+// Spec 2026-11-16-prune-life-events-design.md §4.2.
+TEST_CASE("events::the_commute_kinds_come_up_only_on_a_trip") {
+  const PersonaTraits modern;
+  const PersonaTraits fantasy{.setting = Setting::Fantasy};
+  const auto cases = std::to_array<std::pair<EventKind, const PersonaTraits*>>({
+      {OnTheWay, &modern},
+      {OnTheRoad, &fantasy},
+  });
+  for (const auto& [k, p] : cases) {
+    const auto at = [&p, k](std::span<const PastEvent> history) {
+      return pick_with(*p, std::nullopt, 1, history, std::array{k}, rolls(0.0, 0.0));
+    };
+    REQUIRE(at({}) == std::nullopt);
+    for (const EventKind bg :
+         {BusinessTrip, ShortTrip, LongTrip, HometownVisit, TravelingTogether}) {
+      REQUIRE(at(std::array{past(bg, 1, 48)}) == k);
+    }
+    REQUIRE(at(std::array{past(Sick, 1, 48)}) == std::nullopt);
+    // Ended an hour ago: inside the follow window, still not drawn.
+    REQUIRE(at(std::array{past(BusinessTrip, 25, 24)}) == std::nullopt);
+  }
+}
+
+TEST_CASE("events::she_gets_lost_only_on_a_trip") {
+  const std::array only{GotLost};
+  const PersonaTraits p;
+  const auto at = [&p, &only](std::span<const PastEvent> history) {
+    return pick_with(p, std::nullopt, 1, history, only, rolls(0.0, 0.0));
+  };
+  REQUIRE(at({}) == std::nullopt);
+  for (const EventKind bg : {ShortTrip, LongTrip, HometownVisit, TravelingTogether}) {
+    REQUIRE(at(std::array{past(bg, 1, 48)}) == GotLost);
+  }
+  for (const EventKind bg : {BusinessTrip, Sick}) {
+    REQUIRE(at(std::array{past(bg, 1, 48)}) == std::nullopt);
+  }
+  REQUIRE(at(std::array{past(ShortTrip, 72, 48)}) == std::nullopt);
+}
+
+TEST_CASE("events::she_misses_a_ride_only_on_a_trip") {
+  const std::array only{MissedRide};
+  const PersonaTraits p;
+  const auto at = [&p, &only](std::span<const PastEvent> history) {
+    return pick_with(p, std::nullopt, 1, history, only, rolls(0.0, 0.0));
+  };
+  REQUIRE(at({}) == std::nullopt);
+  for (const EventKind bg : {BusinessTrip, ShortTrip, LongTrip, HometownVisit, TravelingTogether}) {
+    REQUIRE(at(std::array{past(bg, 1, 48)}) == MissedRide);
+  }
+  REQUIRE(at(std::array{past(Sick, 1, 48)}) == std::nullopt);
+  REQUIRE(at(std::array{past(BusinessTrip, 72, 48)}) == std::nullopt);
+}
+
+TEST_CASE("events::six_vehicle_kinds_parse_and_rule") {
+  for (const auto& [k, s, lo, hi] : VEHICLES) {
+    REQUIRE(as_str(k) == s);
+    REQUIRE(EventKind_parse(s) == k);
+    REQUIRE(std::ranges::contains(EventKind_ALL, k));
+    REQUIRE(category(k) == EventCategory::Mid);
+    REQUIRE(place(k) == Place::Outdoor);
+    const Rule r = rule(k);
+    REQUIRE(std::abs(r.weight - 1.0) < E);
+    REQUIRE(r.cooldown_hours == 48);
+    REQUIRE(lasts(k, 0.0) == std::chrono::hours(lo));
+    REQUIRE(lasts(k, 0.999) == std::chrono::hours(hi));
+    REQUIRE((!may_be_offline(k) && !is_photo(k) && !speaks_emotionally(k)));
+    REQUIRE(is_told(k, 1, PersonaTraits{}));
+    REQUIRE(fits(k, Setting::Modern));
+    REQUIRE(fits(k, Setting::Fantasy) == (k == OnABoat));
+  }
+}
+
+TEST_CASE("events::the_vehicles_come_up_only_on_a_trip") {
+  const PersonaTraits p;
+  for (const auto& vehicle : VEHICLES) {
+    const EventKind k = std::get<0>(vehicle);
+    const auto at = [&p, k](std::span<const PastEvent> h) {
+      return pick_with(p, std::nullopt, 1, h, std::array{k}, rolls(0.0, 0.0));
+    };
+    REQUIRE(at({}) == std::nullopt);
+    for (const EventKind bg : {ShortTrip, LongTrip, HometownVisit, TravelingTogether}) {
+      REQUIRE(at(std::array{past(bg, 1, 48)}) == k);
+    }
+    REQUIRE(at(std::array{past(BusinessTrip, 1, 48)}) ==
+            (k != OnACruise ? std::optional<EventKind>{k} : std::nullopt));
+    REQUIRE(at(std::array{past(Sick, 1, 48)}) == std::nullopt);
+    REQUIRE(at(std::array{past(ShortTrip, 72, 48)}) == std::nullopt);
+  }
+  const PersonaTraits fantasy{.setting = Setting::Fantasy};
+  for (const auto& vehicle : VEHICLES) {
+    const EventKind k = std::get<0>(vehicle);
+    const auto got = pick_with(fantasy, std::nullopt, 1, std::array{past(ShortTrip, 1, 48)},
+                               std::array{k}, rolls(0.0, 0.0));
+    REQUIRE(got == (k == OnABoat ? std::optional<EventKind>{k} : std::nullopt));
+  }
+}
+
+// Spec 2026-11-19-vehicles-actions-species-design.md §3.
+TEST_CASE("events::on_the_road_is_drawn_only_in_a_fantasy_world") {
+  const std::array trip{past(ShortTrip, 1, 48)};
+  const PersonaTraits modern{.prefer_events = {OnTheRoad}};
+  const PersonaTraits fantasy{.setting = Setting::Fantasy};
+  REQUIRE(pick_with(modern, std::nullopt, 1, trip, std::array{OnTheRoad}, rolls(0.0, 0.0)) ==
+          std::nullopt);
+  REQUIRE(pick_with(fantasy, std::nullopt, 1, trip, std::array{OnTheRoad}, rolls(0.0, 0.0)) ==
+          OnTheRoad);
+  REQUIRE(EventKind_parse("on_the_road") == OnTheRoad);
+  REQUIRE(!follows(BusinessTrip, OnTheRoad));
+  REQUIRE(follows(ShortTrip, OnTheRoad));
+}
+
+// Spec 2026-12-08-card-v1-5-persona-keys-weather-rides-and-coat-design.md §5.
+TEST_CASE("events::the_two_rides_mirror_on_a_bus") {
+  const PersonaTraits p;
+  const auto cases =
+      std::to_array<std::tuple<EventKind, std::string_view, std::int64_t, std::int64_t>>({
+          {OnATaxi, "on_a_taxi", 1, 1},
+          {OnACarriage, "on_a_carriage", 1, 3},
+      });
+  for (const auto& [k, name, lo, hi] : cases) {
+    REQUIRE(as_str(k) == name);
+    REQUIRE(EventKind_parse(name) == k);
+    REQUIRE(to_value(k).get<std::string>() == name);
+    REQUIRE(
+        (std::ranges::contains(EventKind_ALL, k) && !std::ranges::contains(EventKind_SPECIAL, k)));
+    REQUIRE(category(k) == category(OnABus));
+    REQUIRE(category(k) == EventCategory::Mid);
+    REQUIRE(std::abs(rule(k).weight - rule(OnABus).weight) < E);
+    REQUIRE(std::abs(rule(k).weight - 1.0) < E);
+    REQUIRE(rule(k).cooldown_hours == rule(OnABus).cooldown_hours);
+    REQUIRE(rule(k).cooldown_hours == 48);
+    REQUIRE(place(k) == place(OnABus));
+    REQUIRE(place(k) == Place::Outdoor);
+    REQUIRE(same_background(k, OnABus));
+    REQUIRE(same_background(k, MissedRide));
+    REQUIRE(is_told(k, 0, p) == is_told(OnABus, 0, p));
+    REQUIRE(is_told(k, 0, p));
+    REQUIRE(is_offline(k, p) == is_offline(OnABus, p));
+    REQUIRE(!may_be_offline(k));
+    REQUIRE(is_photo(k) == is_photo(OnABus));
+    REQUIRE(!is_photo(k));
+    REQUIRE(speaks_emotionally(k) == speaks_emotionally(OnABus));
+    REQUIRE(!speaks_emotionally(k));
+    REQUIRE(!is_shared(k));
+    REQUIRE(lasts(k, 0.0) == std::chrono::hours(lo));
+    REQUIRE(lasts(k, 0.999) == std::chrono::hours(hi));
+    // No gate, no `follows` row, ruled out by no background.
+    for (std::uint8_t rung = 0; rung <= 4; ++rung) {
+      REQUIRE(passes_gate(k, rung, p, false));
+    }
+    for (const EventKind other : every()) {
+      REQUIRE(!follows(other, k));
+      REQUIRE(!rules_out(other, k));
+    }
+    // Nameable in `prefer_events`, as every `mid` kind is.
+    const PersonaTraits fond{.prefer_events = {k}};
+    REQUIRE(std::abs(preference_factor(k, fond) - PREFERENCE_FACTOR) < E);
+  }
+  REQUIRE((fits(OnATaxi, Setting::Modern) && !fits(OnATaxi, Setting::Fantasy)));
+  REQUIRE((fits(OnACarriage, Setting::Fantasy) && !fits(OnACarriage, Setting::Modern)));
+}
+
+TEST_CASE("events::the_two_rides_come_up_on_any_trip_in_their_own_world") {
+  const PersonaTraits fantasy{.setting = Setting::Fantasy};
+  const auto cases = std::to_array<std::tuple<EventKind, PersonaTraits, PersonaTraits>>({
+      {OnATaxi, PersonaTraits(), fantasy},
+      {OnACarriage, fantasy, PersonaTraits()},
+  });
+  for (const auto& [k, p, other] : cases) {
+    const auto at = [k](const PersonaTraits& persona, std::span<const PastEvent> h) {
+      return pick_with(persona, std::nullopt, 1, h, std::array{k}, rolls(0.0, 0.0));
+    };
+    REQUIRE(at(p, {}) == std::nullopt);
+    for (const EventKind bg :
+         {BusinessTrip, ShortTrip, LongTrip, HometownVisit, TravelingTogether}) {
+      REQUIRE(at(p, std::array{past(bg, 1, 48)}) == k);
+      REQUIRE(at(other, std::array{past(bg, 1, 48)}) == std::nullopt);
+    }
+    REQUIRE(at(p, std::array{past(Sick, 1, 48)}) == std::nullopt);
+    REQUIRE(at(p, std::array{past(ShortTrip, 72, 48)}) == std::nullopt);
+  }
+}
+
+// Spec 2026-12-09-world-classes-six-together-actions-leaf-makeup-thunder-design.md §6.1.
+TEST_CASE("events::makeup_and_changing_are_hers_alone") {
+  const PersonaTraits her = female();
+  const PersonaTraits him;
+  const auto cases = std::to_array<std::tuple<EventKind, std::string_view, double, std::int64_t>>({
+      {DoingMakeup, "doing_makeup", 2.0, 24},
+      {ChangingClothes, "changing_clothes", 2.0, 12},
+  });
+  for (const auto& [k, name, weight, cooldown] : cases) {
+    REQUIRE(as_str(k) == name);
+    REQUIRE(EventKind_parse(name) == k);
+    REQUIRE(to_value(k).get<std::string>() == name);
+    REQUIRE(
+        (std::ranges::contains(EventKind_ALL, k) && !std::ranges::contains(EventKind_SPECIAL, k)));
+    REQUIRE(category(k) == EventCategory::Short);
+    REQUIRE(place(k) == Place::Indoor);
+    REQUIRE(needs_background(k) == std::nullopt);
+    REQUIRE(std::abs(rule(k).weight - weight) < E);
+    REQUIRE(rule(k).cooldown_hours == cooldown);
+    REQUIRE(lasts(k, 0.0) == std::chrono::minutes(30));
+    REQUIRE(lasts(k, 0.999) == std::chrono::minutes(30));
+    REQUIRE(is_told(k, 0, her));
+    REQUIRE((!is_offline(k, her) && !may_be_offline(k)));
+    REQUIRE((!is_photo(k) && !speaks_emotionally(k)));
+    REQUIRE(!is_shared(k));
+    REQUIRE(together_group(k) == std::nullopt);
+    for (const std::uint8_t rung : std::array<std::uint8_t, 2>{1, 3}) {
+      REQUIRE(passes_gate(k, rung, her, false));
+      REQUIRE(!passes_gate(k, rung, him, true));
+    }
+    for (const EventKind background : {Hospitalized, PostSurgery, TravelingTogether}) {
+      REQUIRE(!rules_out(background, k));
+    }
+  }
+}
+
+// Spec 2026-12-09-world-classes-six-together-actions-leaf-makeup-thunder-design.md §7: thunder only
+// while rain is her newest event and ended within the hour.
+TEST_CASE("events::thunder_needs_rain_to_be_her_newest_event") {
+  const auto thunder = [](std::span<const PastEvent> history) {
+    return pick(history, std::array{Thundering}, rolls(0.0, 0.0));
+  };
+  // Rain of an hour that ended 1, 60 and 61 minutes ago.
+  REQUIRE(thunder(std::array{past_minutes(Raining, 61, 60)}) == Thundering);
+  REQUIRE(thunder(std::array{past_minutes(Raining, 120, 60)}) == Thundering);
+  REQUIRE(thunder(std::array{past_minutes(Raining, 121, 60)}) == std::nullopt);
+  // Something started after the rain: no thunder.
+  const PastEvent rain = past_minutes(Raining, 70, 60);
+  REQUIRE(thunder(std::array{rain, past_minutes(Reading, 5, 2)}) == std::nullopt);
+  REQUIRE(thunder(std::array{rain, past_minutes(ShortTrip, 5, std::int64_t{24} * 60)}) ==
+          std::nullopt);
+  // A trip that began before the rain and is still under way leaves the rain her newest event.
+  REQUIRE(thunder(std::array{past_minutes(ShortTrip, std::int64_t{24} * 60, std::int64_t{48} * 60),
+                             rain}) == Thundering);
+  // No rain, or snow: no thunder.
+  REQUIRE(thunder({}) == std::nullopt);
+  REQUIRE(thunder(std::array{past_minutes(Snowing, 70, 60)}) == std::nullopt);
+}
+
+// §7: rain weighs thunder three times while it is live.
+TEST_CASE("events::rain_weighs_thunder_three_times") {
+  const std::array rain{past_minutes(Raining, 70, 60)};
+  REQUIRE(std::abs(follow_factor(Thundering, rain, nullptr, now()) - FOLLOW_FACTOR) < E);
+  REQUIRE(follows(Raining, Thundering));
+  REQUIRE(std::abs(follow_factor(Thundering, {}, nullptr, now()) - 1.0) < E);
+}
+
+// §7: short, told, neutral, every world, no gate.
+TEST_CASE("events::thunder_is_short_and_told") {
+  const PersonaTraits p;
+  const EventKind k = Thundering;
+  REQUIRE(as_str(k) == "thundering");
+  REQUIRE(EventKind_parse("thundering") == k);
+  REQUIRE(to_value(k).get<std::string>() == "thundering");
+  REQUIRE(
+      (std::ranges::contains(EventKind_ALL, k) && !std::ranges::contains(EventKind_SPECIAL, k)));
+  REQUIRE(category(k) == EventCategory::Short);
+  REQUIRE(place(k) == Place::Neutral);
+  REQUIRE(needs_background(k) == std::nullopt);
+  REQUIRE(std::abs(rule(k).weight - 2.0) < E);
+  REQUIRE(rule(k).cooldown_hours == 24);
+  REQUIRE(lasts(k, 0.0) == std::chrono::minutes(30));
+  REQUIRE(lasts(k, 0.999) == std::chrono::minutes(30));
+  REQUIRE(is_told(k, 0, p));
+  REQUIRE((!is_offline(k, p) && !may_be_offline(k)));
+  REQUIRE((!is_photo(k) && !speaks_emotionally(k) && !is_shared(k)));
+  for (const Setting s : Setting_ALL) {
+    REQUIRE(fits(k, s));
+  }
+  for (std::uint8_t rung = 0; rung <= 4; ++rung) {
+    REQUIRE(passes_gate(k, rung, p, false));
+  }
+  for (const EventKind other : every()) {
+    REQUIRE(!rules_out(other, k));
+  }
+}
+
+// Spec 2026-12-08-card-v1-5-persona-keys-weather-rides-and-coat-design.md §4.
+TEST_CASE("events::rain_and_snow_are_short_and_told") {
+  const PersonaTraits p;
+  const auto cases = std::to_array<std::tuple<EventKind, std::string_view, double, int>>({
+      {Raining, "raining", 2.0, 24},
+      {Snowing, "snowing", 1.0, 48},
+  });
+  for (const auto& [k, name, weight, cooldown] : cases) {
+    REQUIRE(as_str(k) == name);
+    REQUIRE(EventKind_parse(name) == k);
+    REQUIRE(to_value(k).get<std::string>() == name);
+    REQUIRE(
+        (std::ranges::contains(EventKind_ALL, k) && !std::ranges::contains(EventKind_SPECIAL, k)));
+    REQUIRE(category(k) == EventCategory::Short);
+    REQUIRE(place(k) == Place::Neutral);
+    REQUIRE((fits(k, Setting::Modern) && fits(k, Setting::Fantasy)));
+    REQUIRE(needs_background(k) == std::nullopt);
+    REQUIRE(std::abs(rule(k).weight - weight) < E);
+    REQUIRE(rule(k).cooldown_hours == cooldown);
+    REQUIRE(lasts(k, 0.0) == std::chrono::hours(1));
+    REQUIRE(lasts(k, 0.999) == std::chrono::hours(1));
+    REQUIRE(is_told(k, 0, p));
+    REQUIRE((!is_offline(k, p) && !may_be_offline(k)));
+    REQUIRE((!is_photo(k) && !speaks_emotionally(k)));
+    REQUIRE(!is_shared(k));
+    for (std::uint8_t rung = 0; rung <= 4; ++rung) {
+      REQUIRE(passes_gate(k, rung, p, false));
+    }
+    // Ruled out by no background (she sees it from a hospital window too), and no row leads to it.
+    for (const EventKind other : every()) {
+      REQUIRE(!follows(other, k));
+      REQUIRE(!rules_out(other, k));
+    }
+    // The cooldown holds to the hour (in January, when snow is in season).
+    const auto at = [&p, k](int ago) {
+      return draw_in_month(1, p, std::array{past(k, ago, 1)}, std::array{k}, rolls(0.0, 0.0))
+          .has_value();
+    };
+    REQUIRE(!at(cooldown - 1));
+    REQUIRE(at(cooldown));
+  }
+}
+
+// Spec 2026-12-08-card-v1-5-persona-keys-weather-rides-and-coat-design.md §4: snow is drawn only in
+// December, January and February on her clock, whatever the caller names; rain has no season.
+TEST_CASE("events::snow_falls_only_in_winter_months") {
+  const PersonaTraits modern;
+  const PersonaTraits fantasy{.setting = Setting::Fantasy};
+  for (std::uint32_t month = 1; month <= 12; ++month) {
+    const bool winter = month == 12 || month == 1 || month == 2;
+    for (const PersonaTraits* p : {&modern, &fantasy}) {
+      for (const Rolls r : {rolls(0.0, 0.0), rolls(0.99, 0.99)}) {
+        REQUIRE(draw_in_month(month, *p, {}, std::array{Snowing}, r) ==
+                (winter ? std::optional<EventKind>{Snowing} : std::nullopt));
+        REQUIRE(draw_in_month(month, *p, {}, std::array{Raining}, r) == Raining);
+      }
+    }
+  }
+  // Naming both, out of season only the rain is left; in season they share the category by weight,
+  // 2 : 1 in `ALL` order.
+  for (const Rolls r : {rolls(0.0, 0.0), rolls(0.99, 0.99)}) {
+    REQUIRE(draw_in_month(7, modern, {}, std::array{Snowing, Raining}, r) == Raining);
+  }
+  REQUIRE(draw_in_month(12, modern, {}, std::array{Snowing, Raining}, rolls(0.99, 0.66)) ==
+          Raining);
+  REQUIRE(draw_in_month(12, modern, {}, std::array{Snowing, Raining}, rolls(0.99, 0.67)) ==
+          Snowing);
+}
+
+TEST_CASE("events::the_trait_factors_reach_the_draw") {
+  const auto pick = [](const PersonaTraits& p, std::span<const EventKind> allowed, double kind) {
+    return pick_with(p, std::nullopt, 3, {}, allowed, rolls(0.0, kind));
+  };
+  {
+    // `reading` 2 and `gaming` 2, in `ALL` order: 2 : 2 neutral, 6 : 2 with `love`, 2/3 : 2 with
+    // `dislike`.
+    const auto reader = [](Taste reading) { return PersonaTraits{.reading = reading}; };
+    const std::array both{Reading, Gaming};
+    REQUIRE(pick(reader(Taste::Neutral), both, 0.6) == Gaming);
+    REQUIRE(pick(reader(Taste::Love), both, 0.6) == Reading);
+    REQUIRE(pick(reader(Taste::Neutral), both, 0.3) == Reading);
+    REQUIRE(pick(reader(Taste::Dislike), both, 0.3) == Gaming);
+  }
+  {
+    // `admiring_scenery` 2 then `taking_selfie` 2.
+    const auto vain = [](bool narcissistic) { return PersonaTraits{.narcissistic = narcissistic}; };
+    const std::array both{AdmiringScenery, TakingSelfie};
+    REQUIRE(pick(vain(false), both, 0.3) == AdmiringScenery);
+    REQUIRE(pick(vain(true), both, 0.3) == TakingSelfie);
+  }
+  {
+    // `admiring_scenery` 2 then `want_hot_spring` 1: a third of it with `fear_heat`.
+    const auto wary = [](bool fear_heat) { return PersonaTraits{.fear_heat = fear_heat}; };
+    const std::array both{AdmiringScenery, WantHotSpring};
+    REQUIRE(pick(wary(false), both, 0.7) == WantHotSpring);
+    REQUIRE(pick(wary(true), both, 0.7) == AdmiringScenery);
+  }
+}
+
+// Spec 2026-11-19-vehicles-actions-species-design.md §5.
+TEST_CASE("events::a_machine_never_draws_the_period_kinds") {
+  PersonaTraits machine = female();
+  machine.machine = true;
+  machine.period = false;
+  // Even an anchor inside the scare window gives a machine nothing.
+  const CycleRows cycle = cycle_of(due_tomorrow());
+  for (const EventKind k : {Period, PeriodScare, PregnancyScare}) {
+    const CycleRows rows = k == Period ? CycleRows() : cycle;
+    const auto kind = [&rows, k](const PersonaTraits& p) {
+      return drawn_kind(draw_cycle(p, rows, {}, std::array{k}, 3, rolls(0.0, 0.0)));
+    };
+    REQUIRE(kind(machine) == std::nullopt);
+    REQUIRE(kind(female()) == k);
+  }
+  for (const EventKind k : {Sick, SawBag}) {
+    REQUIRE(pick_with(machine, std::nullopt, 3, {}, std::array{k}, rolls(0.0, 0.0)) == k);
+  }
+}
+
+// Spec 2026-11-20-together-actions-state-in-picture-and-genome-routes-design.md §4.
+TEST_CASE("events::using_toilet_is_a_drawn_half_hour_indoor_short_kind") {
+  REQUIRE(as_str(UsingToilet) == "using_toilet");
+  REQUIRE(EventKind_parse("using_toilet") == UsingToilet);
+  REQUIRE(to_value(UsingToilet).get<std::string>() == "using_toilet");
+  REQUIRE(std::ranges::contains(EventKind_ALL, UsingToilet));
+  REQUIRE(!std::ranges::contains(EventKind_SPECIAL, UsingToilet));
+  REQUIRE(category(UsingToilet) == EventCategory::Short);
+  REQUIRE(place(UsingToilet) == Place::Indoor);
+  const Rule r = rule(UsingToilet);
+  REQUIRE(std::abs(r.weight - 1.0) < E);
+  REQUIRE(r.cooldown_hours == 12);
+  REQUIRE(lasts(UsingToilet, 0.0) == std::chrono::minutes(30));
+  REQUIRE(lasts(UsingToilet, 0.99) == std::chrono::minutes(30));
+}
+
+TEST_CASE("events::using_toilet_fits_both_worlds_and_is_told_not_offline") {
+  REQUIRE(fits(UsingToilet, Setting::Modern));
+  REQUIRE(fits(UsingToilet, Setting::Fantasy));
+  const PersonaTraits none;
+  REQUIRE(!is_offline(UsingToilet, none));
+  REQUIRE(!may_be_offline(UsingToilet));
+  REQUIRE(!is_photo(UsingToilet));
+  REQUIRE(!speaks_emotionally(UsingToilet));
+  REQUIRE(!is_false_alarm(UsingToilet));
+  REQUIRE(!is_background(UsingToilet));
+  REQUIRE(!std::ranges::contains(offline_kinds(none), UsingToilet));
+  for (std::uint8_t rung = 0; rung <= 3; ++rung) {
+    REQUIRE(is_told(UsingToilet, rung, none));
+    REQUIRE(is_told(UsingToilet, rung, female()));
+  }
+  for (const PersonaTraits& persona : {PersonaTraits(), female()}) {
+    for (std::uint8_t rung = 0; rung <= 3; ++rung) {
+      REQUIRE(pick_with(persona, std::nullopt, rung, {}, std::array{UsingToilet},
+                        rolls(0.0, 0.0)) == UsingToilet);
+    }
+  }
+  const PersonaTraits fantasy{.setting = Setting::Fantasy};
+  REQUIRE(pick_with(fantasy, std::nullopt, 0, {}, std::array{UsingToilet}, rolls(0.0, 0.0)) ==
+          UsingToilet);
+}
+
+// Spec 2026-11-20-together-actions-state-in-picture-and-genome-routes-design.md §4.
+TEST_CASE("events::a_machine_never_draws_using_toilet") {
+  const PersonaTraits machine_only{.machine = true};
+  PersonaTraits female_machine = female();
+  female_machine.machine = true;
+  for (const PersonaTraits& traits : {machine_only, female_machine}) {
+    REQUIRE(pick_with(traits, std::nullopt, 3, {}, std::array{UsingToilet}, rolls(0.0, 0.0)) ==
+            std::nullopt);
+  }
+  for (const PersonaTraits& traits : {PersonaTraits(), female()}) {
+    REQUIRE(pick_with(traits, std::nullopt, 3, {}, std::array{UsingToilet}, rolls(0.0, 0.0)) ==
+            UsingToilet);
+  }
+  // A machine still draws any other short kind.
+  const PersonaTraits machine{.machine = true};
+  REQUIRE(pick_with(machine, std::nullopt, 3, {}, std::array{Bathing}, rolls(0.0, 0.0)) == Bathing);
+}
+
+TEST_CASE("events::the_period_trait_gates_period_and_its_scare") {
+  PersonaTraits no_period = female();
+  no_period.period = false;
+  // The trait alone decides, not gender: a persona the card gives a period draws it.
+  const PersonaTraits card_period{.period = true};
+  for (const EventKind k : {Period, PeriodScare}) {
+    // The scare also needs an anchor whose due moment is near.
+    const CycleRows cycle = k == Period ? CycleRows() : cycle_of(due_tomorrow());
+    const auto kind = [&cycle, k](const PersonaTraits& p) {
+      return drawn_kind(draw_cycle(p, cycle, {}, std::array{k}, 3, rolls(0.0, 0.0)));
+    };
+    REQUIRE(kind(no_period) == std::nullopt);
+    REQUIRE(kind(card_period) == k);
+  }
+  // `pregnancy_scare` keeps reading gender.
+  REQUIRE(pick_with(card_period, std::nullopt, 3, {}, std::array{PregnancyScare},
+                    rolls(0.0, 0.0)) == std::nullopt);
+  REQUIRE(pick_with(no_period, std::nullopt, 3, {}, std::array{PregnancyScare}, rolls(0.0, 0.0)) ==
+          PregnancyScare);
+}
+
+// Spec 2026-11-28-dance-massage-and-passion-actions-design.md §4.2, §5.
+TEST_CASE("events::the_three_dance_and_massage_kinds") {
+  const auto cases = std::to_array<std::tuple<EventKind, std::string_view, std::int64_t>>({
+      {NakedDancingTogether, "naked_dancing_together", 60},
+      {MassagingTogether, "massaging_together", 30},
+      {NakedMassagingTogether, "naked_massaging_together", 30},
+  });
+  for (const auto& [k, name, minutes] : cases) {
+    REQUIRE(std::ranges::contains(EventKind_SPECIAL, k));
+    REQUIRE(as_str(k) == name);
+    REQUIRE(EventKind_parse(name) == k);
+    REQUIRE(category(k) == EventCategory::Short);
+    REQUIRE(place(k) == Place::Neutral);
+    REQUIRE((fits(k, Setting::Modern) && fits(k, Setting::Fantasy)));
+    REQUIRE(!is_wet(k));
+    REQUIRE(is_shared(k));
+    for (const double roll : {0.0, 0.999}) {
+      REQUIRE(std::chrono::duration_cast<std::chrono::minutes>(lasts(k, roll)).count() == minutes);
+    }
+  }
+  REQUIRE(std::ranges::contains(EventKind_ENDS_ON_CHEMISTRY_DROP, NakedDancingTogether));
+  REQUIRE(std::ranges::contains(EventKind_ENDS_ON_CHEMISTRY_DROP, NakedMassagingTogether));
+  REQUIRE(!std::ranges::contains(EventKind_ENDS_ON_CHEMISTRY_DROP, MassagingTogether));
+}
+
+// Six together kinds that mirror existing ones (spec 2026-11-28-dives-ski-and-surf-together-
+// design.md): each has every property of its model but its name, for a nude kind its clothed
+// counterpart and, for a clothed kind, its group (thrill).
+TEST_CASE("events::the_dives_the_ski_and_the_surf_mirror_their_models") {
+  const PersonaTraits persona;
+  const auto cases = std::to_array<std::tuple<EventKind, std::string_view, EventKind>>({
+      {ScubaDivingTogether, "scuba_diving_together", SwimmingTogether},
+      {SurfingTogether, "surfing_together", SwimmingTogether},
+      // Spec 2026-12-13-five-accessories-shoes-six-card-keys-two-worlds-windsurf-five-life-events-
+      // served-model-and-card-v1-7-3-design.md §8.
+      {WindsurfingTogether, "windsurfing_together", SwimmingTogether},
+      {SkiingTogether, "skiing_together", HikingTogether},
+      {FreeDivingTogether, "free_diving_together", SkinnyDippingTogether},
+      {NakedSurfingTogether, "naked_surfing_together", SkinnyDippingTogether},
+      {NakedSkiingTogether, "naked_skiing_together", NakedHikingTogether},
+  });
+  for (const auto& [kind, wire, model] : cases) {
+    REQUIRE(as_str(kind) == wire);
+    REQUIRE(EventKind_parse(wire) == kind);
+    REQUIRE(std::ranges::contains(EventKind_SPECIAL, kind));
+    REQUIRE(!std::ranges::contains(EventKind_ALL, kind));
+    // The one property the three clothed kinds do not take from their model: they are thrill (spec
+    // 2026-12-05-fkk-and-thrill-moves-design.md §4).
+    const bool thrill = kind == ScubaDivingTogether || kind == SurfingTogether ||
+                        kind == WindsurfingTogether || kind == SkiingTogether;
+    const std::optional<ActionGroup> group =
+        thrill ? std::optional<ActionGroup>{ActionGroup::Thrill} : together_group(model);
+    REQUIRE(together_group(kind) == group);
+    REQUIRE(category(kind) == category(model));
+    REQUIRE(slot(kind) == slot(model));
+    REQUIRE(place(kind) == place(model));
+    REQUIRE(is_wet(kind) == is_wet(model));
+    REQUIRE(is_shared(kind) == is_shared(model));
+    REQUIRE(is_offline(kind, persona) == is_offline(model, persona));
+    REQUIRE(speaks_emotionally(kind) == speaks_emotionally(model));
+    for (const double roll : {0.0, 1.0}) {
+      REQUIRE(lasts(kind, roll) == lasts(model, roll));
+    }
+    REQUIRE(std::ranges::contains(EventKind_ENDS_ON_CHEMISTRY_DROP, kind) ==
+            std::ranges::contains(EventKind_ENDS_ON_CHEMISTRY_DROP, model));
+    REQUIRE(std::ranges::contains(EventKind_HOLDS_BACK_INTIMATE_ASKS, kind) ==
+            std::ranges::contains(EventKind_HOLDS_BACK_INTIMATE_ASKS, model));
+  }
+  REQUIRE(clothed_counterpart(FreeDivingTogether) == ScubaDivingTogether);
+  REQUIRE(clothed_counterpart(NakedSurfingTogether) == SurfingTogether);
+  REQUIRE(clothed_counterpart(NakedSkiingTogether) == SkiingTogether);
+  for (const EventKind clothed :
+       {ScubaDivingTogether, SurfingTogether, WindsurfingTogether, SkiingTogether}) {
+    REQUIRE(clothed_counterpart(clothed) == std::nullopt);
+    REQUIRE(together_group(clothed) == ActionGroup::Thrill);
+  }
+}
+
+// Spec 2026-12-10-break-up-chemistry-ex-relations-seven-actions-and-card-v1-6-2-worlds-design.md
+// §4: each of the four has every property of the kind it mirrors. None is drawn, world-bound or in
+// water.
+TEST_CASE("events::the_four_together_kinds_of_v2_11_3_mirror_their_models") {
+  const auto cases = std::to_array<std::tuple<EventKind, EventKind, std::string_view>>({
+      {FarmingTogether, CampingTogether, "farming_together"},
+      {CatchingFishTogether, HikingTogether, "catching_fish_together"},
+      {NakedCatchingFishTogether, NakedHikingTogether, "naked_catching_fish_together"},
+      {EatingSeafoodTogether, BarbecuingTogether, "eating_seafood_together"},
+  });
+  for (const auto& [kind, model, wire] : cases) {
+    REQUIRE(as_str(kind) == wire);
+    REQUIRE(EventKind_parse(wire) == kind);
+    REQUIRE((std::ranges::contains(EventKind_SPECIAL, kind) &&
+             !std::ranges::contains(EventKind_ALL, kind)));
+    REQUIRE(together_group(kind) == together_group(model));
+    REQUIRE(category(kind) == category(model));
+    REQUIRE(slot(kind) == slot(model));
+    REQUIRE(place(kind) == place(model));
+    REQUIRE(is_shared(kind) == is_shared(model));
+    REQUIRE(!speaks_emotionally(kind));
+    for (const double roll : {0.0, 0.5, 0.99}) {
+      REQUIRE(lasts(kind, roll) == lasts(model, roll));
+    }
+    REQUIRE(has_naturism_counterpart(kind) == has_naturism_counterpart(model));
+    for (const bool compatible : {true, false}) {
+      REQUIRE(undressed_by_fkk(kind, true, compatible) ==
+              undressed_by_fkk(model, true, compatible));
+    }
+    REQUIRE(std::ranges::contains(EventKind_ENDS_ON_CHEMISTRY_DROP, kind) ==
+            std::ranges::contains(EventKind_ENDS_ON_CHEMISTRY_DROP, model));
+    REQUIRE(!std::ranges::contains(EventKind_HOLDS_BACK_INTIMATE_ASKS, kind));
+    REQUIRE(!std::ranges::contains(EventKind_SEX, kind));
+    REQUIRE(!is_wet(kind));
+    REQUIRE(!may_be_offline(kind));
+    for (const Setting s : Setting_ALL) {
+      REQUIRE(fits(kind, s));
+    }
+    for (std::uint8_t rung = 0; rung <= 5; ++rung) {
+      REQUIRE(!is_told(kind, rung, PersonaTraits{}));
+    }
+  }
+  for (const EventKind k : {FarmingTogether, CatchingFishTogether, EatingSeafoodTogether}) {
+    REQUIRE(together_group(k) == ActionGroup::General);
+    REQUIRE(clothed_counterpart(k) == std::nullopt);
+  }
+  REQUIRE(together_group(NakedCatchingFishTogether) == ActionGroup::Nude);
+  REQUIRE(clothed_counterpart(NakedCatchingFishTogether) == CatchingFishTogether);
+  // Catching fish is half-and-half under `fkk` for a compatible pair, as a hike is; farming and
+  // seafood have no naturism counterpart.
+  REQUIRE(undressed_by_fkk(CatchingFishTogether, true, true) == Undress::Half);
+  REQUIRE(undressed_by_fkk(CatchingFishTogether, true, false) == std::nullopt);
+  for (const EventKind k : {FarmingTogether, EatingSeafoodTogether}) {
+    REQUIRE(undressed_by_fkk(k, true, false) == Undress::Naked);
+  }
+  for (const EventKind k : {FarmingTogether, CatchingFishTogether, NakedCatchingFishTogether}) {
+    REQUIRE(lasts(k, 0.0) == std::chrono::hours(2));
+    REQUIRE(lasts(k, 0.99) == std::chrono::hours(3));
+  }
+  for (const double roll : {0.0, 0.99}) {
+    REQUIRE(lasts(EatingSeafoodTogether, roll) == std::chrono::hours(1));
+  }
+}
+
+// Spec 2026-12-06-together-actions-dances-items-habits-and-lucky-color-design.md §2: each of the
+// seven has every property of the kind it mirrors, but the ones the spec names. None has a naturism
+// twin, so `fkk` leaves both of them bare whatever the pair.
+TEST_CASE("events::the_seven_together_kinds_of_v2_10_2_mirror_their_models") {
+  const auto cases = std::to_array<std::tuple<EventKind, EventKind, std::string_view>>({
+      {DiscoTogether, AdventuringTogether, "disco_together"},
+      {RockClimbingTogether, SkiingTogether, "rock_climbing_together"},
+      {EatingMushroomsTogether, AdventuringTogether, "eating_mushrooms_together"},
+      {SunbathingTogether, SwimmingTogether, "sunbathing_together"},
+      {HouseViewingTogether, WalkingTogether, "house_viewing_together"},
+      {EatingHotpotTogether, DrinkingTogether, "eating_hotpot_together"},
+      {OnHighSpeedRailTogether, HikingTogether, "on_high_speed_rail_together"},
+  });
+  for (const auto& [kind, model, wire] : cases) {
+    REQUIRE(as_str(kind) == wire);
+    REQUIRE(EventKind_parse(wire) == kind);
+    REQUIRE((std::ranges::contains(EventKind_SPECIAL, kind) &&
+             !std::ranges::contains(EventKind_ALL, kind)));
+    REQUIRE(together_group(kind) == together_group(model));
+    REQUIRE(category(kind) == category(model));
+    REQUIRE(slot(kind) == slot(model));
+    REQUIRE(place(kind) == place(model));
+    REQUIRE(is_shared(kind) == is_shared(model));
+    REQUIRE(speaks_emotionally(kind) == speaks_emotionally(model));
+    for (const double roll : {0.0, 0.5, 1.0}) {
+      REQUIRE(lasts(kind, roll) == lasts(model, roll));
+    }
+    REQUIRE(clothed_counterpart(kind) == std::nullopt);
+    REQUIRE(!has_naturism_counterpart(kind));
+    for (const bool compatible : {true, false}) {
+      REQUIRE(undressed_by_fkk(kind, true, compatible) == Undress::Naked);
+      REQUIRE(undressed_by_fkk(kind, false, compatible) == std::nullopt);
+    }
+    REQUIRE(!std::ranges::contains(EventKind_ENDS_ON_CHEMISTRY_DROP, kind));
+    REQUIRE(!std::ranges::contains(EventKind_HOLDS_BACK_INTIMATE_ASKS, kind));
+    const bool modern_only =
+        kind == DiscoTogether || kind == HouseViewingTogether || kind == OnHighSpeedRailTogether;
+    REQUIRE(fits(kind, Setting::Modern));
+    REQUIRE(fits(kind, Setting::Fantasy) == !modern_only);
+    // Sunbathing is dressed as a swim but is no water kind.
+    REQUIRE(!is_wet(kind));
+  }
+  REQUIRE(together_group(DiscoTogether) == ActionGroup::Thrill);
+  REQUIRE(together_group(SunbathingTogether) == ActionGroup::General);
+  REQUIRE(is_wet(SwimmingTogether));
+  REQUIRE(lasts(OnHighSpeedRailTogether, 0.0) == std::chrono::hours(2));
+  REQUIRE(lasts(OnHighSpeedRailTogether, 1.0) == std::chrono::hours(3));
+}
+
+// Spec 2026-12-09-world-classes-six-together-actions-leaf-makeup-thunder-design.md §4.1: placed,
+// never drawn, each as a kind of its group and length.
+TEST_CASE("events::the_six_together_kinds_of_this_batch_mirror_their_models") {
+  const auto cases = std::to_array<std::tuple<EventKind, EventKind, std::string_view>>({
+      {SparringTogether, PlayingWithFireTogether, "sparring_together"},
+      {QuarrelingTogether, WalkingTogether, "quarreling_together"},
+      {CarBuyingTogether, HouseViewingTogether, "car_buying_together"},
+      {CampingTogether, HikingTogether, "camping_together"},
+      {BarbecuingTogether, EatingHotpotTogether, "barbecuing_together"},
+      {HuntingTogether, AdventuringTogether, "hunting_together"},
+  });
+  for (const auto& [kind, model, wire] : cases) {
+    REQUIRE(as_str(kind) == wire);
+    REQUIRE(EventKind_parse(wire) == kind);
+    REQUIRE((std::ranges::contains(EventKind_SPECIAL, kind) &&
+             !std::ranges::contains(EventKind_ALL, kind)));
+    REQUIRE(together_group(kind) == together_group(model));
+    REQUIRE(category(kind) == category(model));
+    REQUIRE(slot(kind) == slot(model));
+    REQUIRE(place(kind) == place(model));
+    REQUIRE(is_shared(kind) == is_shared(model));
+    REQUIRE(!speaks_emotionally(kind));
+    for (const double roll : {0.0, 0.5, 0.99}) {
+      REQUIRE(lasts(kind, roll) == lasts(model, roll));
+    }
+    REQUIRE(clothed_counterpart(kind) == std::nullopt);
+    REQUIRE(!has_naturism_counterpart(kind));
+    for (const bool compatible : {true, false}) {
+      REQUIRE(undressed_by_fkk(kind, true, compatible) == Undress::Naked);
+    }
+    REQUIRE(!std::ranges::contains(EventKind_ENDS_ON_CHEMISTRY_DROP, kind));
+    REQUIRE(!std::ranges::contains(EventKind_HOLDS_BACK_INTIMATE_ASKS, kind));
+    REQUIRE(!is_wet(kind));
+  }
+  for (const EventKind k : {SparringTogether, HuntingTogether}) {
+    REQUIRE(together_group(k) == ActionGroup::Thrill);
+  }
+  for (const EventKind k :
+       {QuarrelingTogether, CarBuyingTogether, CampingTogether, BarbecuingTogether}) {
+    REQUIRE(together_group(k) == ActionGroup::General);
+  }
+  REQUIRE(lasts(CampingTogether, 0.0) == std::chrono::hours(2));
+  REQUIRE(lasts(HuntingTogether, 0.99) == std::chrono::hours(3));
+  REQUIRE(lasts(SparringTogether, 0.5) == std::chrono::hours(1));
+}
+
+// Spec 2026-12-08-card-v1-6-cooking-treats-and-meal-invitations-design.md §3.1, §4.1: each of the
+// four has every property of the kind it mirrors. All fit both worlds, none is wet, none has a
+// naturism twin, so `fkk` leaves both of them bare whatever the pair.
+TEST_CASE("events::the_four_together_kinds_of_card_v1_6_mirror_their_models") {
+  const auto cases = std::to_array<std::tuple<EventKind, EventKind, std::string_view>>({
+      {EatingTogether, DrinkingTogether, "eating_together"},
+      {DrinkingMilkTeaTogether, DrinkingTogether, "drinking_milk_tea_together"},
+      {CookingTogether, EatingHotpotTogether, "cooking_together"},
+      {FormalDinnerTogether, OnHighSpeedRailTogether, "formal_dinner_together"},
+  });
+  for (const auto& [kind, model, wire] : cases) {
+    REQUIRE(as_str(kind) == wire);
+    REQUIRE(EventKind_parse(wire) == kind);
+    REQUIRE((std::ranges::contains(EventKind_SPECIAL, kind) &&
+             !std::ranges::contains(EventKind_ALL, kind)));
+    REQUIRE(together_group(kind) == together_group(model));
+    REQUIRE(category(kind) == category(model));
+    REQUIRE(slot(kind) == slot(model));
+    REQUIRE(place(kind) == place(model));
+    REQUIRE(is_shared(kind) == is_shared(model));
+    REQUIRE(speaks_emotionally(kind) == speaks_emotionally(model));
+    for (const double roll : {0.0, 0.5, 1.0}) {
+      REQUIRE(lasts(kind, roll) == lasts(model, roll));
+    }
+    REQUIRE(clothed_counterpart(kind) == std::nullopt);
+    REQUIRE(!has_naturism_counterpart(kind));
+    for (const bool compatible : {true, false}) {
+      REQUIRE(undressed_by_fkk(kind, true, compatible) == Undress::Naked);
+      REQUIRE(undressed_by_fkk(kind, false, compatible) == std::nullopt);
+    }
+    REQUIRE(!std::ranges::contains(EventKind_ENDS_ON_CHEMISTRY_DROP, kind));
+    REQUIRE(!std::ranges::contains(EventKind_HOLDS_BACK_INTIMATE_ASKS, kind));
+    REQUIRE(fits(kind, Setting::Modern));
+    REQUIRE(fits(kind, Setting::Fantasy));
+    REQUIRE(!is_wet(kind));
+  }
+  REQUIRE(together_group(FormalDinnerTogether) == ActionGroup::General);
+  REQUIRE(lasts(FormalDinnerTogether, 0.0) == std::chrono::hours(2));
+  REQUIRE(lasts(FormalDinnerTogether, 1.0) == std::chrono::hours(3));
+  for (const double roll : {0.0, 1.0}) {
+    REQUIRE(lasts(EatingTogether, roll) == std::chrono::hours(1));
+  }
+}
+
+// §2.2: a kind fits when any place among her worlds has it, and a kind no place has does not; a
+// premise brings no list, and two premises alone read `modern`'s; the four clothes kinds fit none
+// with `unclothed` among them. Order changes nothing.
+TEST_CASE("events::several_worlds_unite_what_their_places_have") {
+  for (const Setting s : Setting_ALL) {
+    REQUIRE(is_premise(s) == std::ranges::contains(PREMISES, s));
+  }
+  for (const Setting a : Setting_ALL) {
+    for (const Setting b : Setting_ALL) {
+      if (a == b) {
+        continue;
+      }
+      const Worlds both = worlds_of({a, b});
+      const bool clothed = has_clothes(a) && has_clothes(b);
+      REQUIRE(both.has_clothes() == clothed);
+      for (const EventKind k : every()) {
+        // With no place, `ancient`, then `nature`, then `modern` gives the list; two premises give
+        // the fight over any place (spec
+        // 2026-12-12-worlds-into-premises-eight-premises-card-v1-7-2-
+        // and-event-cue-absence-design.md §5.1, §5.3).
+        Setting lister = Setting::Modern;
+        for (const Setting s : {Setting::Ancient, Setting::Nature}) {
+          if (s == a || s == b) {
+            lister = s;
+            break;
+          }
+        }
+        const auto fighter = [](Setting s) {
+          return s == Setting::UncannyPowers || s == Setting::CrimeCity;
+        };
+        const bool fights = k == FightingTogether && (fighter(a) || fighter(b));
+        bool places = false;
+        if (!is_premise(a) && !is_premise(b)) {
+          places = fits(k, a) || fits(k, b);
+        } else if (!is_premise(a)) {
+          places = fits(k, a);
+        } else if (!is_premise(b)) {
+          places = fits(k, b);
+        } else {
+          places = fits(k, lister);
+        }
+        const bool united = fights || places;
+        // A world without weapons takes the fight from the other too (spec 2026-12-10-one-pass-
+        // over-the-worlds-the-nature-class-world-rules-four-give-items-and-two-life-events-
+        // design.md §5.1).
+        const bool forbidden = k == FightingTogether && !(has_weapons(a) && has_weapons(b));
+        const bool want =
+            ((std::ranges::contains(CLOTHES_KINDS, k) && !clothed) || forbidden) ? false : united;
+        REQUIRE(fits(k, both) == want);
+        REQUIRE(fits(k, worlds_of({b, a})) == want);
+      }
+    }
+  }
+  // `fantasy` has no plane and `modern` no road on foot: together, both.
+  const Worlds mixed = worlds_of({Setting::Fantasy, Setting::Modern});
+  REQUIRE((!fits(OnAPlane, Setting::Fantasy) && !fits(OnTheRoad, Setting::Modern)));
+  REQUIRE((fits(OnAPlane, mixed) && fits(OnTheRoad, mixed)));
+  // A kind none of them has still does not fit.
+  const Worlds old =
+      worlds_of({Setting::Paleolithic, Setting::DawnOfCreation, Setting::Rainforest});
+  REQUIRE((!fits(OnAPlane, old) && !fits(Gaming, old)));
+  // `dream` has every bound kind, so its composite has them all.
+  const Worlds dreamt = worlds_of({Setting::Paleolithic, Setting::Dream});
+  for (const EventKind k : WORLD_BOUND) {
+    REQUIRE(fits(k, dreamt));
+  }
+  // What a world merely lacks is no prohibition: `communist_utopia` with `modern` shops and meets
+  // the police.
+  const Worlds commune = worlds_of({Setting::CommunistUtopia, Setting::Modern});
+  for (const EventKind k : {OutShopping, PoliceEncounter, SawBag, WantToQuitJob}) {
+    REQUIRE(!fits(k, Setting::CommunistUtopia));
+    REQUIRE(fits(k, commune));
+  }
+  // A premise over a place brings none of `modern`'s kinds: `shang` with `unclothed` fits what
+  // `shang` fits, less the clothes kinds.
+  for (const Worlds& bare : {
+           worlds_of({Setting::Shang, Setting::Unclothed}),
+           worlds_of({Setting::Unclothed, Setting::Shang}),
+           worlds_of({Setting::EternalNight, Setting::Shang, Setting::Unclothed}),
+       }) {
+    REQUIRE((fits(OnAPlane, Setting::Unclothed) && fits(TakingSelfie, Setting::Unclothed)));
+    REQUIRE((!fits(OnAPlane, bare) && !fits(TakingSelfie, bare)));
+    for (const EventKind k : every()) {
+      REQUIRE(fits(k, bare) ==
+              (fits(k, Setting::Shang) && !std::ranges::contains(CLOTHES_KINDS, k)));
+    }
+  }
+  // Each listless premise alone fits what its own list gives it, `modern`'s for every one but the
+  // clothes kinds of `unclothed`.
+  for (const Setting premise : LISTLESS) {
+    for (const EventKind k : every()) {
+      const bool bare = premise == Setting::Unclothed && std::ranges::contains(CLOTHES_KINDS, k);
+      REQUIRE(fits(k, premise) == (fits(k, Setting::Modern) && !bare));
+    }
+  }
+  // Premises with no place among them read `modern`'s list.
+  for (const Worlds& premises : {
+           worlds_of({Setting::Unclothed, Setting::EternalNight}),
+           worlds_of({Setting::Modern, Setting::Unclothed}),
+           worlds_of({Setting::Artists, Setting::Unclothed, Setting::EternalDay}),
+       }) {
+    for (const EventKind k : every()) {
+      REQUIRE(fits(k, premises) ==
+              (fits(k, Setting::Modern) && !std::ranges::contains(CLOTHES_KINDS, k)));
+    }
+  }
+  // A third and a fifth member count as the first two do.
+  const Worlds five = worlds_of({
+      Setting::Paleolithic,
+      Setting::DawnOfCreation,
+      Setting::Rainforest,
+      Setting::Vikings,
+      Setting::Modern,
+  });
+  REQUIRE(fits(OnAPlane, five));
+  // The draw reads them.
+  const auto draws = [](const Worlds& worlds, EventKind k) {
+    PersonaTraits p = female();
+    p.setting = worlds;
+    p.prefer_events = {k};
+    return pick_with(p, std::nullopt, 3, {}, std::array{k}, rolls(0.0, 0.0));
+  };
+  REQUIRE(draws(old, Gaming) == std::nullopt);
+  REQUIRE(draws(Setting::CommunistUtopia, SawBag) == std::nullopt);
+  REQUIRE(draws(commune, SawBag) == SawBag);
+  REQUIRE(draws(five, Gaming) == Gaming);
+}
+
+// §2.2: a member's prohibition holds for the composite, whatever the other members have and in
+// either order.
+TEST_CASE("events::a_world_without_clothes_or_toilets_holds_for_them_all") {
+  for (const Worlds& worlds : {
+           worlds_of({Setting::Shang, Setting::Unclothed}),
+           worlds_of({Setting::Unclothed, Setting::Shang}),
+           worlds_of({Setting::Modern, Setting::Dream, Setting::Unclothed}),
+       }) {
+    REQUIRE(!worlds.has_clothes());
+    REQUIRE(worlds.has_toilets());
+    for (const EventKind k : CLOTHES_KINDS) {
+      REQUIRE(!fits(k, worlds));
+      PersonaTraits p = female();
+      p.setting = worlds;
+      p.prefer_events = {k};
+      REQUIRE(pick_romantic_as(p, std::array{k}) == std::nullopt);
+    }
+    // The rest of what her worlds have is still drawn.
+    REQUIRE(fits(WatchingShow, worlds));
+  }
+  // With clothes in every member the four are drawn as today.
+  PersonaTraits clothed = female();
+  clothed.setting = worlds_of({Setting::Shang, Setting::Modern});
+  for (const EventKind k : CLOTHES_KINDS) {
+    REQUIRE(pick_romantic_as(clothed, std::array{k}) == k);
+  }
+
+  for (const Worlds& worlds : {
+           worlds_of({Setting::Modern, Setting::NoToilets}),
+           worlds_of({Setting::NoToilets, Setting::Modern}),
+       }) {
+    REQUIRE(!worlds.has_toilets());
+    REQUIRE(worlds.has_clothes());
+    const PersonaTraits p{.setting = worlds};
+    for (std::uint8_t rung = 0; rung <= 3; ++rung) {
+      REQUIRE(pick_with(p, std::nullopt, rung, {}, std::array{UsingToilet}, rolls(0.0, 0.0)) ==
+              std::nullopt);
+    }
+    REQUIRE(pick_with(p, std::nullopt, 3, {}, std::array{Bathing}, rolls(0.0, 0.0)) == Bathing);
+  }
+  const PersonaTraits plumbed{.setting = worlds_of({Setting::Modern, Setting::Paleolithic})};
+  REQUIRE(pick_with(plumbed, std::nullopt, 0, {}, std::array{UsingToilet}, rolls(0.0, 0.0)) ==
+          UsingToilet);
+}
+
+// Spec 2026-12-10-card-v1-7-composite-worlds-world-system-follows-the-card-and-four-keys-design.md
+// §4: `lucky` weighs the three mishap kinds a third, an unlucky card three times, and no other
+// kind.
+TEST_CASE("events::lucky_scales_the_three_mishap_kinds") {
+  const auto with = [](std::optional<bool> lucky) { return PersonaTraits{.lucky = lucky}; };
+  for (const EventKind k : every()) {
+    const bool mishap = k == GotBumped || k == GotLost || k == MissedRide;
+    const double lucky = mishap ? 1.0 / PREFERENCE_FACTOR : 1.0;
+    const double unlucky = mishap ? PREFERENCE_FACTOR : 1.0;
+    REQUIRE(std::abs(lucky_factor(k, with(true)) - lucky) < E);
+    REQUIRE(std::abs(lucky_factor(k, with(false)) - unlucky) < E);
+    REQUIRE(std::abs(lucky_factor(k, with(std::nullopt)) - 1.0) < E);
+    // No other factor of the card reads the key.
+    for (const std::optional<bool> card : {std::optional<bool>{true}, std::optional<bool>{false}}) {
+      REQUIRE(std::abs(trait_factor(k, with(card)) - 1.0) < E);
+      REQUIRE(std::abs(hygienic_factor(k, with(card)) - 1.0) < E);
+    }
+  }
+  // Draw order is `ALL` order: GotBumped 1, PonderingLife 2.
+  const std::array both{GotBumped, PonderingLife};
+  const auto at = [&both](const PersonaTraits& p, double k) {
+    return pick_ever(p, false, both, rolls(0.0, k));
+  };
+  // unset: 1, 2 — GotBumped below 1/3.
+  REQUIRE(at(with(std::nullopt), 0.3) == GotBumped);
+  REQUIRE(at(with(std::nullopt), 0.4) == PonderingLife);
+  // true: 1/3, 2 — GotBumped below 1/7.
+  REQUIRE(at(with(true), 0.1) == GotBumped);
+  REQUIRE(at(with(true), 0.2) == PonderingLife);
+  // false: 3, 2 — GotBumped below .6.
+  REQUIRE(at(with(false), 0.5) == GotBumped);
+  REQUIRE(at(with(false), 0.7) == PonderingLife);
+}
+
+// §5.4: with `always_raining` among her worlds `raining` weighs three times and `snowing` is never
+// drawn, winter or not; no other world and no other kind is touched.
+TEST_CASE("events::it_always_rains_and_never_snows_in_always_raining") {
+  const auto in_worlds = [](std::span<const Setting> settings) {
+    return PersonaTraits{.setting = Worlds::of(settings)};
+  };
+  const std::array wet{
+      in_worlds(std::array{Setting::AlwaysRaining}),
+      in_worlds(std::array{Setting::Modern, Setting::AlwaysRaining}),
+      in_worlds(std::array{Setting::AlwaysRaining, Setting::Fantasy, Setting::PoliceState}),
+  };
+  for (const PersonaTraits& p : wet) {
+    REQUIRE(std::abs(world_factor(Raining, p) - PREFERENCE_FACTOR) < E);
+    for (const EventKind k : every()) {
+      if (k != Raining) {
+        REQUIRE(std::abs(world_factor(k, p) - 1.0) < E);
+      }
+    }
+    for (std::uint32_t month = 1; month <= 12; ++month) {
+      for (const Rolls r : {rolls(0.0, 0.0), rolls(0.99, 0.99)}) {
+        REQUIRE(draw_in_month(month, p, {}, std::array{Snowing}, r) == std::nullopt);
+        REQUIRE(draw_in_month(month, p, {}, std::array{Snowing, Raining}, r) == Raining);
+      }
+    }
+  }
+  for (const Setting s : Setting_ALL) {
+    // Under the sea there is no weather at all (spec 2026-12-13-five-accessories-shoes-six-card-
+    // keys-two-worlds-windsurf-five-life-events-served-model-and-card-v1-7-3-design.md §7).
+    if (s == Setting::AlwaysRaining || s == Setting::Undersea) {
+      continue;
+    }
+    const PersonaTraits p = in_worlds(std::array{s});
+    REQUIRE(std::abs(world_factor(Raining, p) - 1.0) < E);
+    REQUIRE(std::abs(world_factor(Snowing, p) - 1.0) < E);
+    REQUIRE(draw_in_month(1, p, {}, std::array{Snowing}, rolls(0.0, 0.0)) == Snowing);
+    REQUIRE(draw_in_month(7, p, {}, std::array{Snowing}, rolls(0.0, 0.0)) == std::nullopt);
+  }
+  // Draw order is `ALL` order: PonderingLife 2, Raining 2 or 6.
+  const std::array both{PonderingLife, Raining};
+  const auto at = [&both](const PersonaTraits& p, double k) {
+    return pick_ever(p, false, both, rolls(0.0, k));
+  };
+  const PersonaTraits dry;
+  REQUIRE(at(dry, 0.4) == PonderingLife);
+  REQUIRE(at(dry, 0.6) == Raining);
+  REQUIRE(at(wet[0], 0.2) == PonderingLife);
+  REQUIRE(at(wet[0], 0.3) == Raining);
+}
+
+// §5.4: `flash_of_inspiration` and `creating` weigh three times each with `artists` among her
+// worlds; no other world and no other kind is touched.
+TEST_CASE("events::the_creative_kinds_weigh_more_among_artists") {
+  const auto in_worlds = [](std::span<const Setting> settings) {
+    return PersonaTraits{.setting = Worlds::of(settings)};
+  };
+  const auto all_settings = std::to_array<std::vector<Setting>>({
+      {Setting::Artists},
+      {Setting::Shang, Setting::Artists},
+      {Setting::Artists, Setting::Modern, Setting::PoliceState},
+  });
+  for (const std::vector<Setting>& settings : all_settings) {
+    const PersonaTraits p = in_worlds(settings);
+    for (const EventKind k : every()) {
+      const double want = k == FlashOfInspiration || k == Creating ? PREFERENCE_FACTOR : 1.0;
+      REQUIRE(std::abs(world_factor(k, p) - want) < E);
+    }
+  }
+  for (const Setting s : Setting_ALL) {
+    if (s == Setting::Artists) {
+      continue;
+    }
+    const PersonaTraits p = in_worlds(std::array{s});
+    for (const EventKind k : {FlashOfInspiration, Creating}) {
+      REQUIRE(std::abs(world_factor(k, p) - 1.0) < E);
+    }
+  }
+  // Draw order is `ALL` order: PonderingLife 2, Creating 2 or 6.
+  const std::array both{PonderingLife, Creating};
+  const auto at = [&both](const PersonaTraits& p, double k) {
+    return pick_ever(p, false, both, rolls(0.0, k));
+  };
+  const PersonaTraits plain;
+  REQUIRE(at(plain, 0.4) == PonderingLife);
+  REQUIRE(at(plain, 0.6) == Creating);
+  const PersonaTraits artist = in_worlds(std::array{Setting::Artists});
+  REQUIRE(at(artist, 0.2) == PonderingLife);
+  REQUIRE(at(artist, 0.3) == Creating);
+}
+
+// §7: short, told, never offline, no picture, no gate, every world; the idea lasts half an hour
+// anywhere, the creating an hour indoors.
+TEST_CASE("events::the_two_creative_kinds_are_short_and_told") {
+  const PersonaTraits p;
+  const auto cases = std::to_array<std::tuple<EventKind, std::string_view, std::int64_t, Place>>({
+      {FlashOfInspiration, "flash_of_inspiration", 30, Place::Neutral},
+      {Creating, "creating", 60, Place::Indoor},
+  });
+  for (const auto& [k, name, minutes, where] : cases) {
+    REQUIRE(as_str(k) == name);
+    REQUIRE(EventKind_parse(name) == k);
+    REQUIRE(to_value(k).get<std::string>() == name);
+    REQUIRE(
+        (std::ranges::contains(EventKind_ALL, k) && !std::ranges::contains(EventKind_SPECIAL, k)));
+    REQUIRE(category(k) == EventCategory::Short);
+    REQUIRE(slot(k) == Slot::Foreground);
+    REQUIRE(place(k) == where);
+    REQUIRE(needs_background(k) == std::nullopt);
+    REQUIRE(std::abs(rule(k).weight - 2.0) < E);
+    REQUIRE(rule(k).cooldown_hours == 24);
+    for (const double roll : {0.0, 0.999}) {
+      REQUIRE(lasts(k, roll) == std::chrono::minutes(minutes));
+    }
+    for (std::uint8_t rung = 0; rung <= 4; ++rung) {
+      REQUIRE(is_told(k, rung, p));
+      REQUIRE(is_told(k, rung, female()));
+      REQUIRE(passes_gate(k, rung, p, false));
+    }
+    REQUIRE((!is_offline(k, p) && !is_offline(k, female())));
+    REQUIRE(!may_be_offline(k));
+    REQUIRE((!is_photo(k) && !speaks_emotionally(k)));
+    REQUIRE(!is_shared(k));
+    REQUIRE(dressing_undress(k, Taste::Neutral) == std::nullopt);
+    for (const Setting s : Setting_ALL) {
+      REQUIRE(fits(k, s));
+    }
+    // No background rules it out, and each is drawn with no history.
+    for (const EventKind other : every()) {
+      REQUIRE(!rules_out(other, k));
+    }
+    const PersonaTraits she = female();
+    const auto personas = std::to_array<std::pair<const PersonaTraits*, std::uint8_t>>({
+        {&p, 0},
+        {&she, 3},
+    });
+    for (const auto& [persona, rung] : personas) {
+      REQUIRE(pick_with(*persona, std::nullopt, rung, {}, std::array{k}, rolls(0.0, 0.0)) == k);
+    }
+    // The cooldown holds to the hour.
+    const auto at = [&p, k](int ago) {
+      return pick_with(p, std::nullopt, 0, std::array{past(k, ago, 1)}, std::array{k},
+                       rolls(0.0, 0.0));
+    };
+    REQUIRE(at(23) == std::nullopt);
+    REQUIRE(at(24) == k);
+  }
+}
+
+// §10.1: the police come three times as often for a persona who loves stealing, by her card or by
+// `crime_city`, and as often as before for anyone else.
+TEST_CASE("events::a_thief_meets_the_police_more_often") {
+  const PersonaTraits thief{.loves_stealing = true};
+  REQUIRE(std::abs(trait_factor(PoliceEncounter, thief) - PREFERENCE_FACTOR) < E);
+  REQUIRE(std::abs(trait_factor(PoliceEncounter, PersonaTraits{}) - 1.0) < E);
+  for (const EventKind k : every()) {
+    if (k != PoliceEncounter) {
+      REQUIRE(std::abs(trait_factor(k, thief) - 1.0) < E);
+    }
+  }
+  // As her worlds read the key.
+  const Worlds city = worlds_of({Setting::CrimeCity});
+  REQUIRE((city.loves_stealing(std::nullopt) && !city.loves_stealing(false)));
+  // Draw order is `ALL` order: PoliceEncounter 1 or 3, AnimalEncounter 3.
+  const std::array both{PoliceEncounter, AnimalEncounter};
+  const auto at = [&both](const PersonaTraits& p, double k) {
+    return pick_ever(p, false, both, rolls(0.0, k));
+  };
+  REQUIRE(at(PersonaTraits{}, 0.3) == AnimalEncounter);
+  REQUIRE(at(thief, 0.3) == PoliceEncounter);
+}
+
+// §10.3: `taken_away` is placed by a declined `bail_out`, never drawn and never told; she is out of
+// reach for its twelve hours, whoever she is.
+TEST_CASE("events::taken_away_is_special_and_offline_for_twelve_hours") {
+  REQUIRE(as_str(TakenAway) == "taken_away");
+  REQUIRE(EventKind_parse("taken_away") == TakenAway);
+  REQUIRE((std::ranges::contains(EventKind_SPECIAL, TakenAway) &&
+           !std::ranges::contains(EventKind_ALL, TakenAway)));
+  REQUIRE(EventKind_SPECIAL.size() == 69);
+  REQUIRE(category(TakenAway) == EventCategory::Mid);
+  REQUIRE(slot(TakenAway) == Slot::Foreground);
+  REQUIRE(place(TakenAway) == Place::Neutral);
+  REQUIRE(may_be_offline(TakenAway));
+  for (const PersonaTraits& p : {PersonaTraits(), female()}) {
+    REQUIRE(is_offline(TakenAway, p));
+    for (std::uint8_t rung = 0; rung <= 4; ++rung) {
+      REQUIRE(!is_told(TakenAway, rung, p));
+    }
+  }
+  for (const double roll : {0.0, 0.5, 0.999}) {
+    REQUIRE(lasts(TakenAway, roll) == std::chrono::hours(12));
+  }
+  REQUIRE(std::abs(rule(TakenAway).weight) < E);
+  REQUIRE((!is_shared(TakenAway) && !is_wet(TakenAway)));
+  REQUIRE(together_group(TakenAway) == std::nullopt);
+  for (const Setting s : Setting_ALL) {
+    REQUIRE(fits(TakenAway, s));
+  }
+}
+
+// Spec 2026-12-13-five-accessories-shoes-six-card-keys-two-worlds-windsurf-five-life-events-served-
+// model-and-card-v1-7-3-design.md §9.1: short, told, never offline, no picture, no gate, no
+// emotional tone.
+TEST_CASE("events::the_five_kinds_of_v3_0_3_are_short_and_told") {
+  const PersonaTraits p;
+  const auto cases =
+      std::to_array<std::tuple<EventKind, std::string_view, double, int, std::int64_t, Place>>({
+          {WatchingTv, "watching_tv", 2.0, 12, 60, Place::Indoor},
+          {ListeningToRadio, "listening_to_radio", 2.0, 24, 30, Place::Neutral},
+          {ReadingNewspaper, "reading_newspaper", 1.0, 24, 30, Place::Neutral},
+          {WantToPlayWater, "want_to_play_water", 1.0, 72, 60, Place::Outdoor},
+          {WantToSwim, "want_to_swim", 1.0, 72, 60, Place::Neutral},
+      });
+  for (const auto& [k, name, weight, cooldown, minutes, where] : cases) {
+    REQUIRE(as_str(k) == name);
+    REQUIRE(EventKind_parse(name) == k);
+    REQUIRE(to_value(k).get<std::string>() == name);
+    REQUIRE(
+        (std::ranges::contains(EventKind_ALL, k) && !std::ranges::contains(EventKind_SPECIAL, k)));
+    REQUIRE(category(k) == EventCategory::Short);
+    REQUIRE(slot(k) == Slot::Foreground);
+    REQUIRE(place(k) == where);
+    REQUIRE(needs_background(k) == std::nullopt);
+    REQUIRE(std::abs(rule(k).weight - weight) < E);
+    REQUIRE(rule(k).cooldown_hours == cooldown);
+    for (const double roll : {0.0, 0.999}) {
+      REQUIRE(lasts(k, roll) == std::chrono::minutes(minutes));
+    }
+    for (std::uint8_t rung = 0; rung <= 4; ++rung) {
+      REQUIRE(is_told(k, rung, p));
+      REQUIRE(passes_gate(k, rung, p, false));
+    }
+    REQUIRE((!is_offline(k, p) && !is_offline(k, female())));
+    REQUIRE(!may_be_offline(k));
+    REQUIRE((!is_photo(k) && !speaks_emotionally(k)));
+    REQUIRE(!is_shared(k));
+    for (const EventKind other : every()) {
+      REQUIRE(!rules_out(other, k));
+    }
+    // No need moves it.
+    for (const NeedLevel level : {NeedLevel::Low, NeedLevel::Mid, NeedLevel::High}) {
+      const Needs n{
+          .social = level,
+          .emotional = level,
+          .outing = level,
+          .indulgence = level,
+      };
+      REQUIRE(std::abs(needs_factor(k, &n) - 1.0) < E);
+      REQUIRE(std::abs(indulgence_factor(k, &n) - 1.0) < E);
+    }
+    REQUIRE(pick_with(p, std::nullopt, 0, {}, std::array{k}, rolls(0.0, 0.0)) == k);
+    const auto at = [&p, k](int ago) {
+      return pick_with(p, std::nullopt, 0, std::array{past(k, ago, 1)}, std::array{k},
+                       rolls(0.0, 0.0));
+    };
+    REQUIRE(at(cooldown - 1) == std::nullopt);
+    REQUIRE(at(cooldown) == k);
+  }
+  REQUIRE(EventKind_ALL.size() == 92);
+  // The two wishes fit every world.
+  for (const Setting s : Setting_ALL) {
+    REQUIRE((fits(WantToPlayWater, s) && fits(WantToSwim, s)));
+  }
+  // In hospital or after surgery she turns to the three, as to a book or a game; nothing else leads
+  // to any of the five.
+  const std::array five{
+      WatchingTv, ListeningToRadio, ReadingNewspaper, WantToPlayWater, WantToSwim,
+  };
+  for (const EventKind prior : every()) {
+    for (const EventKind k : five) {
+      const bool want = (prior == Hospitalized || prior == PostSurgery) &&
+                        (k == WatchingTv || k == ListeningToRadio || k == ReadingNewspaper);
+      REQUIRE(follows(prior, k) == want);
+      REQUIRE(!follows(k, prior));
+    }
+  }
+}
+
+// §7: an idea makes creating three times as likely while it is live, and creating is drawn without
+// one; nothing leads to the idea, and creating leads nowhere.
+TEST_CASE("events::an_idea_leads_to_creating") {
+  REQUIRE(follows(FlashOfInspiration, Creating));
+  for (const EventKind other : every()) {
+    REQUIRE(!follows(other, FlashOfInspiration));
+    REQUIRE(!follows(Creating, other));
+    REQUIRE(follows(other, Creating) == (other == FlashOfInspiration));
+    REQUIRE(follows(FlashOfInspiration, other) == (other == Creating));
+  }
+  const std::array idea{past_minutes(FlashOfInspiration, 40, 30)};
+  REQUIRE(std::abs(follow_factor(Creating, idea, nullptr, now()) - FOLLOW_FACTOR) < E);
+  REQUIRE(std::abs(follow_factor(Creating, {}, nullptr, now()) - 1.0) < E);
+  REQUIRE(std::abs(FOLLOW_FACTOR - 3.0) < E);
+  // Draw order is `ALL` order: PonderingLife 2, Creating 2 or 6.
+  const std::array both{PonderingLife, Creating};
+  const auto at = [&both](std::span<const PastEvent> history, double k) {
+    return pick_with(PersonaTraits(), std::nullopt, 0, history, both, rolls(0.0, k));
+  };
+  REQUIRE(at({}, 0.4) == PonderingLife);
+  REQUIRE(at({}, 0.6) == Creating);
+  REQUIRE(at(idea, 0.2) == PonderingLife);
+  REQUIRE(at(idea, 0.3) == Creating);
 }
 
 TEST_CASE("events::EventCategory wire string table round-trips") {
