@@ -1,6 +1,7 @@
 /build/
 /vcpkg_installed/
 .DS_Store
+__pycache__/
 .vscode/
 .idea/
 .env

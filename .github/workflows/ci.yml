@@ -80,6 +80,9 @@ jobs:
       - run: cmake --preset release
       - run: cmake --build --preset release
       - run: ctest --preset release
+      - name: Test parity with upstream
+        if: matrix.runner == 'ubuntu-24.04'
+        run: python3 tools/core_test_parity.py --tests-bin build/release/core/eros_core_tests
 
   sanitise:
     runs-on: ubuntu-24.04
@@ -108,4 +111,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash tools/tests/check-carried-test.sh
+      - run: python3 -m unittest tools/tests/core_test_parity_test.py
       - run: tools/check-carried.sh
