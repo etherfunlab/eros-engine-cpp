@@ -36,6 +36,7 @@ constexpr std::string_view EXPECTED_SOME_VALUE = "expected value";
 constexpr std::string_view INVALID_ESCAPE = "invalid escape";
 constexpr std::string_view INVALID_NUMBER = "invalid number";
 constexpr std::string_view NUMBER_OUT_OF_RANGE = "number out of range";
+constexpr std::string_view INVALID_UNICODE_CODE_POINT = "invalid unicode code point";
 constexpr std::string_view CONTROL_CHARACTER_WHILE_PARSING_STRING =
     "control character (\\u0000-\\u001F) found while parsing a string";
 constexpr std::string_view KEY_MUST_BE_A_STRING = "key must be a string";
@@ -667,7 +668,8 @@ void JsonReader::skip_to_escape() {
   }
 }
 
-// The string after an opening `"`, escapes decoded, through its closing `"`.
+// The string after an opening `"`, escapes decoded, through its closing `"`. Read from bytes, the
+// decoded string must be UTF-8 (checked after the closing quote, as serde_json's `as_str`).
 std::string JsonReader::parse_str() {
   std::string out;
   std::size_t start = index_;
@@ -680,6 +682,9 @@ std::string JsonReader::parse_str() {
     if (c == '"') {
       out.append(text_.substr(start, index_ - start));
       ++index_;
+      if (source_ == Source::Slice && !core::is_valid_utf8(out)) {
+        error(std::string{INVALID_UNICODE_CODE_POINT});
+      }
       return out;
     }
     if (c == '\\') {
@@ -1298,6 +1303,10 @@ void JsonReader::fail(std::string message) const { error(std::move(message)); }
 
 std::expected<core::Value, DecodeError> parse_value(std::string_view text) {
   return from_str<core::Value>(text, read_any);
+}
+
+std::expected<core::Value, DecodeError> parse_value_slice(std::string_view bytes) {
+  return from_slice<core::Value>(bytes, read_any);
 }
 
 std::string float_text(double x) {

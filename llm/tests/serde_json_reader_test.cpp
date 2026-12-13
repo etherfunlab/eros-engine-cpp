@@ -236,6 +236,12 @@ std::string probe_error(std::string_view text) {
   return probe ? std::string{} : to_string(probe.error());
 }
 
+// The error text of decoding the bytes `text` as a `Probe` through `from_slice`.
+std::string probe_slice_error(std::string_view text) {
+  const auto probe = detail::from_slice<Probe>(text, read_probe);
+  return probe ? std::string{} : to_string(probe.error());
+}
+
 Probe probe_ok(std::string_view text) {
   auto probe = detail::from_str<Probe>(text, read_probe);
   if (!probe) {
@@ -391,6 +397,23 @@ TEST_CASE("serde_json_reader::strings in errors are written as Rust debug string
   REQUIRE(probe_error("{\"count\":\"a\\u0301\\u200b\\t\\u001b\xC3\xA9\\\"\\\\\\u0000'\"}") ==
           "invalid type: string \"a\\u{301}\\u{200b}\\t\\u{1b}\xC3\xA9\\\"\\\\\\0'\", expected u64 "
           "at line 1 column 45");
+}
+
+TEST_CASE("serde_json_reader::from_slice refuses invalid UTF-8 in decoded strings only") {
+  REQUIRE(probe_slice_error("{\"count\":1,\"note\":\"a\xFF"
+                            "b\"}") == "invalid unicode code point at line 1 column 23");
+  REQUIRE(probe_slice_error("{\"\xC3\":1}") == "invalid unicode code point at line 1 column 4");
+  REQUIRE(probe_slice_error("{\"count\":\"\xFF\"}") ==
+          "invalid unicode code point at line 1 column 12");
+  REQUIRE(probe_slice_error("{\"count\":1,\"note\":\"\\u00e9\xC3\"}") ==
+          "invalid unicode code point at line 1 column 27");
+  REQUIRE(probe_slice_error("{\"count\":1,\"note\":\"a\xFF\x01\"}") ==
+          "control character (\\u0000-\\u001F) found while parsing a string at line 1 column 22");
+  REQUIRE(probe_slice_error("{\"count\":1,\"zzz\":\"a\xFF"
+                            "b\"}")
+              .empty());
+  REQUIRE(probe_slice_error("{\"count\":1,\"zzz\":{\"\xFF\":\"\xFE\"}}").empty());
+  REQUIRE(probe_slice_error("{\"count\":1,\"note\":\"中\"} ").empty());
 }
 
 TEST_CASE("serde_json_reader::an error without a position is its message alone") {

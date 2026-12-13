@@ -11,6 +11,7 @@
 using namespace std::string_view_literals;
 
 using eros::core::char_count;
+using eros::core::is_valid_utf8;
 using eros::core::is_whitespace;
 using eros::core::next_char;
 using eros::core::push_char;
@@ -181,4 +182,22 @@ TEST_CASE("text::trim_matches removes the code points a closure accepts at the e
   // The view points into the text it was given.
   const std::string text = "\"x\"";
   REQUIRE(trim_matches(text, is_quote).data() == text.data() + 1);
+}
+
+TEST_CASE("text::is_valid_utf8 accepts well-formed UTF-8 only") {
+  REQUIRE(is_valid_utf8(""));
+  REQUIRE(is_valid_utf8("ascii \x7F"));
+  REQUIRE(is_valid_utf8("\xC2\x80 é 中 😀 \xED\x9F\xBF \xEE\x80\x80 \xF4\x8F\xBF\xBF"));
+  REQUIRE(!is_valid_utf8("\xFF"));
+  REQUIRE(!is_valid_utf8("\x80"));
+  REQUIRE(!is_valid_utf8("\xC0\x80"));
+  REQUIRE(!is_valid_utf8("\xC1\xBF"));
+  REQUIRE(!is_valid_utf8("\xE0\x9F\xBF"));
+  REQUIRE(!is_valid_utf8("\xED\xA0\x80"));
+  REQUIRE(!is_valid_utf8("\xF0\x8F\xBF\xBF"));
+  REQUIRE(!is_valid_utf8("\xF4\x90\x80\x80"));
+  REQUIRE(!is_valid_utf8("\xF5\x80\x80\x80"));
+  REQUIRE(!is_valid_utf8("\xE4\xB8"));
+  REQUIRE(!is_valid_utf8("a\xC3"));
+  REQUIRE(!is_valid_utf8("\xC3("));
 }

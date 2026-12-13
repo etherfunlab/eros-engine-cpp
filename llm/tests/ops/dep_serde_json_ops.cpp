@@ -14,6 +14,7 @@
 
 #include <charconv>
 #include <cstdint>
+#include <expected>
 #include <stdexcept>
 #include <string>
 #include <system_error>
@@ -67,19 +68,44 @@ Value debug_escaped_ranges() {
   return ranges;
 }
 
+// The input of a slice op: an array of byte values.
+std::string bytes_of(const Value& input) {
+  std::string bytes;
+  for (const Value& b : input) {
+    bytes.push_back(static_cast<char>(b.get<std::uint8_t>()));
+  }
+  return bytes;
+}
+
+// `IgnoredAny`: the value skipped, `null` in its place.
+Value skip(detail::JsonReader& reader) {
+  reader.skip_value();
+  return nullptr;
+}
+
+// A decode as `{"Ok": value}` or `{"Err": {"text", "line", "column"}}`.
+Value result(std::expected<Value, DecodeError> decoded) {
+  if (decoded) {
+    return Value::object({{"Ok", std::move(*decoded)}});
+  }
+  const DecodeError& e = decoded.error();
+  Value err = Value::object();
+  err["text"] = to_string(e);
+  err["line"] = e.line;
+  err["column"] = e.column;
+  return Value::object({{"Err", std::move(err)}});
+}
+
 OpTable dep_serde_json_ops() {
   OpTable ops;
   ops["dep.serde_json.from_str_value"] = [](const Value& input, CaseContext&) {
-    auto parsed = detail::parse_value(input.get_ref<const std::string&>());
-    if (parsed) {
-      return ok(Value::object({{"Ok", std::move(*parsed)}}));
-    }
-    const DecodeError& e = parsed.error();
-    Value err = Value::object();
-    err["text"] = to_string(e);
-    err["line"] = e.line;
-    err["column"] = e.column;
-    return ok(Value::object({{"Err", std::move(err)}}));
+    return ok(result(detail::parse_value(input.get_ref<const std::string&>())));
+  };
+  ops["dep.serde_json.from_slice_value"] = [](const Value& input, CaseContext&) {
+    return ok(result(detail::parse_value_slice(bytes_of(input))));
+  };
+  ops["dep.serde_json.from_slice_ignored"] = [](const Value& input, CaseContext&) {
+    return ok(result(detail::from_slice<Value>(bytes_of(input), skip)));
   };
   ops["dep.serde_json.unexpected_float"] = [](const Value& input, CaseContext&) {
     return ok(detail::invalid_type_float(parse_double(input.get_ref<const std::string&>()), "u64"));

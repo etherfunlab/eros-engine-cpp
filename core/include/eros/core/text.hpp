@@ -74,6 +74,46 @@ inline void push_char(std::string& out, char32_t c) {
   }
 }
 
+// `std::str::from_utf8(bytes).is_ok()`: whether `bytes` is well-formed UTF-8 (no overlong form,
+// no surrogate, nothing past U+10FFFF, no cut-off sequence).
+inline bool is_valid_utf8(std::string_view bytes) {
+  const auto at = [&bytes](std::size_t i) {
+    return i < bytes.size() ? static_cast<unsigned char>(bytes[i]) : 0U;
+  };
+  const auto in = [](unsigned b, unsigned low, unsigned high) { return b >= low && b <= high; };
+  for (std::size_t i = 0; i < bytes.size();) {
+    const unsigned lead = at(i);
+    std::size_t width = 0;
+    unsigned low = 0x80U;
+    unsigned high = 0xBFU;
+    if (lead < 0x80U) {
+      width = 1;
+    } else if (in(lead, 0xC2U, 0xDFU)) {
+      width = 2;
+    } else if (in(lead, 0xE0U, 0xEFU)) {
+      width = 3;
+      low = lead == 0xE0U ? 0xA0U : 0x80U;
+      high = lead == 0xEDU ? 0x9FU : 0xBFU;
+    } else if (in(lead, 0xF0U, 0xF4U)) {
+      width = 4;
+      low = lead == 0xF0U ? 0x90U : 0x80U;
+      high = lead == 0xF4U ? 0x8FU : 0xBFU;
+    } else {
+      return false;
+    }
+    if (width > 1 && !in(at(i + 1), low, high)) {
+      return false;
+    }
+    for (std::size_t k = 2; k < width; ++k) {
+      if (!in(at(i + k), 0x80U, 0xBFU)) {
+        return false;
+      }
+    }
+    i += width;
+  }
+  return true;
+}
+
 // `str::chars().count()`: the number of code points in `text`.
 inline std::size_t char_count(std::string_view text) {
   std::size_t count = 0;

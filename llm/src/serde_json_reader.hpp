@@ -23,8 +23,13 @@
 //   if (!name) { r.missing_field("name"); }
 //
 // `next_key` returning nothing has consumed the closing `}`, and `next_element` returning false
-// the closing `]`, so an error raised after them is placed where serde places it. The text is
-// expected to be valid UTF-8, as a Rust `&str` is.
+// the closing `]`, so an error raised after them is placed where serde places it.
+//
+// The input is read as one of serde_json's two in-memory sources. `Source::Str` (`from_str`) is
+// text known to be valid UTF-8, a Rust `&str`, and is never checked. `Source::Slice`
+// (`from_slice`, which reqwest's `Response::json` calls) is bytes: a string that is decoded (a
+// value or a key) must be valid UTF-8 once its escapes are applied, else `invalid unicode code
+// point` after its closing quote; a string that is skipped is not checked.
 
 #include "eros/core/json.hpp"
 #include "eros/core/text.hpp"
@@ -55,9 +60,13 @@ private:
 
 class JsonReader {
 public:
+  // `from_str` or `from_slice` (see the top of this file).
+  enum class Source : std::uint8_t { Str, Slice };
+
   // The reader keeps a view of `text`.
-  explicit JsonReader(std::string_view text) : text_(text) {}
-  explicit JsonReader(core::StringTemporary auto&&) = delete;
+  explicit JsonReader(std::string_view text, Source source = Source::Str)
+      : text_(text), source_(source) {}
+  explicit JsonReader(core::StringTemporary auto&&, Source = Source::Str) = delete;
 
   // `String`, `u64`, `u32`, `usize`, `f64`, `f32`, `bool`: one value of that type, with serde's
   // `invalid type` / `invalid value` error for any other.
@@ -148,6 +157,7 @@ private:
   void ignore_exponent();
 
   std::string_view text_;
+  Source source_;
   std::size_t index_ = 0;
   // serde_json's recursion limit: the 128th nested array or object is refused.
   std::uint8_t remaining_depth_ = 128;
@@ -157,10 +167,11 @@ private:
   std::vector<bool> first_;
 };
 
-// `serde_json::from_str::<T>`: `read`, then the end of the text.
+// `read` over `text` as `source`, then the end of the text.
 template <class T>
-std::expected<T, DecodeError> from_str(std::string_view text, T (*read)(JsonReader&)) {
-  JsonReader reader(text);
+std::expected<T, DecodeError> decode(std::string_view text, JsonReader::Source source,
+                                     T (*read)(JsonReader&)) {
+  JsonReader reader(text, source);
   try {
     T value = read(reader);
     reader.end();
@@ -170,8 +181,21 @@ std::expected<T, DecodeError> from_str(std::string_view text, T (*read)(JsonRead
   }
 }
 
-// `serde_json::from_str::<Value>`.
+// `serde_json::from_str::<T>`: `text` is valid UTF-8.
+template <class T>
+std::expected<T, DecodeError> from_str(std::string_view text, T (*read)(JsonReader&)) {
+  return decode(text, JsonReader::Source::Str, read);
+}
+
+// `serde_json::from_slice::<T>`: `bytes` may hold invalid UTF-8.
+template <class T>
+std::expected<T, DecodeError> from_slice(std::string_view bytes, T (*read)(JsonReader&)) {
+  return decode(bytes, JsonReader::Source::Slice, read);
+}
+
+// `serde_json::from_str::<Value>` and `serde_json::from_slice::<Value>`.
 std::expected<core::Value, DecodeError> parse_value(std::string_view text);
+std::expected<core::Value, DecodeError> parse_value_slice(std::string_view bytes);
 
 // How serde_json writes a float inside an error message (`Unexpected::Float`): the shortest
 // decimal that reads back to `x`, in fixed notation with at least one decimal (`1.0`, `0.00001`)
