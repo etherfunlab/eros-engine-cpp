@@ -7,6 +7,7 @@ add_library(eros_core STATIC
   src/effects.cpp
   src/events.cpp
   src/ghost.cpp
+  src/group.cpp
   src/json.cpp
   src/needs.cpp
   src/persona.cpp
@@ -25,6 +26,7 @@ add_executable(eros_core_tests
   tests/effects_test.cpp
   tests/events_test.cpp
   tests/ghost_test.cpp
+  tests/group_test.cpp
   tests/needs_test.cpp
   tests/persona_test.cpp
   tests/relationship_test.cpp
