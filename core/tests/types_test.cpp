@@ -20,6 +20,7 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -1250,6 +1251,13 @@ TEST_CASE("types::date_action_round_trips_and_drops_no_line") {
     REQUIRE(DateDuration_parse(as_str(d)) == std::optional{d});
   }
   REQUIRE(DateDuration_parse("long") == std::nullopt);
+}
+
+TEST_CASE(
+    "types::Event is default constructible, as get<Event>() needs, under clang and libstdc++") {
+  static_assert(std::is_default_constructible_v<Event::UserMessage>);
+  static_assert(std::is_default_constructible_v<Event>);
+  REQUIRE(std::holds_alternative<Event::UserMessage>(Event{}.value));
 }
 
 TEST_CASE("types::event_user_message_defaults_prompt_traits_to_empty_vec") {

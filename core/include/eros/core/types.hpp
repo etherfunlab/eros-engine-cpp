@@ -22,38 +22,47 @@
 
 namespace eros::core {
 
+namespace detail {
+
+// The fields of `Event::UserMessage`. The struct sits at namespace scope because clang with
+// libstdc++ takes a nested struct that has default member initialisers for not default
+// constructible while its enclosing class is open, and so `Event`'s variant of it too.
+struct UserMessage {
+  std::string content;
+  Uuid message_id;
+  // Optional caller-supplied prompt traits. Empty for clients that don't send the field.
+  std::vector<PromptTrait> prompt_traits;
+  // Optional caller-supplied OpenRouter audit passthrough; its content is never inspected.
+  std::optional<LlmAudit> audit = std::nullopt;
+  // Optional caller-supplied tier (downstream-defined, e.g. "free" / "gold"). Routed opaquely
+  // to `model_config.resolve` to pick the per-tier model and allow_traits.
+  std::optional<std::string> tier = std::nullopt;
+  // Optional caller-supplied memory injection scope (#40). Defaults to
+  // `neutral_and_relationship` when absent.
+  MemoryScope memory_scope = MemoryScope_default();
+  // Optional caller-supplied affinity-axis injection scope (#40). Defaults to `bond` when
+  // absent.
+  AffinityScope affinity_scope = AffinityScope::bond();
+  // The message this turn quotes, resolved from the caller's `reply_to_message_id`. nullopt on
+  // ordinary turns and when the id did not resolve. Never affects which history rows are
+  // injected.
+  std::optional<QuotedMessage> quote = std::nullopt;
+  // What the user did this turn besides talking. nullopt on ordinary turns.
+  std::optional<UserAction> action = std::nullopt;
+  // The outfit the caller named for this turn (spec 2026-10-12-persona-items-and-gift-design.md
+  // §6). nullopt means the judge picks.
+  std::optional<std::string> outfit = std::nullopt;
+  // The user's `fkk` on this turn's together action, as validated (spec
+  // 2026-12-05-fkk-and-thrill-moves-design.md §5). False on every turn without it.
+  bool fkk = false;
+};
+
+} // namespace detail
+
 // Events that drive the engine pipeline. Externally tagged: `{"UserMessage": {...}}`,
 // `"ProactiveTrigger"` or `"AppOpen"`.
 struct Event {
-  struct UserMessage {
-    std::string content;
-    Uuid message_id;
-    // Optional caller-supplied prompt traits. Empty for clients that don't send the field.
-    std::vector<PromptTrait> prompt_traits;
-    // Optional caller-supplied OpenRouter audit passthrough; its content is never inspected.
-    std::optional<LlmAudit> audit = std::nullopt;
-    // Optional caller-supplied tier (downstream-defined, e.g. "free" / "gold"). Routed opaquely
-    // to `model_config.resolve` to pick the per-tier model and allow_traits.
-    std::optional<std::string> tier = std::nullopt;
-    // Optional caller-supplied memory injection scope (#40). Defaults to
-    // `neutral_and_relationship` when absent.
-    MemoryScope memory_scope = MemoryScope_default();
-    // Optional caller-supplied affinity-axis injection scope (#40). Defaults to `bond` when
-    // absent.
-    AffinityScope affinity_scope = AffinityScope::bond();
-    // The message this turn quotes, resolved from the caller's `reply_to_message_id`. nullopt on
-    // ordinary turns and when the id did not resolve. Never affects which history rows are
-    // injected.
-    std::optional<QuotedMessage> quote = std::nullopt;
-    // What the user did this turn besides talking. nullopt on ordinary turns.
-    std::optional<UserAction> action = std::nullopt;
-    // The outfit the caller named for this turn (spec 2026-10-12-persona-items-and-gift-design.md
-    // §6). nullopt means the judge picks.
-    std::optional<std::string> outfit = std::nullopt;
-    // The user's `fkk` on this turn's together action, as validated (spec
-    // 2026-12-05-fkk-and-thrill-moves-design.md §5). False on every turn without it.
-    bool fkk = false;
-  };
+  using UserMessage = detail::UserMessage;
   struct ProactiveTrigger {};
   struct AppOpen {};
 
