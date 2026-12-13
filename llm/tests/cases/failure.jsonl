@@ -1,0 +1,184 @@
+{"id":"failure.is_upstream_status.0","op":"failure.is_upstream_status","input":0}
+{"id":"failure.is_retryable_status.0","op":"failure.is_retryable_status","input":0}
+{"id":"failure.is_upstream_status.199","op":"failure.is_upstream_status","input":199}
+{"id":"failure.is_retryable_status.199","op":"failure.is_retryable_status","input":199}
+{"id":"failure.is_upstream_status.399","op":"failure.is_upstream_status","input":399}
+{"id":"failure.is_retryable_status.399","op":"failure.is_retryable_status","input":399}
+{"id":"failure.is_upstream_status.400","op":"failure.is_upstream_status","input":400,"from_test":"failure::unknown_4xx_classifies_as_client_and_not_retryable"}
+{"id":"failure.is_retryable_status.400","op":"failure.is_retryable_status","input":400,"from_test":"failure::unknown_4xx_classifies_as_client_and_not_retryable"}
+{"id":"failure.is_upstream_status.402","op":"failure.is_upstream_status","input":402,"from_test":"failure::unknown_4xx_classifies_as_client_and_not_retryable"}
+{"id":"failure.is_retryable_status.402","op":"failure.is_retryable_status","input":402,"from_test":"failure::unknown_4xx_classifies_as_client_and_not_retryable"}
+{"id":"failure.is_upstream_status.403","op":"failure.is_upstream_status","input":403,"from_test":"failure::unknown_4xx_classifies_as_client_and_not_retryable"}
+{"id":"failure.is_retryable_status.403","op":"failure.is_retryable_status","input":403,"from_test":"failure::unknown_4xx_classifies_as_client_and_not_retryable"}
+{"id":"failure.is_upstream_status.407","op":"failure.is_upstream_status","input":407}
+{"id":"failure.is_retryable_status.407","op":"failure.is_retryable_status","input":407}
+{"id":"failure.is_upstream_status.408","op":"failure.is_upstream_status","input":408,"from_test":"failure::timeout_and_rate_limit_are_the_two_retryable_4xx"}
+{"id":"failure.is_retryable_status.408","op":"failure.is_retryable_status","input":408,"from_test":"failure::timeout_and_rate_limit_are_the_two_retryable_4xx"}
+{"id":"failure.is_upstream_status.418","op":"failure.is_upstream_status","input":418,"from_test":"failure::unknown_4xx_classifies_as_client_and_not_retryable"}
+{"id":"failure.is_retryable_status.418","op":"failure.is_retryable_status","input":418,"from_test":"failure::unknown_4xx_classifies_as_client_and_not_retryable"}
+{"id":"failure.is_upstream_status.428","op":"failure.is_upstream_status","input":428}
+{"id":"failure.is_retryable_status.428","op":"failure.is_retryable_status","input":428}
+{"id":"failure.is_upstream_status.429","op":"failure.is_upstream_status","input":429,"from_test":"failure::timeout_and_rate_limit_are_the_two_retryable_4xx"}
+{"id":"failure.is_retryable_status.429","op":"failure.is_retryable_status","input":429,"from_test":"failure::timeout_and_rate_limit_are_the_two_retryable_4xx"}
+{"id":"failure.is_upstream_status.451","op":"failure.is_upstream_status","input":451,"from_test":"failure::unknown_4xx_classifies_as_client_and_not_retryable"}
+{"id":"failure.is_retryable_status.451","op":"failure.is_retryable_status","input":451,"from_test":"failure::unknown_4xx_classifies_as_client_and_not_retryable"}
+{"id":"failure.is_upstream_status.499","op":"failure.is_upstream_status","input":499}
+{"id":"failure.is_retryable_status.499","op":"failure.is_retryable_status","input":499}
+{"id":"failure.is_upstream_status.500","op":"failure.is_upstream_status","input":500,"from_test":"failure::unknown_5xx_classifies_as_upstream_and_retryable"}
+{"id":"failure.is_retryable_status.500","op":"failure.is_retryable_status","input":500,"from_test":"failure::unknown_5xx_classifies_as_upstream_and_retryable"}
+{"id":"failure.is_upstream_status.502","op":"failure.is_upstream_status","input":502,"from_test":"failure::unknown_5xx_classifies_as_upstream_and_retryable"}
+{"id":"failure.is_retryable_status.502","op":"failure.is_retryable_status","input":502,"from_test":"failure::unknown_5xx_classifies_as_upstream_and_retryable"}
+{"id":"failure.is_upstream_status.503","op":"failure.is_upstream_status","input":503,"from_test":"failure::unknown_5xx_classifies_as_upstream_and_retryable"}
+{"id":"failure.is_retryable_status.503","op":"failure.is_retryable_status","input":503,"from_test":"failure::unknown_5xx_classifies_as_upstream_and_retryable"}
+{"id":"failure.is_upstream_status.529","op":"failure.is_upstream_status","input":529,"from_test":"failure::unknown_5xx_classifies_as_upstream_and_retryable"}
+{"id":"failure.is_retryable_status.529","op":"failure.is_retryable_status","input":529,"from_test":"failure::unknown_5xx_classifies_as_upstream_and_retryable"}
+{"id":"failure.is_upstream_status.570","op":"failure.is_upstream_status","input":570,"from_test":"failure::unknown_5xx_classifies_as_upstream_and_retryable"}
+{"id":"failure.is_retryable_status.570","op":"failure.is_retryable_status","input":570,"from_test":"failure::unknown_5xx_classifies_as_upstream_and_retryable"}
+{"id":"failure.is_upstream_status.599","op":"failure.is_upstream_status","input":599,"from_test":"failure::unknown_5xx_classifies_as_upstream_and_retryable"}
+{"id":"failure.is_retryable_status.599","op":"failure.is_retryable_status","input":599,"from_test":"failure::unknown_5xx_classifies_as_upstream_and_retryable"}
+{"id":"failure.is_upstream_status.600","op":"failure.is_upstream_status","input":600}
+{"id":"failure.is_retryable_status.600","op":"failure.is_retryable_status","input":600}
+{"id":"failure.is_upstream_status.65535","op":"failure.is_upstream_status","input":65535}
+{"id":"failure.is_retryable_status.65535","op":"failure.is_retryable_status","input":65535}
+{"id":"failure.response_status_for.upstream_529_verbatim","op":"failure.response_status_for","input":{"task":"chat_companion","model":"x-ai/grok-4.20","http_status":529,"message":"code=529: Overloaded","provider_code":"529","error_type":"overloaded","retry_after_s":30},"from_test":"failure::response_status_uses_the_upstream_value_verbatim"}
+{"id":"failure.response_status_for.upstream_100_becomes_502","op":"failure.response_status_for","input":{"task":"chat_companion","model":"x-ai/grok-4.20","http_status":100,"message":"provider blew up","provider_code":"upstream_error"},"from_test":"failure::a_non_error_upstream_status_never_reaches_the_wire"}
+{"id":"failure.response_status_for.upstream_200_becomes_502","op":"failure.response_status_for","input":{"task":"chat_companion","model":"x-ai/grok-4.20","http_status":200,"message":"provider blew up","provider_code":"upstream_error"},"from_test":"failure::a_non_error_upstream_status_never_reaches_the_wire"}
+{"id":"failure.response_status_for.upstream_204_becomes_502","op":"failure.response_status_for","input":{"task":"chat_companion","model":"x-ai/grok-4.20","http_status":204,"message":"provider blew up","provider_code":"upstream_error"},"from_test":"failure::a_non_error_upstream_status_never_reaches_the_wire"}
+{"id":"failure.response_status_for.upstream_302_becomes_502","op":"failure.response_status_for","input":{"task":"chat_companion","model":"x-ai/grok-4.20","http_status":302,"message":"provider blew up","provider_code":"upstream_error"},"from_test":"failure::a_non_error_upstream_status_never_reaches_the_wire"}
+{"id":"failure.response_status_for.upstream_399_becomes_502","op":"failure.response_status_for","input":{"task":"chat_companion","model":"x-ai/grok-4.20","http_status":399,"message":"provider blew up","provider_code":"upstream_error"},"from_test":"failure::a_non_error_upstream_status_never_reaches_the_wire"}
+{"id":"failure.response_status_for.upstream_400_passes_through","op":"failure.response_status_for","input":{"task":"chat_companion","model":"m","http_status":400,"message":"x"},"from_test":"failure::a_non_error_upstream_status_never_reaches_the_wire"}
+{"id":"failure.response_status_for.upstream_418_passes_through","op":"failure.response_status_for","input":{"task":"chat_companion","model":"m","http_status":418,"message":"x"},"from_test":"failure::a_non_error_upstream_status_never_reaches_the_wire"}
+{"id":"failure.response_status_for.upstream_429_passes_through","op":"failure.response_status_for","input":{"task":"chat_companion","model":"m","http_status":429,"message":"x"},"from_test":"failure::a_non_error_upstream_status_never_reaches_the_wire"}
+{"id":"failure.response_status_for.upstream_529_passes_through","op":"failure.response_status_for","input":{"task":"chat_companion","model":"m","http_status":529,"message":"x"},"from_test":"failure::a_non_error_upstream_status_never_reaches_the_wire"}
+{"id":"failure.response_status_for.upstream_599_passes_through","op":"failure.response_status_for","input":{"task":"chat_companion","model":"m","http_status":599,"message":"x"},"from_test":"failure::a_non_error_upstream_status_never_reaches_the_wire"}
+{"id":"failure.response_status_for.upstream_0_boundary","op":"failure.response_status_for","input":{"task":"chat_companion","model":"m","http_status":0,"message":"x"}}
+{"id":"failure.response_status_for.upstream_199_boundary","op":"failure.response_status_for","input":{"task":"chat_companion","model":"m","http_status":199,"message":"x"}}
+{"id":"failure.response_status_for.upstream_407_boundary","op":"failure.response_status_for","input":{"task":"chat_companion","model":"m","http_status":407,"message":"x"}}
+{"id":"failure.response_status_for.upstream_408_boundary","op":"failure.response_status_for","input":{"task":"chat_companion","model":"m","http_status":408,"message":"x"}}
+{"id":"failure.response_status_for.upstream_428_boundary","op":"failure.response_status_for","input":{"task":"chat_companion","model":"m","http_status":428,"message":"x"}}
+{"id":"failure.response_status_for.upstream_499_boundary","op":"failure.response_status_for","input":{"task":"chat_companion","model":"m","http_status":499,"message":"x"}}
+{"id":"failure.response_status_for.upstream_500_boundary","op":"failure.response_status_for","input":{"task":"chat_companion","model":"m","http_status":500,"message":"x"}}
+{"id":"failure.response_status_for.upstream_600_boundary","op":"failure.response_status_for","input":{"task":"chat_companion","model":"m","http_status":600,"message":"x"}}
+{"id":"failure.response_status_for.upstream_65535_boundary","op":"failure.response_status_for","input":{"task":"chat_companion","model":"m","http_status":65535,"message":"x"}}
+{"id":"failure.response_status_for.gateway_open_timeout","op":"failure.response_status_for","input":{"task":"chat_companion","kind":"open_timeout","message":"x","model":"m"},"from_test":"failure::gateway_timeouts_map_to_504_and_everything_else_to_502"}
+{"id":"failure.response_status_for.gateway_total_timeout","op":"failure.response_status_for","input":{"task":"chat_companion","kind":"total_timeout","message":"x","model":"m"},"from_test":"failure::gateway_timeouts_map_to_504_and_everything_else_to_502"}
+{"id":"failure.response_status_for.gateway_idle_timeout","op":"failure.response_status_for","input":{"task":"chat_companion","kind":"idle_timeout","message":"x","model":"m"},"from_test":"failure::gateway_timeouts_map_to_504_and_everything_else_to_502"}
+{"id":"failure.response_status_for.gateway_transport","op":"failure.response_status_for","input":{"task":"chat_companion","kind":"transport","message":"x","model":"m"},"from_test":"failure::gateway_timeouts_map_to_504_and_everything_else_to_502"}
+{"id":"failure.response_status_for.gateway_decode","op":"failure.response_status_for","input":{"task":"chat_companion","kind":"decode","message":"x","model":"m"},"from_test":"failure::gateway_timeouts_map_to_504_and_everything_else_to_502"}
+{"id":"failure.response_status_for.gateway_config","op":"failure.response_status_for","input":{"task":"chat_companion","kind":"config","message":"x","model":"m"},"from_test":"failure::gateway_timeouts_map_to_504_and_everything_else_to_502"}
+{"id":"failure.response_status_for.gateway_chain_exhausted","op":"failure.response_status_for","input":{"task":"chat_companion","kind":"chain_exhausted","message":"x","model":"m"},"from_test":"failure::gateway_timeouts_map_to_504_and_everything_else_to_502"}
+{"id":"failure.GatewayKind.open_timeout","op":"failure.GatewayKind","input":"open_timeout","from_test":"failure::gateway_kind_serialises_snake_case"}
+{"id":"failure.GatewayKind.total_timeout","op":"failure.GatewayKind","input":"total_timeout"}
+{"id":"failure.GatewayKind.idle_timeout","op":"failure.GatewayKind","input":"idle_timeout"}
+{"id":"failure.GatewayKind.transport","op":"failure.GatewayKind","input":"transport"}
+{"id":"failure.GatewayKind.decode","op":"failure.GatewayKind","input":"decode"}
+{"id":"failure.GatewayKind.config","op":"failure.GatewayKind","input":"config"}
+{"id":"failure.GatewayKind.chain_exhausted","op":"failure.GatewayKind","input":"chain_exhausted","from_test":"failure::gateway_kind_serialises_snake_case"}
+{"id":"failure.GatewayKind.unit_in_a_map","op":"failure.GatewayKind","input":{"transport":null}}
+{"id":"failure.GatewayKind.unit_in_a_map_with_a_value","op":"failure.GatewayKind","input":{"transport":1}}
+{"id":"failure.GatewayKind.unit_in_an_empty_map","op":"failure.GatewayKind","input":{"transport":{}}}
+{"id":"failure.GatewayKind.camel_case_is_refused","op":"failure.GatewayKind","input":"OpenTimeout"}
+{"id":"failure.GatewayKind.unknown","op":"failure.GatewayKind","input":"timeout"}
+{"id":"failure.GatewayKind.empty_string","op":"failure.GatewayKind","input":""}
+{"id":"failure.GatewayKind.number","op":"failure.GatewayKind","input":3}
+{"id":"failure.GatewayKind.null","op":"failure.GatewayKind","input":null}
+{"id":"failure.GatewayKind.array","op":"failure.GatewayKind","input":["transport"]}
+{"id":"failure.GatewayKind.two_keys","op":"failure.GatewayKind","input":{"transport":null,"decode":null}}
+{"id":"failure.UpstreamAttempt.every_field","op":"failure.UpstreamAttempt","input":{"task":"chat_companion","model":"x-ai/grok-4.20","http_status":529,"message":"code=529: Overloaded","provider_code":"529","error_type":"overloaded","upstream_provider_code":"anthropic:overloaded_error","retry_after_s":30}}
+{"id":"failure.UpstreamAttempt.optional_fields_are_omitted_not_nulled","op":"failure.UpstreamAttempt","input":{"task":"pde_decision","model":"m","http_status":502,"message":"boom"},"from_test":"failure::optional_fields_are_omitted_not_nulled"}
+{"id":"failure.UpstreamAttempt.nulls_read_as_absent","op":"failure.UpstreamAttempt","input":{"task":"chat_companion","model":"m","http_status":502,"message":"boom","provider_code":null,"error_type":null,"upstream_provider_code":null,"retry_after_s":null}}
+{"id":"failure.UpstreamAttempt.unknown_fields_are_ignored","op":"failure.UpstreamAttempt","input":{"task":"chat_companion","model":"m","http_status":502,"message":"boom","extra":{"a":1},"kind":"transport"}}
+{"id":"failure.UpstreamAttempt.missing_task","op":"failure.UpstreamAttempt","input":{"model":"m","http_status":502,"message":"x"}}
+{"id":"failure.UpstreamAttempt.missing_message","op":"failure.UpstreamAttempt","input":{"task":"t","model":"m","http_status":502}}
+{"id":"failure.UpstreamAttempt.missing_http_status","op":"failure.UpstreamAttempt","input":{"task":"t","model":"m","message":"x"}}
+{"id":"failure.UpstreamAttempt.http_status_u16_max","op":"failure.UpstreamAttempt","input":{"task":"chat_companion","model":"m","http_status":65535,"message":"x"}}
+{"id":"failure.UpstreamAttempt.http_status_beyond_u16","op":"failure.UpstreamAttempt","input":{"task":"chat_companion","model":"m","http_status":65536,"message":"x"}}
+{"id":"failure.UpstreamAttempt.http_status_negative","op":"failure.UpstreamAttempt","input":{"task":"chat_companion","model":"m","http_status":-1,"message":"x"}}
+{"id":"failure.UpstreamAttempt.http_status_float","op":"failure.UpstreamAttempt","input":{"task":"chat_companion","model":"m","http_status":429.0,"message":"x"}}
+{"id":"failure.UpstreamAttempt.http_status_string","op":"failure.UpstreamAttempt","input":{"task":"chat_companion","model":"m","http_status":"429","message":"x"}}
+{"id":"failure.UpstreamAttempt.retry_after_u32_max","op":"failure.UpstreamAttempt","input":{"task":"chat_companion","model":"m","http_status":429,"message":"x","retry_after_s":4294967295}}
+{"id":"failure.UpstreamAttempt.retry_after_beyond_u32","op":"failure.UpstreamAttempt","input":{"task":"chat_companion","model":"m","http_status":429,"message":"x","retry_after_s":4294967296}}
+{"id":"failure.UpstreamAttempt.provider_code_a_number","op":"failure.UpstreamAttempt","input":{"task":"chat_companion","model":"m","http_status":429,"message":"x","provider_code":5}}
+{"id":"failure.UpstreamAttempt.message_cjk","op":"failure.UpstreamAttempt","input":{"task":"chat_companion","model":"m","http_status":503,"message":"额度不足，请充值"}}
+{"id":"failure.UpstreamAttempt.positional_array","op":"failure.UpstreamAttempt","input":["t","m",429,"pc","et","upc",30,"msg"]}
+{"id":"failure.UpstreamAttempt.positional_array_with_nulls","op":"failure.UpstreamAttempt","input":["t","m",429,null,null,null,null,"msg"]}
+{"id":"failure.UpstreamAttempt.positional_array_too_short","op":"failure.UpstreamAttempt","input":["t","m",429]}
+{"id":"failure.UpstreamAttempt.positional_array_too_long","op":"failure.UpstreamAttempt","input":["t","m",429,null,null,null,null,"msg",1]}
+{"id":"failure.UpstreamAttempt.null","op":"failure.UpstreamAttempt","input":null}
+{"id":"failure.UpstreamAttempt.string","op":"failure.UpstreamAttempt","input":"x"}
+{"id":"failure.GatewayError.with_model","op":"failure.GatewayError","input":{"task":"chat_companion","kind":"transport","message":"reset","model":"m"}}
+{"id":"failure.GatewayError.model_absent_is_omitted","op":"failure.GatewayError","input":{"task":"chat_companion","kind":"chain_exhausted","message":"all candidates failed"},"from_test":"failure::gateway_error_omits_model_when_absent"}
+{"id":"failure.GatewayError.model_null","op":"failure.GatewayError","input":{"task":"chat_companion","model":null,"kind":"chain_exhausted","message":"all candidates failed"}}
+{"id":"failure.GatewayError.unknown_kind","op":"failure.GatewayError","input":{"task":"chat_companion","kind":"timeout","message":"x","model":"m"}}
+{"id":"failure.GatewayError.kind_in_a_map","op":"failure.GatewayError","input":{"task":"t","kind":{"decode":null},"message":"x"}}
+{"id":"failure.GatewayError.kind_in_an_empty_map","op":"failure.GatewayError","input":{"task":"t","kind":{"decode":{}},"message":"x"}}
+{"id":"failure.GatewayError.missing_kind","op":"failure.GatewayError","input":{"task":"t","message":"x"}}
+{"id":"failure.GatewayError.missing_task","op":"failure.GatewayError","input":{"kind":"decode","message":"x"}}
+{"id":"failure.GatewayError.missing_message","op":"failure.GatewayError","input":{"task":"t","kind":"decode"}}
+{"id":"failure.GatewayError.model_a_number","op":"failure.GatewayError","input":{"task":"t","model":1,"kind":"decode","message":"x"}}
+{"id":"failure.GatewayError.unknown_fields_are_ignored","op":"failure.GatewayError","input":{"task":"t","kind":"config","message":"x","http_status":500}}
+{"id":"failure.GatewayError.positional_array","op":"failure.GatewayError","input":["t","m","idle_timeout","msg"]}
+{"id":"failure.GatewayError.positional_array_with_a_null_model","op":"failure.GatewayError","input":["t",null,"config","msg"]}
+{"id":"failure.GatewayError.positional_array_too_short","op":"failure.GatewayError","input":["t","m","config"]}
+{"id":"failure.GatewayError.positional_array_too_long","op":"failure.GatewayError","input":["t","m","config","msg",1]}
+{"id":"failure.AttemptFailure.upstream_displays_its_message","op":"failure.AttemptFailure","input":{"task":"chat_companion","model":"x-ai/grok-4.20","http_status":529,"message":"code=529: Overloaded"},"from_test":"failure::upstream_displays_as_its_message_and_nothing_else"}
+{"id":"failure.AttemptFailure.upstream_every_field","op":"failure.AttemptFailure","input":{"task":"chat_companion","model":"x-ai/grok-4.20","http_status":529,"message":"code=529: Overloaded","provider_code":"529","error_type":"overloaded","upstream_provider_code":"anthropic:overloaded_error","retry_after_s":30}}
+{"id":"failure.AttemptFailure.gateway","op":"failure.AttemptFailure","input":{"task":"chat_companion","kind":"open_timeout","message":"timed out","model":"m"}}
+{"id":"failure.AttemptFailure.gateway_without_a_model","op":"failure.AttemptFailure","input":{"task":"chat_companion","kind":"chain_exhausted","message":"all failed"}}
+{"id":"failure.AttemptFailure.upstream_wins_over_gateway","op":"failure.AttemptFailure","input":{"task":"t","model":"m","http_status":500,"kind":"transport","message":"both"}}
+{"id":"failure.AttemptFailure.gateway_when_http_status_is_wrong","op":"failure.AttemptFailure","input":{"task":"t","model":"m","http_status":"500","kind":"transport","message":"mixed"}}
+{"id":"failure.AttemptFailure.gateway_when_http_status_is_out_of_range","op":"failure.AttemptFailure","input":{"task":"t","model":"m","http_status":99999,"kind":"decode","message":"mixed"}}
+{"id":"failure.AttemptFailure.neither_when_the_kind_is_unknown","op":"failure.AttemptFailure","input":{"task":"t","model":"m","kind":"timeout","message":"x"}}
+{"id":"failure.AttemptFailure.gateway_kind_in_an_empty_map","op":"failure.AttemptFailure","input":{"task":"t","kind":{"transport":{}},"message":"x"}}
+{"id":"failure.AttemptFailure.gateway_kind_in_a_map","op":"failure.AttemptFailure","input":{"task":"t","kind":{"transport":null},"message":"x"}}
+{"id":"failure.AttemptFailure.upstream_positional","op":"failure.AttemptFailure","input":["t","m",502,null,null,null,null,"msg"]}
+{"id":"failure.AttemptFailure.gateway_positional","op":"failure.AttemptFailure","input":["t","m","transport","msg"]}
+{"id":"failure.AttemptFailure.positional_of_two_strings","op":"failure.AttemptFailure","input":["t","m"]}
+{"id":"failure.AttemptFailure.empty_object","op":"failure.AttemptFailure","input":{}}
+{"id":"failure.AttemptFailure.null","op":"failure.AttemptFailure","input":null}
+{"id":"failure.AttemptFailure.string","op":"failure.AttemptFailure","input":"boom"}
+{"id":"failure.AttemptFailure.number","op":"failure.AttemptFailure","input":502}
+{"id":"failure.AttemptFailure.message_only","op":"failure.AttemptFailure","input":{"message":"x"}}
+{"id":"failure.AttemptFailure.upstream_with_unknown_fields","op":"failure.AttemptFailure","input":{"task":"chat_companion","model":"m","http_status":502,"message":"boom","surprise":[1,2]}}
+{"id":"failure.AttemptFailure::from_llm_error.status_becomes_an_upstream_attempt_with_every_field","op":"failure.AttemptFailure::from_llm_error","input":{"task":"chat_companion","model":"x-ai/grok-4.20","error":{"Status":{"status":529,"body":{"message":"code=529: Overloaded","code":"529","error_type":"overloaded","provider_code":"anthropic:overloaded_error"},"retry_after":30}}},"from_test":"failure::status_error_becomes_an_upstream_attempt_with_every_field"}
+{"id":"failure.AttemptFailure::from_llm_error.status_without_retry_after_or_codes","op":"failure.AttemptFailure::from_llm_error","input":{"task":"chat_companion","model":"x-ai/grok-4.20","error":{"Status":{"status":402,"body":{"message":"code=402: no credits"},"retry_after":null}}}}
+{"id":"failure.AttemptFailure::from_llm_error.status_cjk_message_and_model_slug","op":"failure.AttemptFailure::from_llm_error","input":{"task":"pde_decision","model":"vendor/m@venice","error":{"Status":{"status":503,"body":{"message":"额度不足","code":"503"},"retry_after":7}}}}
+{"id":"failure.AttemptFailure::from_llm_error.status_200","op":"failure.AttemptFailure::from_llm_error","input":{"task":"chat_companion","model":"x-ai/grok-4.20","error":{"Status":{"status":200,"body":{"message":"odd"},"retry_after":null}}}}
+{"id":"failure.AttemptFailure::from_llm_error.status_600","op":"failure.AttemptFailure::from_llm_error","input":{"task":"chat_companion","model":"x-ai/grok-4.20","error":{"Status":{"status":600,"body":{"message":"odd"},"retry_after":null}}}}
+{"id":"failure.AttemptFailure::from_llm_error.provider_is_upstream_at_http_200","op":"failure.AttemptFailure::from_llm_error","input":{"task":"chat_companion","model":"m","error":{"Provider":{"message":"code=\"upstream_error\": provider blew up","code":"\"upstream_error\""}}},"from_test":"failure::mid_stream_provider_error_is_upstream_at_http_200"}
+{"id":"failure.AttemptFailure::from_llm_error.provider_keeps_every_code","op":"failure.AttemptFailure::from_llm_error","input":{"task":"chat_companion","model":"x-ai/grok-4.20","error":{"Provider":{"message":"mid-stream error: code=529: Overloaded","code":"529","error_type":"overloaded","provider_code":"p"}}}}
+{"id":"failure.AttemptFailure::from_llm_error.stream_is_transport","op":"failure.AttemptFailure::from_llm_error","input":{"task":"chat_companion","model":"m","error":{"Stream":"connection reset by peer"}},"from_test":"failure::transport_and_decode_failures_are_gateway_not_upstream"}
+{"id":"failure.AttemptFailure::from_llm_error.stream_with_the_idle_marker_is_idle_timeout","op":"failure.AttemptFailure::from_llm_error","input":{"task":"chat_companion","model":"m","error":{"Stream":"openrouter stream idle timeout after 30s"}},"from_test":"failure::idle_timeout_is_distinguished_from_a_plain_transport_drop"}
+{"id":"failure.AttemptFailure::from_llm_error.stream_with_the_idle_marker_wrapped","op":"failure.AttemptFailure::from_llm_error","input":{"task":"chat_companion","model":"x-ai/grok-4.20","error":{"Stream":"Transport error: openrouter stream idle timeout: no bytes for 45s"}}}
+{"id":"failure.AttemptFailure::from_llm_error.stream_with_the_marker_cut_short_is_transport","op":"failure.AttemptFailure::from_llm_error","input":{"task":"chat_companion","model":"x-ai/grok-4.20","error":{"Stream":"openrouter stream idle"}}}
+{"id":"failure.AttemptFailure::from_llm_error.stream_with_the_marker_in_another_case_is_transport","op":"failure.AttemptFailure::from_llm_error","input":{"task":"chat_companion","model":"x-ai/grok-4.20","error":{"Stream":"OpenRouter stream idle timeout"}}}
+{"id":"failure.AttemptFailure::from_llm_error.stream_empty_is_transport","op":"failure.AttemptFailure::from_llm_error","input":{"task":"chat_companion","model":"x-ai/grok-4.20","error":{"Stream":""}}}
+{"id":"failure.AttemptFailure::from_llm_error.stream_parse_records_no_provider_payload","op":"failure.AttemptFailure::from_llm_error","input":{"task":"chat_companion","model":"m","error":{"StreamParse":"{\"choices\":[{\"x\":\"sk-or-v1-deadbeef and the user said something private\"}]}"}},"from_test":["failure::stream_parse_records_no_provider_payload","failure::transport_and_decode_failures_are_gateway_not_upstream"]}
+{"id":"failure.AttemptFailure::from_llm_error.config_is_config","op":"failure.AttemptFailure::from_llm_error","input":{"task":"chat_companion","model":"m","error":{"Config":"no models configured"}},"from_test":"failure::transport_and_decode_failures_are_gateway_not_upstream"}
+{"id":"failure.AttemptFailure::from_llm_error.toml_decode_is_config","op":"failure.AttemptFailure::from_llm_error","input":{"task":"chat_companion","model":"x-ai/grok-4.20","error":{"TomlDecode":"x = "}}}
+{"id":"failure.AttemptFailure::from_llm_error.io_is_config","op":"failure.AttemptFailure::from_llm_error","input":{"task":"chat_companion","model":"x-ai/grok-4.20","error":{"Io":"No such file"}}}
+{"id":"failure.AttemptFailure::from_llm_error.decode_is_decode","op":"failure.AttemptFailure::from_llm_error","input":{"task":"chat_companion","model":"x-ai/grok-4.20","error":{"Decode":"x"}}}
+{"id":"failure.AttemptFailure::from_llm_error.decode_at_a_position_is_decode","op":"failure.AttemptFailure::from_llm_error","input":{"task":"chat_companion","model":"x-ai/grok-4.20","error":{"Decode":"{"}}}
+{"id":"failure.AttemptFailure::from_llm_error.http_request_is_transport","op":"failure.AttemptFailure::from_llm_error","input":{"task":"chat_companion","model":"x-ai/grok-4.20","error":{"Http":{"kind":"Request","url":"{{dead}}/api/v1/chat/completions"}}}}
+{"id":"failure.AttemptFailure::from_llm_error.http_builder_is_transport","op":"failure.AttemptFailure::from_llm_error","input":{"task":"chat_companion","model":"x-ai/grok-4.20","error":{"Http":{"kind":"Builder","url":"not a url"}}}}
+{"id":"failure.AttemptFailure::from_llm_error.http_decode_is_transport","op":"failure.AttemptFailure::from_llm_error","input":{"task":"chat_companion","model":"x-ai/grok-4.20","error":{"Http":{"kind":"Decode"}}}}
+{"id":"failure.AttemptFailure::from_llm_error.garbled_classifies_as_a_decode_gateway_error","op":"failure.AttemptFailure::from_llm_error","input":{"task":"chat_companion","model":"m","error":{"Garbled":{"model":"m","raw":"HiĠthere","finish_reason":null}}},"from_test":"failure::a_garble_is_recordable_by_nobody_but_still_classifies"}
+{"id":"failure.AttemptFailure::from_llm_error.garbled_with_a_finish_reason","op":"failure.AttemptFailure::from_llm_error","input":{"task":"chat_companion","model":"x-ai/grok-4.20","error":{"Garbled":{"model":"m","raw":"x","finish_reason":"content_filter"}}}}
+{"id":"failure.AttemptFailure::from_llm_error.chain_is_its_last_failure","op":"failure.AttemptFailure::from_llm_error","input":{"task":"chat_companion","model":"x-ai/grok-4.20","error":{"Chain":[{"task":"chat_companion","model":"a/m","http_status":503,"message":"code=503: no provider"},{"task":"chat_companion","model":"b/m","http_status":529,"message":"code=529: Overloaded"}]}}}
+{"id":"failure.AttemptFailure::from_llm_error.chain_of_a_gateway_failure_last","op":"failure.AttemptFailure::from_llm_error","input":{"task":"chat_companion","model":"x-ai/grok-4.20","error":{"Chain":[{"task":"chat_companion","model":"a/m","http_status":503,"message":"x"},{"task":"chat_companion","kind":"open_timeout","message":"late","model":"b/m"}]}}}
+{"id":"failure.AttemptFailure::from_llm_error.chain_of_one","op":"failure.AttemptFailure::from_llm_error","input":{"task":"chat_companion","model":"x-ai/grok-4.20","error":{"Chain":[{"task":"chat_companion","kind":"config","message":"empty slug"}]}}}
+{"id":"failure.AttemptFailure::from_llm_error.chain_empty_is_chain_exhausted","op":"failure.AttemptFailure::from_llm_error","input":{"task":"chat_companion","model":"m","error":{"Chain":[]}}}
+{"id":"failure.AttemptFailure::from_llm_error.empty_task_and_model","op":"failure.AttemptFailure::from_llm_error","input":{"task":"","model":"","error":{"Stream":"x"}}}
+{"id":"failure.AttemptFailure::should_record.garbled_is_not_recorded","op":"failure.AttemptFailure::should_record","input":{"Garbled":{"model":"m","raw":"HiĠthere","finish_reason":null}},"from_test":"failure::a_garble_is_recordable_by_nobody_but_still_classifies"}
+{"id":"failure.AttemptFailure::should_record.garbled_with_a_finish_reason_is_not_recorded","op":"failure.AttemptFailure::should_record","input":{"Garbled":{"model":"m","raw":"x","finish_reason":"content_filter"}}}
+{"id":"failure.AttemptFailure::should_record.stream","op":"failure.AttemptFailure::should_record","input":{"Stream":"reset"},"from_test":"failure::every_other_error_is_recordable"}
+{"id":"failure.AttemptFailure::should_record.stream_parse","op":"failure.AttemptFailure::should_record","input":{"StreamParse":"junk"},"from_test":"failure::every_other_error_is_recordable"}
+{"id":"failure.AttemptFailure::should_record.config","op":"failure.AttemptFailure::should_record","input":{"Config":"no models"},"from_test":"failure::every_other_error_is_recordable"}
+{"id":"failure.AttemptFailure::should_record.provider_default_body","op":"failure.AttemptFailure::should_record","input":{"Provider":{"message":""}},"from_test":"failure::every_other_error_is_recordable"}
+{"id":"failure.AttemptFailure::should_record.status_default_body","op":"failure.AttemptFailure::should_record","input":{"Status":{"status":529,"body":{"message":""},"retry_after":null}},"from_test":"failure::every_other_error_is_recordable"}
+{"id":"failure.AttemptFailure::should_record.chain_empty","op":"failure.AttemptFailure::should_record","input":{"Chain":[]},"from_test":"failure::every_other_error_is_recordable"}
+{"id":"failure.AttemptFailure::should_record.chain_of_two","op":"failure.AttemptFailure::should_record","input":{"Chain":[{"task":"chat_companion","model":"a/m","http_status":503,"message":"code=503: no provider"},{"task":"chat_companion","model":"b/m","http_status":529,"message":"code=529: Overloaded"}]}}
+{"id":"failure.AttemptFailure::should_record.decode","op":"failure.AttemptFailure::should_record","input":{"Decode":"x"}}
+{"id":"failure.AttemptFailure::should_record.toml_decode","op":"failure.AttemptFailure::should_record","input":{"TomlDecode":"x = "}}
+{"id":"failure.AttemptFailure::should_record.io","op":"failure.AttemptFailure::should_record","input":{"Io":"x"}}
+{"id":"failure.AttemptFailure::should_record.http_request","op":"failure.AttemptFailure::should_record","input":{"Http":{"kind":"Request","url":"{{dead}}/x"}}}

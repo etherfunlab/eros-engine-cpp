@@ -9,9 +9,15 @@ find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
 add_library(eros_llm STATIC
   src/byte_bpe.cpp
+  src/error.cpp
+  src/failure.cpp
+  src/http_error.cpp
+  src/http_types.cpp
+  src/openrouter_errors.cpp
   src/openrouter_types.cpp
   src/provider.cpp
   src/serde_json_reader.cpp
+  src/serde_json_writer.cpp
   src/stream_clean.cpp)
 target_include_directories(eros_llm PUBLIC include)
 target_link_libraries(eros_llm
@@ -32,19 +38,26 @@ add_executable(eros_llm_tests
   tests/fake_provider_test.cpp
   tests/golden_json_test.cpp
   tests/golden_runner_test.cpp
+  tests/http_types_test.cpp
+  tests/openrouter_errors_test.cpp
   tests/provider_test.cpp
   tests/serde_json_reader_test.cpp
   tests/stream_clean_test.cpp
   tests/ops/byte_bpe_ops.cpp
+  tests/ops/dep_http_ops.cpp
   tests/ops/dep_serde_json_ops.cpp
   tests/ops/dep_url_ops.cpp
+  tests/ops/error_ops.cpp
+  tests/ops/failure_ops.cpp
   tests/ops/harness_ops.cpp
+  tests/ops/openrouter_errors_ops.cpp
   tests/ops/openrouter_text_ops.cpp
   tests/ops/provider_ops.cpp
   tests/ops/stream_clean_ops.cpp
   tests/support/fake_provider.cpp
   tests/support/golden_json.cpp
-  tests/support/golden_runner.cpp)
+  tests/support/golden_runner.cpp
+  tests/support/llm_error_recipe.cpp)
 # The tests of a module that call its private items include `src/<m>_internal.hpp`; the test
 # support code is included as `support/<name>.hpp`.
 target_include_directories(eros_llm_tests PRIVATE src tests)

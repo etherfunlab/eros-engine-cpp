@@ -982,6 +982,11 @@ bool JsonReader::read_null() {
   return true;
 }
 
+std::optional<char> JsonReader::peek_value() {
+  consume_colon();
+  return parse_whitespace();
+}
+
 core::Value JsonReader::read_value() {
   consume_colon();
   const auto c = parse_whitespace();

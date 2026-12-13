@@ -416,6 +416,25 @@ TEST_CASE("serde_json_reader::from_slice refuses invalid UTF-8 in decoded string
   REQUIRE(probe_slice_error("{\"count\":1,\"note\":\"中\"} ").empty());
 }
 
+TEST_CASE("serde_json_reader::peek_value looks at the next value and reads nothing") {
+  detail::JsonReader reader(R"(  ["a"] )");
+  REQUIRE(reader.peek_value() == '[');
+  REQUIRE(reader.peek_value() == '[');
+  reader.begin_array("a sequence");
+  REQUIRE(reader.next_element());
+  REQUIRE(reader.peek_value() == '"');
+  REQUIRE(reader.read_string() == "a");
+  REQUIRE(!reader.next_element());
+  reader.end();
+  detail::JsonReader blank("  ");
+  REQUIRE(blank.peek_value() == std::nullopt);
+  detail::JsonReader object(R"({"k": null})");
+  object.begin_object("a map");
+  REQUIRE(object.next_key() == "k");
+  REQUIRE(object.peek_value() == 'n');
+  REQUIRE(object.read_null());
+}
+
 TEST_CASE("serde_json_reader::an error without a position is its message alone") {
   REQUIRE(to_string(DecodeError{.message = "boom", .line = 0, .column = 0}) == "boom");
   REQUIRE(to_string(DecodeError{.message = "boom", .line = 2, .column = 0}) ==

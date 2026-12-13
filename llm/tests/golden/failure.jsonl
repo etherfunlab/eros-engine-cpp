@@ -1,0 +1,184 @@
+{"id":"failure.is_upstream_status.0","ok":false}
+{"id":"failure.is_retryable_status.0","ok":false}
+{"id":"failure.is_upstream_status.199","ok":false}
+{"id":"failure.is_retryable_status.199","ok":false}
+{"id":"failure.is_upstream_status.399","ok":false}
+{"id":"failure.is_retryable_status.399","ok":false}
+{"id":"failure.is_upstream_status.400","ok":false}
+{"id":"failure.is_retryable_status.400","ok":false}
+{"id":"failure.is_upstream_status.402","ok":false}
+{"id":"failure.is_retryable_status.402","ok":false}
+{"id":"failure.is_upstream_status.403","ok":false}
+{"id":"failure.is_retryable_status.403","ok":false}
+{"id":"failure.is_upstream_status.407","ok":false}
+{"id":"failure.is_retryable_status.407","ok":false}
+{"id":"failure.is_upstream_status.408","ok":false}
+{"id":"failure.is_retryable_status.408","ok":true}
+{"id":"failure.is_upstream_status.418","ok":false}
+{"id":"failure.is_retryable_status.418","ok":false}
+{"id":"failure.is_upstream_status.428","ok":false}
+{"id":"failure.is_retryable_status.428","ok":false}
+{"id":"failure.is_upstream_status.429","ok":false}
+{"id":"failure.is_retryable_status.429","ok":true}
+{"id":"failure.is_upstream_status.451","ok":false}
+{"id":"failure.is_retryable_status.451","ok":false}
+{"id":"failure.is_upstream_status.499","ok":false}
+{"id":"failure.is_retryable_status.499","ok":false}
+{"id":"failure.is_upstream_status.500","ok":true}
+{"id":"failure.is_retryable_status.500","ok":true}
+{"id":"failure.is_upstream_status.502","ok":true}
+{"id":"failure.is_retryable_status.502","ok":true}
+{"id":"failure.is_upstream_status.503","ok":true}
+{"id":"failure.is_retryable_status.503","ok":true}
+{"id":"failure.is_upstream_status.529","ok":true}
+{"id":"failure.is_retryable_status.529","ok":true}
+{"id":"failure.is_upstream_status.570","ok":true}
+{"id":"failure.is_retryable_status.570","ok":true}
+{"id":"failure.is_upstream_status.599","ok":true}
+{"id":"failure.is_retryable_status.599","ok":true}
+{"id":"failure.is_upstream_status.600","ok":false}
+{"id":"failure.is_retryable_status.600","ok":false}
+{"id":"failure.is_upstream_status.65535","ok":false}
+{"id":"failure.is_retryable_status.65535","ok":false}
+{"id":"failure.response_status_for.upstream_529_verbatim","ok":529}
+{"id":"failure.response_status_for.upstream_100_becomes_502","ok":502}
+{"id":"failure.response_status_for.upstream_200_becomes_502","ok":502}
+{"id":"failure.response_status_for.upstream_204_becomes_502","ok":502}
+{"id":"failure.response_status_for.upstream_302_becomes_502","ok":502}
+{"id":"failure.response_status_for.upstream_399_becomes_502","ok":502}
+{"id":"failure.response_status_for.upstream_400_passes_through","ok":400}
+{"id":"failure.response_status_for.upstream_418_passes_through","ok":418}
+{"id":"failure.response_status_for.upstream_429_passes_through","ok":429}
+{"id":"failure.response_status_for.upstream_529_passes_through","ok":529}
+{"id":"failure.response_status_for.upstream_599_passes_through","ok":599}
+{"id":"failure.response_status_for.upstream_0_boundary","ok":502}
+{"id":"failure.response_status_for.upstream_199_boundary","ok":502}
+{"id":"failure.response_status_for.upstream_407_boundary","ok":407}
+{"id":"failure.response_status_for.upstream_408_boundary","ok":408}
+{"id":"failure.response_status_for.upstream_428_boundary","ok":428}
+{"id":"failure.response_status_for.upstream_499_boundary","ok":499}
+{"id":"failure.response_status_for.upstream_500_boundary","ok":500}
+{"id":"failure.response_status_for.upstream_600_boundary","ok":600}
+{"id":"failure.response_status_for.upstream_65535_boundary","ok":65535}
+{"id":"failure.response_status_for.gateway_open_timeout","ok":504}
+{"id":"failure.response_status_for.gateway_total_timeout","ok":504}
+{"id":"failure.response_status_for.gateway_idle_timeout","ok":504}
+{"id":"failure.response_status_for.gateway_transport","ok":502}
+{"id":"failure.response_status_for.gateway_decode","ok":502}
+{"id":"failure.response_status_for.gateway_config","ok":502}
+{"id":"failure.response_status_for.gateway_chain_exhausted","ok":502}
+{"id":"failure.GatewayKind.open_timeout","ok":"open_timeout"}
+{"id":"failure.GatewayKind.total_timeout","ok":"total_timeout"}
+{"id":"failure.GatewayKind.idle_timeout","ok":"idle_timeout"}
+{"id":"failure.GatewayKind.transport","ok":"transport"}
+{"id":"failure.GatewayKind.decode","ok":"decode"}
+{"id":"failure.GatewayKind.config","ok":"config"}
+{"id":"failure.GatewayKind.chain_exhausted","ok":"chain_exhausted"}
+{"id":"failure.GatewayKind.unit_in_a_map","ok":"transport"}
+{"error":{"kind":"Serde"},"id":"failure.GatewayKind.unit_in_a_map_with_a_value"}
+{"error":{"kind":"Serde"},"id":"failure.GatewayKind.unit_in_an_empty_map"}
+{"error":{"kind":"Serde"},"id":"failure.GatewayKind.camel_case_is_refused"}
+{"error":{"kind":"Serde"},"id":"failure.GatewayKind.unknown"}
+{"error":{"kind":"Serde"},"id":"failure.GatewayKind.empty_string"}
+{"error":{"kind":"Serde"},"id":"failure.GatewayKind.number"}
+{"error":{"kind":"Serde"},"id":"failure.GatewayKind.null"}
+{"error":{"kind":"Serde"},"id":"failure.GatewayKind.array"}
+{"error":{"kind":"Serde"},"id":"failure.GatewayKind.two_keys"}
+{"id":"failure.UpstreamAttempt.every_field","ok":{"error_type":"overloaded","http_status":529,"message":"code=529: Overloaded","model":"x-ai/grok-4.20","provider_code":"529","retry_after_s":30,"task":"chat_companion","upstream_provider_code":"anthropic:overloaded_error"}}
+{"id":"failure.UpstreamAttempt.optional_fields_are_omitted_not_nulled","ok":{"http_status":502,"message":"boom","model":"m","task":"pde_decision"}}
+{"id":"failure.UpstreamAttempt.nulls_read_as_absent","ok":{"http_status":502,"message":"boom","model":"m","task":"chat_companion"}}
+{"id":"failure.UpstreamAttempt.unknown_fields_are_ignored","ok":{"http_status":502,"message":"boom","model":"m","task":"chat_companion"}}
+{"error":{"kind":"Serde"},"id":"failure.UpstreamAttempt.missing_task"}
+{"error":{"kind":"Serde"},"id":"failure.UpstreamAttempt.missing_message"}
+{"error":{"kind":"Serde"},"id":"failure.UpstreamAttempt.missing_http_status"}
+{"id":"failure.UpstreamAttempt.http_status_u16_max","ok":{"http_status":65535,"message":"x","model":"m","task":"chat_companion"}}
+{"error":{"kind":"Serde"},"id":"failure.UpstreamAttempt.http_status_beyond_u16"}
+{"error":{"kind":"Serde"},"id":"failure.UpstreamAttempt.http_status_negative"}
+{"error":{"kind":"Serde"},"id":"failure.UpstreamAttempt.http_status_float"}
+{"error":{"kind":"Serde"},"id":"failure.UpstreamAttempt.http_status_string"}
+{"id":"failure.UpstreamAttempt.retry_after_u32_max","ok":{"http_status":429,"message":"x","model":"m","retry_after_s":4294967295,"task":"chat_companion"}}
+{"error":{"kind":"Serde"},"id":"failure.UpstreamAttempt.retry_after_beyond_u32"}
+{"error":{"kind":"Serde"},"id":"failure.UpstreamAttempt.provider_code_a_number"}
+{"id":"failure.UpstreamAttempt.message_cjk","ok":{"http_status":503,"message":"额度不足，请充值","model":"m","task":"chat_companion"}}
+{"id":"failure.UpstreamAttempt.positional_array","ok":{"error_type":"et","http_status":429,"message":"msg","model":"m","provider_code":"pc","retry_after_s":30,"task":"t","upstream_provider_code":"upc"}}
+{"id":"failure.UpstreamAttempt.positional_array_with_nulls","ok":{"http_status":429,"message":"msg","model":"m","task":"t"}}
+{"error":{"kind":"Serde"},"id":"failure.UpstreamAttempt.positional_array_too_short"}
+{"error":{"kind":"Serde"},"id":"failure.UpstreamAttempt.positional_array_too_long"}
+{"error":{"kind":"Serde"},"id":"failure.UpstreamAttempt.null"}
+{"error":{"kind":"Serde"},"id":"failure.UpstreamAttempt.string"}
+{"id":"failure.GatewayError.with_model","ok":{"kind":"transport","message":"reset","model":"m","task":"chat_companion"}}
+{"id":"failure.GatewayError.model_absent_is_omitted","ok":{"kind":"chain_exhausted","message":"all candidates failed","task":"chat_companion"}}
+{"id":"failure.GatewayError.model_null","ok":{"kind":"chain_exhausted","message":"all candidates failed","task":"chat_companion"}}
+{"error":{"kind":"Serde"},"id":"failure.GatewayError.unknown_kind"}
+{"id":"failure.GatewayError.kind_in_a_map","ok":{"kind":"decode","message":"x","task":"t"}}
+{"error":{"kind":"Serde"},"id":"failure.GatewayError.kind_in_an_empty_map"}
+{"error":{"kind":"Serde"},"id":"failure.GatewayError.missing_kind"}
+{"error":{"kind":"Serde"},"id":"failure.GatewayError.missing_task"}
+{"error":{"kind":"Serde"},"id":"failure.GatewayError.missing_message"}
+{"error":{"kind":"Serde"},"id":"failure.GatewayError.model_a_number"}
+{"id":"failure.GatewayError.unknown_fields_are_ignored","ok":{"kind":"config","message":"x","task":"t"}}
+{"id":"failure.GatewayError.positional_array","ok":{"kind":"idle_timeout","message":"msg","model":"m","task":"t"}}
+{"id":"failure.GatewayError.positional_array_with_a_null_model","ok":{"kind":"config","message":"msg","task":"t"}}
+{"error":{"kind":"Serde"},"id":"failure.GatewayError.positional_array_too_short"}
+{"error":{"kind":"Serde"},"id":"failure.GatewayError.positional_array_too_long"}
+{"id":"failure.AttemptFailure.upstream_displays_its_message","ok":{"display":"code=529: Overloaded","failure":{"http_status":529,"message":"code=529: Overloaded","model":"x-ai/grok-4.20","task":"chat_companion"},"response_status":529}}
+{"id":"failure.AttemptFailure.upstream_every_field","ok":{"display":"code=529: Overloaded","failure":{"error_type":"overloaded","http_status":529,"message":"code=529: Overloaded","model":"x-ai/grok-4.20","provider_code":"529","retry_after_s":30,"task":"chat_companion","upstream_provider_code":"anthropic:overloaded_error"},"response_status":529}}
+{"id":"failure.AttemptFailure.gateway","ok":{"display":"timed out","failure":{"kind":"open_timeout","message":"timed out","model":"m","task":"chat_companion"},"response_status":504}}
+{"id":"failure.AttemptFailure.gateway_without_a_model","ok":{"display":"all failed","failure":{"kind":"chain_exhausted","message":"all failed","task":"chat_companion"},"response_status":502}}
+{"id":"failure.AttemptFailure.upstream_wins_over_gateway","ok":{"display":"both","failure":{"http_status":500,"message":"both","model":"m","task":"t"},"response_status":500}}
+{"id":"failure.AttemptFailure.gateway_when_http_status_is_wrong","ok":{"display":"mixed","failure":{"kind":"transport","message":"mixed","model":"m","task":"t"},"response_status":502}}
+{"id":"failure.AttemptFailure.gateway_when_http_status_is_out_of_range","ok":{"display":"mixed","failure":{"kind":"decode","message":"mixed","model":"m","task":"t"},"response_status":502}}
+{"error":{"kind":"Serde"},"id":"failure.AttemptFailure.neither_when_the_kind_is_unknown"}
+{"error":{"kind":"Serde"},"id":"failure.AttemptFailure.gateway_kind_in_an_empty_map"}
+{"id":"failure.AttemptFailure.gateway_kind_in_a_map","ok":{"display":"x","failure":{"kind":"transport","message":"x","task":"t"},"response_status":502}}
+{"id":"failure.AttemptFailure.upstream_positional","ok":{"display":"msg","failure":{"http_status":502,"message":"msg","model":"m","task":"t"},"response_status":502}}
+{"id":"failure.AttemptFailure.gateway_positional","ok":{"display":"msg","failure":{"kind":"transport","message":"msg","model":"m","task":"t"},"response_status":502}}
+{"error":{"kind":"Serde"},"id":"failure.AttemptFailure.positional_of_two_strings"}
+{"error":{"kind":"Serde"},"id":"failure.AttemptFailure.empty_object"}
+{"error":{"kind":"Serde"},"id":"failure.AttemptFailure.null"}
+{"error":{"kind":"Serde"},"id":"failure.AttemptFailure.string"}
+{"error":{"kind":"Serde"},"id":"failure.AttemptFailure.number"}
+{"error":{"kind":"Serde"},"id":"failure.AttemptFailure.message_only"}
+{"id":"failure.AttemptFailure.upstream_with_unknown_fields","ok":{"display":"boom","failure":{"http_status":502,"message":"boom","model":"m","task":"chat_companion"},"response_status":502}}
+{"id":"failure.AttemptFailure::from_llm_error.status_becomes_an_upstream_attempt_with_every_field","ok":{"error_type":"overloaded","http_status":529,"message":"code=529: Overloaded","model":"x-ai/grok-4.20","provider_code":"529","retry_after_s":30,"task":"chat_companion","upstream_provider_code":"anthropic:overloaded_error"}}
+{"id":"failure.AttemptFailure::from_llm_error.status_without_retry_after_or_codes","ok":{"http_status":402,"message":"code=402: no credits","model":"x-ai/grok-4.20","task":"chat_companion"}}
+{"id":"failure.AttemptFailure::from_llm_error.status_cjk_message_and_model_slug","ok":{"http_status":503,"message":"额度不足","model":"vendor/m@venice","provider_code":"503","retry_after_s":7,"task":"pde_decision"}}
+{"id":"failure.AttemptFailure::from_llm_error.status_200","ok":{"http_status":200,"message":"odd","model":"x-ai/grok-4.20","task":"chat_companion"}}
+{"id":"failure.AttemptFailure::from_llm_error.status_600","ok":{"http_status":600,"message":"odd","model":"x-ai/grok-4.20","task":"chat_companion"}}
+{"id":"failure.AttemptFailure::from_llm_error.provider_is_upstream_at_http_200","ok":{"http_status":200,"message":"code=\"upstream_error\": provider blew up","model":"m","provider_code":"\"upstream_error\"","task":"chat_companion"}}
+{"id":"failure.AttemptFailure::from_llm_error.provider_keeps_every_code","ok":{"error_type":"overloaded","http_status":200,"message":"mid-stream error: code=529: Overloaded","model":"x-ai/grok-4.20","provider_code":"529","task":"chat_companion","upstream_provider_code":"p"}}
+{"id":"failure.AttemptFailure::from_llm_error.stream_is_transport","ok":{"kind":"transport","message":"openrouter stream transport error: connection reset by peer","model":"m","task":"chat_companion"}}
+{"id":"failure.AttemptFailure::from_llm_error.stream_with_the_idle_marker_is_idle_timeout","ok":{"kind":"idle_timeout","message":"openrouter stream transport error: openrouter stream idle timeout after 30s","model":"m","task":"chat_companion"}}
+{"id":"failure.AttemptFailure::from_llm_error.stream_with_the_idle_marker_wrapped","ok":{"kind":"idle_timeout","message":"openrouter stream transport error: Transport error: openrouter stream idle timeout: no bytes for 45s","model":"x-ai/grok-4.20","task":"chat_companion"}}
+{"id":"failure.AttemptFailure::from_llm_error.stream_with_the_marker_cut_short_is_transport","ok":{"kind":"transport","message":"openrouter stream transport error: openrouter stream idle","model":"x-ai/grok-4.20","task":"chat_companion"}}
+{"id":"failure.AttemptFailure::from_llm_error.stream_with_the_marker_in_another_case_is_transport","ok":{"kind":"transport","message":"openrouter stream transport error: OpenRouter stream idle timeout","model":"x-ai/grok-4.20","task":"chat_companion"}}
+{"id":"failure.AttemptFailure::from_llm_error.stream_empty_is_transport","ok":{"kind":"transport","message":"openrouter stream transport error: ","model":"x-ai/grok-4.20","task":"chat_companion"}}
+{"id":"failure.AttemptFailure::from_llm_error.stream_parse_records_no_provider_payload","ok":{"kind":"decode","message":"openrouter stream parse error: undecodable delta envelope","model":"m","task":"chat_companion"}}
+{"id":"failure.AttemptFailure::from_llm_error.config_is_config","ok":{"kind":"config","message":"config error: no models configured","model":"m","task":"chat_companion"}}
+{"id":"failure.AttemptFailure::from_llm_error.toml_decode_is_config","ok":{"kind":"config","model":"x-ai/grok-4.20","task":"chat_companion"}}
+{"id":"failure.AttemptFailure::from_llm_error.io_is_config","ok":{"kind":"config","message":"io error: No such file","model":"x-ai/grok-4.20","task":"chat_companion"}}
+{"id":"failure.AttemptFailure::from_llm_error.decode_is_decode","ok":{"kind":"decode","message":"response decode error: expected value at line 1 column 1","model":"x-ai/grok-4.20","task":"chat_companion"}}
+{"id":"failure.AttemptFailure::from_llm_error.decode_at_a_position_is_decode","ok":{"kind":"decode","message":"response decode error: invalid type: map, expected u32 at line 1 column 0","model":"x-ai/grok-4.20","task":"chat_companion"}}
+{"id":"failure.AttemptFailure::from_llm_error.http_request_is_transport","ok":{"kind":"transport","message":"http transport error: error sending request for url ({{dead}}/api/v1/chat/completions)","model":"x-ai/grok-4.20","task":"chat_companion"}}
+{"id":"failure.AttemptFailure::from_llm_error.http_builder_is_transport","ok":{"kind":"transport","message":"http transport error: builder error","model":"x-ai/grok-4.20","task":"chat_companion"}}
+{"id":"failure.AttemptFailure::from_llm_error.http_decode_is_transport","ok":{"kind":"transport","message":"http transport error: error decoding response body","model":"x-ai/grok-4.20","task":"chat_companion"}}
+{"id":"failure.AttemptFailure::from_llm_error.garbled_classifies_as_a_decode_gateway_error","ok":{"kind":"decode","message":"openrouter: model m returned byte-BPE garbled output","model":"m","task":"chat_companion"}}
+{"id":"failure.AttemptFailure::from_llm_error.garbled_with_a_finish_reason","ok":{"kind":"decode","message":"openrouter: model m returned byte-BPE garbled output","model":"x-ai/grok-4.20","task":"chat_companion"}}
+{"id":"failure.AttemptFailure::from_llm_error.chain_is_its_last_failure","ok":{"http_status":529,"message":"code=529: Overloaded","model":"b/m","task":"chat_companion"}}
+{"id":"failure.AttemptFailure::from_llm_error.chain_of_a_gateway_failure_last","ok":{"kind":"open_timeout","message":"late","model":"b/m","task":"chat_companion"}}
+{"id":"failure.AttemptFailure::from_llm_error.chain_of_one","ok":{"kind":"config","message":"empty slug","task":"chat_companion"}}
+{"id":"failure.AttemptFailure::from_llm_error.chain_empty_is_chain_exhausted","ok":{"kind":"chain_exhausted","message":"openrouter: all 0 candidates failed; last: (none)","model":"m","task":"chat_companion"}}
+{"id":"failure.AttemptFailure::from_llm_error.empty_task_and_model","ok":{"kind":"transport","message":"openrouter stream transport error: x","model":"","task":""}}
+{"id":"failure.AttemptFailure::should_record.garbled_is_not_recorded","ok":false}
+{"id":"failure.AttemptFailure::should_record.garbled_with_a_finish_reason_is_not_recorded","ok":false}
+{"id":"failure.AttemptFailure::should_record.stream","ok":true}
+{"id":"failure.AttemptFailure::should_record.stream_parse","ok":true}
+{"id":"failure.AttemptFailure::should_record.config","ok":true}
+{"id":"failure.AttemptFailure::should_record.provider_default_body","ok":true}
+{"id":"failure.AttemptFailure::should_record.status_default_body","ok":true}
+{"id":"failure.AttemptFailure::should_record.chain_empty","ok":true}
+{"id":"failure.AttemptFailure::should_record.chain_of_two","ok":true}
+{"id":"failure.AttemptFailure::should_record.decode","ok":true}
+{"id":"failure.AttemptFailure::should_record.toml_decode","ok":true}
+{"id":"failure.AttemptFailure::should_record.io","ok":true}
+{"id":"failure.AttemptFailure::should_record.http_request","ok":true}

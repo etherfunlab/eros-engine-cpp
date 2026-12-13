@@ -84,6 +84,10 @@ public:
   void skip_value();
   // `Option<T>`: true (and the `null` consumed) for none; false leaves a value for the read of T.
   bool read_null();
+  // The first character of the next value, with white space skipped and nothing read; nothing at
+  // the end of the text. For a type that serde reads as an untagged enum: which variant can take a
+  // value depends on how it starts.
+  std::optional<char> peek_value();
 
   // A map (`{` only) or a sequence (`[` only); `expected` names the type for `invalid type`
   // (`"a map"`, `"a sequence"`).

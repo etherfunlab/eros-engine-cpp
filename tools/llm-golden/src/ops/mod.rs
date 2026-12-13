@@ -2,9 +2,13 @@
 //! The ops: each runs one upstream item (or a harness check) on a case's input.
 
 mod byte_bpe;
+mod dep_http;
 mod dep_serde_json;
 mod dep_url;
+mod error;
+mod failure;
 mod harness;
+mod openrouter_errors;
 mod openrouter_text;
 #[cfg(test)]
 mod probe;
@@ -26,6 +30,10 @@ pub fn dispatch(op: &str, case: &Case, ctx: &mut Ctx) -> Option<Outcome> {
         .or_else(|| byte_bpe::run(op, case, ctx))
         .or_else(|| stream_clean::run(op, case, ctx))
         .or_else(|| openrouter_text::run(op, case, ctx))
+        .or_else(|| dep_http::run(op, case, ctx))
+        .or_else(|| openrouter_errors::run(op, case, ctx))
+        .or_else(|| error::run(op, case, ctx))
+        .or_else(|| failure::run(op, case, ctx))
 }
 
 /// The input of `case` as the string an op takes.

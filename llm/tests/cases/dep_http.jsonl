@@ -1,0 +1,107 @@
+{"id":"dep_http.header_name.lower","op":"dep.http.header_name","input":"content-type"}
+{"id":"dep_http.header_name.mixed_case","op":"dep.http.header_name","input":"Content-Type"}
+{"id":"dep_http.header_name.upper_case","op":"dep.http.header_name","input":"X-API-KEY"}
+{"id":"dep_http.header_name.standard_upper","op":"dep.http.header_name","input":"RETRY-AFTER"}
+{"id":"dep_http.header_name.underscore","op":"dep.http.header_name","input":"x_api_key"}
+{"id":"dep_http.header_name.digit_first","op":"dep.http.header_name","input":"1-2"}
+{"id":"dep_http.header_name.single_letter","op":"dep.http.header_name","input":"a"}
+{"id":"dep_http.header_name.empty","op":"dep.http.header_name","input":""}
+{"id":"dep_http.header_name.leading_space","op":"dep.http.header_name","input":" a"}
+{"id":"dep_http.header_name.inner_space","op":"dep.http.header_name","input":"a b"}
+{"id":"dep_http.header_name.trailing_space","op":"dep.http.header_name","input":"a "}
+{"id":"dep_http.header_name.colon","op":"dep.http.header_name","input":"a:b"}
+{"id":"dep_http.header_name.slash","op":"dep.http.header_name","input":"a/b"}
+{"id":"dep_http.header_name.quote","op":"dep.http.header_name","input":"a\"b"}
+{"id":"dep_http.header_name.parens","op":"dep.http.header_name","input":"(a)"}
+{"id":"dep_http.header_name.comma","op":"dep.http.header_name","input":"a,b"}
+{"id":"dep_http.header_name.semicolon","op":"dep.http.header_name","input":"a;b"}
+{"id":"dep_http.header_name.equals","op":"dep.http.header_name","input":"a=b"}
+{"id":"dep_http.header_name.at","op":"dep.http.header_name","input":"a@b"}
+{"id":"dep_http.header_name.question","op":"dep.http.header_name","input":"a?b"}
+{"id":"dep_http.header_name.backslash","op":"dep.http.header_name","input":"a\\b"}
+{"id":"dep_http.header_name.braces","op":"dep.http.header_name","input":"a{b}"}
+{"id":"dep_http.header_name.brackets","op":"dep.http.header_name","input":"[a]"}
+{"id":"dep_http.header_name.angle","op":"dep.http.header_name","input":"<a>"}
+{"id":"dep_http.header_name.all_specials","op":"dep.http.header_name","input":"!#$%&'*+-.^_`|~"}
+{"id":"dep_http.header_name.del","op":"dep.http.header_name","input":[97,127]}
+{"id":"dep_http.header_name.control","op":"dep.http.header_name","input":[97,1]}
+{"id":"dep_http.header_name.tab","op":"dep.http.header_name","input":"a\tb"}
+{"id":"dep_http.header_name.newline","op":"dep.http.header_name","input":"a\nb"}
+{"id":"dep_http.header_name.nul","op":"dep.http.header_name","input":[0]}
+{"id":"dep_http.header_name.nul_inside","op":"dep.http.header_name","input":[97,0,98]}
+{"id":"dep_http.header_name.latin_non_ascii","op":"dep.http.header_name","input":"é"}
+{"id":"dep_http.header_name.cjk","op":"dep.http.header_name","input":"头"}
+{"id":"dep_http.header_name.high_byte","op":"dep.http.header_name","input":[97,128]}
+{"id":"dep_http.header_name.byte_255","op":"dep.http.header_name","input":[255]}
+{"id":"dep_http.header_name.length_64","op":"dep.http.header_name","input":{"repeat":"a","count":64}}
+{"id":"dep_http.header_name.length_65","op":"dep.http.header_name","input":{"repeat":"a","count":65}}
+{"id":"dep_http.header_name.length_65_upper","op":"dep.http.header_name","input":{"repeat":"A","count":65}}
+{"id":"dep_http.header_name.length_65_space_tail","op":"dep.http.header_name","input":[97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,32]}
+{"id":"dep_http.header_name.length_65_non_ascii_tail","op":"dep.http.header_name","input":[97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,97,195,169]}
+{"id":"dep_http.header_name.length_65535","op":"dep.http.header_name","input":{"repeat":"a","count":65535}}
+{"id":"dep_http.header_name.length_65536","op":"dep.http.header_name","input":{"repeat":"a","count":65536}}
+{"id":"dep_http.header_name_table","op":"dep.http.header_name_table","input":null}
+{"id":"dep_http.header_value.empty","op":"dep.http.header_value","input":""}
+{"id":"dep_http.header_value.plain","op":"dep.http.header_value","input":"text/plain; charset=utf-8"}
+{"id":"dep_http.header_value.bearer","op":"dep.http.header_value","input":"Bearer sk-or-v1-abc"}
+{"id":"dep_http.header_value.leading_space","op":"dep.http.header_value","input":" 30"}
+{"id":"dep_http.header_value.trailing_space","op":"dep.http.header_value","input":"30 "}
+{"id":"dep_http.header_value.tab_inside","op":"dep.http.header_value","input":"a\tb"}
+{"id":"dep_http.header_value.tab_first","op":"dep.http.header_value","input":"\t30"}
+{"id":"dep_http.header_value.newline","op":"dep.http.header_value","input":"a\nb"}
+{"id":"dep_http.header_value.carriage_return","op":"dep.http.header_value","input":"a\rb"}
+{"id":"dep_http.header_value.nul","op":"dep.http.header_value","input":[0]}
+{"id":"dep_http.header_value.control_31","op":"dep.http.header_value","input":[31]}
+{"id":"dep_http.header_value.space_32","op":"dep.http.header_value","input":[32]}
+{"id":"dep_http.header_value.tilde","op":"dep.http.header_value","input":"~"}
+{"id":"dep_http.header_value.del","op":"dep.http.header_value","input":[127]}
+{"id":"dep_http.header_value.byte_128","op":"dep.http.header_value","input":[128]}
+{"id":"dep_http.header_value.byte_255","op":"dep.http.header_value","input":[255]}
+{"id":"dep_http.header_value.latin_non_ascii","op":"dep.http.header_value","input":"é"}
+{"id":"dep_http.header_value.cjk","op":"dep.http.header_value","input":"日本語"}
+{"id":"dep_http.header_value.invalid_utf8","op":"dep.http.header_value","input":[195,40]}
+{"id":"dep_http.header_value.long","op":"dep.http.header_value","input":{"repeat":"a","count":100000}}
+{"id":"dep_http.header_value_table","op":"dep.http.header_value_table","input":null}
+{"id":"dep_http.header_map.empty","op":"dep.http.header_map","input":{"steps":[]}}
+{"id":"dep_http.header_map.insert_keeps_order","op":"dep.http.header_map","input":{"steps":[["insert","B","1"],["insert","A","2"],["insert","c","3"]]}}
+{"id":"dep_http.header_map.insert_replaces_in_place","op":"dep.http.header_map","input":{"steps":[["insert","a","1"],["insert","b","2"],["insert","A","3"]]}}
+{"id":"dep_http.header_map.append_groups_by_name","op":"dep.http.header_map","input":{"steps":[["append","a","1"],["append","b","2"],["append","a","3"],["append","B","4"],["get","a"],["get","b"]]}}
+{"id":"dep_http.header_map.insert_drops_the_extras","op":"dep.http.header_map","input":{"steps":[["append","a","1"],["append","a","2"],["insert","a","3"],["append","a","4"],["get","a"]]}}
+{"id":"dep_http.header_map.get_ignores_case","op":"dep.http.header_map","input":{"steps":[["insert","Content-Type","x"],["get","content-type"],["get","CONTENT-TYPE"],["get","accept"],["get","bad name"]]}}
+{"id":"dep_http.header_map.get_returns_the_first","op":"dep.http.header_map","input":{"steps":[["append","Retry-After","30"],["append","retry-after","60"],["get","Retry-After"]]}}
+{"id":"dep_http.header_map.standard_and_custom_names","op":"dep.http.header_map","input":{"steps":[["append","Authorization","Bearer k"],["append","X-Title","t"],["append","HTTP-Referer","r"],["append","authorization","second"]]}}
+{"id":"dep_http.header_map.non_ascii_value","op":"dep.http.header_map","input":{"steps":[["insert","x-name","é 日本語"],["get","x-name"]]}}
+{"id":"dep_http.header_map.empty_value","op":"dep.http.header_map","input":{"steps":[["insert","x-empty",""],["get","x-empty"]]}}
+{"id":"dep_http.status_display.0","op":"dep.http.status_display","input":0}
+{"id":"dep_http.status_display.99","op":"dep.http.status_display","input":99}
+{"id":"dep_http.status_display.100","op":"dep.http.status_display","input":100}
+{"id":"dep_http.status_display.101","op":"dep.http.status_display","input":101}
+{"id":"dep_http.status_display.102","op":"dep.http.status_display","input":102}
+{"id":"dep_http.status_display.103","op":"dep.http.status_display","input":103}
+{"id":"dep_http.status_display.200","op":"dep.http.status_display","input":200}
+{"id":"dep_http.status_display.204","op":"dep.http.status_display","input":204}
+{"id":"dep_http.status_display.226","op":"dep.http.status_display","input":226}
+{"id":"dep_http.status_display.301","op":"dep.http.status_display","input":301}
+{"id":"dep_http.status_display.305","op":"dep.http.status_display","input":305}
+{"id":"dep_http.status_display.306","op":"dep.http.status_display","input":306}
+{"id":"dep_http.status_display.400","op":"dep.http.status_display","input":400}
+{"id":"dep_http.status_display.402","op":"dep.http.status_display","input":402}
+{"id":"dep_http.status_display.404","op":"dep.http.status_display","input":404}
+{"id":"dep_http.status_display.408","op":"dep.http.status_display","input":408}
+{"id":"dep_http.status_display.418","op":"dep.http.status_display","input":418}
+{"id":"dep_http.status_display.429","op":"dep.http.status_display","input":429}
+{"id":"dep_http.status_display.451","op":"dep.http.status_display","input":451}
+{"id":"dep_http.status_display.500","op":"dep.http.status_display","input":500}
+{"id":"dep_http.status_display.502","op":"dep.http.status_display","input":502}
+{"id":"dep_http.status_display.503","op":"dep.http.status_display","input":503}
+{"id":"dep_http.status_display.504","op":"dep.http.status_display","input":504}
+{"id":"dep_http.status_display.511","op":"dep.http.status_display","input":511}
+{"id":"dep_http.status_display.512","op":"dep.http.status_display","input":512}
+{"id":"dep_http.status_display.529","op":"dep.http.status_display","input":529}
+{"id":"dep_http.status_display.570","op":"dep.http.status_display","input":570}
+{"id":"dep_http.status_display.599","op":"dep.http.status_display","input":599}
+{"id":"dep_http.status_display.600","op":"dep.http.status_display","input":600}
+{"id":"dep_http.status_display.999","op":"dep.http.status_display","input":999}
+{"id":"dep_http.status_display.1000","op":"dep.http.status_display","input":1000}
+{"id":"dep_http.status_display.65535","op":"dep.http.status_display","input":65535}
+{"id":"dep_http.status_table","op":"dep.http.status_table","input":null}

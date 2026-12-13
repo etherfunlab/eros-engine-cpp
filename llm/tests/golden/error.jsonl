@@ -1,0 +1,44 @@
+{"error":{"kind":"Status","text":"non-success status 529 <unknown status code>: code=529: Overloaded"},"id":"error.LlmError.status_529_with_every_part"}
+{"error":{"kind":"Status","text":"non-success status 429 Too Many Requests: code=429: slow down"},"id":"error.LlmError.status_429_without_retry_after"}
+{"error":{"kind":"Status","text":"non-success status 402 Payment Required: code=402: no credits"},"id":"error.LlmError.status_402_no_credits"}
+{"error":{"kind":"Status","text":"non-success status 404 Not Found: "},"id":"error.LlmError.status_404_empty_body"}
+{"error":{"kind":"Status","text":"non-success status 570 <unknown status code>: code=570: odd"},"id":"error.LlmError.status_570_unknown"}
+{"error":{"kind":"Status","text":"non-success status 600 <unknown status code>: beyond the classes"},"id":"error.LlmError.status_600_unknown"}
+{"error":{"kind":"Status","text":"non-success status 100 Continue: continue"},"id":"error.LlmError.status_100_informational"}
+{"error":{"kind":"Status","text":"non-success status 200 OK: a success that is an error"},"id":"error.LlmError.status_200_with_a_body"}
+{"error":{"kind":"Status","text":"non-success status 418 I'm a teapot: short and stout"},"id":"error.LlmError.status_418_teapot"}
+{"error":{"kind":"Status","text":"non-success status 503 Service Unavailable: 额度不足，请充值"},"id":"error.LlmError.status_cjk_message"}
+{"error":{"kind":"Status","text":"non-success status 503 Service Unavailable: m"},"id":"error.LlmError.status_retry_after_zero"}
+{"error":{"kind":"Provider","text":"provider error: openrouter 200 error body: code=400: bad request"},"id":"error.LlmError.provider_error_envelope"}
+{"error":{"kind":"Provider","text":"provider error: "},"id":"error.LlmError.provider_empty"}
+{"error":{"kind":"Provider","text":"provider error: mid-stream error: code=529: Overloaded"},"id":"error.LlmError.provider_mid_stream"}
+{"error":{"kind":"Decode","text":"response decode error: EOF while parsing a value at line 1 column 0"},"id":"error.LlmError.decode_eof"}
+{"error":{"kind":"Decode","text":"response decode error: expected value at line 1 column 1"},"id":"error.LlmError.decode_not_a_value"}
+{"error":{"kind":"Decode","text":"response decode error: invalid type: map, expected u32 at line 1 column 0"},"id":"error.LlmError.decode_map_for_a_number"}
+{"error":{"kind":"Decode","text":"response decode error: trailing characters at line 1 column 3"},"id":"error.LlmError.decode_trailing_characters"}
+{"error":{"kind":"Decode","text":"response decode error: invalid value: integer `-1`, expected u32 at line 1 column 2"},"id":"error.LlmError.decode_negative"}
+{"error":{"kind":"Decode","text":"response decode error: invalid value: integer `4294967296`, expected u32 at line 1 column 10"},"id":"error.LlmError.decode_beyond_u32"}
+{"error":{"kind":"Decode","text":"response decode error: invalid type: string \"s\", expected u32 at line 1 column 3"},"id":"error.LlmError.decode_string"}
+{"error":{"kind":"Decode","text":"response decode error: invalid type: floating point `1.5`, expected u32 at line 1 column 3"},"id":"error.LlmError.decode_float"}
+{"error":{"kind":"Decode","text":"response decode error: invalid type: null, expected u32 at line 1 column 4"},"id":"error.LlmError.decode_null"}
+{"error":{"kind":"Decode","text":"response decode error: expected value at line 3 column 3"},"id":"error.LlmError.decode_second_line"}
+{"error":{"kind":"Http","text":"http transport error: error sending request for url ({{dead}}/api/v1/chat/completions)"},"id":"error.LlmError.http_request_refused"}
+{"error":{"kind":"Http","text":"http transport error: error sending request for url ({{dead}}/v1/embeddings?x=1)"},"id":"error.LlmError.http_request_refused_with_a_query"}
+{"error":{"kind":"Http","text":"http transport error: builder error"},"id":"error.LlmError.http_builder_unparsable_url"}
+{"error":{"kind":"Http","text":"http transport error: error decoding response body"},"id":"error.LlmError.http_decode_of_a_body"}
+{"error":{"kind":"TomlDecode","text_prefix":"toml parse error: "},"id":"error.LlmError.toml_decode"}
+{"error":{"kind":"Io","text":"io error: disk on fire"},"id":"error.LlmError.io"}
+{"error":{"kind":"Io","text":"io error: 没有那个文件"},"id":"error.LlmError.io_non_ascii"}
+{"error":{"kind":"Config","text":"config error: no models configured"},"id":"error.LlmError.config"}
+{"error":{"kind":"Config","text":"config error: "},"id":"error.LlmError.config_empty"}
+{"error":{"kind":"StreamParse","text":"openrouter stream parse error: bad delta envelope"},"id":"error.LlmError.stream_parse_renders_message"}
+{"error":{"kind":"Stream","text":"openrouter stream transport error: connection reset by peer"},"id":"error.LlmError.stream_transport"}
+{"error":{"kind":"Stream","text":"openrouter stream transport error: openrouter stream idle timeout after 30s"},"id":"error.LlmError.stream_idle_marker"}
+{"error":{"kind":"Stream","text":"openrouter stream transport error: Transport error: openrouter stream idle timeout: no bytes for 45s"},"id":"error.LlmError.stream_idle_wrapped"}
+{"error":{"kind":"Garbled","text":"openrouter: model thedrummer/cydonia-24b-v4.1 returned byte-BPE garbled output"},"id":"error.LlmError.garbled_renders_message"}
+{"error":{"kind":"Garbled","text":"openrouter: model m returned byte-BPE garbled output"},"id":"error.LlmError.garbled_with_finish_reason"}
+{"error":{"kind":"Chain","text":"openrouter: all 0 candidates failed; last: (none)"},"id":"error.LlmError.chain_empty"}
+{"error":{"kind":"Chain","text":"openrouter: all 1 candidates failed; last: code=503: no provider"},"id":"error.LlmError.chain_one"}
+{"error":{"kind":"Chain","text":"openrouter: all 2 candidates failed; last: code=529: Overloaded"},"id":"error.LlmError.chain_names_the_last_failure"}
+{"error":{"kind":"Chain","text":"openrouter: all 2 candidates failed; last: reset"},"id":"error.LlmError.chain_ends_in_a_gateway_failure"}
+{"error":{"kind":"Chain","text":"openrouter: all 3 candidates failed; last: 三"},"id":"error.LlmError.chain_of_three_cjk"}
