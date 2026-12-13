@@ -4,11 +4,13 @@
 #include "eros/core/time.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
 
 #include <array>
-#include <chrono>
+#include <cstdint>
 #include <optional>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 
 using namespace eros::core;
@@ -23,10 +25,11 @@ template <class T> T unwrap(const std::optional<T>& value) {
   return *value;
 }
 
-Timestamp t(unsigned m, unsigned d, unsigned h) {
-  using namespace std::chrono;
-  return sys_days{2026y / month{m} / day{d}} + hours{h};
+Timestamp t(std::uint32_t m, std::uint32_t d, std::uint32_t h) {
+  return unwrap(Timestamp::with_ymd_and_hms(2026, m, d, h, 0, 0));
 }
+
+Timestamp at(std::string_view text) { return unwrap(parse_rfc3339(text)); }
 
 PastEvent period(Timestamp a, Timestamp b) {
   return PastEvent{.kind = EventKind::Period, .started_at = a, .ends_at = b};
@@ -65,7 +68,7 @@ TEST_CASE("cycle::the_anchor_row_keeps_its_own_span") {
 
 TEST_CASE("cycle::a_period_comes_on_every_due_moment") {
   const CycleRows r = rows(std::nullopt);
-  const auto us = std::chrono::microseconds(1);
+  const auto us = Duration::microseconds(1);
   REQUIRE(state(r, Health::Normal, t(1, 10, 0)) == std::nullopt);
   REQUIRE(state(r, Health::Normal, t(1, 29, 8) - us) == std::nullopt);
   REQUIRE(state(r, Health::Normal, t(1, 29, 8)) == period(t(1, 29, 8), t(2, 1, 8)));
@@ -158,29 +161,40 @@ TEST_CASE("cycle::a_scare_ends_one_to_three_days_late") {
       {1.0, 3},
   });
   for (const auto& [roll, days] : cases) {
-    REQUIRE(scare_ends(t(1, 29, 8), roll) == t(1, 29, 8) + std::chrono::days(days));
+    REQUIRE(scare_ends(t(1, 29, 8), roll) == t(1, 29, 8) + Duration::days(days));
   }
 }
 
 TEST_CASE(
     "cycle::cycles are counted in whole microseconds, rounded toward the past, before 1970 too") {
-  using namespace std::chrono;
-  // 1969-12-01T00:00:00.0000005Z: a negative epoch time whose microsecond count is not exact.
-  const Timestamp anchor = sys_days{1969y / 12 / 1} + nanoseconds(500);
+  // A negative epoch time whose microsecond count is not exact.
+  const Timestamp anchor = at("1969-12-01T00:00:00.0000005Z");
+  const auto days = [](std::int64_t n) { return Duration::days(n); };
   const CycleRows r{.period = period(anchor, anchor + days(3)), .scare = std::nullopt};
   const Timestamp due1 = anchor + days(28);
+  REQUIRE(due1 == at("1969-12-29T00:00:00.0000005Z"));
   // 501 ns before the first due moment the whole microseconds still read as cycle 0; 500 ns
   // before it they read as cycle 1.
-  REQUIRE(next_due(anchor, due1 - nanoseconds(501)) == due1);
-  REQUIRE(next_due(anchor, due1 - nanoseconds(500)) == anchor + days(56));
-  REQUIRE(next_due(anchor, due1 - nanoseconds(1)) == anchor + days(56));
-  REQUIRE(next_due(anchor, anchor - nanoseconds(1)) == due1);
-  REQUIRE(latest_period(r, Health::Normal, due1 - nanoseconds(501)) ==
-          period(anchor, anchor + days(3)));
-  REQUIRE(latest_period(r, Health::Normal, due1 - nanoseconds(500)) == std::nullopt);
-  REQUIRE(latest_period(r, Health::Normal, anchor - nanoseconds(1)) ==
-          period(anchor, anchor + days(3)));
+  const Timestamp due1_less_501ns = at("1969-12-28T23:59:59.999999999Z");
+  const Timestamp due1_less_500ns = at("1969-12-29T00:00:00Z");
+  const Timestamp due1_less_1ns = at("1969-12-29T00:00:00.000000499Z");
+  const Timestamp anchor_less_1ns = at("1969-12-01T00:00:00.000000499Z");
+  REQUIRE(next_due(anchor, due1_less_501ns) == due1);
+  REQUIRE(next_due(anchor, due1_less_500ns) == anchor + days(56));
+  REQUIRE(next_due(anchor, due1_less_1ns) == anchor + days(56));
+  REQUIRE(next_due(anchor, anchor_less_1ns) == due1);
+  REQUIRE(latest_period(r, Health::Normal, due1_less_501ns) == period(anchor, anchor + days(3)));
+  REQUIRE(latest_period(r, Health::Normal, due1_less_500ns) == std::nullopt);
+  REQUIRE(latest_period(r, Health::Normal, anchor_less_1ns) == period(anchor, anchor + days(3)));
   REQUIRE(latest_period(r, Health::Normal, anchor - days(1)) == std::nullopt);
-  REQUIRE(state(r, Health::Normal, due1 - nanoseconds(1)) == std::nullopt);
+  REQUIRE(state(r, Health::Normal, due1_less_1ns) == std::nullopt);
   REQUIRE(state(r, Health::Normal, due1) == period(due1, due1 + days(3)));
+}
+
+TEST_CASE("cycle::cycles across chrono's whole range wrap as upstream's release build does") {
+  const Timestamp min = at("-262143-01-01T00:00:00Z");
+  const Timestamp max = at("+262142-12-31T23:59:59.999999999Z");
+  // The microsecond difference leaves int64 and wraps, as Rust's release profile does.
+  REQUIRE(next_due(min, max) == at("-262143-01-29T00:00:00Z"));
+  REQUIRE_THROWS_WITH(next_due(max, min), "`DateTime + TimeDelta` overflowed");
 }

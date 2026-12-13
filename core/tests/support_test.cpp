@@ -5,6 +5,7 @@
 #include "eros/core/uuid.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
 
 #include <array>
 #include <chrono>
@@ -20,6 +21,7 @@
 
 namespace {
 
+using eros::core::Duration;
 using eros::core::Json;
 using eros::core::Timestamp;
 using eros::core::Uuid;
@@ -40,44 +42,63 @@ Uuid uuid(std::string_view text) {
   return *parsed;
 }
 
-Timestamp base_time() {
-  using namespace std::chrono;
-  return sys_days{2026y / 12 / 13} + 6h + 35min + 31s;
+// `text` as chrono reads it; the test fails when chrono would reject it.
+Timestamp at(std::string_view text) {
+  const auto parsed = eros::core::parse_rfc3339(text);
+  if (!parsed) {
+    throw std::logic_error("test timestamp does not parse");
+  }
+  return *parsed;
+}
+
+// `Utc.with_ymd_and_hms(...).unwrap()`.
+Timestamp ymd_hms(std::int32_t year, std::uint32_t month, std::uint32_t day, std::uint32_t hour,
+                  std::uint32_t min, std::uint32_t sec) {
+  const auto value = Timestamp::with_ymd_and_hms(year, month, day, hour, min, sec);
+  if (!value) {
+    throw std::logic_error("No such local time");
+  }
+  return *value;
+}
+
+Timestamp base_time() { return ymd_hms(2026, 12, 13, 6, 35, 31); }
+
+// `text` read and printed again, or "rejected".
+std::string reprint(std::string_view text) {
+  const auto parsed = eros::core::parse_rfc3339(text);
+  return parsed ? eros::core::format_rfc3339(*parsed) : "rejected";
 }
 
 } // namespace
 
 TEST_CASE("support::rfc3339 output follows chrono AutoSi with Z") {
-  using namespace std::chrono;
   using eros::core::format_rfc3339;
   const Timestamp base = base_time();
   REQUIRE(format_rfc3339(base) == "2026-12-13T06:35:31Z");
-  REQUIRE(format_rfc3339(base + 120ms) == "2026-12-13T06:35:31.120Z");
-  REQUIRE(format_rfc3339(base + 123456us) == "2026-12-13T06:35:31.123456Z");
-  REQUIRE(format_rfc3339(base + 123456789ns) == "2026-12-13T06:35:31.123456789Z");
-  REQUIRE(format_rfc3339(base + 100ns) == "2026-12-13T06:35:31.000000100Z");
+  REQUIRE(format_rfc3339(base + Duration::microseconds(120'000)) == "2026-12-13T06:35:31.120Z");
+  REQUIRE(format_rfc3339(base + Duration::microseconds(123'456)) == "2026-12-13T06:35:31.123456Z");
+  REQUIRE(format_rfc3339(at("2026-12-13T06:35:31.000000100Z")) == "2026-12-13T06:35:31.000000100Z");
 }
 
-TEST_CASE("support::rfc3339 output before the epoch and at the clock's ends") {
-  using namespace std::chrono;
+TEST_CASE("support::rfc3339 output before the epoch and at chrono's range ends") {
   using eros::core::format_rfc3339;
   const Timestamp epoch{};
   REQUIRE(format_rfc3339(epoch) == "1970-01-01T00:00:00Z");
-  REQUIRE(format_rfc3339(epoch - 1ns) == "1969-12-31T23:59:59.999999999Z");
-  REQUIRE(format_rfc3339(epoch - 1500ms) == "1969-12-31T23:59:58.500Z");
-  REQUIRE(format_rfc3339(Timestamp::max()) == "2262-04-11T23:47:16.854775807Z");
-  REQUIRE(format_rfc3339(Timestamp::min()) == "1677-09-21T00:12:43.145224192Z");
+  REQUIRE(format_rfc3339(epoch - Duration::microseconds(1)) == "1969-12-31T23:59:59.999999Z");
+  REQUIRE(format_rfc3339(epoch - Duration::microseconds(1'500'000)) == "1969-12-31T23:59:58.500Z");
+  REQUIRE(format_rfc3339(ymd_hms(-262143, 1, 1, 0, 0, 0)) == "-262143-01-01T00:00:00Z");
+  REQUIRE(format_rfc3339(ymd_hms(262142, 12, 31, 23, 59, 59)) == "+262142-12-31T23:59:59Z");
 }
 
 TEST_CASE("support::rfc3339 input converts offsets to UTC") {
-  using namespace std::chrono;
   using eros::core::parse_rfc3339;
   const Timestamp base = base_time();
   REQUIRE(parse_rfc3339("2026-12-13T06:35:31Z") == base);
   REQUIRE(parse_rfc3339("2026-12-13T14:35:31+08:00") == base);
   REQUIRE(parse_rfc3339("2026-12-13T01:05:31-05:30") == base);
-  REQUIRE(parse_rfc3339("2026-12-13T06:35:31.5Z") == base + 500ms);
-  REQUIRE(parse_rfc3339("2026-12-13T06:35:31.123456789Z") == base + 123456789ns);
+  REQUIRE(parse_rfc3339("2026-12-13T06:35:31.5Z") == base + Duration::microseconds(500'000));
+  REQUIRE(parse_rfc3339("2026-12-13T14:35:31.123456789+08:00") ==
+          at("2026-12-13T06:35:31.123456789Z"));
   // chrono's offset scanner takes a lower-case zulu designator.
   REQUIRE(parse_rfc3339("2026-12-13T06:35:31z") == base);
   REQUIRE(parse_rfc3339("2026-12-13") == std::nullopt);
@@ -85,7 +106,6 @@ TEST_CASE("support::rfc3339 input converts offsets to UTC") {
 }
 
 TEST_CASE("support::rfc3339 input accepts the relaxed forms chrono accepts") {
-  using namespace std::chrono;
   using eros::core::parse_rfc3339;
   const Timestamp base = base_time();
   // A lower-case t or a space separates date and time.
@@ -93,7 +113,7 @@ TEST_CASE("support::rfc3339 input accepts the relaxed forms chrono accepts") {
   REQUIRE(parse_rfc3339("2026-12-13 06:35:31Z") == base);
   // Fields need no padding, and spaces may sit between components.
   REQUIRE(parse_rfc3339("2026-12-13T6:35:31Z") == base);
-  REQUIRE(parse_rfc3339("2026-1-2T3:4:5Z") == sys_days{2026y / 1 / 2} + 3h + 4min + 5s);
+  REQUIRE(parse_rfc3339("2026-1-2T3:4:5Z") == ymd_hms(2026, 1, 2, 3, 4, 5));
   REQUIRE(parse_rfc3339("2026-  12-13T06:  35:31Z") == base);
   REQUIRE(parse_rfc3339("  2026-12-13T06:35:31Z  ") == base);
   // UTC stands for a zero offset, in any case.
@@ -104,13 +124,9 @@ TEST_CASE("support::rfc3339 input accepts the relaxed forms chrono accepts") {
   REQUIRE(parse_rfc3339("2026-12-13T01:05:31\xE2\x88\x92"
                         "05:30") == base);
   // Fraction digits beyond the ninth are dropped, not rounded.
-  REQUIRE(parse_rfc3339("2026-12-13T06:35:31.1234567899Z") == base + 123456789ns);
+  REQUIRE(parse_rfc3339("2026-12-13T06:35:31.1234567899Z") == at("2026-12-13T06:35:31.123456789Z"));
   // A signed year takes any number of digits; an unsigned one takes four.
   REQUIRE(parse_rfc3339("+002026-12-13T06:35:31Z") == base);
-  // The 60th second is the first of the next minute.
-  const Timestamp new_year = sys_days{2027y / 1 / 1};
-  REQUIRE(parse_rfc3339("2026-12-31T23:59:60Z") == new_year);
-  REQUIRE(parse_rfc3339("2026-12-31T23:59:60.25Z") == new_year + 250ms);
 }
 
 TEST_CASE("support::rfc3339 input skips exactly the Unicode White_Space characters") {
@@ -183,59 +199,260 @@ TEST_CASE("support::rfc3339 input rejects what chrono rejects") {
   }
 }
 
-TEST_CASE("support::rfc3339 input is bounded by the nanosecond clock") {
-  using namespace std::chrono;
-  using eros::core::parse_rfc3339;
-  REQUIRE(parse_rfc3339("2262-04-11T23:47:16.854775807Z") == Timestamp::max());
-  REQUIRE(parse_rfc3339("1677-09-21T00:12:43.145224192Z") == Timestamp::min());
-  REQUIRE(parse_rfc3339("2262-04-11T23:47:16.854775808Z") == std::nullopt);
-  REQUIRE(parse_rfc3339("1677-09-21T00:12:43.145224191Z") == std::nullopt);
-  REQUIRE(parse_rfc3339("2262-04-11T23:47:17Z") == std::nullopt);
-  REQUIRE(parse_rfc3339("9999-12-31T23:59:59Z") == std::nullopt);
-  REQUIRE(parse_rfc3339("0000-01-01T00:00:00Z") == std::nullopt);
-  REQUIRE(parse_rfc3339("-2026-12-13T06:35:31Z") == std::nullopt);
-  REQUIRE(parse_rfc3339("+99999999999999-12-13T06:35:31Z") == std::nullopt);
+TEST_CASE("support::rfc3339 reads and prints chrono's whole date range") {
+  // chrono's MIN_UTC and MAX_UTC, and one past each.
+  REQUIRE(reprint("-262143-01-01T00:00:00Z") == "-262143-01-01T00:00:00Z");
+  REQUIRE(reprint("+262142-12-31T23:59:59.999999999Z") == "+262142-12-31T23:59:59.999999999Z");
+  REQUIRE(reprint("-262144-12-31T23:59:59.999999999Z") == "rejected");
+  REQUIRE(reprint("+262143-01-01T00:00:00Z") == "rejected");
+  // The offset may not carry the instant past either end.
+  REQUIRE(reprint("-262143-01-01T00:01:00+00:01") == "-262143-01-01T00:00:00Z");
+  REQUIRE(reprint("-262143-01-01T00:00:00+00:01") == "rejected");
+  REQUIRE(reprint("+262142-12-31T23:58:59.5-00:01") == "+262142-12-31T23:59:59.500Z");
+  REQUIRE(reprint("+262142-12-31T23:59:59-00:01") == "rejected");
+  // Years 0000 to 9999 print with four digits, the others with a sign and at least four.
+  REQUIRE(reprint("0001-01-01T00:00:00Z") == "0001-01-01T00:00:00Z");
+  REQUIRE(reprint("0000-01-01T00:00:00Z") == "0000-01-01T00:00:00Z");
+  REQUIRE(reprint("-0000-01-01T00:00:00Z") == "0000-01-01T00:00:00Z");
+  REQUIRE(reprint("-0001-12-31T23:59:59Z") == "-0001-12-31T23:59:59Z");
+  REQUIRE(reprint("-0004-02-29T12:00:00Z") == "-0004-02-29T12:00:00Z");
+  REQUIRE(reprint("-0100-02-29T12:00:00Z") == "rejected");
+  REQUIRE(reprint("-0400-02-29T12:00:00Z") == "-0400-02-29T12:00:00Z");
+  REQUIRE(reprint("9999-12-31T23:59:59.999999999Z") == "9999-12-31T23:59:59.999999999Z");
+  REQUIRE(reprint("+09999-12-31T23:59:59Z") == "9999-12-31T23:59:59Z");
+  REQUIRE(reprint("+10000-01-01T00:00:00Z") == "+10000-01-01T00:00:00Z");
+  REQUIRE(reprint("10000-01-01T00:00:00Z") == "rejected");
+  REQUIRE(reprint("-2026-12-13T06:35:31Z") == "-2026-12-13T06:35:31Z");
+  REQUIRE(reprint("+200000-02-29T00:00:00Z") == "+200000-02-29T00:00:00Z");
+  REQUIRE(reprint("+200001-02-29T00:00:00Z") == "rejected");
+  REQUIRE(reprint("+99999999999999-12-13T06:35:31Z") == "rejected");
+  // A 64-bit nanosecond clock's ends are ordinary instants.
+  REQUIRE(reprint("1677-09-21T00:12:43.145224191Z") == "1677-09-21T00:12:43.145224191Z");
+  REQUIRE(reprint("2262-04-11T23:47:16.854775808Z") == "2262-04-11T23:47:16.854775808Z");
+}
+
+TEST_CASE("support::rfc3339 keeps a leap second as second 60") {
+  REQUIRE(reprint("2016-12-31T23:59:60Z") == "2016-12-31T23:59:60Z");
+  REQUIRE(reprint("2016-12-31T23:59:60.5Z") == "2016-12-31T23:59:60.500Z");
+  REQUIRE(reprint("2016-12-31T23:59:60.000000001Z") == "2016-12-31T23:59:60.000000001Z");
+  REQUIRE(reprint("2016-12-31T23:59:60.999999999Z") == "2016-12-31T23:59:60.999999999Z");
+  REQUIRE(reprint("2016-12-31T23:59:60.123456Z") == "2016-12-31T23:59:60.123456Z");
+  // Any minute may end in one, and an offset moves it with its minute.
+  REQUIRE(reprint("2016-12-31T12:34:60.75Z") == "2016-12-31T12:34:60.750Z");
+  REQUIRE(reprint("2017-01-01T00:59:60.5+01:00") == "2016-12-31T23:59:60.500Z");
+  REQUIRE(reprint("2016-12-31T23:59:60-05:30") == "2017-01-01T05:29:60Z");
+  REQUIRE(reprint("2016-12-31T23:59:60+23:59") == "2016-12-31T00:00:60Z");
+  // The last second of chrono's range may be one too.
+  REQUIRE(reprint("+262142-12-31T23:59:60.999999999Z") == "+262142-12-31T23:59:60.999999999Z");
+  REQUIRE(reprint("-262143-01-01T00:00:60Z") == "-262143-01-01T00:00:60Z");
+  REQUIRE(reprint("2016-12-31T23:59:61Z") == "rejected");
+}
+
+TEST_CASE(
+    "support::rfc3339 prints the shortest of 3, 6 or 9 fraction digits for each input width") {
+  REQUIRE(reprint("2026-12-13T06:35:31Z") == "2026-12-13T06:35:31Z");
+  REQUIRE(reprint("2026-12-13T06:35:31.1Z") == "2026-12-13T06:35:31.100Z");
+  REQUIRE(reprint("2026-12-13T06:35:31.12Z") == "2026-12-13T06:35:31.120Z");
+  REQUIRE(reprint("2026-12-13T06:35:31.123Z") == "2026-12-13T06:35:31.123Z");
+  REQUIRE(reprint("2026-12-13T06:35:31.1234Z") == "2026-12-13T06:35:31.123400Z");
+  REQUIRE(reprint("2026-12-13T06:35:31.12345Z") == "2026-12-13T06:35:31.123450Z");
+  REQUIRE(reprint("2026-12-13T06:35:31.123456Z") == "2026-12-13T06:35:31.123456Z");
+  REQUIRE(reprint("2026-12-13T06:35:31.1234567Z") == "2026-12-13T06:35:31.123456700Z");
+  REQUIRE(reprint("2026-12-13T06:35:31.12345678Z") == "2026-12-13T06:35:31.123456780Z");
+  REQUIRE(reprint("2026-12-13T06:35:31.123456789Z") == "2026-12-13T06:35:31.123456789Z");
+  REQUIRE(reprint("2026-12-13T06:35:31.1234567891Z") == "2026-12-13T06:35:31.123456789Z");
+  REQUIRE(reprint("2026-12-13T06:35:31.123456789123Z") == "2026-12-13T06:35:31.123456789Z");
+  REQUIRE(reprint("2026-12-13T06:35:31.000000100Z") == "2026-12-13T06:35:31.000000100Z");
+  REQUIRE(reprint("2026-12-13T06:35:31.120Z") == "2026-12-13T06:35:31.120Z");
 }
 
 TEST_CASE("support::rfc3339 round-trips every precision") {
-  using namespace std::chrono;
   using eros::core::format_rfc3339;
   using eros::core::parse_rfc3339;
   const Timestamp base = base_time();
   for (const Timestamp t : {
            base,
-           base + 1ns,
-           base + 120ms,
-           base + 123456us,
-           base + 123456789ns,
+           base + Duration::microseconds(1),
+           base + Duration::microseconds(120'000),
+           base + Duration::microseconds(123'456),
+           at("2026-12-13T06:35:31.123456789Z"),
            Timestamp{},
-           Timestamp{} - 1ns,
-           Timestamp::min(),
-           Timestamp::max(),
+           Timestamp{} - Duration::microseconds(1),
+           at("-262143-01-01T00:00:00Z"),
+           at("+262142-12-31T23:59:59.999999999Z"),
+           at("2016-12-31T23:59:60.5Z"),
+           at("+262142-12-31T23:59:60.999999999Z"),
        }) {
     REQUIRE(parse_rfc3339(format_rfc3339(t)) == t);
   }
 }
 
 TEST_CASE("support::timestamp json round-trips as a string") {
-  using namespace std::chrono;
-  const Timestamp base = base_time();
-  const Json j = base + 123ms;
+  const Timestamp value = base_time() + Duration::microseconds(123'000);
+  const Json j = value;
   REQUIRE(j.dump() == "\"2026-12-13T06:35:31.123Z\"");
-  REQUIRE(j.get<Timestamp>() == base + 123ms);
-  REQUIRE(Json("2026-12-13T14:35:31.123+08:00").get<Timestamp>() == base + 123ms);
+  REQUIRE(j.get<Timestamp>() == value);
+  REQUIRE(Json("2026-12-13T14:35:31.123+08:00").get<Timestamp>() == value);
+  REQUIRE(Json(Json("2016-12-31T23:59:60.5Z").get<Timestamp>()).dump() ==
+          "\"2016-12-31T23:59:60.500Z\"");
+  REQUIRE(Json(Json("+10000-01-01T00:00:00Z").get<Timestamp>()).dump() ==
+          "\"+10000-01-01T00:00:00Z\"");
   REQUIRE_THROWS_AS(Json(42).get<Timestamp>(), Json::exception);
   REQUIRE_THROWS_AS(Json(nullptr).get<Timestamp>(), Json::exception);
   REQUIRE_THROWS_AS(Json("2026-12-13").get<Timestamp>(), Json::exception);
+  REQUIRE_THROWS_AS(Json("+262143-01-01T00:00:00Z").get<Timestamp>(), Json::exception);
 }
 
 TEST_CASE("support::utc_now reads the system clock") {
   using namespace std::chrono;
-  const Timestamp before = time_point_cast<eros::core::Duration>(system_clock::now());
-  const Timestamp now = eros::core::utc_now();
-  const Timestamp after = time_point_cast<eros::core::Duration>(system_clock::now());
+  const auto micros = [] {
+    return duration_cast<microseconds>(system_clock::now().time_since_epoch()).count();
+  };
+  const std::int64_t before = micros();
+  const std::int64_t now = eros::core::utc_now().timestamp_micros();
+  const std::int64_t after = micros();
   REQUIRE(before <= now);
   REQUIRE(now <= after);
+}
+
+TEST_CASE("support::with_ymd_and_hms takes what chrono takes") {
+  using eros::core::format_rfc3339;
+  REQUIRE(format_rfc3339(ymd_hms(2026, 1, 29, 8, 0, 0)) == "2026-01-29T08:00:00Z");
+  REQUIRE(format_rfc3339(ymd_hms(0, 1, 1, 0, 0, 0)) == "0000-01-01T00:00:00Z");
+  REQUIRE(Timestamp::with_ymd_and_hms(2026, 2, 30, 0, 0, 0) == std::nullopt);
+  REQUIRE(Timestamp::with_ymd_and_hms(2026, 13, 1, 0, 0, 0) == std::nullopt);
+  REQUIRE(Timestamp::with_ymd_and_hms(2026, 10, 15, 24, 0, 0) == std::nullopt);
+  REQUIRE(Timestamp::with_ymd_and_hms(2026, 10, 15, 12, 60, 0) == std::nullopt);
+  // No leap second here.
+  REQUIRE(Timestamp::with_ymd_and_hms(2026, 12, 31, 23, 59, 60) == std::nullopt);
+  REQUIRE(Timestamp::with_ymd_and_hms(262143, 1, 1, 0, 0, 0) == std::nullopt);
+  REQUIRE(Timestamp::with_ymd_and_hms(-262144, 12, 31, 0, 0, 0) == std::nullopt);
+}
+
+TEST_CASE("support::timestamp_micros and month follow chrono") {
+  REQUIRE(at("-262143-01-01T00:00:00Z").timestamp_micros() == -8'334'601'228'800'000'000);
+  REQUIRE(at("+262142-12-31T23:59:59.999999999Z").timestamp_micros() == 8'210'266'876'799'999'999);
+  REQUIRE(at("1969-12-31T23:59:59.5Z").timestamp_micros() == -500'000);
+  REQUIRE(at("1677-09-21T00:12:43.145224191Z").timestamp_micros() == -9'223'372'036'854'776);
+  // A leap second reads as the second after it.
+  REQUIRE(at("2016-12-31T23:59:60.5Z").timestamp_micros() == 1'483'228'800'500'000);
+  REQUIRE(at("2017-01-01T00:00:00.5Z").timestamp_micros() == 1'483'228'800'500'000);
+  REQUIRE(at("+262142-12-31T23:59:60.999999999Z").timestamp_micros() == 8'210'266'876'800'999'999);
+  REQUIRE(at("-0001-12-31T23:59:59Z").month() == 12);
+  REQUIRE(at("2026-10-15T12:00:00Z").month() == 10);
+  REQUIRE(at("+262142-04-19T16:20:21Z").month() == 4);
+  REQUIRE(at("-262143-02-14T02:34:09Z").month() == 2);
+}
+
+TEST_CASE("support::leap second orders after its minute and before the next") {
+  const Timestamp leap = at("2016-12-31T23:59:60Z");
+  const Timestamp half = at("2016-12-31T23:59:60.5Z");
+  const Timestamp next = at("2017-01-01T00:00:00Z");
+  REQUIRE(at("2016-12-31T23:59:59.5Z") < leap);
+  REQUIRE(leap < half);
+  REQUIRE(half < next);
+  REQUIRE(leap != next);
+  REQUIRE(at("2017-01-01T00:59:60+01:00") == leap);
+}
+
+TEST_CASE("support::leap second plus or minus a duration follows chrono") {
+  using eros::core::format_rfc3339;
+  const Timestamp leap = at("2016-12-31T23:59:60Z");
+  REQUIRE(leap + Duration{} == leap);
+  REQUIRE(format_rfc3339(leap + Duration::seconds(1)) == "2017-01-01T00:00:00Z");
+  REQUIRE(format_rfc3339(leap - Duration::seconds(1)) == "2016-12-31T23:59:59Z");
+  REQUIRE(format_rfc3339(leap + Duration::microseconds(500'000)) == "2016-12-31T23:59:60.500Z");
+  REQUIRE(format_rfc3339(leap - Duration::microseconds(500'000)) == "2016-12-31T23:59:59.500Z");
+  REQUIRE(format_rfc3339(leap + Duration::microseconds(1)) == "2016-12-31T23:59:60.000001Z");
+  REQUIRE(format_rfc3339(leap - Duration::microseconds(1)) == "2016-12-31T23:59:59.999999Z");
+  REQUIRE(format_rfc3339(leap + Duration::minutes(1)) == "2017-01-01T00:00:59Z");
+  REQUIRE(format_rfc3339(leap - Duration::minutes(1)) == "2016-12-31T23:59:00Z");
+  REQUIRE(format_rfc3339(leap + Duration::days(1)) == "2017-01-01T23:59:59Z");
+  REQUIRE(format_rfc3339(leap - Duration::days(1)) == "2016-12-31T00:00:00Z");
+  const Timestamp half = at("2016-12-31T23:59:60.5Z");
+  REQUIRE(format_rfc3339(half + Duration::microseconds(300'000)) == "2016-12-31T23:59:60.800Z");
+  REQUIRE(format_rfc3339(half - Duration::microseconds(300'000)) == "2016-12-31T23:59:60.200Z");
+  REQUIRE(format_rfc3339(half + Duration::microseconds(500'000)) == "2017-01-01T00:00:00Z");
+  REQUIRE(format_rfc3339(half + Duration::seconds(1)) == "2017-01-01T00:00:00.500Z");
+  REQUIRE(format_rfc3339(at("2016-12-31T23:59:60.999999999Z") + Duration::microseconds(1)) ==
+          "2017-01-01T00:00:00.000000999Z");
+}
+
+TEST_CASE("support::leap second differences follow chrono") {
+  const Timestamp leap = at("2016-12-31T23:59:60Z");
+  const Timestamp half = at("2016-12-31T23:59:60.5Z");
+  REQUIRE(leap - at("2016-12-31T23:59:59Z") == Duration::seconds(1));
+  REQUIRE(leap - at("2016-12-31T23:59:59.5Z") == Duration::microseconds(500'000));
+  REQUIRE(half - leap == Duration::microseconds(500'000));
+  REQUIRE(leap - half == Duration::microseconds(-500'000));
+  // Within a day the leap second counts as a second of its own; across midnight it does not.
+  REQUIRE(at("2016-12-31T12:35:00Z") - at("2016-12-31T12:34:60Z") == Duration::seconds(1));
+  REQUIRE(at("2016-12-31T12:34:60Z") - at("2016-12-31T12:35:00Z") == Duration::seconds(-1));
+  REQUIRE(leap - at("2016-12-31T12:34:60Z") == Duration::seconds(41'101));
+  REQUIRE(leap - at("2016-12-31T12:35:00Z") == Duration::seconds(41'100));
+  REQUIRE(at("2017-01-01T00:00:00Z") - leap == Duration{});
+  REQUIRE(leap - at("2017-01-01T00:00:00Z") == Duration{});
+  REQUIRE(at("2017-01-01T00:00:01Z") - leap == Duration::seconds(1));
+}
+
+TEST_CASE("support::timestamp difference spans chrono's whole range") {
+  const Timestamp min = at("-262143-01-01T00:00:00Z");
+  const Timestamp max = at("+262142-12-31T23:59:59.999999999Z");
+  const Duration span = max - min;
+  REQUIRE(span.num_minutes() == 275'747'801'759);
+  REQUIRE((min - max).num_minutes() == -275'747'801'759);
+  REQUIRE(min + span == max);
+  REQUIRE(max - span == min);
+  // Far more than the 292 years a 64-bit nanosecond count spans.
+  REQUIRE(
+      (at("2262-04-11T23:47:16.854775807Z") - at("1677-09-21T00:12:43.145224192Z")).num_minutes() ==
+      307'445'734);
+  REQUIRE((at("0001-01-01T00:00:00Z") - at("9999-12-31T23:59:59.999999999Z")).num_minutes() ==
+          -5'258'964'959);
+}
+
+TEST_CASE("support::timestamp arithmetic past chrono's range throws chrono's message") {
+  using eros::core::format_rfc3339;
+  const Timestamp min = at("-262143-01-01T00:00:00Z");
+  const Timestamp max = at("+262142-12-31T23:59:59.999999999Z");
+  REQUIRE_THROWS_WITH(max + Duration::microseconds(1), "`DateTime + TimeDelta` overflowed");
+  REQUIRE_THROWS_WITH(min + Duration::seconds(-1), "`DateTime + TimeDelta` overflowed");
+  REQUIRE_THROWS_WITH(min - Duration::microseconds(1), "`DateTime - TimeDelta` overflowed");
+  REQUIRE_THROWS_WITH(max - Duration::days(-1), "`DateTime - TimeDelta` overflowed");
+  REQUIRE(format_rfc3339(min + Duration::days(191'000'000)) == "+260797-03-29T00:00:00Z");
+  REQUIRE(format_rfc3339(max - Duration::days(191'000'000)) == "-260798-10-05T23:59:59.999999999Z");
+  // A leap second on chrono's last day stays within reach of its own fraction only.
+  const Timestamp last_leap = at("+262142-12-31T23:59:60Z");
+  REQUIRE(format_rfc3339(last_leap + Duration::microseconds(1)) ==
+          "+262142-12-31T23:59:60.000001Z");
+  REQUIRE_THROWS_WITH(last_leap + Duration::seconds(1), "`DateTime + TimeDelta` overflowed");
+  REQUIRE(format_rfc3339(last_leap - Duration::days(1)) == "+262142-12-31T00:00:00Z");
+}
+
+TEST_CASE("support::duration factories and order follow chrono's TimeDelta") {
+  constexpr std::int64_t kMax = std::numeric_limits<std::int64_t>::max();
+  constexpr std::int64_t kMin = std::numeric_limits<std::int64_t>::min();
+  REQUIRE(Duration::days(106'751'991'167).num_minutes() == 153'722'867'280'480);
+  REQUIRE_THROWS_WITH(Duration::days(106'751'991'168), "TimeDelta::days out of bounds");
+  REQUIRE_THROWS_WITH(Duration::days(-106'751'991'168), "TimeDelta::days out of bounds");
+  REQUIRE_THROWS_WITH(Duration::days(kMax), "TimeDelta::days out of bounds");
+  REQUIRE(Duration::hours(2'562'047'788'015).num_minutes() == 153'722'867'280'900);
+  REQUIRE_THROWS_WITH(Duration::hours(2'562'047'788'016), "TimeDelta::hours out of bounds");
+  REQUIRE(Duration::minutes(-153'722'867'280'912).num_minutes() == -153'722'867'280'912);
+  REQUIRE_THROWS_WITH(Duration::minutes(-153'722'867'280'913), "TimeDelta::minutes out of bounds");
+  REQUIRE(Duration::seconds(9'223'372'036'854'775).num_minutes() == 153'722'867'280'912);
+  REQUIRE_THROWS_WITH(Duration::seconds(9'223'372'036'854'776), "TimeDelta::seconds out of bounds");
+  REQUIRE_THROWS_WITH(Duration::seconds(-9'223'372'036'854'776),
+                      "TimeDelta::seconds out of bounds");
+  REQUIRE(Duration::microseconds(kMax).num_minutes() == 153'722'867'280);
+  REQUIRE(Duration::microseconds(kMin).num_minutes() == -153'722'867'280);
+  // Whole minutes truncate toward zero.
+  REQUIRE(Duration::microseconds(-60'000'001).num_minutes() == -1);
+  REQUIRE(Duration::seconds(-59).num_minutes() == 0);
+  REQUIRE(Duration::hours(24) == Duration::days(1));
+  REQUIRE(Duration::microseconds(-1) < Duration{});
+  REQUIRE(Duration::microseconds(999'999) < Duration::seconds(1));
+  REQUIRE(Duration::microseconds(-1'500'000) < Duration::seconds(-1));
 }
 
 TEST_CASE("support::uuid parses the forms uuid 1.26 accepts and prints hyphenated lowercase") {

@@ -3,12 +3,14 @@
 
 #include "text_internal.hpp"
 
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <format>
 #include <limits>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 
@@ -33,6 +35,77 @@ constexpr DivMod floor_divmod(std::int64_t dividend, std::int64_t divisor) {
     --quotient;
   }
   return {.quotient = quotient, .remainder = remainder};
+}
+
+// chrono's `NaiveDate` range.
+constexpr std::int64_t MIN_YEAR = -262'143;
+constexpr std::int64_t MAX_YEAR = 262'142;
+
+// Days from 1970-01-01 to a proleptic Gregorian date (Howard Hinnant's `days_from_civil`).
+constexpr std::int64_t days_from_civil(std::int64_t year, std::uint32_t month, std::uint32_t day) {
+  const std::int64_t y = month <= 2 ? year - 1 : year;
+  const std::int64_t era = (y >= 0 ? y : y - 399) / 400;
+  const auto yoe = static_cast<std::uint32_t>(y - (era * 400));
+  const std::uint32_t doy = ((((153 * (month > 2 ? month - 3 : month + 9)) + 2) / 5) + day) - 1;
+  const std::uint32_t doe = (yoe * 365) + (yoe / 4) - (yoe / 100) + doy;
+  return (era * 146'097) + std::int64_t{doe} - 719'468;
+}
+
+struct Civil {
+  std::int64_t year;
+  std::uint32_t month;
+  std::uint32_t day;
+};
+
+// The proleptic Gregorian date `days` after 1970-01-01 (Howard Hinnant's `civil_from_days`).
+constexpr Civil civil_from_days(std::int64_t days) {
+  const std::int64_t z = days + 719'468;
+  const std::int64_t era = (z >= 0 ? z : z - 146'096) / 146'097;
+  const auto doe = static_cast<std::uint32_t>(z - (era * 146'097));
+  const std::uint32_t yoe = (doe - (doe / 1460) + (doe / 36'524) - (doe / 146'096)) / 365;
+  const std::uint32_t doy = doe - ((365 * yoe) + (yoe / 4) - (yoe / 100));
+  const std::uint32_t mp = ((5 * doy) + 2) / 153;
+  const std::uint32_t month = mp < 10 ? mp + 3 : mp - 9;
+  return {
+      .year = std::int64_t{yoe} + (era * 400) + (month <= 2 ? 1 : 0),
+      .month = month,
+      .day = doy - (((153 * mp) + 2) / 5) + 1,
+  };
+}
+
+constexpr std::int64_t MIN_DAYS = days_from_civil(MIN_YEAR, 1, 1);
+constexpr std::int64_t MAX_DAYS = days_from_civil(MAX_YEAR, 12, 31);
+
+// `NaiveDate::from_ymd_opt`, as days since the epoch.
+std::optional<std::int64_t> date_days(std::int64_t year, std::uint32_t month, std::uint32_t day) {
+  constexpr std::array<std::uint32_t, 12> kMonthDays{
+      31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31,
+  };
+  if (year < MIN_YEAR || year > MAX_YEAR || month < 1 || month > 12 || day < 1) {
+    return std::nullopt;
+  }
+  const bool leap_year = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+  const std::uint32_t last = month == 2 && leap_year ? 29 : kMonthDays.at(month - 1);
+  if (day > last) {
+    return std::nullopt;
+  }
+  return days_from_civil(year, month, day);
+}
+
+// `TimeDelta`'s bounds: ±`i64::MAX` milliseconds.
+constexpr std::int64_t MAX_SECS = std::numeric_limits<std::int64_t>::max() / 1000;
+constexpr std::int32_t MAX_NANOS =
+    static_cast<std::int32_t>(std::numeric_limits<std::int64_t>::max() % 1000) * 1'000'000;
+constexpr std::int64_t MIN_SECS = -MAX_SECS - 1;
+constexpr std::int32_t MIN_NANOS = static_cast<std::int32_t>(kNanosPerSecond) - MAX_NANOS;
+
+// `TimeDelta::try_seconds(n * unit)`, `unit` > 0: nullopt when the product leaves int64 (Rust's
+// `checked_mul`) or the duration leaves the range.
+std::optional<std::int64_t> whole_seconds(std::int64_t n, std::int64_t unit) {
+  if (n > MAX_SECS / unit || n < -MAX_SECS / unit) {
+    return std::nullopt;
+  }
+  return n * unit;
 }
 
 constexpr bool is_digit(char c) { return c >= '0' && c <= '9'; }
@@ -265,73 +338,215 @@ std::optional<Fields> scan_fields(std::string_view text) {
   return f;
 }
 
-// `seconds` * 1e9 + `nanoseconds` when that fits in int64, `nanoseconds` below a second.
-std::optional<std::int64_t> total_nanoseconds(std::int64_t seconds, std::int64_t nanoseconds) {
-  constexpr std::int64_t kMax = std::numeric_limits<std::int64_t>::max();
-  constexpr std::int64_t kMin = std::numeric_limits<std::int64_t>::min();
-  constexpr std::int64_t kMaxSeconds = kMax / kNanosPerSecond;
-  if (seconds >= 0) {
-    if (seconds > kMaxSeconds) {
-      return std::nullopt;
-    }
-    const std::int64_t whole = seconds * kNanosPerSecond;
-    if (nanoseconds > kMax - whole) {
-      return std::nullopt;
-    }
-    return whole + nanoseconds;
-  }
-  // The span's lower end has a whole-second part just beyond int64, so one second moves from
-  // the seconds to the fraction and every partial sum stays in range.
-  if (seconds < -kMaxSeconds - 1) {
-    return std::nullopt;
-  }
-  const std::int64_t whole = (seconds + 1) * kNanosPerSecond;
-  const std::int64_t fraction = nanoseconds - kNanosPerSecond;
-  if (fraction < kMin - whole) {
-    return std::nullopt;
-  }
-  return whole + fraction;
-}
+struct Parts {
+  std::int32_t days;
+  std::uint32_t secs;
+  std::uint32_t frac;
+};
 
-std::optional<Timestamp> to_timestamp(const Fields& f) {
-  using namespace std::chrono;
+// chrono's `Parsed::to_datetime` followed by the conversion to UTC: the local date and time, a
+// leap second kept as nanoseconds past second 59, then the offset taken off.
+std::optional<Parts> to_parts(const Fields& f) {
   // chrono's FixedOffset is under a day either side of UTC.
   if (f.offset <= -kSecondsPerDay || f.offset >= kSecondsPerDay) {
     return std::nullopt;
   }
-  // The nanosecond clock spans 1677 to 2262; the bound keeps the calendar arithmetic small.
-  if (f.year < 1600 || f.year > 2400) {
+  const auto local_days =
+      date_days(f.year, static_cast<std::uint32_t>(f.month), static_cast<std::uint32_t>(f.day));
+  if (!local_days) {
     return std::nullopt;
   }
-  const year_month_day date{year{f.year}, month{static_cast<unsigned>(f.month)},
-                            day{static_cast<unsigned>(f.day)}};
-  if (!date.ok()) {
+  const bool leap = f.second == 60;
+  const std::int64_t local_secs =
+      (std::int64_t{f.hour} * 3600) + (std::int64_t{f.minute} * 60) + (leap ? 59 : f.second);
+  const std::int64_t frac = f.nanosecond + (leap ? kNanosPerSecond : 0);
+  // The offset moves the date by at most a day, which must stay in chrono's range.
+  const auto [day_shift, secs] = floor_divmod(local_secs - f.offset, kSecondsPerDay);
+  const std::int64_t days = *local_days + day_shift;
+  if (days < MIN_DAYS || days > MAX_DAYS) {
     return std::nullopt;
   }
-  // The 60th second of a minute is the first of the next.
-  const std::int64_t day_seconds =
-      std::int64_t{sys_days{date}.time_since_epoch().count()} * kSecondsPerDay;
-  const std::int64_t unix_seconds = day_seconds + (std::int64_t{f.hour} * 3600) +
-                                    (std::int64_t{f.minute} * 60) + f.second - f.offset;
-  const auto total = total_nanoseconds(unix_seconds, f.nanosecond);
-  if (!total) {
-    return std::nullopt;
-  }
-  return Timestamp{Duration{*total}};
+  return Parts{
+      .days = static_cast<std::int32_t>(days),
+      .secs = static_cast<std::uint32_t>(secs),
+      .frac = static_cast<std::uint32_t>(frac),
+  };
 }
 
 } // namespace
 
+std::optional<Duration> Duration::try_new(std::int64_t secs, std::int32_t nanos) {
+  if (secs < MIN_SECS || secs > MAX_SECS || nanos < 0 || nanos >= kNanosPerSecond ||
+      (secs == MAX_SECS && nanos > MAX_NANOS) || (secs == MIN_SECS && nanos < MIN_NANOS)) {
+    return std::nullopt;
+  }
+  return Duration{secs, nanos};
+}
+
+Duration Duration::days(std::int64_t days) {
+  const auto secs = whole_seconds(days, kSecondsPerDay);
+  if (!secs) {
+    throw std::logic_error("TimeDelta::days out of bounds");
+  }
+  return Duration{*secs, 0};
+}
+
+Duration Duration::hours(std::int64_t hours) {
+  const auto secs = whole_seconds(hours, 3600);
+  if (!secs) {
+    throw std::logic_error("TimeDelta::hours out of bounds");
+  }
+  return Duration{*secs, 0};
+}
+
+Duration Duration::minutes(std::int64_t minutes) {
+  const auto secs = whole_seconds(minutes, 60);
+  if (!secs) {
+    throw std::logic_error("TimeDelta::minutes out of bounds");
+  }
+  return Duration{*secs, 0};
+}
+
+Duration Duration::seconds(std::int64_t seconds) {
+  const auto secs = whole_seconds(seconds, 1);
+  if (!secs) {
+    throw std::logic_error("TimeDelta::seconds out of bounds");
+  }
+  return Duration{*secs, 0};
+}
+
+Duration Duration::microseconds(std::int64_t microseconds) {
+  const auto [secs, micros] = floor_divmod(microseconds, 1'000'000);
+  return Duration{secs, static_cast<std::int32_t>(micros * 1000)};
+}
+
+std::int64_t Duration::num_minutes() const { return num_seconds() / 60; }
+
+std::int64_t Duration::num_seconds() const { return secs_ < 0 && nanos_ > 0 ? secs_ + 1 : secs_; }
+
+std::int32_t Duration::subsec_nanos() const {
+  return secs_ < 0 && nanos_ > 0 ? nanos_ - static_cast<std::int32_t>(kNanosPerSecond) : nanos_;
+}
+
+Duration Duration::neg() const {
+  if (nanos_ == 0) {
+    return Duration{-secs_, 0};
+  }
+  return Duration{-secs_ - 1, static_cast<std::int32_t>(kNanosPerSecond) - nanos_};
+}
+
+std::optional<Timestamp> Timestamp::with_ymd_and_hms(std::int32_t year, std::uint32_t month,
+                                                     std::uint32_t day, std::uint32_t hour,
+                                                     std::uint32_t min, std::uint32_t sec) {
+  const auto days = date_days(year, month, day);
+  if (!days || hour >= 24 || min >= 60 || sec >= 60) {
+    return std::nullopt;
+  }
+  return Timestamp{static_cast<std::int32_t>(*days), (hour * 3600) + (min * 60) + sec, 0};
+}
+
+std::int64_t Timestamp::timestamp_micros() const {
+  const std::int64_t timestamp = (std::int64_t{days_} * kSecondsPerDay) + secs_;
+  return (timestamp * 1'000'000) + (frac_ / 1000);
+}
+
+std::uint32_t Timestamp::month() const { return civil_from_days(days_).month; }
+
+// `NaiveDateTime::checked_add_signed`: `NaiveTime::overflowing_add_signed`, then the whole days
+// it carries added to the date.
+std::optional<Timestamp> Timestamp::checked_add_signed(Duration rhs) const {
+  std::int64_t secs = secs_;
+  std::int64_t frac = frac_;
+  const std::int64_t secs_to_add = rhs.num_seconds();
+  const std::int64_t frac_to_add = rhs.subsec_nanos();
+  // A leap second that `rhs` leaves becomes the second after it; one that `rhs` stays in, by
+  // adding a fraction only, is kept.
+  if (frac >= kNanosPerSecond) {
+    if (secs_to_add > 0 || (frac_to_add > 0 && frac >= (2 * kNanosPerSecond) - frac_to_add)) {
+      frac -= kNanosPerSecond;
+    } else if (secs_to_add < 0) {
+      frac -= kNanosPerSecond;
+      secs += 1;
+    } else {
+      return Timestamp{days_, secs_, static_cast<std::uint32_t>(frac + frac_to_add)};
+    }
+  }
+  secs += secs_to_add;
+  frac += frac_to_add;
+  if (frac < 0) {
+    frac += kNanosPerSecond;
+    secs -= 1;
+  } else if (frac >= kNanosPerSecond) {
+    frac -= kNanosPerSecond;
+    secs += 1;
+  }
+  // chrono also rejects a carry beyond `TimeDelta` or beyond `i32` days; both lie far past its
+  // dates, so the range check covers them.
+  const auto [day_shift, secs_in_day] = floor_divmod(secs, kSecondsPerDay);
+  const std::int64_t days = days_ + day_shift;
+  if (days < MIN_DAYS || days > MAX_DAYS) {
+    return std::nullopt;
+  }
+  return Timestamp{static_cast<std::int32_t>(days), static_cast<std::uint32_t>(secs_in_day),
+                   static_cast<std::uint32_t>(frac)};
+}
+
+// `NaiveDateTime::signed_duration_since`: the days between the dates, plus the time between the
+// times of day, counting a leap second in either operand when the other is earlier that day.
+Duration Timestamp::signed_duration_since(Timestamp rhs) const {
+  const std::int64_t date_secs = (std::int64_t{days_} - rhs.days_) * kSecondsPerDay;
+  std::int64_t secs = std::int64_t{secs_} - rhs.secs_;
+  const std::int64_t frac = std::int64_t{frac_} - rhs.frac_;
+  if (secs_ > rhs.secs_ && rhs.frac_ >= kNanosPerSecond) {
+    secs += 1;
+  } else if (secs_ < rhs.secs_ && frac_ >= kNanosPerSecond) {
+    secs -= 1;
+  }
+  const auto [secs_from_frac, nanos] = floor_divmod(frac, kNanosPerSecond);
+  const auto total =
+      Duration::try_new(date_secs + secs + secs_from_frac, static_cast<std::int32_t>(nanos));
+  if (!total) {
+    throw std::logic_error("always in range");
+  }
+  return *total;
+}
+
+Timestamp operator+(Timestamp lhs, Duration rhs) {
+  const auto sum = lhs.checked_add_signed(rhs);
+  if (!sum) {
+    throw std::logic_error("`DateTime + TimeDelta` overflowed");
+  }
+  return *sum;
+}
+
+// `NaiveDateTime::checked_sub_signed`: `NaiveTime::overflowing_sub_signed` adds the negated
+// duration.
+std::optional<Timestamp> Timestamp::checked_sub_signed(Duration rhs) const {
+  return checked_add_signed(rhs.neg());
+}
+
+Timestamp operator-(Timestamp lhs, Duration rhs) {
+  const auto difference = lhs.checked_sub_signed(rhs);
+  if (!difference) {
+    throw std::logic_error("`DateTime - TimeDelta` overflowed");
+  }
+  return *difference;
+}
+
+Duration operator-(Timestamp lhs, Timestamp rhs) { return lhs.signed_duration_since(rhs); }
+
 std::string format_rfc3339(Timestamp value) {
-  using namespace std::chrono;
-  const auto [whole_seconds, nanoseconds] =
-      floor_divmod(value.time_since_epoch().count(), kNanosPerSecond);
-  const auto [day_count, second_of_day] = floor_divmod(whole_seconds, kSecondsPerDay);
-  const year_month_day date{sys_days{days{static_cast<int>(day_count)}}};
+  const auto [year, month, day] = civil_from_days(value.days_);
   std::string text =
-      std::format("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}", static_cast<int>(date.year()),
-                  static_cast<unsigned>(date.month()), static_cast<unsigned>(date.day()),
-                  second_of_day / 3600, (second_of_day / 60) % 60, second_of_day % 60);
+      year >= 0 && year <= 9999 ? std::format("{:04}", year) : std::format("{:+05}", year);
+  std::uint32_t second = value.secs_ % 60;
+  std::uint32_t nanoseconds = value.frac_;
+  if (nanoseconds >= kNanosPerSecond) {
+    second += 1;
+    nanoseconds -= kNanosPerSecond;
+  }
+  text += std::format("-{:02}-{:02}T{:02}:{:02}:{:02}", month, day, value.secs_ / 3600,
+                      (value.secs_ / 60) % 60, second);
   if (nanoseconds != 0) {
     if (nanoseconds % 1'000'000 == 0) {
       text += std::format(".{:03}", nanoseconds / 1'000'000);
@@ -346,7 +561,16 @@ std::string format_rfc3339(Timestamp value) {
 }
 
 Timestamp utc_now() {
-  return std::chrono::time_point_cast<Duration>(std::chrono::system_clock::now());
+  using namespace std::chrono;
+  const auto since_epoch = system_clock::now().time_since_epoch();
+  if (since_epoch < system_clock::duration::zero()) {
+    throw std::logic_error("system time before Unix epoch");
+  }
+  const auto whole = floor<seconds>(since_epoch);
+  const auto nanos = duration_cast<nanoseconds>(since_epoch - whole).count();
+  const auto [days, secs] = floor_divmod(whole.count(), kSecondsPerDay);
+  return Timestamp{static_cast<std::int32_t>(days), static_cast<std::uint32_t>(secs),
+                   static_cast<std::uint32_t>(nanos)};
 }
 
 std::optional<Timestamp> parse_rfc3339(std::string_view text) {
@@ -354,7 +578,11 @@ std::optional<Timestamp> parse_rfc3339(std::string_view text) {
   if (!fields) {
     return std::nullopt;
   }
-  return to_timestamp(*fields);
+  const auto parts = to_parts(*fields);
+  if (!parts) {
+    return std::nullopt;
+  }
+  return Timestamp{parts->days, parts->secs, parts->frac};
 }
 
 void to_json(Json& j, const Timestamp& value) { j = format_rfc3339(value); }

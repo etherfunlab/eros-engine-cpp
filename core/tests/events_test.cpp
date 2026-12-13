@@ -11,7 +11,6 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -367,32 +366,29 @@ constexpr auto VEHICLES =
     });
 
 Timestamp now() {
-  using namespace std::chrono;
-  return sys_days{2026y / 10 / 15} + 12h;
-}
-
-// `now().month()`.
-std::uint32_t month_of(Timestamp at) {
-  using namespace std::chrono;
-  return static_cast<std::uint32_t>(static_cast<unsigned>(year_month_day{floor<days>(at)}.month()));
+  const auto value = Timestamp::with_ymd_and_hms(2026, 10, 15, 12, 0, 0);
+  if (!value) {
+    throw std::logic_error("No such local time");
+  }
+  return *value;
 }
 
 PastEvent past(EventKind kind, int started_hours_ago, int lasts_hours) {
-  const Timestamp started_at = now() - std::chrono::hours(started_hours_ago);
+  const Timestamp started_at = now() - Duration::hours(started_hours_ago);
   return PastEvent{
       .kind = kind,
       .started_at = started_at,
-      .ends_at = started_at + std::chrono::hours(lasts_hours),
+      .ends_at = started_at + Duration::hours(lasts_hours),
   };
 }
 
 // `kind` started `started` minutes ago and lasting `lasts` minutes.
 PastEvent past_minutes(EventKind kind, std::int64_t started, std::int64_t lasts) {
-  const Timestamp started_at = now() - std::chrono::minutes(started);
+  const Timestamp started_at = now() - Duration::minutes(started);
   return PastEvent{
       .kind = kind,
       .started_at = started_at,
-      .ends_at = started_at + std::chrono::minutes(lasts),
+      .ends_at = started_at + Duration::minutes(lasts),
   };
 }
 
@@ -423,7 +419,7 @@ std::optional<EventKind> pick_with(const PersonaTraits& persona, std::optional<N
   return drawn_kind(draw(
       DrawInput{
           .now = now(),
-          .month = month_of(now()),
+          .month = now().month(),
           .needs = needs,
           .intimacy_rung = rung,
           .persona = &persona,
@@ -443,7 +439,7 @@ std::optional<EventKind> pick_romantic(std::uint8_t rung, std::span<const EventK
   return drawn_kind(draw(
       DrawInput{
           .now = now(),
-          .month = month_of(now()),
+          .month = now().month(),
           .needs = std::nullopt,
           .intimacy_rung = rung,
           .persona = &persona,
@@ -463,7 +459,7 @@ std::optional<EventKind> pick_romantic_as(const PersonaTraits& persona,
   return drawn_kind(draw(
       DrawInput{
           .now = now(),
-          .month = month_of(now()),
+          .month = now().month(),
           .needs = std::nullopt,
           .intimacy_rung = 3,
           .persona = &persona,
@@ -489,7 +485,7 @@ std::optional<Drawn> draw_cycle(const PersonaTraits& persona, const CycleRows& c
   return draw(
       DrawInput{
           .now = now(),
-          .month = month_of(now()),
+          .month = now().month(),
           .needs = std::nullopt,
           .intimacy_rung = rung,
           .persona = &persona,
@@ -598,7 +594,7 @@ std::optional<EventKind> pick_ever(const PersonaTraits& persona, bool ever_had_s
   return drawn_kind(draw(
       DrawInput{
           .now = now(),
-          .month = month_of(now()),
+          .month = now().month(),
           .needs = std::nullopt,
           .intimacy_rung = 3,
           .persona = &persona,
@@ -2823,7 +2819,7 @@ TEST_CASE("events::hospital_and_surgery_rule_out_the_outdoor_incidents") {
 TEST_CASE("events::a_kind_is_eligible_again_exactly_one_cooldown_after_it_started") {
   const std::array only{Reading};
   PastEvent cooling_row = past(Reading, 12, 2);
-  cooling_row.started_at = now() - std::chrono::hours(12) + std::chrono::seconds(1);
+  cooling_row.started_at = now() - Duration::hours(12) + Duration::seconds(1);
   const std::array cooling{cooling_row};
   REQUIRE(pick(cooling, only, rolls(0.0, 0.0)) == std::nullopt);
   const std::array ready{past(Reading, 12, 2)};
@@ -2831,32 +2827,32 @@ TEST_CASE("events::a_kind_is_eligible_again_exactly_one_cooldown_after_it_starte
 }
 
 TEST_CASE("events::a_trip_starts_at_most_once_a_week_across_its_kinds") {
-  const auto week = std::chrono::hours(7 * 24);
+  const auto week = Duration::hours(std::int64_t{7} * 24);
   const auto trip = [](Timestamp started_at) {
     return PastEvent{
         .kind = BusinessTrip,
         .started_at = started_at,
-        .ends_at = started_at + std::chrono::hours(24),
+        .ends_at = started_at + Duration::hours(24),
     };
   };
   const std::array only{ShortTrip};
-  const std::array cooling{trip(now() - week + std::chrono::seconds(1))};
+  const std::array cooling{trip(now() - week + Duration::seconds(1))};
   REQUIRE(pick(cooling, only, rolls(0.0, 0.0)) == std::nullopt);
   const std::array ready{trip(now() - week)};
   REQUIRE(pick(ready, only, rolls(0.0, 0.0)) == ShortTrip);
 }
 
 TEST_CASE("events::a_body_state_starts_at_most_once_a_fortnight") {
-  const auto fortnight = std::chrono::hours(14 * 24);
+  const auto fortnight = Duration::hours(std::int64_t{14} * 24);
   const auto sick = [](Timestamp started_at) {
     return PastEvent{
         .kind = Sick,
         .started_at = started_at,
-        .ends_at = started_at + std::chrono::hours(24),
+        .ends_at = started_at + Duration::hours(24),
     };
   };
   const std::array only{Hospitalized};
-  const std::array cooling{sick(now() - fortnight + std::chrono::seconds(1))};
+  const std::array cooling{sick(now() - fortnight + Duration::seconds(1))};
   REQUIRE(pick(cooling, only, rolls(0.0, 0.0)) == std::nullopt);
   const std::array ready{sick(now() - fortnight)};
   REQUIRE(pick(ready, only, rolls(0.0, 0.0)) == Hospitalized);
@@ -2993,7 +2989,7 @@ TEST_CASE("events::fixed_and_ranged_durations") {
     return unwrap(draw(
                       DrawInput{
                           .now = now(),
-                          .month = month_of(now()),
+                          .month = now().month(),
                           .needs = std::nullopt,
                           .intimacy_rung = 3,
                           .persona = &persona,
@@ -3006,20 +3002,20 @@ TEST_CASE("events::fixed_and_ranged_durations") {
                       Rolls{.category = 0.0, .kind = 0.0, .duration = duration}))
         .lasts;
   };
-  REQUIRE(lasts(PoliceEncounter, 0.0) == std::chrono::minutes(30));
-  REQUIRE(lasts(PoliceEncounter, 0.99) == std::chrono::minutes(30));
-  REQUIRE(lasts(TempWork, 0.7) == std::chrono::hours(4));
-  REQUIRE(lasts(WorkingOut, 0.49) == std::chrono::hours(1));
-  REQUIRE(lasts(WorkingOut, 0.5) == std::chrono::hours(2));
-  REQUIRE(lasts(BusinessTrip, 0.5) == std::chrono::hours(24));
-  REQUIRE(lasts(LongTrip, 0.0) == std::chrono::hours(72));
-  REQUIRE(lasts(LongTrip, 1.0 - E) == std::chrono::hours(168));
-  REQUIRE(lasts(LongTrip, 1.0) == std::chrono::hours(168));
-  REQUIRE(lasts(Showering, 0.9) == std::chrono::minutes(30));
+  REQUIRE(lasts(PoliceEncounter, 0.0) == Duration::minutes(30));
+  REQUIRE(lasts(PoliceEncounter, 0.99) == Duration::minutes(30));
+  REQUIRE(lasts(TempWork, 0.7) == Duration::hours(4));
+  REQUIRE(lasts(WorkingOut, 0.49) == Duration::hours(1));
+  REQUIRE(lasts(WorkingOut, 0.5) == Duration::hours(2));
+  REQUIRE(lasts(BusinessTrip, 0.5) == Duration::hours(24));
+  REQUIRE(lasts(LongTrip, 0.0) == Duration::hours(72));
+  REQUIRE(lasts(LongTrip, 1.0 - E) == Duration::hours(168));
+  REQUIRE(lasts(LongTrip, 1.0) == Duration::hours(168));
+  REQUIRE(lasts(Showering, 0.9) == Duration::minutes(30));
 }
 
 TEST_CASE("events::lookback_and_background_kinds") {
-  REQUIRE(lookback() == std::chrono::hours(90 * 24));
+  REQUIRE(lookback() == Duration::hours(std::int64_t{90} * 24));
   REQUIRE(background_kinds() == std::vector<EventKind>{
                                     Sick,
                                     Period,
@@ -3082,7 +3078,7 @@ TEST_CASE("events::period_is_drawn_once") {
     const Drawn d =
         unwrap(draw_cycle(persona, CycleRows(), {}, std::array{Period}, 3, rolls(0.0, 0.0)));
     REQUIRE(d.kind == Period);
-    REQUIRE(d.lasts == std::chrono::days(days));
+    REQUIRE(d.lasts == Duration::days(days));
   }
   // With an anchor, however old: never again.
   const CycleRows rows = cycle_of(anchor(400 * 24));
@@ -3099,9 +3095,9 @@ TEST_CASE("events::a_scare_is_drawn_only_in_the_three_days_before_her_period") {
   const CycleRows due = cycle_of(due_tomorrow());
   Drawn d = unwrap(scare(due, female(), 2, 0.0));
   REQUIRE(d.kind == PeriodScare);
-  REQUIRE(d.lasts == std::chrono::hours(24 + 24));
+  REQUIRE(d.lasts == Duration::hours(24 + 24));
   d = unwrap(scare(due, female(), 2, 0.99));
-  REQUIRE(d.lasts == std::chrono::hours(24 + 72));
+  REQUIRE(d.lasts == Duration::hours(24 + 72));
   // Mid-cycle.
   REQUIRE(scare(cycle_of(anchor(10 * 24)), female(), 2, 0.0) == std::nullopt);
   // No anchor.
@@ -3238,14 +3234,14 @@ TEST_CASE("events::offline_kinds_share_a_twelve_hour_cooldown") {
   const auto asleep_at = [](std::int64_t hours_ago) {
     return PastEvent{
         .kind = Asleep,
-        .started_at = now() - std::chrono::hours(hours_ago),
-        .ends_at = now() - std::chrono::hours(hours_ago) + std::chrono::hours(1),
+        .started_at = now() - Duration::hours(hours_ago),
+        .ends_at = now() - Duration::hours(hours_ago) + Duration::hours(1),
     };
   };
   const PastEvent cooling_row{
       .kind = Asleep,
-      .started_at = now() - std::chrono::hours(12) + std::chrono::seconds(1),
-      .ends_at = now() - std::chrono::hours(11),
+      .started_at = now() - Duration::hours(12) + Duration::seconds(1),
+      .ends_at = now() - Duration::hours(11),
   };
   const std::array cooling{cooling_row};
   for (const EventKind k : {Busy, InBattle, AwayFromPhone}) {
@@ -3285,7 +3281,7 @@ TEST_CASE("events::the_added_kinds_last") {
     return unwrap(draw(
                       DrawInput{
                           .now = now(),
-                          .month = month_of(now()),
+                          .month = now().month(),
                           .needs = std::nullopt,
                           .intimacy_rung = 3,
                           .persona = &persona,
@@ -3299,20 +3295,20 @@ TEST_CASE("events::the_added_kinds_last") {
         .lasts;
   };
   // Due in 24 hours; a duration of 0.5 ends it two days after that.
-  REQUIRE(lasts(PeriodScare, 0.5) == std::chrono::hours(24 + 48));
-  REQUIRE(lasts(PregnancyScare, 0.9) == std::chrono::hours(1));
-  REQUIRE(lasts(Busy, 0.0) == std::chrono::hours(1));
-  REQUIRE(lasts(Busy, 1.0) == std::chrono::hours(3));
-  REQUIRE(lasts(InBattle, 0.0) == std::chrono::hours(2));
-  REQUIRE(lasts(InBattle, 1.0) == std::chrono::hours(4));
-  REQUIRE(lasts(Asleep, 0.0) == std::chrono::hours(1));
-  REQUIRE(lasts(Asleep, 1.0) == std::chrono::hours(4));
-  std::vector<std::pair<EventKind, Duration>> cases{{GotBumped, std::chrono::minutes(30)}};
+  REQUIRE(lasts(PeriodScare, 0.5) == Duration::hours(24 + 48));
+  REQUIRE(lasts(PregnancyScare, 0.9) == Duration::hours(1));
+  REQUIRE(lasts(Busy, 0.0) == Duration::hours(1));
+  REQUIRE(lasts(Busy, 1.0) == Duration::hours(3));
+  REQUIRE(lasts(InBattle, 0.0) == Duration::hours(2));
+  REQUIRE(lasts(InBattle, 1.0) == Duration::hours(4));
+  REQUIRE(lasts(Asleep, 0.0) == Duration::hours(1));
+  REQUIRE(lasts(Asleep, 1.0) == Duration::hours(4));
+  std::vector<std::pair<EventKind, Duration>> cases{{GotBumped, Duration::minutes(30)}};
   for (const EventKind k : chain(WANT_QUARREL, SCOLDED_BY, HIT)) {
-    cases.emplace_back(k, std::chrono::hours(1));
+    cases.emplace_back(k, Duration::hours(1));
   }
   for (const EventKind k : GOT_HIT_BY) {
-    cases.emplace_back(k, std::chrono::hours(4));
+    cases.emplace_back(k, Duration::hours(4));
   }
   for (const auto& [k, want] : cases) {
     REQUIRE(lasts(k, 0.0) == want);
@@ -3422,7 +3418,7 @@ TEST_CASE("events::the_new_kinds_weigh_cool_and_last_as_specified") {
   });
   for (const auto& [k, cooldown] : cooldowns) {
     PastEvent cooling_row = past(k, cooldown, 1);
-    cooling_row.started_at = now() - std::chrono::hours(cooldown) + std::chrono::seconds(1);
+    cooling_row.started_at = now() - Duration::hours(cooldown) + Duration::seconds(1);
     const std::array cooling{cooling_row};
     REQUIRE(pick(cooling, std::array{k}, rolls(0.0, 0.0)) == std::nullopt);
     REQUIRE(pick(std::array{past(k, cooldown, 1)}, std::array{k}, rolls(0.0, 0.0)) == k);
@@ -3433,7 +3429,7 @@ TEST_CASE("events::the_new_kinds_weigh_cool_and_last_as_specified") {
     return unwrap(draw(
                       DrawInput{
                           .now = now(),
-                          .month = month_of(now()),
+                          .month = now().month(),
                           .needs = std::nullopt,
                           .intimacy_rung = 3,
                           .persona = &persona,
@@ -3447,12 +3443,12 @@ TEST_CASE("events::the_new_kinds_weigh_cool_and_last_as_specified") {
         .lasts;
   };
   for (const EventKind k : {SawBag, SawClothes}) {
-    REQUIRE(lasts(k, 0.0) == std::chrono::hours(1));
-    REQUIRE(lasts(k, 1.0) == std::chrono::hours(1));
+    REQUIRE(lasts(k, 0.0) == Duration::hours(1));
+    REQUIRE(lasts(k, 1.0) == Duration::hours(1));
   }
   for (const EventKind k : {OutShopping, BrosGathering, SisGathering}) {
-    REQUIRE(lasts(k, 0.0) == std::chrono::hours(2));
-    REQUIRE(lasts(k, 1.0) == std::chrono::hours(4));
+    REQUIRE(lasts(k, 0.0) == Duration::hours(2));
+    REQUIRE(lasts(k, 1.0) == Duration::hours(4));
   }
 }
 
@@ -3577,13 +3573,13 @@ TEST_CASE("events::seven_more_rules") {
     const Rule r = rule(k);
     REQUIRE(std::abs(r.weight - weight) < E);
     REQUIRE(r.cooldown_hours == cooldown);
-    REQUIRE(lasts(k, 0.0) == std::chrono::hours(lo));
-    REQUIRE(lasts(k, 0.999) == std::chrono::hours(hi));
+    REQUIRE(lasts(k, 0.0) == Duration::hours(lo));
+    REQUIRE(lasts(k, 0.999) == Duration::hours(hi));
   }
   const Rule r = rule(TakingSelfie);
   REQUIRE(std::abs(r.weight - 2.0) < E);
   REQUIRE(r.cooldown_hours == 24);
-  REQUIRE(lasts(TakingSelfie, 0.5) == std::chrono::minutes(30));
+  REQUIRE(lasts(TakingSelfie, 0.5) == Duration::minutes(30));
 }
 
 TEST_CASE("events::a_live_prior_triples_its_follow_on") {
@@ -3744,7 +3740,7 @@ TEST_CASE("events::bathing_together_is_a_placed_incident_she_does_not_tell") {
   REQUIRE(category(b) == EventCategory::Short);
   REQUIRE(!may_be_offline(b));
   REQUIRE(fits(b, Setting::Fantasy));
-  REQUIRE(lasts(b, 0.5) == std::chrono::minutes(30));
+  REQUIRE(lasts(b, 0.5) == Duration::minutes(30));
   for (std::uint8_t rung = 1; rung <= 5; ++rung) {
     REQUIRE(!is_told(b, rung, PersonaTraits{}));
   }
@@ -3753,20 +3749,20 @@ TEST_CASE("events::bathing_together_is_a_placed_incident_she_does_not_tell") {
 // Spec 2026-11-20-together-actions-state-in-picture-and-genome-routes-design.md §5.
 TEST_CASE("events::the_together_kinds_are_placed_incidents_she_does_not_tell") {
   const auto cases = std::to_array<std::tuple<EventKind, std::string_view, Duration>>({
-      {ShoweringTogether, "showering_together", std::chrono::minutes(30)},
-      {SaunaTogether, "sauna_together", std::chrono::hours(1)},
+      {ShoweringTogether, "showering_together", Duration::minutes(30)},
+      {SaunaTogether, "sauna_together", Duration::hours(1)},
       // Spec 2026-11-23-twelve-together-actions-and-propose-design.md §4.
-      {UsingToiletTogether, "using_toilet_together", std::chrono::minutes(30)},
-      {SmokingTogether, "smoking_together", std::chrono::minutes(30)},
-      {HavingSexTogether, "having_sex_together", std::chrono::hours(1)},
-      {WalkingTogether, "walking_together", std::chrono::hours(1)},
-      {SmokingWeedTogether, "smoking_weed_together", std::chrono::minutes(30)},
-      {JoggingTogether, "jogging_together", std::chrono::hours(1)},
-      {YogaTogether, "yoga_together", std::chrono::hours(1)},
-      {StargazingTogether, "stargazing_together", std::chrono::hours(1)},
-      {HorseRidingTogether, "horse_riding_together", std::chrono::hours(1)},
-      {StreakingTogether, "streaking_together", std::chrono::minutes(30)},
-      {DrinkingTogether, "drinking_together", std::chrono::hours(1)},
+      {UsingToiletTogether, "using_toilet_together", Duration::minutes(30)},
+      {SmokingTogether, "smoking_together", Duration::minutes(30)},
+      {HavingSexTogether, "having_sex_together", Duration::hours(1)},
+      {WalkingTogether, "walking_together", Duration::hours(1)},
+      {SmokingWeedTogether, "smoking_weed_together", Duration::minutes(30)},
+      {JoggingTogether, "jogging_together", Duration::hours(1)},
+      {YogaTogether, "yoga_together", Duration::hours(1)},
+      {StargazingTogether, "stargazing_together", Duration::hours(1)},
+      {HorseRidingTogether, "horse_riding_together", Duration::hours(1)},
+      {StreakingTogether, "streaking_together", Duration::minutes(30)},
+      {DrinkingTogether, "drinking_together", Duration::hours(1)},
   });
   for (const auto& [k, wire, length] : cases) {
     REQUIRE(
@@ -3796,14 +3792,14 @@ TEST_CASE("events::the_hot_spring_and_the_fight_are_placed_kinds") {
   const EventKind h = HotSpringTogether;
   REQUIRE(as_str(h) == "hot_spring_together");
   REQUIRE(category(h) == EventCategory::Short);
-  REQUIRE(lasts(h, 0.0) == std::chrono::hours(1));
-  REQUIRE(lasts(h, 0.99) == std::chrono::hours(1));
+  REQUIRE(lasts(h, 0.0) == Duration::hours(1));
+  REQUIRE(lasts(h, 0.99) == Duration::hours(1));
   REQUIRE((fits(h, Setting::Modern) && fits(h, Setting::Fantasy)));
   const EventKind f = FightingTogether;
   REQUIRE(as_str(f) == "fighting_together");
   REQUIRE(category(f) == EventCategory::Mid);
-  REQUIRE(lasts(f, 0.0) == std::chrono::hours(1));
-  REQUIRE(lasts(f, 0.999999) == std::chrono::hours(2));
+  REQUIRE(lasts(f, 0.0) == Duration::hours(1));
+  REQUIRE(lasts(f, 0.999999) == Duration::hours(2));
   REQUIRE((fits(f, Setting::Fantasy) && !fits(f, Setting::Modern)));
   for (const EventKind k : {h, f}) {
     REQUIRE(
@@ -3828,29 +3824,29 @@ TEST_CASE("events::the_four_new_together_kinds_are_placed_kinds") {
               WorkingOutTogether,
               "working_out_together",
               EventCategory::Short,
-              std::chrono::hours(1),
-              std::chrono::hours(1),
+              Duration::hours(1),
+              Duration::hours(1),
           },
           {
               SwimmingTogether,
               "swimming_together",
               EventCategory::Short,
-              std::chrono::hours(1),
-              std::chrono::hours(1),
+              Duration::hours(1),
+              Duration::hours(1),
           },
           {
               CyclingTogether,
               "cycling_together",
               EventCategory::Short,
-              std::chrono::hours(1),
-              std::chrono::hours(1),
+              Duration::hours(1),
+              Duration::hours(1),
           },
           {
               HikingTogether,
               "hiking_together",
               EventCategory::Mid,
-              std::chrono::hours(2),
-              std::chrono::hours(3),
+              Duration::hours(2),
+              Duration::hours(3),
           },
       });
   for (const auto& [k, wire, want_category, short_length, long_length] : cases) {
@@ -3892,9 +3888,9 @@ TEST_CASE("events::asleep_together_is_a_mid_kind_of_one_to_four_hours") {
   const Rule r = rule(a);
   REQUIRE(r.weight == 0.0);
   REQUIRE(r.cooldown_hours == 0);
-  REQUIRE(lasts(a, 0.0) == std::chrono::hours(1));
-  REQUIRE(lasts(a, 0.999999) == std::chrono::hours(4));
-  REQUIRE(lasts(a, 1.0) == std::chrono::hours(4));
+  REQUIRE(lasts(a, 0.0) == Duration::hours(1));
+  REQUIRE(lasts(a, 0.999999) == Duration::hours(4));
+  REQUIRE(lasts(a, 1.0) == Duration::hours(4));
   for (std::uint8_t rung = 0; rung <= 5; ++rung) {
     REQUIRE(!is_told(a, rung, PersonaTraits{}));
   }
@@ -3917,8 +3913,8 @@ TEST_CASE("events::on_a_date_is_a_placed_incident_she_does_not_tell") {
 }
 
 TEST_CASE("events::a_trip_together_lasts_two_to_three_days") {
-  REQUIRE(lasts(TravelingTogether, 0.0) == std::chrono::hours(48));
-  REQUIRE(lasts(TravelingTogether, 1.0) == std::chrono::hours(72));
+  REQUIRE(lasts(TravelingTogether, 0.0) == Duration::hours(48));
+  REQUIRE(lasts(TravelingTogether, 1.0) == Duration::hours(72));
 }
 
 // She is with the user, so nothing may take her out of reach.
@@ -4129,43 +4125,43 @@ TEST_CASE("events::the_six_new_together_kinds_are_placed_kinds") {
               DancingTogether,
               "dancing_together",
               EventCategory::Short,
-              std::chrono::hours(1),
-              std::chrono::hours(1),
+              Duration::hours(1),
+              Duration::hours(1),
           },
           {
               AdventuringTogether,
               "adventuring_together",
               EventCategory::Mid,
-              std::chrono::hours(2),
-              std::chrono::hours(3),
+              Duration::hours(2),
+              Duration::hours(3),
           },
           {
               PlayingWithFireTogether,
               "playing_with_fire_together",
               EventCategory::Short,
-              std::chrono::hours(1),
-              std::chrono::hours(1),
+              Duration::hours(1),
+              Duration::hours(1),
           },
           {
               SingingTogether,
               "singing_together",
               EventCategory::Short,
-              std::chrono::hours(1),
-              std::chrono::hours(1),
+              Duration::hours(1),
+              Duration::hours(1),
           },
           {
               SkinnyDippingTogether,
               "skinny_dipping_together",
               EventCategory::Short,
-              std::chrono::hours(1),
-              std::chrono::hours(1),
+              Duration::hours(1),
+              Duration::hours(1),
           },
           {
               CommittingCrimeTogether,
               "committing_crime_together",
               EventCategory::Short,
-              std::chrono::hours(1),
-              std::chrono::hours(1),
+              Duration::hours(1),
+              Duration::hours(1),
           },
       });
   for (const auto& [k, wire, want_category, short_length, long_length] : cases) {
@@ -4199,37 +4195,37 @@ TEST_CASE("events::fishing_and_naked_horse_riding_are_placed_kinds") {
               FishingTogether,
               "fishing_together",
               EventCategory::Mid,
-              std::chrono::hours(2),
-              std::chrono::hours(3),
+              Duration::hours(2),
+              Duration::hours(3),
           },
           {
               NakedHorseRidingTogether,
               "naked_horse_riding_together",
               EventCategory::Short,
-              std::chrono::hours(1),
-              std::chrono::hours(1),
+              Duration::hours(1),
+              Duration::hours(1),
           },
           // Spec 2026-11-27-together-action-groups-design.md §6.
           {
               NakedYogaTogether,
               "naked_yoga_together",
               EventCategory::Short,
-              std::chrono::hours(1),
-              std::chrono::hours(1),
+              Duration::hours(1),
+              Duration::hours(1),
           },
           {
               NakedHikingTogether,
               "naked_hiking_together",
               EventCategory::Mid,
-              std::chrono::hours(2),
-              std::chrono::hours(3),
+              Duration::hours(2),
+              Duration::hours(3),
           },
           {
               NakedHotSpringTogether,
               "naked_hot_spring_together",
               EventCategory::Short,
-              std::chrono::hours(1),
-              std::chrono::hours(1),
+              Duration::hours(1),
+              Duration::hours(1),
           },
       });
   for (const auto& [k, wire, want_category, short_length, long_length] : cases) {
@@ -4265,8 +4261,8 @@ TEST_CASE("events::custom_together_is_a_placed_kind_in_neither_intimate_list") {
   REQUIRE(EventKind_parse("custom_together") == k);
   REQUIRE(to_value(k).get<std::string>() == "custom_together");
   REQUIRE(category(k) == EventCategory::Short);
-  REQUIRE(lasts(k, 0.0) == std::chrono::hours(1));
-  REQUIRE(lasts(k, 0.999999) == std::chrono::hours(1));
+  REQUIRE(lasts(k, 0.0) == Duration::hours(1));
+  REQUIRE(lasts(k, 0.999999) == Duration::hours(1));
   const Rule r = rule(k);
   REQUIRE(r.weight == 0.0);
   REQUIRE(r.cooldown_hours == 0);
@@ -4327,14 +4323,14 @@ TEST_CASE("events::a_strip_needs_closeness_and_a_compatible_pair") {
 
 TEST_CASE("events::the_eight_short_kinds") {
   const auto cases = std::to_array<std::tuple<EventKind, double, std::int64_t, Duration>>({
-      {BirdEncounter, 2.0, 12, std::chrono::minutes(30)},
-      {ExWantsBack, 0.5, 30 * DAY, std::chrono::hours(1)},
-      {WantToQuitJob, 1.0, 7 * DAY, std::chrono::hours(1)},
-      {PonderingLife, 2.0, 48, std::chrono::hours(1)},
-      {Streaking, 0.5, 30 * DAY, std::chrono::minutes(30)},
-      {WantToSeeSea, 2.0, 72, std::chrono::hours(1)},
-      {WantHotSpring, 1.0, 72, std::chrono::hours(1)},
-      {WantSauna, 1.0, 72, std::chrono::hours(1)},
+      {BirdEncounter, 2.0, 12, Duration::minutes(30)},
+      {ExWantsBack, 0.5, 30 * DAY, Duration::hours(1)},
+      {WantToQuitJob, 1.0, 7 * DAY, Duration::hours(1)},
+      {PonderingLife, 2.0, 48, Duration::hours(1)},
+      {Streaking, 0.5, 30 * DAY, Duration::minutes(30)},
+      {WantToSeeSea, 2.0, 72, Duration::hours(1)},
+      {WantHotSpring, 1.0, 72, Duration::hours(1)},
+      {WantSauna, 1.0, 72, Duration::hours(1)},
   });
   for (const auto& [k, w, cd, want] : cases) {
     REQUIRE(category(k) == EventCategory::Short);
@@ -4480,13 +4476,13 @@ TEST_CASE("events::a_free_persona_never_wants_to_quit") {
 TEST_CASE("events::the_stock_lost_habit_and_sex_kinds") {
   const auto cases =
       std::to_array<std::tuple<EventKind, std::string_view, double, std::int64_t, Duration>>({
-          {GotLost, "got_lost", 3.0, 48, std::chrono::hours(1)},
-          {Drinking, "drinking", 2.0, 12, std::chrono::minutes(30)},
-          {Smoking, "smoking", 2.0, 12, std::chrono::minutes(30)},
-          {SmokingWeed, "smoking_weed", 2.0, 12, std::chrono::minutes(30)},
-          {JustHaveSex, "just_have_sex", 1.0, 48, std::chrono::minutes(30)},
-          {Masturbating, "masturbating", 1.0, 24, std::chrono::minutes(30)},
-          {MissedRide, "missed_ride", 3.0, 48, std::chrono::hours(1)},
+          {GotLost, "got_lost", 3.0, 48, Duration::hours(1)},
+          {Drinking, "drinking", 2.0, 12, Duration::minutes(30)},
+          {Smoking, "smoking", 2.0, 12, Duration::minutes(30)},
+          {SmokingWeed, "smoking_weed", 2.0, 12, Duration::minutes(30)},
+          {JustHaveSex, "just_have_sex", 1.0, 48, Duration::minutes(30)},
+          {Masturbating, "masturbating", 1.0, 24, Duration::minutes(30)},
+          {MissedRide, "missed_ride", 3.0, 48, Duration::hours(1)},
       });
   for (const auto& [k, wire, w, cd, want] : cases) {
     REQUIRE(as_str(k) == wire);
@@ -4577,8 +4573,8 @@ TEST_CASE("events::six_vehicle_kinds_parse_and_rule") {
     const Rule r = rule(k);
     REQUIRE(std::abs(r.weight - 1.0) < E);
     REQUIRE(r.cooldown_hours == 48);
-    REQUIRE(lasts(k, 0.0) == std::chrono::hours(lo));
-    REQUIRE(lasts(k, 0.999) == std::chrono::hours(hi));
+    REQUIRE(lasts(k, 0.0) == Duration::hours(lo));
+    REQUIRE(lasts(k, 0.999) == Duration::hours(hi));
     REQUIRE((!may_be_offline(k) && !is_photo(k) && !speaks_emotionally(k)));
     REQUIRE(is_told(k, 1, PersonaTraits{}));
     REQUIRE(fits(k, Setting::Modern));
@@ -4658,8 +4654,8 @@ TEST_CASE("events::the_two_rides_mirror_on_a_bus") {
     REQUIRE(speaks_emotionally(k) == speaks_emotionally(OnABus));
     REQUIRE(!speaks_emotionally(k));
     REQUIRE(!is_shared(k));
-    REQUIRE(lasts(k, 0.0) == std::chrono::hours(lo));
-    REQUIRE(lasts(k, 0.999) == std::chrono::hours(hi));
+    REQUIRE(lasts(k, 0.0) == Duration::hours(lo));
+    REQUIRE(lasts(k, 0.999) == Duration::hours(hi));
     // No gate, no `follows` row, ruled out by no background.
     for (std::uint8_t rung = 0; rung <= 4; ++rung) {
       REQUIRE(passes_gate(k, rung, p, false));
@@ -4716,8 +4712,8 @@ TEST_CASE("events::makeup_and_changing_are_hers_alone") {
     REQUIRE(needs_background(k) == std::nullopt);
     REQUIRE(std::abs(rule(k).weight - weight) < E);
     REQUIRE(rule(k).cooldown_hours == cooldown);
-    REQUIRE(lasts(k, 0.0) == std::chrono::minutes(30));
-    REQUIRE(lasts(k, 0.999) == std::chrono::minutes(30));
+    REQUIRE(lasts(k, 0.0) == Duration::minutes(30));
+    REQUIRE(lasts(k, 0.999) == Duration::minutes(30));
     REQUIRE(is_told(k, 0, her));
     REQUIRE((!is_offline(k, her) && !may_be_offline(k)));
     REQUIRE((!is_photo(k) && !speaks_emotionally(k)));
@@ -4778,8 +4774,8 @@ TEST_CASE("events::thunder_is_short_and_told") {
   REQUIRE(needs_background(k) == std::nullopt);
   REQUIRE(std::abs(rule(k).weight - 2.0) < E);
   REQUIRE(rule(k).cooldown_hours == 24);
-  REQUIRE(lasts(k, 0.0) == std::chrono::minutes(30));
-  REQUIRE(lasts(k, 0.999) == std::chrono::minutes(30));
+  REQUIRE(lasts(k, 0.0) == Duration::minutes(30));
+  REQUIRE(lasts(k, 0.999) == Duration::minutes(30));
   REQUIRE(is_told(k, 0, p));
   REQUIRE((!is_offline(k, p) && !may_be_offline(k)));
   REQUIRE((!is_photo(k) && !speaks_emotionally(k) && !is_shared(k)));
@@ -4813,8 +4809,8 @@ TEST_CASE("events::rain_and_snow_are_short_and_told") {
     REQUIRE(needs_background(k) == std::nullopt);
     REQUIRE(std::abs(rule(k).weight - weight) < E);
     REQUIRE(rule(k).cooldown_hours == cooldown);
-    REQUIRE(lasts(k, 0.0) == std::chrono::hours(1));
-    REQUIRE(lasts(k, 0.999) == std::chrono::hours(1));
+    REQUIRE(lasts(k, 0.0) == Duration::hours(1));
+    REQUIRE(lasts(k, 0.999) == Duration::hours(1));
     REQUIRE(is_told(k, 0, p));
     REQUIRE((!is_offline(k, p) && !may_be_offline(k)));
     REQUIRE((!is_photo(k) && !speaks_emotionally(k)));
@@ -4925,8 +4921,8 @@ TEST_CASE("events::using_toilet_is_a_drawn_half_hour_indoor_short_kind") {
   const Rule r = rule(UsingToilet);
   REQUIRE(std::abs(r.weight - 1.0) < E);
   REQUIRE(r.cooldown_hours == 12);
-  REQUIRE(lasts(UsingToilet, 0.0) == std::chrono::minutes(30));
-  REQUIRE(lasts(UsingToilet, 0.99) == std::chrono::minutes(30));
+  REQUIRE(lasts(UsingToilet, 0.0) == Duration::minutes(30));
+  REQUIRE(lasts(UsingToilet, 0.99) == Duration::minutes(30));
 }
 
 TEST_CASE("events::using_toilet_fits_both_worlds_and_is_told_not_offline") {
@@ -5011,7 +5007,7 @@ TEST_CASE("events::the_three_dance_and_massage_kinds") {
     REQUIRE(!is_wet(k));
     REQUIRE(is_shared(k));
     for (const double roll : {0.0, 0.999}) {
-      REQUIRE(std::chrono::duration_cast<std::chrono::minutes>(lasts(k, roll)).count() == minutes);
+      REQUIRE(lasts(k, roll).num_minutes() == minutes);
     }
   }
   REQUIRE(std::ranges::contains(EventKind_ENDS_ON_CHEMISTRY_DROP, NakedDancingTogether));
@@ -5128,11 +5124,11 @@ TEST_CASE("events::the_four_together_kinds_of_v2_11_3_mirror_their_models") {
     REQUIRE(undressed_by_fkk(k, true, false) == Undress::Naked);
   }
   for (const EventKind k : {FarmingTogether, CatchingFishTogether, NakedCatchingFishTogether}) {
-    REQUIRE(lasts(k, 0.0) == std::chrono::hours(2));
-    REQUIRE(lasts(k, 0.99) == std::chrono::hours(3));
+    REQUIRE(lasts(k, 0.0) == Duration::hours(2));
+    REQUIRE(lasts(k, 0.99) == Duration::hours(3));
   }
   for (const double roll : {0.0, 0.99}) {
-    REQUIRE(lasts(EatingSeafoodTogether, roll) == std::chrono::hours(1));
+    REQUIRE(lasts(EatingSeafoodTogether, roll) == Duration::hours(1));
   }
 }
 
@@ -5181,8 +5177,8 @@ TEST_CASE("events::the_seven_together_kinds_of_v2_10_2_mirror_their_models") {
   REQUIRE(together_group(DiscoTogether) == ActionGroup::Thrill);
   REQUIRE(together_group(SunbathingTogether) == ActionGroup::General);
   REQUIRE(is_wet(SwimmingTogether));
-  REQUIRE(lasts(OnHighSpeedRailTogether, 0.0) == std::chrono::hours(2));
-  REQUIRE(lasts(OnHighSpeedRailTogether, 1.0) == std::chrono::hours(3));
+  REQUIRE(lasts(OnHighSpeedRailTogether, 0.0) == Duration::hours(2));
+  REQUIRE(lasts(OnHighSpeedRailTogether, 1.0) == Duration::hours(3));
 }
 
 // Spec 2026-12-09-world-classes-six-together-actions-leaf-makeup-thunder-design.md §4.1: placed,
@@ -5226,9 +5222,9 @@ TEST_CASE("events::the_six_together_kinds_of_this_batch_mirror_their_models") {
        {QuarrelingTogether, CarBuyingTogether, CampingTogether, BarbecuingTogether}) {
     REQUIRE(together_group(k) == ActionGroup::General);
   }
-  REQUIRE(lasts(CampingTogether, 0.0) == std::chrono::hours(2));
-  REQUIRE(lasts(HuntingTogether, 0.99) == std::chrono::hours(3));
-  REQUIRE(lasts(SparringTogether, 0.5) == std::chrono::hours(1));
+  REQUIRE(lasts(CampingTogether, 0.0) == Duration::hours(2));
+  REQUIRE(lasts(HuntingTogether, 0.99) == Duration::hours(3));
+  REQUIRE(lasts(SparringTogether, 0.5) == Duration::hours(1));
 }
 
 // Spec 2026-12-08-card-v1-6-cooking-treats-and-meal-invitations-design.md §3.1, §4.1: each of the
@@ -5268,10 +5264,10 @@ TEST_CASE("events::the_four_together_kinds_of_card_v1_6_mirror_their_models") {
     REQUIRE(!is_wet(kind));
   }
   REQUIRE(together_group(FormalDinnerTogether) == ActionGroup::General);
-  REQUIRE(lasts(FormalDinnerTogether, 0.0) == std::chrono::hours(2));
-  REQUIRE(lasts(FormalDinnerTogether, 1.0) == std::chrono::hours(3));
+  REQUIRE(lasts(FormalDinnerTogether, 0.0) == Duration::hours(2));
+  REQUIRE(lasts(FormalDinnerTogether, 1.0) == Duration::hours(3));
   for (const double roll : {0.0, 1.0}) {
-    REQUIRE(lasts(EatingTogether, roll) == std::chrono::hours(1));
+    REQUIRE(lasts(EatingTogether, roll) == Duration::hours(1));
   }
 }
 
@@ -5592,7 +5588,7 @@ TEST_CASE("events::the_two_creative_kinds_are_short_and_told") {
     REQUIRE(std::abs(rule(k).weight - 2.0) < E);
     REQUIRE(rule(k).cooldown_hours == 24);
     for (const double roll : {0.0, 0.999}) {
-      REQUIRE(lasts(k, roll) == std::chrono::minutes(minutes));
+      REQUIRE(lasts(k, roll) == Duration::minutes(minutes));
     }
     for (std::uint8_t rung = 0; rung <= 4; ++rung) {
       REQUIRE(is_told(k, rung, p));
@@ -5671,7 +5667,7 @@ TEST_CASE("events::taken_away_is_special_and_offline_for_twelve_hours") {
     }
   }
   for (const double roll : {0.0, 0.5, 0.999}) {
-    REQUIRE(lasts(TakenAway, roll) == std::chrono::hours(12));
+    REQUIRE(lasts(TakenAway, roll) == Duration::hours(12));
   }
   REQUIRE(std::abs(rule(TakenAway).weight) < E);
   REQUIRE((!is_shared(TakenAway) && !is_wet(TakenAway)));
@@ -5707,7 +5703,7 @@ TEST_CASE("events::the_five_kinds_of_v3_0_3_are_short_and_told") {
     REQUIRE(std::abs(rule(k).weight - weight) < E);
     REQUIRE(rule(k).cooldown_hours == cooldown);
     for (const double roll : {0.0, 0.999}) {
-      REQUIRE(lasts(k, roll) == std::chrono::minutes(minutes));
+      REQUIRE(lasts(k, roll) == Duration::minutes(minutes));
     }
     for (std::uint8_t rung = 0; rung <= 4; ++rung) {
       REQUIRE(is_told(k, rung, p));

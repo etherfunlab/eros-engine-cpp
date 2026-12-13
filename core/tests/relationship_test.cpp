@@ -8,7 +8,6 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
@@ -124,7 +123,7 @@ TEST_CASE("relationship::settle_follows_the_transition_table") {
     const Relationship refused = unwrap(settle(StatusAsk::BreakUp, at(from), false, now));
     REQUIRE(refused == Relationship{.status = from, .cold_war_since = now});
   }
-  const Timestamp earlier = now - std::chrono::hours(5);
+  const Timestamp earlier = now - Duration::hours(5);
   const Relationship kept = unwrap(settle(
       StatusAsk::BreakUp, Relationship{.status = Dating, .cold_war_since = earlier}, false, now));
   // a cold war under way keeps its start
@@ -420,9 +419,12 @@ TEST_CASE("relationship::Relationship rejects a missing required field") {
 }
 
 TEST_CASE("relationship::a Relationship writes null for no cold war and reads an offset as UTC") {
-  using namespace std::chrono;
   REQUIRE(Json(Relationship{}).dump() == R"({"status":"none","cold_war_since":null})");
-  const Relationship at{.status = Partner, .cold_war_since = sys_days{2026y / 12 / 1} + 9h + 5ms};
+  const auto nine = Timestamp::with_ymd_and_hms(2026, 12, 1, 9, 0, 0);
+  if (!nine) {
+    throw std::logic_error("No such local time");
+  }
+  const Relationship at{.status = Partner, .cold_war_since = *nine + Duration::microseconds(5'000)};
   const Json j = Json(at);
   REQUIRE(j.dump() == R"({"status":"partner","cold_war_since":"2026-12-01T09:00:00.005Z"})");
   REQUIRE(from_value<Relationship>(j) == at);
@@ -466,7 +468,7 @@ TEST_CASE("relationship::each ask can be made from exactly the statuses its tabl
 
 TEST_CASE("relationship::a refused partner-up leaves the cold war alone and a refusal keeps it") {
   const Timestamp now = utc_now();
-  const Timestamp earlier = now - std::chrono::hours(2);
+  const Timestamp earlier = now - Duration::hours(2);
   const Relationship from{.status = None, .cold_war_since = earlier};
   REQUIRE(unwrap(settle(StatusAsk::PartnerUp, from, true, now)) ==
           Relationship{.status = Partner, .cold_war_since = earlier});

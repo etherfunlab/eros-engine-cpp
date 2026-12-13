@@ -9,7 +9,6 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -33,8 +32,7 @@ using detail::require_object;
 
 // `(Utc::now() - then).num_minutes() as f64 / (60.0 * 24.0)`: whole minutes, truncated toward zero.
 double days_since(Timestamp then) {
-  const auto minutes = std::chrono::duration_cast<std::chrono::minutes>(utc_now() - then);
-  return static_cast<double>(minutes.count()) / (60.0 * 24.0);
+  return static_cast<double>((utc_now() - then).num_minutes()) / (60.0 * 24.0);
 }
 
 double clamp(double v, double lo, double hi) {

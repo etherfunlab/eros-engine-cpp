@@ -12,7 +12,6 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -176,7 +175,7 @@ TEST_CASE("affinity::time_decay_reduces_intrigue_softens_tension_leaves_the_rest
   a.warmth = 0.7;
   a.trust = 0.6;
   a.intimacy = 0.4;
-  a.updated_at = utc_now() - std::chrono::days(10);
+  a.updated_at = utc_now() - Duration::days(10);
 
   a.apply_time_decay();
 
@@ -195,7 +194,7 @@ TEST_CASE("affinity::time_decay_clamps_at_floors") {
   Affinity a = fresh();
   a.intrigue = 0.05;
   a.tension = 0.02;
-  a.updated_at = utc_now() - std::chrono::days(100);
+  a.updated_at = utc_now() - Duration::days(100);
 
   a.apply_time_decay();
 
@@ -699,7 +698,7 @@ TEST_CASE("affinity::refresh_endpoints_tsundere_quadrant") {
 TEST_CASE("affinity::time_decay_no_longer_drifts_patience_up") {
   Affinity a = fresh();
   a.patience = 0.4;
-  a.updated_at = utc_now() - std::chrono::days(10);
+  a.updated_at = utc_now() - Duration::days(10);
   a.apply_time_decay();
   // patience drift retired; endpoint decay owns absence now
   REQUIRE(std::abs(a.patience - 0.4) < 1e-12);
@@ -1074,7 +1073,7 @@ TEST_CASE("affinity::a_negative_grade_on_an_axis_at_zero_lowers_its_line") {
 
 TEST_CASE("affinity::time_decay_cools_positive_axes_to_zero_and_leaves_negative_ones") {
   Affinity a = line_affinity(-0.3, -0.2, -0.1, -0.25);
-  a.updated_at = utc_now() - std::chrono::days(10);
+  a.updated_at = utc_now() - Duration::days(10);
   a.apply_time_decay();
   REQUIRE(a.trust == -0.3);
   REQUIRE(a.intrigue == -0.2);
@@ -1347,17 +1346,24 @@ TEST_CASE("affinity::an Affinity writes its fields in declaration order and null
 }
 
 TEST_CASE("affinity::an Affinity round-trips through JSON with every option set") {
-  using namespace std::chrono;
+  const auto at = [](std::uint32_t month, std::uint32_t day, std::uint32_t hour) {
+    const auto value = Timestamp::with_ymd_and_hms(2026, month, day, hour, 0, 0);
+    if (!value) {
+      throw std::logic_error("No such local time");
+    }
+    return *value;
+  };
   Affinity a = fresh();
-  a.last_ghost_at = sys_days{2026y / 12 / 13} + 6h + 35min + 31s + 123456us;
+  a.last_ghost_at =
+      at(12, 13, 6) + Duration::seconds((35 * 60) + 31) + Duration::microseconds(123456);
   a.feeling_clause = "she warms to him";
-  a.feeling_clause_at = sys_days{2026y / 12 / 12} + 1h;
+  a.feeling_clause_at = at(12, 12, 1);
   a.ghost_streak = 3;
   a.total_ghosts = 7;
   a.warmth_grade = 3;
   a.relationship = Relationship{
       .status = RelationshipStatus::Dating,
-      .cold_war_since = sys_days{2026y / 12 / 1} + 9h,
+      .cold_war_since = at(12, 1, 9),
   };
   const Json j = Json(a);
   REQUIRE(j["last_ghost_at"].get<std::string>() == "2026-12-13T06:35:31.123456Z");
@@ -1562,7 +1568,7 @@ TEST_CASE("affinity::AffinityTuning starts at the 4.0 defaults") {
 
 TEST_CASE("affinity::time decay does nothing for an update in the future") {
   Affinity a = fresh();
-  a.updated_at = utc_now() + std::chrono::days(2);
+  a.updated_at = utc_now() + Duration::days(2);
   const Affinity before = a;
   a.apply_time_decay();
   REQUIRE(a == before);
@@ -1577,7 +1583,7 @@ TEST_CASE("affinity::refresh_endpoints applies the absence decay and the counter
   a.tension = 0.2;
   a.warmth_grade = 3;
   a.patience_grade = 1;
-  a.updated_at = utc_now() - std::chrono::days(7);
+  a.updated_at = utc_now() - Duration::days(7);
   a.refresh_endpoints(t);
   const double decay = endpoint_time_decay(7.0, t.time_decay_rate, t.time_decay_floor);
   REQUIRE(std::abs(a.warmth - endpoint_value(3, a.chemistry_score(), decay, t.floor_ratio)) <
@@ -1591,7 +1597,7 @@ TEST_CASE("affinity::refresh_endpoints applies the absence decay and the counter
 TEST_CASE("affinity::apply_deltas stamps the update time") {
   const Timestamp start = utc_now();
   Affinity a = fresh();
-  a.updated_at = start - std::chrono::days(1);
+  a.updated_at = start - Duration::days(1);
   a.apply_deltas(AffinityDeltas{});
   REQUIRE(a.updated_at >= start);
 }

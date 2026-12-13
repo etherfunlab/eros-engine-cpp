@@ -10,7 +10,6 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -2323,14 +2322,14 @@ bool just_rained(std::span<const PastEvent> history, Timestamp now) {
     }
   }
   return newest != nullptr && newest->kind == EventKind::Raining && newest->ends_at <= now &&
-         now - newest->ends_at <= std::chrono::minutes(THUNDER_WINDOW_MINUTES);
+         now - newest->ends_at <= Duration::minutes(THUNDER_WINDOW_MINUTES);
 }
 
 } // namespace
 
 double follow_factor(EventKind kind, std::span<const PastEvent> history,
                      const PastEvent* latest_period, Timestamp now) {
-  const Timestamp since = now - std::chrono::hours(FOLLOW_WINDOW_HOURS);
+  const Timestamp since = now - Duration::hours(FOLLOW_WINDOW_HOURS);
   std::vector<EventKind> live;
   const auto push_if_live = [&](const PastEvent& e) {
     if (e.ends_at > since && follows(e.kind, kind)) {
@@ -2683,7 +2682,7 @@ std::optional<Drawn> draw(const DrawInput& input, Rolls rolls) {
   }
   std::optional<Timestamp> window;
   if (due) {
-    window = *due - std::chrono::days(SCARE_WINDOW_DAYS);
+    window = *due - Duration::days(SCARE_WINDOW_DAYS);
   }
   const bool scare_allowed = !cycle_state && window && input.now >= *window;
   std::optional<EventKind> background;
@@ -2694,7 +2693,7 @@ std::optional<Drawn> draw(const DrawInput& input, Rolls rolls) {
     }
   }
   const auto cooling = [&input](Timestamp started_at, std::int64_t hours) {
-    return started_at + std::chrono::hours(hours) > input.now;
+    return started_at + Duration::hours(hours) > input.now;
   };
   const auto any_history = [&input](const auto& pred) {
     return std::ranges::any_of(input.history, pred);
@@ -2798,7 +2797,7 @@ std::optional<Drawn> draw(const DrawInput& input, Rolls rolls) {
   const EventKind kind = *picked;
   Duration lasts{};
   if (kind == EventKind::Period) {
-    lasts = std::chrono::days(period_days(health));
+    lasts = Duration::days(period_days(health));
   } else if (kind == EventKind::PeriodScare && due) {
     lasts = scare_ends(*due, rolls.duration) - input.now;
   } else {
@@ -2810,7 +2809,7 @@ std::optional<Drawn> draw(const DrawInput& input, Rolls rolls) {
 Duration lasts(EventKind kind, double roll) {
   const Rule r = rule(kind);
   if (const auto* minutes = std::get_if<Lasts::Minutes>(&r.lasts.value)) {
-    return std::chrono::minutes(minutes->_0);
+    return Duration::minutes(minutes->_0);
   }
   const auto& hours = std::get<Lasts::Hours>(r.lasts.value);
   const std::int64_t lo = hours._0;
@@ -2818,7 +2817,7 @@ Duration lasts(EventKind kind, double roll) {
   const auto span = static_cast<double>(hi - lo + 1);
   const std::int64_t step = std::min(
       saturating_cast<std::int64_t>(std::floor(std::clamp(roll, 0.0, 1.0) * span)), hi - lo);
-  return std::chrono::hours(lo + step);
+  return Duration::hours(lo + step);
 }
 
 std::int64_t max_hours(const Lasts& lasts) {
@@ -2840,7 +2839,7 @@ Duration lookback() {
   for (const EventCategory c : EventCategory_ALL) {
     consider(category_rule(c).cooldown_hours);
   }
-  return std::chrono::hours(longest.value_or(0));
+  return Duration::hours(longest.value_or(0));
 }
 
 std::vector<EventKind> background_kinds() {
