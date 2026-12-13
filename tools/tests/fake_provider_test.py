@@ -81,6 +81,13 @@ class Provider:
         return [json.loads(line) for line in text.splitlines()]
 
 
+def tls_context(cafile: str | None = None) -> ssl.SSLContext:
+    """A verifying client context that takes TLS 1.2 or later; `cafile` is the CA it trusts."""
+    context = ssl.create_default_context(cafile=cafile)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    return context
+
+
 def post_bytes(path: str, payload, extra_headers: str = "") -> bytes:
     body = json.dumps(payload).encode()
     head = f"POST {path} HTTP/1.1\r\nHost: x\r\nContent-Length: {len(body)}\r\n{extra_headers}\r\n"
@@ -648,7 +655,7 @@ class TlsTest(unittest.TestCase):
             "--tls-key",
             str(TESTDATA / "server-key.pem"),
         )
-        trusting = ssl.create_default_context(cafile=str(TESTDATA / "ca.pem"))
+        trusting = tls_context(cafile=str(TESTDATA / "ca.pem"))
         for host in ("127.0.0.1", "localhost"):
             conn = http.client.HTTPSConnection(
                 host, provider.port, context=trusting, timeout=SOCKET_TIMEOUT
@@ -666,7 +673,7 @@ class TlsTest(unittest.TestCase):
 
         # Without the test CA the handshake fails, and the server carries on.
         strangers = http.client.HTTPSConnection(
-            "127.0.0.1", provider.port, context=ssl.create_default_context(), timeout=SOCKET_TIMEOUT
+            "127.0.0.1", provider.port, context=tls_context(), timeout=SOCKET_TIMEOUT
         )
         with self.assertRaises(ssl.SSLCertVerificationError):
             strangers.request("POST", "/v1/chat/completions", body=b"{}")
@@ -701,7 +708,7 @@ class TlsTest(unittest.TestCase):
             "--tls-key",
             str(TESTDATA / "server-key.pem"),
         )
-        context = ssl.create_default_context(cafile=str(TESTDATA / "ca.pem"))
+        context = tls_context(cafile=str(TESTDATA / "ca.pem"))
         for word, chunk in (("reset", b"x"), ("close", b"y")):
             with socket.create_connection(
                 ("127.0.0.1", provider.port), timeout=SOCKET_TIMEOUT

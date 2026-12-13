@@ -475,6 +475,7 @@ def main() -> None:
     tls_context = None
     if args.tls_cert:
         tls_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls_context.minimum_version = ssl.TLSVersion.TLSv1_2
         tls_context.load_cert_chain(args.tls_cert, args.tls_key)
         tls_context.set_alpn_protocols(["http/1.1"])
 
