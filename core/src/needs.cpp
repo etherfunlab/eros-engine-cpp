@@ -22,9 +22,8 @@ namespace eros::core {
 
 namespace {
 
-using detail::read_default;
-using detail::read_required;
-using detail::require_object;
+using detail::Fields;
+using detail::read_struct;
 
 constexpr auto NEED_LEVEL_WIRE = std::to_array<Wire<NeedLevel>>({
     {NeedLevel::Low, "low"},
@@ -114,13 +113,14 @@ void to_json(Json& j, const Needs& value) {
 }
 
 void from_json(const Json& j, Needs& value) {
-  require_object(j);
-  value = Needs{
-      .social = read_required<NeedLevel>(j, "social"),
-      .emotional = read_required<NeedLevel>(j, "emotional"),
-      .outing = read_default<NeedLevel>(j, "outing", NeedLevel::Mid),
-      .indulgence = read_default<NeedLevel>(j, "indulgence", NeedLevel::Mid),
-  };
+  value = read_struct(j, [](Fields& fields) {
+    return Needs{
+        .social = fields.required<NeedLevel>("social"),
+        .emotional = fields.required<NeedLevel>("emotional"),
+        .outing = fields.defaulted<NeedLevel>("outing", NeedLevel::Mid),
+        .indulgence = fields.defaulted<NeedLevel>("indulgence", NeedLevel::Mid),
+    };
+  });
 }
 
 std::size_t Habits::count_true() const {

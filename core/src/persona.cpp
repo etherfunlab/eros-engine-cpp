@@ -15,11 +15,9 @@ namespace eros::core {
 
 namespace {
 
+using detail::Fields;
 using detail::find_field;
-using detail::read_default;
-using detail::read_optional;
-using detail::read_required;
-using detail::require_object;
+using detail::read_struct;
 using detail::trim;
 
 } // namespace
@@ -34,14 +32,15 @@ void to_json(Json& j, const PersonaGenome& value) {
 }
 
 void from_json(const Json& j, PersonaGenome& value) {
-  require_object(j);
-  value = PersonaGenome{
-      .id = read_optional<Uuid>(j, "id"),
-      .name = read_required<std::string>(j, "name"),
-      .system_prompt = read_required<std::string>(j, "system_prompt"),
-      .tip_personality = read_optional<std::string>(j, "tip_personality"),
-      .art_metadata = read_required<Value>(j, "art_metadata"),
-  };
+  value = read_struct(j, [](Fields& fields) {
+    return PersonaGenome{
+        .id = fields.option<Uuid>("id"),
+        .name = fields.required<std::string>("name"),
+        .system_prompt = fields.required<std::string>("system_prompt"),
+        .tip_personality = fields.option<std::string>("tip_personality"),
+        .art_metadata = fields.required<Value>("art_metadata"),
+    };
+  });
 }
 
 void to_json(Json& j, const PersonaInstance& value) {
@@ -53,13 +52,14 @@ void to_json(Json& j, const PersonaInstance& value) {
 }
 
 void from_json(const Json& j, PersonaInstance& value) {
-  require_object(j);
-  value = PersonaInstance{
-      .id = read_required<Uuid>(j, "id"),
-      .genome_id = read_optional<Uuid>(j, "genome_id"),
-      .owner_uid = read_required<Uuid>(j, "owner_uid"),
-      .status = read_required<std::string>(j, "status"),
-  };
+  value = read_struct(j, [](Fields& fields) {
+    return PersonaInstance{
+        .id = fields.required<Uuid>("id"),
+        .genome_id = fields.option<Uuid>("genome_id"),
+        .owner_uid = fields.required<Uuid>("owner_uid"),
+        .status = fields.required<std::string>("status"),
+    };
+  });
 }
 
 void to_json(Json& j, const PersonaItem& value) {
@@ -70,12 +70,13 @@ void to_json(Json& j, const PersonaItem& value) {
 }
 
 void from_json(const Json& j, PersonaItem& value) {
-  require_object(j);
-  value = PersonaItem{
-      .kind = read_required<ItemKind>(j, "kind"),
-      .name = read_required<std::string>(j, "name"),
-      .gifted = read_required<bool>(j, "gifted"),
-  };
+  value = read_struct(j, [](Fields& fields) {
+    return PersonaItem{
+        .kind = fields.required<ItemKind>("kind"),
+        .name = fields.required<std::string>("name"),
+        .gifted = fields.required<bool>("gifted"),
+    };
+  });
 }
 
 std::vector<std::pair<ItemKind, std::string>> preset_items(const Value& art_metadata) {
@@ -133,13 +134,14 @@ void to_json(Json& j, const CompanionPersona& value) {
 }
 
 void from_json(const Json& j, CompanionPersona& value) {
-  require_object(j);
-  value = CompanionPersona{
-      .instance_id = read_required<Uuid>(j, "instance_id"),
-      .genome = read_required<PersonaGenome>(j, "genome"),
-      .instance = read_required<PersonaInstance>(j, "instance"),
-      .items = read_default<std::vector<PersonaItem>>(j, "items", {}),
-  };
+  value = read_struct(j, [](Fields& fields) {
+    return CompanionPersona{
+        .instance_id = fields.required<Uuid>("instance_id"),
+        .genome = fields.required<PersonaGenome>("genome"),
+        .instance = fields.required<PersonaInstance>("instance"),
+        .items = fields.defaulted<std::vector<PersonaItem>>("items", {}),
+    };
+  });
 }
 
 } // namespace eros::core

@@ -24,14 +24,11 @@ namespace {
 
 using detail::bad_type;
 using detail::bad_value;
+using detail::Fields;
 using detail::find_field;
 using detail::put_optional;
-using detail::read_default;
-using detail::read_optional;
-using detail::read_required;
+using detail::read_struct;
 using detail::read_value;
-using detail::require_object;
-using detail::required_field;
 using detail::string_value;
 
 template <class... Ts> struct overloaded : Ts... {
@@ -251,10 +248,12 @@ std::optional<RemainClothing::Sides> read_sides(const Json& j) {
     return std::nullopt;
   }
   try {
-    return RemainClothing::Sides{
-        .active = read_optional<SideClothing>(j, "active"),
-        .passive = read_optional<SideClothing>(j, "passive"),
-    };
+    return read_struct(j, [](Fields& fields) {
+      return RemainClothing::Sides{
+          .active = fields.defaulted_option<SideClothing>("active"),
+          .passive = fields.defaulted_option<SideClothing>("passive"),
+      };
+    });
   } catch (const Json::exception&) {
     return std::nullopt;
   }
@@ -424,11 +423,11 @@ void write_fields(Json& j, const UserAction::Date& variant) {
   j["content"] = variant.content;
 }
 
-// The variant a `type` names, read from the object's own fields.
+// The variant a `type` names, read from the fields that follow the tag.
 
 template <class T>
   requires std::is_empty_v<T>
-T read_fields(std::type_identity<T> /*variant*/, const Json& /*j*/) {
+T read_fields(std::type_identity<T> /*variant*/, Fields& /*fields*/) {
   return T{};
 }
 
@@ -437,72 +436,72 @@ template <class T>
     variant.style;
     variant.name;
   }
-T read_fields(std::type_identity<T> /*variant*/, const Json& j) {
+T read_fields(std::type_identity<T> /*variant*/, Fields& fields) {
   return T{
-      .style = read_optional<typename decltype(T::style)::value_type>(j, "style"),
-      .name = read_optional<std::string>(j, "name"),
+      .style = fields.defaulted_option<typename decltype(T::style)::value_type>("style"),
+      .name = fields.defaulted_option<std::string>("name"),
   };
 }
 
-UserAction::Give read_fields(std::type_identity<UserAction::Give> /*variant*/, const Json& j) {
+UserAction::Give read_fields(std::type_identity<UserAction::Give> /*variant*/, Fields& fields) {
   return UserAction::Give{
-      .item = read_required<GivenItem>(j, "item"),
-      .name = read_optional<std::string>(j, "name"),
-      .quantity = read_required<std::uint8_t>(j, "quantity"),
+      .item = fields.required<GivenItem>("item"),
+      .name = fields.defaulted_option<std::string>("name"),
+      .quantity = fields.required<std::uint8_t>("quantity"),
   };
 }
 
 UserAction::AskWearAccessory
-read_fields(std::type_identity<UserAction::AskWearAccessory> /*variant*/, const Json& j) {
-  return UserAction::AskWearAccessory{read_required<Accessory>(j, "accessory")};
+read_fields(std::type_identity<UserAction::AskWearAccessory> /*variant*/, Fields& fields) {
+  return UserAction::AskWearAccessory{fields.required<Accessory>("accessory")};
 }
 
 UserAction::SexTogether read_fields(std::type_identity<UserAction::SexTogether> /*variant*/,
-                                    const Json& j) {
+                                    Fields& fields) {
   return UserAction::SexTogether{
-      .name = read_optional<std::string>(j, "name"),
-      .active = read_optional<Party>(j, "active"),
-      .remain_clothing = read_default<RemainClothing>(j, "remain_clothing", RemainClothing{}),
-      .ignore_orientation = read_default<bool>(j, "ignore_orientation", false),
-      .protection = read_default<bool>(j, "protection", true),
+      .name = fields.defaulted_option<std::string>("name"),
+      .active = fields.defaulted_option<Party>("active"),
+      .remain_clothing = fields.defaulted<RemainClothing>("remain_clothing", RemainClothing{}),
+      .ignore_orientation = fields.defaulted<bool>("ignore_orientation", false),
+      .protection = fields.defaulted<bool>("protection", true),
   };
 }
 
 UserAction::CustomTogether read_fields(std::type_identity<UserAction::CustomTogether> /*variant*/,
-                                       const Json& j) {
-  return UserAction::CustomTogether{read_required<std::string>(j, "text")};
+                                       Fields& fields) {
+  return UserAction::CustomTogether{fields.required<std::string>("text")};
 }
 
-UserAction::Custom read_fields(std::type_identity<UserAction::Custom> /*variant*/, const Json& j) {
-  return UserAction::Custom{read_required<std::string>(j, "text")};
+UserAction::Custom read_fields(std::type_identity<UserAction::Custom> /*variant*/, Fields& fields) {
+  return UserAction::Custom{fields.required<std::string>("text")};
 }
 
-UserAction::Tip read_fields(std::type_identity<UserAction::Tip> /*variant*/, const Json& j) {
-  return UserAction::Tip{read_required<double>(j, "amount_usd")};
+UserAction::Tip read_fields(std::type_identity<UserAction::Tip> /*variant*/, Fields& fields) {
+  return UserAction::Tip{fields.required<double>("amount_usd")};
 }
 
-UserAction::Gift read_fields(std::type_identity<UserAction::Gift> /*variant*/, const Json& j) {
+UserAction::Gift read_fields(std::type_identity<UserAction::Gift> /*variant*/, Fields& fields) {
   return UserAction::Gift{
-      .kind = read_required<ItemKind>(j, "kind"),
-      .name = read_required<std::string>(j, "name"),
+      .kind = fields.required<ItemKind>("kind"),
+      .name = fields.required<std::string>("name"),
   };
 }
 
-UserAction::Date read_fields(std::type_identity<UserAction::Date> /*variant*/, const Json& j) {
+UserAction::Date read_fields(std::type_identity<UserAction::Date> /*variant*/, Fields& fields) {
   return UserAction::Date{
-      .duration = read_required<DateDuration>(j, "duration"),
-      .place = read_required<std::string>(j, "place"),
-      .content = read_required<std::string>(j, "content"),
+      .duration = fields.required<DateDuration>("duration"),
+      .place = fields.required<std::string>("place"),
+      .content = fields.required<std::string>("content"),
   };
 }
 
-template <std::size_t I> UserAction read_action(const Json& j) {
+template <std::size_t I> UserAction read_action(Fields& fields) {
   using Variant = std::variant_alternative_t<I, UserActionValue>;
-  return UserAction{read_fields(std::type_identity<Variant>{}, j)};
+  return UserAction{read_fields(std::type_identity<Variant>{}, fields)};
 }
 
 template <std::size_t... I> constexpr auto action_readers(std::index_sequence<I...> /*indices*/) {
-  return std::array<UserAction (*)(const Json&), sizeof...(I)>{&read_action<I>...};
+  return std::array<UserAction (*)(Fields&), sizeof...(I)>{&read_action<I>...};
 }
 
 constexpr auto USER_ACTION_READERS =
@@ -519,18 +518,20 @@ void to_json(Json& j, const PromptTrait& value) {
 }
 
 void from_json(const Json& j, PromptTrait& value) {
-  require_object(j);
-  value = PromptTrait{
-      .tag = read_required<std::string>(j, "tag"),
-      .text = read_required<std::string>(j, "text"),
-  };
+  value = read_struct(j, [](Fields& fields) {
+    return PromptTrait{
+        .tag = fields.required<std::string>("tag"),
+        .text = fields.required<std::string>("text"),
+    };
+  });
 }
 
 namespace {
 
-// `Option<Map<String, Value>>`: absent and null are none; any other type than an object fails.
-std::optional<std::map<std::string, Value>> read_metadata(const Json& j) {
-  const Json* field = find_field(j, "metadata");
+// `#[serde(default)] Option<Map<String, Value>>`: absent and null are none; any other type than an
+// object fails.
+std::optional<std::map<std::string, Value>> read_metadata(Fields& fields) {
+  const Json* field = fields.next("metadata");
   if (field == nullptr || field->is_null()) {
     return std::nullopt;
   }
@@ -554,12 +555,13 @@ void to_json(Json& j, const LlmAudit& value) {
 }
 
 void from_json(const Json& j, LlmAudit& value) {
-  require_object(j);
-  value = LlmAudit{
-      .user = read_optional<std::string>(j, "user"),
-      .session_id = read_optional<std::string>(j, "session_id"),
-      .metadata = read_metadata(j),
-  };
+  value = read_struct(j, [](Fields& fields) {
+    return LlmAudit{
+        .user = fields.defaulted_option<std::string>("user"),
+        .session_id = fields.defaulted_option<std::string>("session_id"),
+        .metadata = read_metadata(fields),
+    };
+  });
 }
 
 void to_json(Json& j, const QuotedMessage& value) {
@@ -572,14 +574,15 @@ void to_json(Json& j, const QuotedMessage& value) {
 }
 
 void from_json(const Json& j, QuotedMessage& value) {
-  require_object(j);
-  value = QuotedMessage{
-      .message_id = read_required<Uuid>(j, "message_id"),
-      .role = read_required<std::string>(j, "role"),
-      .content = read_required<std::string>(j, "content"),
-      .sent_at = read_required<Timestamp>(j, "sent_at"),
-      .trigger = read_optional<std::string>(j, "trigger"),
-  };
+  value = read_struct(j, [](Fields& fields) {
+    return QuotedMessage{
+        .message_id = fields.required<Uuid>("message_id"),
+        .role = fields.required<std::string>("role"),
+        .content = fields.required<std::string>("content"),
+        .sent_at = fields.required<Timestamp>("sent_at"),
+        .trigger = fields.defaulted_option<std::string>("trigger"),
+    };
+  });
 }
 
 // ---- Party, SideClothing, RemainClothing ----
@@ -1265,17 +1268,25 @@ void to_json(Json& j, const UserAction& value) {
   std::visit([&j](const auto& variant) { write_fields(j, variant); }, value.value);
 }
 
+// Internally tagged: the tag is the `type` member of an object, or the first element of an array,
+// and the variant's fields follow.
 void from_json(const Json& j, UserAction& value) {
-  require_object(j);
-  const std::string& type = string_value(required_field(j, "type"));
-  // A stored `ask_for_dance`, removed as an action type, reads as `dance_together`.
-  const std::string_view wire = type == "ask_for_dance" ? "dance_together" : std::string_view{type};
-  const auto index = static_cast<std::size_t>(std::ranges::find(USER_ACTION_WIRE, wire) -
-                                              USER_ACTION_WIRE.begin());
-  if (index == USER_ACTION_WIRE.size()) {
-    bad_value(j, "unknown variant `" + type + "`");
-  }
-  value = USER_ACTION_READERS[index](j);
+  value = read_struct(j, [&j](Fields& fields) {
+    const Json* tag = fields.next("type");
+    if (tag == nullptr) {
+      bad_value(j, "missing field `type`");
+    }
+    const std::string& type = string_value(*tag);
+    // A stored `ask_for_dance`, removed as an action type, reads as `dance_together`.
+    const std::string_view wire =
+        type == "ask_for_dance" ? "dance_together" : std::string_view{type};
+    const auto index = static_cast<std::size_t>(std::ranges::find(USER_ACTION_WIRE, wire) -
+                                                USER_ACTION_WIRE.begin());
+    if (index == USER_ACTION_WIRE.size()) {
+      bad_value(j, "unknown variant `" + type + "`");
+    }
+    return USER_ACTION_READERS[index](fields);
+  });
 }
 
 bool is_passion(const UserAction& self) {
@@ -1608,21 +1619,23 @@ constexpr std::array<AffinityLine, 1> BOND_LINE{AffinityLine::Bond};
 constexpr std::array<AffinityLine, 1> CHEMISTRY_LINE{AffinityLine::Chemistry};
 constexpr std::array<AffinityLine, 2> BOTH_LINES{AffinityLine::Bond, AffinityLine::Chemistry};
 
+// A struct variant of an externally tagged enum: its payload reads as a struct, object or array.
 Event::UserMessage read_user_message(const Json& j) {
-  require_object(j);
-  return Event::UserMessage{
-      .content = read_required<std::string>(j, "content"),
-      .message_id = read_required<Uuid>(j, "message_id"),
-      .prompt_traits = read_default<std::vector<PromptTrait>>(j, "prompt_traits", {}),
-      .audit = read_optional<LlmAudit>(j, "audit"),
-      .tier = read_optional<std::string>(j, "tier"),
-      .memory_scope = read_default<MemoryScope>(j, "memory_scope", MemoryScope_default()),
-      .affinity_scope = read_default<AffinityScope>(j, "affinity_scope", AffinityScope::bond()),
-      .quote = read_optional<QuotedMessage>(j, "quote"),
-      .action = read_optional<UserAction>(j, "action"),
-      .outfit = read_optional<std::string>(j, "outfit"),
-      .fkk = read_default<bool>(j, "fkk", false),
-  };
+  return read_struct(j, [](Fields& fields) {
+    return Event::UserMessage{
+        .content = fields.required<std::string>("content"),
+        .message_id = fields.required<Uuid>("message_id"),
+        .prompt_traits = fields.defaulted<std::vector<PromptTrait>>("prompt_traits", {}),
+        .audit = fields.defaulted_option<LlmAudit>("audit"),
+        .tier = fields.defaulted_option<std::string>("tier"),
+        .memory_scope = fields.defaulted<MemoryScope>("memory_scope", MemoryScope_default()),
+        .affinity_scope = fields.defaulted<AffinityScope>("affinity_scope", AffinityScope::bond()),
+        .quote = fields.defaulted_option<QuotedMessage>("quote"),
+        .action = fields.defaulted_option<UserAction>("action"),
+        .outfit = fields.defaulted_option<std::string>("outfit"),
+        .fkk = fields.defaulted<bool>("fkk", false),
+    };
+  });
 }
 
 } // namespace

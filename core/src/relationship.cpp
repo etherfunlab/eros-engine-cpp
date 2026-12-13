@@ -18,9 +18,8 @@ namespace eros::core {
 
 namespace {
 
-using detail::read_optional;
-using detail::read_required;
-using detail::require_object;
+using detail::Fields;
+using detail::read_struct;
 
 constexpr auto RELATIONSHIP_STATUS_WIRE = std::to_array<Wire<RelationshipStatus>>({
     {RelationshipStatus::None, "none"},
@@ -208,11 +207,12 @@ void to_json(Json& j, const Relationship& value) {
 }
 
 void from_json(const Json& j, Relationship& value) {
-  require_object(j);
-  value = Relationship{
-      .status = read_required<RelationshipStatus>(j, "status"),
-      .cold_war_since = read_optional<Timestamp>(j, "cold_war_since"),
-  };
+  value = read_struct(j, [](Fields& fields) {
+    return Relationship{
+        .status = fields.required<RelationshipStatus>("status"),
+        .cold_war_since = fields.option<Timestamp>("cold_war_since"),
+    };
+  });
 }
 
 bool asked_from(StatusAsk self, RelationshipStatus status) {

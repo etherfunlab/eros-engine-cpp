@@ -18,10 +18,9 @@ namespace eros::core {
 
 namespace {
 
+using detail::Fields;
 using detail::put_optional;
-using detail::read_optional;
-using detail::read_required;
-using detail::require_object;
+using detail::read_struct;
 
 using Row = std::span<const std::uint8_t>;
 
@@ -167,16 +166,17 @@ void to_json(Json& j, const ActiveEffect& value) {
 }
 
 void from_json(const Json& j, ActiveEffect& value) {
-  require_object(j);
-  value = ActiveEffect{
-      .item = read_required<GivenItem>(j, "item"),
-      .name = read_optional<std::string>(j, "name"),
-      .quantity = read_required<std::uint8_t>(j, "quantity"),
-      .level = read_required<std::uint8_t>(j, "level"),
-      .phase = read_required<EffectPhase>(j, "phase"),
-      .step = read_required<std::uint8_t>(j, "step"),
-      .steps = read_required<std::uint8_t>(j, "steps"),
-  };
+  value = read_struct(j, [](Fields& fields) {
+    return ActiveEffect{
+        .item = fields.required<GivenItem>("item"),
+        .name = fields.defaulted_option<std::string>("name"),
+        .quantity = fields.required<std::uint8_t>("quantity"),
+        .level = fields.required<std::uint8_t>("level"),
+        .phase = fields.required<EffectPhase>("phase"),
+        .step = fields.required<std::uint8_t>("step"),
+        .steps = fields.required<std::uint8_t>("steps"),
+    };
+  });
 }
 
 Row curve(GivenItem item, std::uint8_t quantity) {

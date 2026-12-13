@@ -47,6 +47,20 @@ Json parse(std::string_view text) { return Json::parse(text); }
 
 template <class T> T from_value(const Json& value) { return value.get<T>(); }
 
+// The parts, one after the other.
+std::string cat(std::initializer_list<std::string_view> parts) {
+  std::string out;
+  for (const std::string_view part : parts) {
+    out += part;
+  }
+  return out;
+}
+
+// The bytes serde_json prints for `text` read as a `T`.
+template <class T> std::string round_trip(std::string_view text) {
+  return Json(from_value<T>(parse(text))).dump();
+}
+
 Affinity fresh() {
   const Timestamp now = utc_now();
   return Affinity{
@@ -1690,4 +1704,82 @@ TEST_CASE(
   dropped_chem.drop_line_tier(before_line, AffinityLine::Chemistry);
   REQUIRE(dropped_chem.intimacy == -0x1.04fbc478b20a0p-2);
   REQUIRE(dropped_chem.tension == -0x1.f289ae227604cp-3);
+}
+
+TEST_CASE("affinity::the structs read serde's positional array") {
+  REQUIRE(round_trip<AffinityDeltas>("[0.5,0.25,0,-0.125,1,0.1]") ==
+          R"({"warmth":0.5,"trust":0.25,"intrigue":0.0,"intimacy":-0.125,"patience":1.0,)"
+          R"("tension":0.1})");
+  REQUIRE(round_trip<CrossPenaltyAssessed>("[0.5,1,-2,0.25]") ==
+          R"({"trust":0.5,"intrigue":1.0,"intimacy":-2.0,"tension":0.25})");
+  REQUIRE(round_trip<AxisGrades>("[1,-4,0,127]") ==
+          R"({"trust":1,"intrigue":-4,"intimacy":0,"tension":127})");
+  REQUIRE(round_trip<LabelTransition>(R"(["a","b"])") == R"({"from":"a","to":"b"})");
+  const auto rejected_deltas = std::to_array<std::string_view>({
+      "[1,2,3,4,5]",
+      "[1,2,3,4,5,6,7]",
+      "[1,2,3,4,5,true]",
+  });
+  for (const std::string_view text : rejected_deltas) {
+    REQUIRE_THROWS_AS(from_value<AffinityDeltas>(parse(text)), Json::exception);
+  }
+  REQUIRE_THROWS_AS(from_value<CrossPenaltyAssessed>(parse("[0.5,1,-2]")), Json::exception);
+  REQUIRE_THROWS_AS(from_value<AxisGrades>(parse("[1,-4,0,128]")), Json::exception);
+  REQUIRE_THROWS_AS(from_value<AxisGrades>(parse("[1,-4,0.0,1]")), Json::exception);
+  REQUIRE_THROWS_AS(from_value<LabelTransition>(parse(R"(["a"])")), Json::exception);
+}
+
+TEST_CASE("affinity::PendingDeltas and TurnLabelChanges may stop short, as their fields default") {
+  REQUIRE(round_trip<PendingDeltas>("[]") ==
+          R"({"trust":0.0,"intrigue":0.0,"intimacy":0.0,"tension":0.0})");
+  REQUIRE(round_trip<PendingDeltas>("[0.5]") ==
+          R"({"trust":0.5,"intrigue":0.0,"intimacy":0.0,"tension":0.0})");
+  REQUIRE(round_trip<PendingDeltas>("[0.5,1,-2,0.25]") ==
+          R"({"trust":0.5,"intrigue":1.0,"intimacy":-2.0,"tension":0.25})");
+  REQUIRE_THROWS_AS(from_value<PendingDeltas>(parse("[0.5,1,-2,0.25,0]")), Json::exception);
+  REQUIRE_THROWS_AS(from_value<PendingDeltas>(parse("[null]")), Json::exception);
+  REQUIRE(round_trip<TurnLabelChanges>("[]") == "{}");
+  REQUIRE(round_trip<TurnLabelChanges>(R"([["a","b"]])") == R"({"bond":{"from":"a","to":"b"}})");
+  REQUIRE(round_trip<TurnLabelChanges>(R"([null,["c","d"]])") ==
+          R"({"chemistry":{"from":"c","to":"d"}})");
+  REQUIRE_THROWS_AS(from_value<TurnLabelChanges>(parse(R"([["a","b"],["c","d"],null])")),
+                    Json::exception);
+  REQUIRE_THROWS_AS(from_value<TurnLabelChanges>(parse(R"([["a"]])")), Json::exception);
+}
+
+TEST_CASE("affinity::an Affinity array cannot skip its defaulted relationship") {
+  constexpr std::string_view head =
+      R"(["6f9619ff-8b86-d011-b42d-00c04fc964ff","6f9619ff-8b86-d011-b42d-00c04fc964ff",)"
+      R"("6f9619ff-8b86-d011-b42d-00c04fc964ff","6f9619ff-8b86-d011-b42d-00c04fc964ff",)"
+      R"(0.5,0.5,0.5,0.5,0.5,0.5,2,2,0,null,0,null,null)";
+  constexpr std::string_view stamps = R"("2026-12-13T08:00:00Z","2026-12-13T08:00:00Z")";
+  constexpr std::string_view line =
+      R"({"id":"6f9619ff-8b86-d011-b42d-00c04fc964ff",)"
+      R"("session_id":"6f9619ff-8b86-d011-b42d-00c04fc964ff",)"
+      R"("user_id":"6f9619ff-8b86-d011-b42d-00c04fc964ff",)"
+      R"("instance_id":"6f9619ff-8b86-d011-b42d-00c04fc964ff",)"
+      R"("warmth":0.5,"trust":0.5,"intrigue":0.5,"intimacy":0.5,"patience":0.5,"tension":0.5,)"
+      R"("warmth_grade":2,"patience_grade":2,"ghost_streak":0,"last_ghost_at":null,)"
+      R"("total_ghosts":0,"feeling_clause":null,"feeling_clause_at":null,"relationship":)";
+  constexpr std::string_view tail = R"(,"created_at":"2026-12-13T08:00:00Z",)"
+                                    R"("updated_at":"2026-12-13T08:00:00Z"})";
+  REQUIRE(round_trip<Affinity>(cat({head, R"(,["fwb",null],)", stamps, "]"})) ==
+          cat({line, R"({"status":"fwb","cold_war_since":null})", tail}));
+  REQUIRE(round_trip<Affinity>(cat({head, R"(,{"status":"none"},)", stamps, "]"})) ==
+          cat({line, R"({"status":"none","cold_war_since":null})", tail}));
+  // Stopping before `created_at` leaves a required field out, whether or not `relationship` is in.
+  REQUIRE_THROWS_AS(from_value<Affinity>(parse(cat({head, "]"}))), Json::exception);
+  REQUIRE_THROWS_AS(from_value<Affinity>(parse(cat({head, R"(,{"status":"none"}])"}))),
+                    Json::exception);
+  // Nothing follows `updated_at`.
+  REQUIRE_THROWS_AS(from_value<Affinity>(parse(cat({head, R"(,["fwb",null],)", stamps, ",null]"}))),
+                    Json::exception);
+  // The optional fields without `default` are positions too: a number is not a timestamp.
+  REQUIRE_THROWS_AS(
+      from_value<Affinity>(
+          parse(R"(["6f9619ff-8b86-d011-b42d-00c04fc964ff","6f9619ff-8b86-d011-b42d-00c04fc964ff",)"
+                R"("6f9619ff-8b86-d011-b42d-00c04fc964ff","6f9619ff-8b86-d011-b42d-00c04fc964ff",)"
+                R"(0.5,0.5,0.5,0.5,0.5,0.5,2,2,0,0,null,null,null,{"status":"none"},)"
+                R"("2026-12-13T08:00:00Z","2026-12-13T08:00:00Z"])")),
+      Json::exception);
 }

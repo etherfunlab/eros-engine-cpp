@@ -33,6 +33,11 @@ Json parse(std::string_view text) { return Json::parse(text); }
 
 template <class T> T from_value(const Json& value) { return value.get<T>(); }
 
+// The bytes serde_json prints for `text` read as a `T`.
+template <class T> std::string round_trip(std::string_view text) {
+  return Json(from_value<T>(parse(text))).dump();
+}
+
 bool same(std::span<const std::uint8_t> row, const std::vector<std::uint8_t>& levels) {
   return std::ranges::equal(row, levels);
 }
@@ -439,4 +444,21 @@ TEST_CASE("effects::a give past the end of its row, or one not yet reached, is n
   REQUIRE(active_effects(Prior{std::nullopt, give(GivenItem::Cigarette, 1)}).empty());
   REQUIRE(active_effects(Prior{}).empty());
   REQUIRE(active_effects(Prior{std::nullopt, std::nullopt}).empty());
+}
+
+TEST_CASE("effects::ActiveEffect reads serde's positional array, the name in second place") {
+  REQUIRE(round_trip<ActiveEffect>(R"(["food","x",2,1,"rising",1,2])") ==
+          R"({"item":"food","name":"x","quantity":2,"level":1,"phase":"rising","step":1,)"
+          R"("steps":2})");
+  REQUIRE(round_trip<ActiveEffect>(R"(["food",null,2,1,"rising",1,2])") ==
+          R"({"item":"food","quantity":2,"level":1,"phase":"rising","step":1,"steps":2})");
+  // The `default` on `name` does not let the array skip it.
+  const auto rejected = std::to_array<std::string_view>({
+      R"(["food",2,1,"rising",1,2])",
+      R"(["food","x",2,1,"rising",1])",
+      R"(["food","x",2,1,"rising",1,2,0])",
+  });
+  for (const std::string_view text : rejected) {
+    REQUIRE_THROWS_AS(from_value<ActiveEffect>(parse(text)), Json::exception);
+  }
 }

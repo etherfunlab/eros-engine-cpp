@@ -48,6 +48,11 @@ template <class T> Json to_value(const T& value) { return Json(value); }
 
 template <class T> T from_value(const Json& value) { return value.get<T>(); }
 
+// The bytes serde_json prints for `text` read as a `T`.
+template <class T> std::string round_trip(std::string_view text) {
+  return Json(from_value<T>(parse(text))).dump();
+}
+
 Affinity affinity(double warmth, double trust, double intrigue, double intimacy, double patience,
                   double tension) {
   const Timestamp now = utc_now();
@@ -480,4 +485,18 @@ TEST_CASE("scope::length_score matches upstream bit for bit") {
   REQUIRE(unwrap(AffinityScope::bond().length_score(c)) == 0x1.9999999999999p-2);
   REQUIRE(unwrap(AffinityScope::chemistry().length_score(c)) == 0.0);
   REQUIRE(unwrap(AffinityScope::full().length_score(c)) == 0x1.9999999999999p-3);
+}
+
+TEST_CASE("scope::AffinityScope reads serde's positional array of six flags") {
+  REQUIRE(round_trip<AffinityScope>("[true,false,false,true,false,true]") ==
+          R"({"warmth":true,"trust":false,"intrigue":false,"intimacy":true,"patience":false,)"
+          R"("tension":true})");
+  const auto rejected = std::to_array<std::string_view>({
+      "[true,false,false,true,false]",
+      "[true,false,false,true,false,true,false]",
+      "[1,false,false,true,false,true]",
+  });
+  for (const std::string_view text : rejected) {
+    REQUIRE_THROWS_AS(from_value<AffinityScope>(parse(text)), Json::exception);
+  }
 }

@@ -44,17 +44,11 @@ const std::string& string_value(const Json& j);
 // Json::other_error for an object of any other size.
 const std::string& unit_variant_name(const Json& j);
 
-// Throws Json::type_error unless `j` is an object.
-void require_object(const Json& j);
-
 // The member `key` of `object` (a `Json` or a `Value`), or nullptr when it has none.
 template <class J> const J* find_field(const J& object, std::string_view key) {
   const auto field = object.find(std::string{key});
   return field == object.end() ? nullptr : &*field;
 }
-
-// The member `key` of `object`; throws Json::other_error ("missing field `key`") when it has none.
-const Json& required_field(const Json& object, std::string_view key);
 
 } // namespace detail
 
@@ -124,27 +118,74 @@ template <class T> T read_value(const Json& j) {
   }
 }
 
-// A field without a default: absent is an error.
-template <class T> T read_required(const Json& object, std::string_view key) {
-  return read_value<T>(required_field(object, key));
-}
+// The fields of a struct, read as serde's derived `Deserialize` reads them: by name from a JSON
+// object, or by position from a JSON array. The caller asks for the fields in declaration order,
+// once each. The order is the position in an array and has no effect on an object; an object's
+// unknown members are ignored.
+class Fields {
+public:
+  // Throws Json::type_error unless `source` is an object or an array.
+  explicit Fields(const Json& source);
 
-// An `Option` field: absent and null are both none.
-template <class T> std::optional<T> read_optional(const Json& object, std::string_view key) {
-  const Json* field = find_field(object, key);
-  if (field == nullptr || field->is_null()) {
-    return std::nullopt;
-  }
-  return read_value<T>(*field);
-}
+  // The next field: the member `key` of an object, the next element of an array. nullptr when
+  // there is none.
+  const Json* next(std::string_view key);
 
-// A field with `#[serde(default)]`: absent is `fallback`.
-template <class T> T read_default(const Json& object, std::string_view key, T fallback) {
-  const Json* field = find_field(object, key);
-  if (field == nullptr) {
-    return fallback;
+  // Throws Json::other_error when an array has elements left: serde reads no more than the
+  // struct's fields.
+  void end() const;
+
+  // A field without an attribute: absent is an error.
+  template <class T> T required(std::string_view key) {
+    const Json* field = next(key);
+    if (field == nullptr) {
+      missing(key);
+    }
+    return read_value<T>(*field);
   }
-  return read_value<T>(*field);
+
+  // An `Option<T>` field without `default`: null is none, and an object may leave it out. An array
+  // may not: its element is a position like any other.
+  template <class T> std::optional<T> option(std::string_view key) {
+    const Json* field = next(key);
+    if (field == nullptr && source_.is_array()) {
+      missing(key);
+    }
+    return none_or<T>(field);
+  }
+
+  // An `Option<T>` field with `#[serde(default)]`: absent and null are both none.
+  template <class T> std::optional<T> defaulted_option(std::string_view key) {
+    return none_or<T>(next(key));
+  }
+
+  // A field with `#[serde(default)]`: absent is `fallback`.
+  template <class T> T defaulted(std::string_view key, T fallback) {
+    const Json* field = next(key);
+    return field == nullptr ? std::move(fallback) : read_value<T>(*field);
+  }
+
+private:
+  template <class T> static std::optional<T> none_or(const Json* field) {
+    if (field == nullptr || field->is_null()) {
+      return std::nullopt;
+    }
+    return read_value<T>(*field);
+  }
+
+  [[noreturn]] void missing(std::string_view key) const;
+
+  const Json& source_;
+  std::size_t position_ = 0;
+};
+
+// What `read` builds from the fields of `source`, then the check that an array has no element
+// left over.
+template <class Read> auto read_struct(const Json& source, Read&& read) {
+  Fields fields{source};
+  auto value = std::forward<Read>(read)(fields);
+  fields.end();
+  return value;
 }
 
 // A field with `skip_serializing_if = "Option::is_none"`: written only when it holds a value.

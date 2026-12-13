@@ -21,8 +21,8 @@ namespace eros::core {
 
 namespace {
 
-using detail::read_required;
-using detail::require_object;
+using detail::Fields;
+using detail::read_struct;
 using detail::trim;
 
 constexpr auto MEMORY_SCOPE_WIRE = std::to_array<Wire<MemoryScope>>({
@@ -301,15 +301,16 @@ void to_json(Json& j, const AffinityScope& value) {
 }
 
 void from_json(const Json& j, AffinityScope& value) {
-  require_object(j);
-  value = AffinityScope{
-      .warmth = read_required<bool>(j, "warmth"),
-      .trust = read_required<bool>(j, "trust"),
-      .intrigue = read_required<bool>(j, "intrigue"),
-      .intimacy = read_required<bool>(j, "intimacy"),
-      .patience = read_required<bool>(j, "patience"),
-      .tension = read_required<bool>(j, "tension"),
-  };
+  value = read_struct(j, [](Fields& fields) {
+    return AffinityScope{
+        .warmth = fields.required<bool>("warmth"),
+        .trust = fields.required<bool>("trust"),
+        .intrigue = fields.required<bool>("intrigue"),
+        .intimacy = fields.required<bool>("intimacy"),
+        .patience = fields.required<bool>("patience"),
+        .tension = fields.required<bool>("tension"),
+    };
+  });
 }
 
 bool romance_compatible(AffinityScope affinity) { return affinity.any_chemistry_axis(); }

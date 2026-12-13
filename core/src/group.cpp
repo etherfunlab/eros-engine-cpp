@@ -16,9 +16,8 @@ namespace eros::core {
 
 namespace {
 
-using detail::read_optional;
-using detail::read_required;
-using detail::require_object;
+using detail::Fields;
+using detail::read_struct;
 
 constexpr auto DIRECTOR_ACTION_WIRE = std::to_array<Wire<DirectorAction>>({
     {DirectorAction::ReplyText, "reply_text"},
@@ -97,15 +96,16 @@ void to_json(Json& j, const DirectorEntry& value) {
 }
 
 void from_json(const Json& j, DirectorEntry& value) {
-  require_object(j);
-  value = DirectorEntry{
-      .member = read_required<std::string>(j, "member"),
-      .action = read_required<DirectorAction>(j, "action"),
-      .inner_state = read_optional<std::string>(j, "inner_state"),
-      .reply_mode = read_optional<ReplyMode>(j, "reply_mode"),
-      .clothing = read_optional<std::string>(j, "clothing"),
-      .with = read_optional<std::string>(j, "with"),
-  };
+  value = read_struct(j, [](Fields& fields) {
+    return DirectorEntry{
+        .member = fields.required<std::string>("member"),
+        .action = fields.required<DirectorAction>("action"),
+        .inner_state = fields.defaulted_option<std::string>("inner_state"),
+        .reply_mode = fields.defaulted_option<ReplyMode>("reply_mode"),
+        .clothing = fields.defaulted_option<std::string>("clothing"),
+        .with = fields.defaulted_option<std::string>("with"),
+    };
+  });
 }
 
 void to_json(Json& j, const DirectorVerdict& value) {
@@ -115,11 +115,12 @@ void to_json(Json& j, const DirectorVerdict& value) {
 }
 
 void from_json(const Json& j, DirectorVerdict& value) {
-  require_object(j);
-  value = DirectorVerdict{
-      .speakers = read_required<std::vector<DirectorEntry>>(j, "speakers"),
-      .reason = read_optional<std::string>(j, "reason"),
-  };
+  value = read_struct(j, [](Fields& fields) {
+    return DirectorVerdict{
+        .speakers = fields.required<std::vector<DirectorEntry>>("speakers"),
+        .reason = fields.defaulted_option<std::string>("reason"),
+    };
+  });
 }
 
 std::string handle(std::size_t seat) { return "m" + std::to_string(seat + 1); }

@@ -7,6 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <array>
+#include <initializer_list>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -35,6 +36,20 @@ Uuid uuid(std::string_view text) {
 Json parse(std::string_view text) { return Json::parse(text); }
 
 template <class T> T from_value(const Json& value) { return value.get<T>(); }
+
+// The parts, one after the other.
+std::string cat(std::initializer_list<std::string_view> parts) {
+  std::string out;
+  for (const std::string_view part : parts) {
+    out += part;
+  }
+  return out;
+}
+
+// The bytes serde_json prints for `text` read as a `T`.
+template <class T> std::string round_trip(std::string_view text) {
+  return Json(from_value<T>(parse(text))).dump();
+}
 
 // A valid CompanionPersona body.
 Json companion_body() {
@@ -346,4 +361,53 @@ TEST_CASE("persona::CompanionPersona rejects a missing required field") {
   Json bad_item = valid;
   bad_item["items"] = parse(R"([{"kind": "item", "name": "x"}])");
   REQUIRE_THROWS_AS(from_value<CompanionPersona>(bad_item), Json::exception);
+}
+
+TEST_CASE("persona::the structs read serde's positional array") {
+  // `art_metadata` is a serde_json::Value, so its keys come out sorted.
+  REQUIRE(round_trip<PersonaGenome>(R"([null,"n","p",null,{"z":1,"a":{"d":1,"c":2}}])") ==
+          R"({"id":null,"name":"n","system_prompt":"p","tip_personality":null,)"
+          R"("art_metadata":{"a":{"c":2,"d":1},"z":1}})");
+  REQUIRE(
+      round_trip<PersonaGenome>(R"(["6f9619ff-8b86-d011-b42d-00c04fc964ff","n","p","tip",null])") ==
+      R"({"id":"6f9619ff-8b86-d011-b42d-00c04fc964ff","name":"n","system_prompt":"p",)"
+      R"("tip_personality":"tip","art_metadata":null})");
+  REQUIRE(round_trip<PersonaInstance>(R"(["6f9619ff-8b86-d011-b42d-00c04fc964ff",null,)"
+                                      R"("6f9619ff-8b86-d011-b42d-00c04fc964ff","active"])") ==
+          R"({"id":"6f9619ff-8b86-d011-b42d-00c04fc964ff","genome_id":null,)"
+          R"("owner_uid":"6f9619ff-8b86-d011-b42d-00c04fc964ff","status":"active"})");
+  REQUIRE(round_trip<PersonaItem>(R"(["clothing","x",false])") ==
+          R"({"kind":"clothing","name":"x","gifted":false})");
+  // `Option` fields without `default` are positions; a missing element is a short array.
+  const auto rejected = std::to_array<std::string_view>({
+      R"([null,"n","p",null])",
+      R"(["n","p"])",
+      R"([null,"n","p",null,{},null])",
+  });
+  for (const std::string_view text : rejected) {
+    REQUIRE_THROWS_AS(from_value<PersonaGenome>(parse(text)), Json::exception);
+  }
+  REQUIRE_THROWS_AS(
+      from_value<PersonaInstance>(parse(R"(["6f9619ff-8b86-d011-b42d-00c04fc964ff",)"
+                                        R"("6f9619ff-8b86-d011-b42d-00c04fc964ff","active"])")),
+      Json::exception);
+  REQUIRE_THROWS_AS(from_value<PersonaItem>(parse(R"(["clothing","x"])")), Json::exception);
+}
+
+TEST_CASE("persona::CompanionPersona reads serde's positional array, its items optional") {
+  constexpr std::string_view head =
+      R"(["6f9619ff-8b86-d011-b42d-00c04fc964ff",[null,"n","p",null,{}],)"
+      R"(["6f9619ff-8b86-d011-b42d-00c04fc964ff",null,"6f9619ff-8b86-d011-b42d-00c04fc964ff","s"])";
+  constexpr std::string_view written =
+      R"({"instance_id":"6f9619ff-8b86-d011-b42d-00c04fc964ff",)"
+      R"("genome":{"id":null,"name":"n","system_prompt":"p","tip_personality":null,)"
+      R"("art_metadata":{}},"instance":{"id":"6f9619ff-8b86-d011-b42d-00c04fc964ff",)"
+      R"("genome_id":null,"owner_uid":"6f9619ff-8b86-d011-b42d-00c04fc964ff","status":"s"},)";
+  REQUIRE(round_trip<CompanionPersona>(cat({head, "]"})) == cat({written, R"("items":[]})"}));
+  REQUIRE(round_trip<CompanionPersona>(cat({head, R"(,[["item","x",true]]])"})) ==
+          cat({written, R"("items":[{"kind":"item","name":"x","gifted":true}]})"}));
+  REQUIRE_THROWS_AS(from_value<CompanionPersona>(parse(
+                        R"(["6f9619ff-8b86-d011-b42d-00c04fc964ff",[null,"n","p",null,{}]])")),
+                    Json::exception);
+  REQUIRE_THROWS_AS(from_value<CompanionPersona>(parse(cat({head, ",[],0]"}))), Json::exception);
 }

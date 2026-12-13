@@ -82,6 +82,11 @@ template <class T> Json to_value(const T& value) { return Json(value); }
 
 template <class T> T from_value(const Json& value) { return value.get<T>(); }
 
+// The bytes serde_json prints for `text` read as a `T`.
+template <class T> std::string round_trip(std::string_view text) {
+  return Json(from_value<T>(parse(text))).dump();
+}
+
 } // namespace
 
 TEST_CASE("group::normalize_keeps_a_companion_only_for_another_seated_member_on_an_image_action") {
@@ -422,4 +427,30 @@ TEST_CASE("group::the limits and the unknown speaker") {
   REQUIRE(MAX_GROUP_MEMBERS == 7);
   REQUIRE(GROUP_TITLE_MAX_CHARS == 64);
   REQUIRE(UNKNOWN_SPEAKER == "某位群友");
+}
+
+TEST_CASE("group::DirectorEntry and DirectorVerdict read serde's positional array") {
+  const std::string bare = R"({"member":"m1","action":"reply_text","inner_state":null,)"
+                           R"("reply_mode":null,"clothing":null,"with":null})";
+  REQUIRE(round_trip<DirectorEntry>(R"(["m1","reply_text"])") == bare);
+  REQUIRE(round_trip<DirectorEntry>(R"(["m1","reply_text",null,"listen",null,"w"])") ==
+          R"({"member":"m1","action":"reply_text","inner_state":null,"reply_mode":"listen",)"
+          R"("clothing":null,"with":"w"})");
+  REQUIRE_THROWS_AS(from_value<DirectorEntry>(parse(R"(["m1"])")), Json::exception);
+  REQUIRE_THROWS_AS(
+      from_value<DirectorEntry>(parse(R"(["m1","reply_text",null,null,null,null,null])")),
+      Json::exception);
+  REQUIRE(round_trip<DirectorVerdict>(R"([[["m1","reply_text"]],"r"])") ==
+          R"({"speakers":[)" + bare + R"(],"reason":"r"})");
+  REQUIRE(round_trip<DirectorVerdict>("[[]]") == R"({"speakers":[],"reason":null})");
+  REQUIRE(round_trip<DirectorVerdict>("[[],null]") == R"({"speakers":[],"reason":null})");
+  REQUIRE_THROWS_AS(from_value<DirectorVerdict>(parse("[]")), Json::exception);
+  REQUIRE_THROWS_AS(from_value<DirectorVerdict>(parse("[[],null,null]")), Json::exception);
+}
+
+TEST_CASE("group::parse_verdict reads a verdict written as an array") {
+  const auto verdict = parse_verdict("```json\n[[],\"x\"]\n```");
+  REQUIRE(verdict == DirectorVerdict{.speakers = {}, .reason = "x"});
+  REQUIRE(!parse_verdict("[]"));
+  REQUIRE(!parse_verdict("[[],null,null]"));
 }

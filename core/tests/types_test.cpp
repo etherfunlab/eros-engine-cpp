@@ -75,6 +75,11 @@ template <class T> Json to_value(const T& value) { return Json(value); }
 
 template <class T> T from_value(const Json& value) { return value.get<T>(); }
 
+// The bytes serde_json prints for `text` read as a `T`.
+template <class T> std::string round_trip(std::string_view text) {
+  return to_value(from_value<T>(parse(text))).dump();
+}
+
 template <class E, std::size_t N>
 void check_wire_table(const std::array<std::pair<E, std::string_view>, N>& table) {
   for (const auto& [value, wire] : table) {
@@ -2054,7 +2059,6 @@ TEST_CASE("types::PromptTrait rejects a missing required field") {
   REQUIRE_NOTHROW(from_value<PromptTrait>(parse(R"({"tag": "t", "text": "x"})")));
   REQUIRE_THROWS_AS(from_value<PromptTrait>(parse(R"({"text": "x"})")), Json::exception);
   REQUIRE_THROWS_AS(from_value<PromptTrait>(parse(R"({"tag": "t", "text": 1})")), Json::exception);
-  REQUIRE_THROWS_AS(from_value<PromptTrait>(parse(R"(["t", "x"])")), Json::exception);
 }
 
 TEST_CASE("types::LlmAudit reads null as absent and rejects a mistyped field") {
@@ -2774,5 +2778,168 @@ TEST_CASE("types::stored_fkk reads only a boolean true under the key") {
   });
   for (const std::string_view text : unset) {
     REQUIRE(!stored_fkk(Value::parse(text)));
+  }
+}
+
+TEST_CASE("types::PromptTrait, LlmAudit and QuotedMessage read serde's positional array") {
+  // The elements fill the fields in declaration order.
+  REQUIRE(round_trip<PromptTrait>(R"(["t","x"])") == R"({"tag":"t","text":"x"})");
+  // A tail of `default` fields may be left out; a required field may not.
+  REQUIRE(round_trip<LlmAudit>("[]") == "{}");
+  REQUIRE(round_trip<LlmAudit>(R"(["u"])") == R"({"user":"u"})");
+  REQUIRE(round_trip<LlmAudit>(R"(["u",null,{"b":1,"a":[1]}])") ==
+          R"({"user":"u","metadata":{"a":[1],"b":1}})");
+  const std::string quoted = R"("6f9619ff-8b86-d011-b42d-00c04fc964ff","user","hi",)"
+                             R"("2026-12-13T08:00:00Z")";
+  REQUIRE(round_trip<QuotedMessage>("[" + quoted + R"(,"t"])") ==
+          R"({"message_id":"6f9619ff-8b86-d011-b42d-00c04fc964ff","role":"user","content":"hi",)"
+          R"("sent_at":"2026-12-13T08:00:00Z","trigger":"t"})");
+  REQUIRE(round_trip<QuotedMessage>("[" + quoted + "]") ==
+          R"({"message_id":"6f9619ff-8b86-d011-b42d-00c04fc964ff","role":"user","content":"hi",)"
+          R"("sent_at":"2026-12-13T08:00:00Z"})");
+  const auto too_short = std::to_array<std::string_view>({
+      R"(["t"])",
+      "[]",
+  });
+  for (const std::string_view text : too_short) {
+    REQUIRE_THROWS_AS(from_value<PromptTrait>(parse(text)), Json::exception);
+  }
+  REQUIRE_THROWS_AS(
+      from_value<QuotedMessage>(parse(R"(["6f9619ff-8b86-d011-b42d-00c04fc964ff","user","hi"])")),
+      Json::exception);
+  // A long array, a wrong element, and an array in place of an element are rejected.
+  const auto rejected = std::to_array<std::string_view>({
+      R"(["t","x","y"])",
+      R"(["t",1])",
+      R"([["t","x"]])",
+  });
+  for (const std::string_view text : rejected) {
+    REQUIRE_THROWS_AS(from_value<PromptTrait>(parse(text)), Json::exception);
+  }
+  const auto bad_audit = std::to_array<std::string_view>({
+      R"([null,null,null,null])",
+      R"([null,null,[]])",
+      "[1]",
+  });
+  for (const std::string_view text : bad_audit) {
+    REQUIRE_THROWS_AS(from_value<LlmAudit>(parse(text)), Json::exception);
+  }
+  REQUIRE_THROWS_AS(from_value<QuotedMessage>(parse("[" + quoted + R"(,"t","x"])")),
+                    Json::exception);
+}
+
+TEST_CASE("types::UserAction reads serde's positional array, the tag first") {
+  const auto accepted = std::to_array<std::pair<std::string_view, std::string_view>>({
+      {R"(["kiss"])", R"({"type":"kiss"})"},
+      {R"(["give","food","茶",3])", R"({"type":"give","item":"food","name":"茶","quantity":3})"},
+      {R"(["give","food",null,1])", R"({"type":"give","item":"food","quantity":1})"},
+      // A struct variant with only `default` fields may stop at any element.
+      {R"(["ask_dancing"])", R"({"type":"ask_dancing"})"},
+      {R"(["ask_dancing","tango"])", R"({"type":"ask_dancing","style":"tango"})"},
+      {R"(["ask_dancing","tango","n"])", R"({"type":"ask_dancing","style":"tango","name":"n"})"},
+      // The alias names the tag.
+      {R"(["ask_for_dance","tango"])", R"({"type":"dance_together","style":"tango"})"},
+      {R"(["sex_together"])", R"({"type":"sex_together"})"},
+      {
+          R"(["sex_together","pose","persona",{"active":"full_naked"},true,false])",
+          R"({"type":"sex_together","name":"pose","active":"persona",)"
+          R"("remain_clothing":{"active":"full_naked"},"ignore_orientation":true,)"
+          R"("protection":false})",
+      },
+      {R"(["sex_together",null,null,true])", R"({"type":"sex_together","remain_clothing":true})"},
+      {R"(["sex_together",null,null,{}])", R"({"type":"sex_together","remain_clothing":{}})"},
+      {R"(["tip",5])", R"({"type":"tip","amount_usd":5.0})"},
+      {R"(["gift","item","x"])", R"({"type":"gift","kind":"item","name":"x"})"},
+      {
+          R"(["date","short","p","c"])",
+          R"({"type":"date","duration":"short","place":"p","content":"c"})",
+      },
+  });
+  for (const auto& [text, expected] : accepted) {
+    REQUIRE(round_trip<UserAction>(text) == expected);
+  }
+  const auto rejected = std::to_array<std::string_view>({
+      "[]",
+      // The tag is a variant name: not an index, not another array or object, not cased otherwise.
+      R"([0,"food",null,1])",
+      R"(["no_such_variant"])",
+      R"([["kiss"]])",
+      R"([{"type":"kiss"}])",
+      R"(["Kiss"])",
+      // A unit variant takes no elements after the tag.
+      R"(["kiss",null])",
+      R"(["kiss",1])",
+      // A required field cannot be short, and nothing follows the last field.
+      R"(["give","food",null])",
+      R"(["give","food"])",
+      R"(["give"])",
+      R"(["give","food",null,1,null])",
+      R"(["ask_dancing","tango","n",null])",
+      R"(["tip"])",
+      // `remain_clothing` is an untagged enum: its struct variant has no sequence form.
+      R"(["sex_together",null,null,[]])",
+  });
+  for (const std::string_view text : rejected) {
+    REQUIRE_THROWS_AS(from_value<UserAction>(parse(text)), Json::exception);
+  }
+}
+
+TEST_CASE("types::Event reads a struct variant's positional array, not itself") {
+  REQUIRE(
+      round_trip<Event>(R"({"UserMessage":["hi","6f9619ff-8b86-d011-b42d-00c04fc964ff"]})") ==
+      R"({"UserMessage":{"content":"hi","message_id":"6f9619ff-8b86-d011-b42d-00c04fc964ff",)"
+      R"("prompt_traits":[],"audit":null,"tier":null,"memory_scope":"neutral_and_relationship",)"
+      R"("affinity_scope":{"warmth":true,"trust":false,"intrigue":false,"intimacy":true,)"
+      R"("patience":false,"tension":true},"quote":null,"action":null,"outfit":null,)"
+      R"("fkk":false}})");
+  // Every element, the nested structs and the action as arrays too.
+  REQUIRE(round_trip<Event>(
+              R"({"UserMessage":["hi","6f9619ff-8b86-d011-b42d-00c04fc964ff",[["a","b"]],)"
+              R"(["u","s",{"k":1}],"gold","full",[true,true,true,true,true,true],)"
+              R"(["6f9619ff-8b86-d011-b42d-00c04fc964ff","user","hi","2026-12-13T08:00:00Z"],)"
+              R"(["give","food",null,2],"o",true]})") ==
+          R"({"UserMessage":{"content":"hi","message_id":"6f9619ff-8b86-d011-b42d-00c04fc964ff",)"
+          R"("prompt_traits":[{"tag":"a","text":"b"}],)"
+          R"("audit":{"user":"u","session_id":"s","metadata":{"k":1}},"tier":"gold",)"
+          R"("memory_scope":"full","affinity_scope":{"warmth":true,"trust":true,"intrigue":true,)"
+          R"("intimacy":true,"patience":true,"tension":true},)"
+          R"("quote":{"message_id":"6f9619ff-8b86-d011-b42d-00c04fc964ff","role":"user",)"
+          R"("content":"hi","sent_at":"2026-12-13T08:00:00Z"},)"
+          R"("action":{"type":"give","item":"food","quantity":2},"outfit":"o","fkk":true}})");
+  const auto rejected = std::to_array<std::string_view>({
+      // A required element is missing.
+      R"({"UserMessage":["hi"]})",
+      // A nested array that is one short, and one that is one long.
+      R"({"UserMessage":["hi","6f9619ff-8b86-d011-b42d-00c04fc964ff",[],null,null,"none",)"
+      R"([true,true,true,true,true],null,null,null,false]})",
+      R"({"UserMessage":["hi","6f9619ff-8b86-d011-b42d-00c04fc964ff",[],null,null,"none",)"
+      R"([true,true,true,true,true,true],null,null,null,false,null]})",
+      // The enum itself, and a unit variant, have no sequence form.
+      R"(["ProactiveTrigger"])",
+      R"({"AppOpen":[]})",
+  });
+  for (const std::string_view text : rejected) {
+    REQUIRE_THROWS_AS(from_value<Event>(parse(text)), Json::exception);
+  }
+  REQUIRE(round_trip<Event>(R"({"AppOpen":null})") == R"("AppOpen")");
+}
+
+TEST_CASE("types::SideClothing and RemainClothing have no sequence form") {
+  const auto side = std::to_array<std::string_view>({
+      R"(["full_naked"])",
+      R"({"custom":["x"]})",
+  });
+  for (const std::string_view text : side) {
+    REQUIRE_THROWS_AS(from_value<SideClothing>(parse(text)), Json::exception);
+  }
+  // The untagged `Sides` variant has no `visit_seq`, so even an empty array reads as none of them.
+  const auto remain = std::to_array<std::string_view>({
+      "[]",
+      R"(["full_naked"])",
+      "[null,null]",
+      R"({"active":["full_naked"]})",
+  });
+  for (const std::string_view text : remain) {
+    REQUIRE_THROWS_AS(from_value<RemainClothing>(parse(text)), Json::exception);
   }
 }

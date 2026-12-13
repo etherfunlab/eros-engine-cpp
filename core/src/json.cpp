@@ -74,18 +74,28 @@ const std::string& unit_variant_name(const Json& j) {
   return j.begin().key();
 }
 
-void require_object(const Json& j) {
-  if (!j.is_object()) {
-    bad_type(j, "object");
+Fields::Fields(const Json& source) : source_(source) {
+  if (!source.is_object() && !source.is_array()) {
+    bad_type(source, "object or array");
   }
 }
 
-const Json& required_field(const Json& object, std::string_view key) {
-  const Json* field = find_field(object, key);
-  if (field == nullptr) {
-    bad_value(object, "missing field `" + std::string{key} + "`");
+const Json* Fields::next(std::string_view key) {
+  if (source_.is_object()) {
+    return find_field(source_, key);
   }
-  return *field;
+  return position_ < source_.size() ? &source_[position_++] : nullptr;
+}
+
+void Fields::end() const {
+  if (source_.is_array() && position_ < source_.size()) {
+    bad_value(source_, "invalid length " + std::to_string(source_.size()) + ", expected " +
+                           std::to_string(position_) + " elements in sequence");
+  }
+}
+
+void Fields::missing(std::string_view key) const {
+  bad_value(source_, "missing field `" + std::string{key} + "`");
 }
 
 } // namespace detail

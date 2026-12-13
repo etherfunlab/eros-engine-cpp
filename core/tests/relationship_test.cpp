@@ -39,6 +39,11 @@ Json parse(std::string_view text) { return Json::parse(text); }
 
 template <class T> T from_value(const Json& value) { return value.get<T>(); }
 
+// The bytes serde_json prints for `text` read as a `T`.
+template <class T> std::string round_trip(std::string_view text) {
+  return Json(from_value<T>(parse(text))).dump();
+}
+
 std::vector<std::int16_t> levels(std::initializer_list<std::int16_t> newest_first) {
   return std::vector<std::int16_t>{newest_first};
 }
@@ -560,4 +565,17 @@ TEST_CASE("relationship::the composed table carries every cell as written") {
       }
     }
   }
+}
+
+TEST_CASE("relationship::Relationship reads serde's positional array, with the option required") {
+  REQUIRE(round_trip<Relationship>(R"(["dating",null])") ==
+          R"({"status":"dating","cold_war_since":null})");
+  REQUIRE(round_trip<Relationship>(R"(["dating","2026-12-13T08:00:00+08:00"])") ==
+          R"({"status":"dating","cold_war_since":"2026-12-13T00:00:00Z"})");
+  // An `Option` without `default` is a missing field when the object leaves it out, a position
+  // that cannot be left out when an array does.
+  REQUIRE(round_trip<Relationship>(R"({"status":"dating"})") ==
+          R"({"status":"dating","cold_war_since":null})");
+  REQUIRE_THROWS_AS(from_value<Relationship>(parse(R"(["dating"])")), Json::exception);
+  REQUIRE_THROWS_AS(from_value<Relationship>(parse(R"(["dating",null,null])")), Json::exception);
 }

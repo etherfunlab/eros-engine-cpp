@@ -23,12 +23,10 @@ namespace eros::core {
 
 namespace {
 
+using detail::Fields;
 using detail::NEG1_LO;
 using detail::NEG2_LO;
-using detail::read_default;
-using detail::read_optional;
-using detail::read_required;
-using detail::require_object;
+using detail::read_struct;
 
 // `(Utc::now() - then).num_minutes() as f64 / (60.0 * 24.0)`: whole minutes, truncated toward zero.
 double days_since(Timestamp then) {
@@ -318,15 +316,16 @@ void to_json(Json& j, const AffinityDeltas& value) {
 }
 
 void from_json(const Json& j, AffinityDeltas& value) {
-  require_object(j);
-  value = AffinityDeltas{
-      .warmth = read_required<double>(j, "warmth"),
-      .trust = read_required<double>(j, "trust"),
-      .intrigue = read_required<double>(j, "intrigue"),
-      .intimacy = read_required<double>(j, "intimacy"),
-      .patience = read_required<double>(j, "patience"),
-      .tension = read_required<double>(j, "tension"),
-  };
+  value = read_struct(j, [](Fields& fields) {
+    return AffinityDeltas{
+        .warmth = fields.required<double>("warmth"),
+        .trust = fields.required<double>("trust"),
+        .intrigue = fields.required<double>("intrigue"),
+        .intimacy = fields.required<double>("intimacy"),
+        .patience = fields.required<double>("patience"),
+        .tension = fields.required<double>("tension"),
+    };
+  });
 }
 
 // ---- AffinityTuning ----
@@ -587,11 +586,12 @@ void to_json(Json& j, const LabelTransition& value) {
 }
 
 void from_json(const Json& j, LabelTransition& value) {
-  require_object(j);
-  value = LabelTransition{
-      .from = read_required<std::string>(j, "from"),
-      .to = read_required<std::string>(j, "to"),
-  };
+  value = read_struct(j, [](Fields& fields) {
+    return LabelTransition{
+        .from = fields.required<std::string>("from"),
+        .to = fields.required<std::string>("to"),
+    };
+  });
 }
 
 bool TurnLabelChanges::is_empty() const { return !bond && !chemistry; }
@@ -603,11 +603,12 @@ void to_json(Json& j, const TurnLabelChanges& value) {
 }
 
 void from_json(const Json& j, TurnLabelChanges& value) {
-  require_object(j);
-  value = TurnLabelChanges{
-      .bond = read_optional<LabelTransition>(j, "bond"),
-      .chemistry = read_optional<LabelTransition>(j, "chemistry"),
-  };
+  value = read_struct(j, [](Fields& fields) {
+    return TurnLabelChanges{
+        .bond = fields.defaulted_option<LabelTransition>("bond"),
+        .chemistry = fields.defaulted_option<LabelTransition>("chemistry"),
+    };
+  });
 }
 
 std::optional<TurnLabelChanges> diff_labels(const Affinity& before, const Affinity& after) {
@@ -659,29 +660,30 @@ void to_json(Json& j, const Affinity& value) {
 }
 
 void from_json(const Json& j, Affinity& value) {
-  require_object(j);
-  value = Affinity{
-      .id = read_required<Uuid>(j, "id"),
-      .session_id = read_required<Uuid>(j, "session_id"),
-      .user_id = read_required<Uuid>(j, "user_id"),
-      .instance_id = read_required<Uuid>(j, "instance_id"),
-      .warmth = read_required<double>(j, "warmth"),
-      .trust = read_required<double>(j, "trust"),
-      .intrigue = read_required<double>(j, "intrigue"),
-      .intimacy = read_required<double>(j, "intimacy"),
-      .patience = read_required<double>(j, "patience"),
-      .tension = read_required<double>(j, "tension"),
-      .warmth_grade = read_required<std::int16_t>(j, "warmth_grade"),
-      .patience_grade = read_required<std::int16_t>(j, "patience_grade"),
-      .ghost_streak = read_required<std::int32_t>(j, "ghost_streak"),
-      .last_ghost_at = read_optional<Timestamp>(j, "last_ghost_at"),
-      .total_ghosts = read_required<std::int32_t>(j, "total_ghosts"),
-      .feeling_clause = read_optional<std::string>(j, "feeling_clause"),
-      .feeling_clause_at = read_optional<Timestamp>(j, "feeling_clause_at"),
-      .relationship = read_default<Relationship>(j, "relationship", Relationship{}),
-      .created_at = read_required<Timestamp>(j, "created_at"),
-      .updated_at = read_required<Timestamp>(j, "updated_at"),
-  };
+  value = read_struct(j, [](Fields& fields) {
+    return Affinity{
+        .id = fields.required<Uuid>("id"),
+        .session_id = fields.required<Uuid>("session_id"),
+        .user_id = fields.required<Uuid>("user_id"),
+        .instance_id = fields.required<Uuid>("instance_id"),
+        .warmth = fields.required<double>("warmth"),
+        .trust = fields.required<double>("trust"),
+        .intrigue = fields.required<double>("intrigue"),
+        .intimacy = fields.required<double>("intimacy"),
+        .patience = fields.required<double>("patience"),
+        .tension = fields.required<double>("tension"),
+        .warmth_grade = fields.required<std::int16_t>("warmth_grade"),
+        .patience_grade = fields.required<std::int16_t>("patience_grade"),
+        .ghost_streak = fields.required<std::int32_t>("ghost_streak"),
+        .last_ghost_at = fields.option<Timestamp>("last_ghost_at"),
+        .total_ghosts = fields.required<std::int32_t>("total_ghosts"),
+        .feeling_clause = fields.option<std::string>("feeling_clause"),
+        .feeling_clause_at = fields.option<Timestamp>("feeling_clause_at"),
+        .relationship = fields.defaulted<Relationship>("relationship", Relationship{}),
+        .created_at = fields.required<Timestamp>("created_at"),
+        .updated_at = fields.required<Timestamp>("updated_at"),
+    };
+  });
 }
 
 void Affinity::apply_deltas(const AffinityDeltas& d) {
@@ -903,13 +905,14 @@ void to_json(Json& j, const AxisGrades& value) {
 }
 
 void from_json(const Json& j, AxisGrades& value) {
-  require_object(j);
-  value = AxisGrades{
-      .trust = read_required<std::int8_t>(j, "trust"),
-      .intrigue = read_required<std::int8_t>(j, "intrigue"),
-      .intimacy = read_required<std::int8_t>(j, "intimacy"),
-      .tension = read_required<std::int8_t>(j, "tension"),
-  };
+  value = read_struct(j, [](Fields& fields) {
+    return AxisGrades{
+        .trust = fields.required<std::int8_t>("trust"),
+        .intrigue = fields.required<std::int8_t>("intrigue"),
+        .intimacy = fields.required<std::int8_t>("intimacy"),
+        .tension = fields.required<std::int8_t>("tension"),
+    };
+  });
 }
 
 bool PendingDeltas::is_zero() const {
@@ -938,13 +941,14 @@ void to_json(Json& j, const PendingDeltas& value) {
 }
 
 void from_json(const Json& j, PendingDeltas& value) {
-  require_object(j);
-  value = PendingDeltas{
-      .trust = read_default<double>(j, "trust", 0.0),
-      .intrigue = read_default<double>(j, "intrigue", 0.0),
-      .intimacy = read_default<double>(j, "intimacy", 0.0),
-      .tension = read_default<double>(j, "tension", 0.0),
-  };
+  value = read_struct(j, [](Fields& fields) {
+    return PendingDeltas{
+        .trust = fields.defaulted<double>("trust", 0.0),
+        .intrigue = fields.defaulted<double>("intrigue", 0.0),
+        .intimacy = fields.defaulted<double>("intimacy", 0.0),
+        .tension = fields.defaulted<double>("tension", 0.0),
+    };
+  });
 }
 
 bool CrossPenaltyAssessed::is_zero() const {
@@ -960,13 +964,14 @@ void to_json(Json& j, const CrossPenaltyAssessed& value) {
 }
 
 void from_json(const Json& j, CrossPenaltyAssessed& value) {
-  require_object(j);
-  value = CrossPenaltyAssessed{
-      .trust = read_required<double>(j, "trust"),
-      .intrigue = read_required<double>(j, "intrigue"),
-      .intimacy = read_required<double>(j, "intimacy"),
-      .tension = read_required<double>(j, "tension"),
-  };
+  value = read_struct(j, [](Fields& fields) {
+    return CrossPenaltyAssessed{
+        .trust = fields.required<double>("trust"),
+        .intrigue = fields.required<double>("intrigue"),
+        .intimacy = fields.required<double>("intimacy"),
+        .tension = fields.required<double>("tension"),
+    };
+  });
 }
 
 GradeTurnOutcome grade_turn(const Affinity& a, const AxisGrades& grades, const AffinityDeltas& rule,

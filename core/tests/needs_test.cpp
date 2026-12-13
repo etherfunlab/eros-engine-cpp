@@ -43,6 +43,11 @@ Json parse(std::string_view text) { return Json::parse(text); }
 
 template <class T> T from_value(const Json& value) { return value.get<T>(); }
 
+// The bytes serde_json prints for `text` read as a `T`.
+template <class T> std::string round_trip(std::string_view text) {
+  return Json(from_value<T>(parse(text))).dump();
+}
+
 Needs all(NeedLevel level) {
   return Needs{.social = level, .emotional = level, .outing = Mid, .indulgence = Mid};
 }
@@ -655,4 +660,17 @@ TEST_CASE("needs::indulgence_drift settles by the number of habits that are true
   REQUIRE(indulgence_drift(habits(2)) == Drift{High, 8.0});
   REQUIRE(indulgence_drift(habits(3)) == Drift{High, 4.0});
   REQUIRE(indulgence_drift(habits(5)) == Drift{High, 4.0});
+}
+
+TEST_CASE("needs::Needs reads serde's positional array, its last two levels optional") {
+  REQUIRE(round_trip<Needs>(R"(["low","high"])") ==
+          R"({"social":"low","emotional":"high","outing":"mid","indulgence":"mid"})");
+  REQUIRE(round_trip<Needs>(R"(["low","high","low"])") ==
+          R"({"social":"low","emotional":"high","outing":"low","indulgence":"mid"})");
+  REQUIRE(round_trip<Needs>(R"(["low","high","low","high"])") ==
+          R"({"social":"low","emotional":"high","outing":"low","indulgence":"high"})");
+  REQUIRE_THROWS_AS(from_value<Needs>(parse(R"(["low"])")), Json::exception);
+  REQUIRE_THROWS_AS(from_value<Needs>(parse(R"(["low","high","low","high","mid"])")),
+                    Json::exception);
+  REQUIRE_THROWS_AS(from_value<Needs>(parse(R"(["low","high",null])")), Json::exception);
 }

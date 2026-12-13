@@ -653,3 +653,107 @@ TEST_CASE("support::sorted_dump orders keys recursively and keeps number kinds")
   REQUIRE(sorted_dump(Json::parse(R"({"b":0,"aa":0,"B":0,"a":0})")) ==
           R"({"B":0,"a":0,"aa":0,"b":0})");
 }
+
+TEST_CASE("support::a UUID and a timestamp have no sequence form") {
+  // serde reads both through `deserialize_str`, so a byte array or a date array is a wrong type.
+  for (const char* text : {
+           "[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]",
+           "[]",
+           R"(["6f9619ff-8b86-d011-b42d-00c04fc964ff"])",
+       }) {
+    REQUIRE_THROWS_AS(Json::parse(text).get<Uuid>(), Json::exception);
+  }
+  for (const char* text : {R"(["2026-12-13T08:00:00Z"])", "[2026,12,13]", "[]"}) {
+    REQUIRE_THROWS_AS(Json::parse(text).get<Timestamp>(), Json::exception);
+  }
+}
+
+namespace {
+
+// A struct with one field of each kind serde distinguishes when it reads a sequence:
+//   a: String; b: Option<i64>; #[serde(default)] c: Option<i64>; #[serde(default = 7)] d: i64.
+struct Sample {
+  std::string a;
+  std::optional<std::int64_t> b;
+  std::optional<std::int64_t> c;
+  std::int64_t d = 0;
+
+  bool operator==(const Sample&) const = default;
+};
+
+Sample read_sample(const std::string& text) {
+  using eros::core::detail::Fields;
+  using eros::core::detail::read_struct;
+  return read_struct(Json::parse(text), [](Fields& fields) {
+    return Sample{
+        .a = fields.required<std::string>("a"),
+        .b = fields.option<std::int64_t>("b"),
+        .c = fields.defaulted_option<std::int64_t>("c"),
+        .d = fields.defaulted<std::int64_t>("d", 7),
+    };
+  });
+}
+
+} // namespace
+
+TEST_CASE("support::read_struct reads an object by name and ignores the rest") {
+  REQUIRE(read_sample(R"({"a":"x","b":1,"c":2,"d":3})") == Sample{"x", 1, 2, 3});
+  // The order of the members does not matter, and unknown ones are skipped.
+  REQUIRE(read_sample(R"({"d":3,"extra":[1],"c":2,"b":1,"a":"x"})") == Sample{"x", 1, 2, 3});
+  // An `Option` field may be left out of an object, with or without `default`; `default` fills d.
+  REQUIRE(read_sample(R"({"a":"x"})") == Sample{"x", std::nullopt, std::nullopt, 7});
+  REQUIRE(read_sample(R"({"a":"x","b":null,"c":null})") ==
+          Sample{"x", std::nullopt, std::nullopt, 7});
+  REQUIRE_THROWS_AS(read_sample(R"({"b":1})"), Json::exception);
+  REQUIRE_THROWS_AS(read_sample(R"({"a":"x","b":"1"})"), Json::exception);
+  REQUIRE_THROWS_AS(read_sample(R"({"a":"x","d":null})"), Json::exception);
+  REQUIRE_THROWS_AS(read_sample(R"({"a":"x","d":1.5})"), Json::exception);
+}
+
+TEST_CASE("support::read_struct reads an array by position, in the order the fields are asked") {
+  REQUIRE(read_sample(R"(["x",1,2,3])") == Sample{"x", 1, 2, 3});
+  // Only a tail of `default` fields may be left out.
+  REQUIRE(read_sample(R"(["x",1,2])") == Sample{"x", 1, 2, 7});
+  REQUIRE(read_sample(R"(["x",1])") == Sample{"x", 1, std::nullopt, 7});
+  REQUIRE(read_sample(R"(["x",null])") == Sample{"x", std::nullopt, std::nullopt, 7});
+  // A null for a `default` field that is not an `Option` is a null, not an absent element.
+  REQUIRE_THROWS_AS(read_sample(R"(["x",null,null,null])"), Json::exception);
+  // An `Option` without `default` is a position of its own: an array cannot leave it out.
+  REQUIRE_THROWS_AS(read_sample(R"(["x"])"), Json::exception);
+  REQUIRE_THROWS_AS(read_sample("[]"), Json::exception);
+  // Nothing may follow the last field.
+  REQUIRE_THROWS_AS(read_sample(R"(["x",1,2,3,4])"), Json::exception);
+  REQUIRE_THROWS_AS(read_sample(R"(["x",1,2,3,null])"), Json::exception);
+  // An element reads as its field's type, as a member would.
+  REQUIRE_THROWS_AS(read_sample(R"([1,1])"), Json::exception);
+  REQUIRE_THROWS_AS(read_sample(R"(["x","1"])"), Json::exception);
+  REQUIRE_THROWS_AS(read_sample(R"(["x",1,2,null])"), Json::exception);
+  REQUIRE_THROWS_AS(read_sample(R"(["x",1,2,[3]])"), Json::exception);
+}
+
+TEST_CASE("support::read_struct refuses anything but an object or an array") {
+  for (const char* text : {"null", "true", "1", "1.5", R"("x")"}) {
+    REQUIRE_THROWS_AS(read_sample(text), Json::type_error);
+  }
+}
+
+TEST_CASE("support::Fields::next hands out the elements of an array one by one, a tag first") {
+  using eros::core::detail::Fields;
+  const Json array = Json::parse(R"(["tag",1])");
+  Fields fields{array};
+  const Json* tag = fields.next("type");
+  REQUIRE(tag != nullptr);
+  REQUIRE(tag->get<std::string>() == "tag");
+  REQUIRE(fields.defaulted<std::int64_t>("n", 0) == 1);
+  fields.end();
+  // Past the end there is nothing, however often it is asked.
+  REQUIRE(fields.next("more") == nullptr);
+  REQUIRE(fields.next("more") == nullptr);
+
+  const Json object = Json::parse(R"({"type":"tag","n":1})");
+  Fields named{object};
+  REQUIRE(named.next("n") != nullptr);
+  REQUIRE(named.next("type") != nullptr);
+  REQUIRE(named.next("absent") == nullptr);
+  named.end();
+}
