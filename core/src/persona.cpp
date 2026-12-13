@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "eros/core/persona.hpp"
 
-#include "text_internal.hpp"
+#include "eros/core/text.hpp"
 
 #include <algorithm>
 #include <array>
@@ -18,7 +18,6 @@ namespace {
 using detail::Fields;
 using detail::find_field;
 using detail::read_struct;
-using detail::trim;
 
 } // namespace
 

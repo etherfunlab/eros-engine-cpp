@@ -7,25 +7,38 @@ find_package(tomlplusplus CONFIG REQUIRED)
 find_package(ada CONFIG REQUIRED)
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
-# Becomes a STATIC library when the first module's sources arrive.
-add_library(eros_llm INTERFACE)
-target_link_libraries(eros_llm INTERFACE
-  eros_core
-  Boost::asio
-  Boost::beast
-  OpenSSL::SSL
-  OpenSSL::Crypto
-  re2::re2
-  tomlplusplus::tomlplusplus
-  ada::ada)
+add_library(eros_llm STATIC
+  src/byte_bpe.cpp
+  src/openrouter_types.cpp
+  src/provider.cpp
+  src/stream_clean.cpp)
+target_include_directories(eros_llm PUBLIC include)
+target_link_libraries(eros_llm
+  PUBLIC
+    eros_core
+    Boost::asio
+    Boost::beast
+    OpenSSL::SSL
+    OpenSSL::Crypto
+    re2::re2
+    tomlplusplus::tomlplusplus
+    ada::ada
+  PRIVATE
+    eros_warnings)
 
 add_executable(eros_llm_tests
   tests/deps_test.cpp
   tests/fake_provider_test.cpp
   tests/golden_json_test.cpp
   tests/golden_runner_test.cpp
+  tests/provider_test.cpp
+  tests/stream_clean_test.cpp
+  tests/ops/byte_bpe_ops.cpp
   tests/ops/dep_url_ops.cpp
   tests/ops/harness_ops.cpp
+  tests/ops/openrouter_text_ops.cpp
+  tests/ops/provider_ops.cpp
+  tests/ops/stream_clean_ops.cpp
   tests/support/fake_provider.cpp
   tests/support/golden_json.cpp
   tests/support/golden_runner.cpp)

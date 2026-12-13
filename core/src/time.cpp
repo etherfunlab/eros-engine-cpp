@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "eros/core/time.hpp"
 
-#include "text_internal.hpp"
+#include "eros/core/text.hpp"
 
 #include <array>
 #include <chrono>
@@ -113,8 +113,9 @@ constexpr bool is_digit(char c) { return c >= '0' && c <= '9'; }
 // The size in bytes of the white space character `text` starts with, or 0: Rust's
 // `char::is_whitespace`. A sequence cut off by the end of `text` is not a character.
 std::size_t whitespace_size(std::string_view text) {
-  const auto [c, width] = detail::decode(text, 0);
-  return width <= text.size() && detail::is_whitespace(c) ? width : 0;
+  std::size_t width = 0;
+  const char32_t c = next_char(text, width);
+  return width <= text.size() && is_whitespace(c) ? width : 0;
 }
 
 // Reads text the way chrono's relaxed RFC 3339 parser does. Each method consumes what it matches

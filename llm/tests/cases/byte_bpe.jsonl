@@ -1,0 +1,48 @@
+{"id":"byte_bpe.garbled.empty","op":"byte_bpe.looks_byte_garbled","input":"","from_test":"byte_bpe::empty_string_is_not_garbled"}
+{"id":"byte_bpe.garbled.clean_cjk","op":"byte_bpe.looks_byte_garbled","input":"嗯，今天过得怎么样？我一直在想你说的那件事。","from_test":"byte_bpe::clean_cjk_reply_is_not_garbled"}
+{"id":"byte_bpe.garbled.pinyin_macron","op":"byte_bpe.looks_byte_garbled","input":"你的名字读作 māo 吗？真可爱。","from_test":"byte_bpe::clean_reply_with_pinyin_macron_is_not_garbled"}
+{"id":"byte_bpe.garbled.maltese_sentence_1","op":"byte_bpe.looks_byte_garbled","input":"Ġurnata tajba, kif inti?","from_test":"byte_bpe::maltese_letters_with_real_spaces_are_not_garbled"}
+{"id":"byte_bpe.garbled.maltese_sentence_2","op":"byte_bpe.looks_byte_garbled","input":"Ċaqlaq il-karozza Ġiet lura.","from_test":"byte_bpe::maltese_letters_with_real_spaces_are_not_garbled"}
+{"id":"byte_bpe.garbled.maltese_word_1","op":"byte_bpe.looks_byte_garbled","input":"Ġgant","from_test":"byte_bpe::short_whitespace_free_maltese_words_are_not_garbled"}
+{"id":"byte_bpe.garbled.maltese_word_2","op":"byte_bpe.looks_byte_garbled","input":"Ċaw!","from_test":"byte_bpe::short_whitespace_free_maltese_words_are_not_garbled"}
+{"id":"byte_bpe.garbled.maltese_word_3","op":"byte_bpe.looks_byte_garbled","input":"Ġgantija","from_test":"byte_bpe::short_whitespace_free_maltese_words_are_not_garbled"}
+{"id":"byte_bpe.garbled.dense_markers","op":"byte_bpe.looks_byte_garbled","input":"HelloĠthere.ĊHowĠareĠyou?","from_test":"byte_bpe::dense_markers_are_garbled"}
+{"id":"byte_bpe.garbled.three_percent","op":"byte_bpe.looks_byte_garbled","input":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaĠĠĠ","from_test":"byte_bpe::detector_threshold_is_exactly_three_percent"}
+{"id":"byte_bpe.garbled.two_percent","op":"byte_bpe.looks_byte_garbled","input":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaĠĠ","from_test":"byte_bpe::detector_threshold_is_exactly_three_percent"}
+{"id":"byte_bpe.garbled.issue_84_sample","op":"byte_bpe.looks_byte_garbled","input":"{ĊĠĠĠ\"reply\":Ġ\"HelloĠthere.\"Ċ}"}
+{"id":"byte_bpe.garbled.issue_84_repaired","op":"byte_bpe.looks_byte_garbled","input":"{\n   \"reply\": \"Hello there.\"\n}","from_test":"byte_bpe::issue_84_json_sample_round_trips"}
+{"id":"byte_bpe.garbled.floor_len_7_all_markers","op":"byte_bpe.looks_byte_garbled","input":"ĠĠĠĠĠĠĠ"}
+{"id":"byte_bpe.garbled.floor_len_8_all_markers","op":"byte_bpe.looks_byte_garbled","input":"ĠĠĠĠĠĠĠĠ"}
+{"id":"byte_bpe.garbled.floor_len_7_cjk_with_markers","op":"byte_bpe.looks_byte_garbled","input":"你好你好你ĠĊ"}
+{"id":"byte_bpe.garbled.floor_len_8_cjk_with_markers","op":"byte_bpe.looks_byte_garbled","input":"你好你好你好ĠĊ"}
+{"id":"byte_bpe.garbled.floor_len_7_emoji_with_markers","op":"byte_bpe.looks_byte_garbled","input":"😀😀😀😀😀ĠĠ"}
+{"id":"byte_bpe.garbled.floor_len_8_emoji_with_markers","op":"byte_bpe.looks_byte_garbled","input":"😀😀😀😀😀😀ĠĠ"}
+{"id":"byte_bpe.garbled.floor_markers_1_of_8","op":"byte_bpe.looks_byte_garbled","input":"aaaaaaaĠ"}
+{"id":"byte_bpe.garbled.floor_markers_2_of_8","op":"byte_bpe.looks_byte_garbled","input":"aaaaaaĠĊ"}
+{"id":"byte_bpe.garbled.floor_markers_1_at_density_above_3_percent","op":"byte_bpe.looks_byte_garbled","input":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaĠ"}
+{"id":"byte_bpe.garbled.floor_markers_1_of_100","op":"byte_bpe.looks_byte_garbled","input":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaĊ"}
+{"id":"byte_bpe.garbled.density_2_of_66","op":"byte_bpe.looks_byte_garbled","input":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaĠĠ"}
+{"id":"byte_bpe.garbled.density_2_of_67","op":"byte_bpe.looks_byte_garbled","input":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaĠĠ"}
+{"id":"byte_bpe.garbled.density_3_of_100","op":"byte_bpe.looks_byte_garbled","input":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaĊĊĊ"}
+{"id":"byte_bpe.garbled.density_both_markers_mixed","op":"byte_bpe.looks_byte_garbled","input":"ĠĊĠĊĠĊĠĊ"}
+{"id":"byte_bpe.garbled.real_space","op":"byte_bpe.looks_byte_garbled","input":"HelloĠthere.ĊHowĠareĠyou? "}
+{"id":"byte_bpe.garbled.real_newline","op":"byte_bpe.looks_byte_garbled","input":"HelloĠthere.ĊHowĠareĠyou?\n"}
+{"id":"byte_bpe.garbled.real_tab","op":"byte_bpe.looks_byte_garbled","input":"HelloĠthere.ĊHowĠareĠyou?\t"}
+{"id":"byte_bpe.garbled.real_carriage_return","op":"byte_bpe.looks_byte_garbled","input":"HelloĠthere.ĊHowĠareĠyou?\r"}
+{"id":"byte_bpe.garbled.real_space_at_the_start","op":"byte_bpe.looks_byte_garbled","input":" HelloĠthere.ĊHowĠareĠyou?"}
+{"id":"byte_bpe.garbled.no_break_space_is_not_real_whitespace","op":"byte_bpe.looks_byte_garbled","input":"HelloĠthere.ĊHowĠareĠyou?\u00a0"}
+{"id":"byte_bpe.garbled.ideographic_space_is_not_real_whitespace","op":"byte_bpe.looks_byte_garbled","input":"HelloĠthere.ĊHowĠareĠyou?\u3000"}
+{"id":"byte_bpe.garbled.vertical_tab_is_not_real_whitespace","op":"byte_bpe.looks_byte_garbled","input":"HelloĠthere.ĊHowĠareĠyou?\u000b"}
+{"id":"byte_bpe.garbled.lowercase_glyphs_are_not_markers","op":"byte_bpe.looks_byte_garbled","input":"helloġthereċhowġareġyou"}
+{"id":"byte_bpe.garbled.pinyin_density","op":"byte_bpe.looks_byte_garbled","input":"māomāomāomāomāo"}
+{"id":"byte_bpe.garbled.garbled_cjk_around_markers","op":"byte_bpe.looks_byte_garbled","input":"你好Ġ世界Ċ你好Ġ世界Ċ你好"}
+{"id":"byte_bpe.repair.space_and_newline","op":"byte_bpe.repair_byte_bpe","input":"HelloĠthere.ĊBye","from_test":"byte_bpe::repair_substitutes_space_and_newline"}
+{"id":"byte_bpe.repair.clean_text","op":"byte_bpe.repair_byte_bpe","input":"你好，世界。\nHello.","from_test":"byte_bpe::repair_is_idempotent_on_clean_text"}
+{"id":"byte_bpe.repair.pinyin","op":"byte_bpe.repair_byte_bpe","input":"māo","from_test":"byte_bpe::repair_leaves_pinyin_untouched"}
+{"id":"byte_bpe.repair.issue_84_sample","op":"byte_bpe.repair_byte_bpe","input":"{ĊĠĠĠ\"reply\":Ġ\"HelloĠthere.\"Ċ}","from_test":"byte_bpe::issue_84_json_sample_round_trips"}
+{"id":"byte_bpe.repair.empty","op":"byte_bpe.repair_byte_bpe","input":""}
+{"id":"byte_bpe.repair.only_markers","op":"byte_bpe.repair_byte_bpe","input":"ĠĊĠĊ"}
+{"id":"byte_bpe.repair.lowercase_glyphs_are_kept","op":"byte_bpe.repair_byte_bpe","input":"ġċ Ġ Ċ"}
+{"id":"byte_bpe.repair.is_idempotent","op":"byte_bpe.repair_byte_bpe","input":"Hello there.\nBye"}
+{"id":"byte_bpe.repair.cjk_between_markers","op":"byte_bpe.repair_byte_bpe","input":"你好Ġ世界Ċ😀Ġ"}
+{"id":"byte_bpe.repair.neighbouring_range_is_kept","op":"byte_bpe.repair_byte_bpe","input":"ĀāĂĄĆĈċĎĐĒĠĚĜĞġĢ"}

@@ -7,9 +7,9 @@
 #include "eros/core/ghost.hpp"
 #include "eros/core/relationship.hpp"
 #include "eros/core/scope.hpp"
+#include "eros/core/text.hpp"
 #include "eros/core/types.hpp"
 #include "pde_internal.hpp"
-#include "text_internal.hpp"
 
 #include <cstddef>
 #include <optional>
@@ -146,7 +146,7 @@ AffinityDeltas predict_reply_deltas(const DecisionInput& input) {
   AffinityDeltas d;
 
   if (const auto* message = std::get_if<Event::UserMessage>(&input.event.value)) {
-    const std::size_t chars = detail::char_count(message->content);
+    const std::size_t chars = char_count(message->content);
     // Long, thoughtful user message: small intrigue bump
     if (chars >= LONG_MSG_CHARS) {
       d.intrigue += INTRIGUE_LONG_BUMP;

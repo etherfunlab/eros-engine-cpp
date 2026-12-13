@@ -1,0 +1,89 @@
+{"id":"stream_clean.feed.fresh_cleaner","op":"stream_clean.feed","input":{"chunks":[]},"covers":["StreamCleaner","StreamCleaner::new","StreamCleaner::push","StreamCleaner::full_clean","StreamCleaner::stable"]}
+{"id":"stream_clean.feed.empty_chunk","op":"stream_clean.feed","input":{"chunks":[""]}}
+{"id":"stream_clean.feed.only_empty_chunks","op":"stream_clean.feed","input":{"chunks":["","",""]}}
+{"id":"stream_clean.feed.white_space_only","op":"stream_clean.feed","input":{"chunks":[" ","\n","\u3000","\u00a0"]}}
+{"id":"stream_clean.feed.plain_words","op":"stream_clean.feed","input":{"chunks":["Hel","lo ","wor","ld"]}}
+{"id":"stream_clean.feed.plain_text_in_one_chunk","op":"stream_clean.feed","input":{"chunks":["hello world"]}}
+{"id":"stream_clean.feed.trailing_white_space_runs","op":"stream_clean.feed","input":{"chunks":["hello"," ","\n\n","\t","\u2028"," "]}}
+{"id":"stream_clean.feed.leading_white_space_is_dropped","op":"stream_clean.feed","input":{"chunks":["  ","\n"," hello"," "]}}
+{"id":"stream_clean.feed.fence_split_one_backtick_at_a_time","op":"stream_clean.feed","input":{"chunks":["`","`","`","\n","body","\n","`","`","`"]}}
+{"id":"stream_clean.feed.fence_split_across_pushes","op":"stream_clean.feed","input":{"chunks":["`","``","\nbody\n","`","``"]}}
+{"id":"stream_clean.feed.opening_fence_with_a_language_tag","op":"stream_clean.feed","input":{"chunks":["```text","\n","hello","\n```"," tail"]}}
+{"id":"stream_clean.feed.language_tag_line_is_held_until_its_newline","op":"stream_clean.feed","input":{"chunks":["```te","xt\nHELLO WORLD"]},"from_test":"stream_clean::language_tag_line_is_fully_held_until_its_newline"}
+{"id":"stream_clean.feed.language_tag_line_grows_one_char_at_a_time","op":"stream_clean.feed","input":{"chunks":["```","j","s","o","n","\n","{","}"]}}
+{"id":"stream_clean.feed.boundary_newline_with_nothing_after_it","op":"stream_clean.feed","input":{"chunks":["```\n","  ","body"]}}
+{"id":"stream_clean.feed.boundary_newline_then_blank_line","op":"stream_clean.feed","input":{"chunks":["```\n  \n","x"]}}
+{"id":"stream_clean.feed.boundary_newline_then_unicode_blanks","op":"stream_clean.feed","input":{"chunks":["```\n","\u3000","\u00a0","x"]}}
+{"id":"stream_clean.feed.fence_after_leading_white_space","op":"stream_clean.feed","input":{"chunks":["  \n","```","\n","a\n","```"]}}
+{"id":"stream_clean.feed.fence_closed_then_more_text","op":"stream_clean.feed","input":{"chunks":["```\nA\n```","B","```","C"]}}
+{"id":"stream_clean.feed.interior_fence_moves_the_cut","op":"stream_clean.feed","input":{"chunks":["```\nA","```","B","```","C"]}}
+{"id":"stream_clean.feed.fence_with_no_closing_fence","op":"stream_clean.feed","input":{"chunks":["```\nno ","closing ","fence"]}}
+{"id":"stream_clean.feed.bare_opening_fence","op":"stream_clean.feed","input":{"chunks":["```"]}}
+{"id":"stream_clean.feed.opening_fence_then_newline_only","op":"stream_clean.feed","input":{"chunks":["```","\n"]}}
+{"id":"stream_clean.feed.partial_fence_at_the_end","op":"stream_clean.feed","input":{"chunks":["ends with ","partial fence","`","`"]}}
+{"id":"stream_clean.feed.backtick_run_at_the_end_of_plain_text","op":"stream_clean.feed","input":{"chunks":["abc","`","``","`"]}}
+{"id":"stream_clean.feed.backtick_run_then_text","op":"stream_clean.feed","input":{"chunks":["abc","```","def"]}}
+{"id":"stream_clean.feed.quote_pair_in_two_pushes","op":"stream_clean.feed","input":{"chunks":["\"quoted ","reply\""]}}
+{"id":"stream_clean.feed.trailing_quote_arrives_last","op":"stream_clean.feed","input":{"chunks":["\"say"," hi","\""]}}
+{"id":"stream_clean.feed.quote_is_held_back_until_the_text_goes_on","op":"stream_clean.feed","input":{"chunks":["he said ","\"","hello","\""," and left"]}}
+{"id":"stream_clean.feed.corner_brackets_in_two_pushes","op":"stream_clean.feed","input":{"chunks":["「你好","」"]}}
+{"id":"stream_clean.feed.corner_brackets_one_char_at_a_time","op":"stream_clean.feed","input":{"chunks":["「","你","好","」"]}}
+{"id":"stream_clean.feed.trailing_corner_bracket_run","op":"stream_clean.feed","input":{"chunks":["「你好」","」「","」"]}}
+{"id":"stream_clean.feed.corner_bracket_run_before_more_text","op":"stream_clean.feed","input":{"chunks":["你好「","」」「「","再见"]}}
+{"id":"stream_clean.feed.trailing_runs_of_every_kind","op":"stream_clean.feed","input":{"chunks":["abc","\"","「","」","\""," ","`","\n","「"]}}
+{"id":"stream_clean.feed.quote_run_then_bracket","op":"stream_clean.feed","input":{"chunks":["ends in quote run","\"","」"]}}
+{"id":"stream_clean.feed.quoted_bracket_text","op":"stream_clean.feed","input":{"chunks":["\"","「double wrapped」","\""]}}
+{"id":"stream_clean.feed.inner_trailing_space_before_the_closing_quote","op":"stream_clean.feed","input":{"chunks":["\"say ","\""]}}
+{"id":"stream_clean.feed.fenced_text_with_corner_brackets","op":"stream_clean.feed","input":{"chunks":["```\n","「你好」","\n```"]}}
+{"id":"stream_clean.feed.cjk_one_char_at_a_time","op":"stream_clean.feed","input":{"chunks":["短","中","文","，","你","好"]}}
+{"id":"stream_clean.feed.emoji_one_char_at_a_time","op":"stream_clean.feed","input":{"chunks":["a","😀","b","😀"]}}
+{"id":"stream_clean.feed.trailing_ideographic_space","op":"stream_clean.feed","input":{"chunks":["trailing ideographic space","\u3000"]}}
+{"id":"stream_clean.feed.trailing_no_break_space","op":"stream_clean.feed","input":{"chunks":["trailing nbsp","\u00a0"]}}
+{"id":"stream_clean.feed.stable_never_shrinks_across_a_fence","op":"stream_clean.feed","input":{"chunks":["```\nab","c\n``","`\n","tail"]}}
+{"id":"stream_clean.feed.crlf_fence","op":"stream_clean.feed","input":{"chunks":["```text\r\n","body\r\n","```"]}}
+{"id":"stream_clean.feed_every_split.corpus_00","op":"stream_clean.feed_every_split","input":{"text":"plain text with no artifacts at all"},"from_test":"stream_clean::stable_is_monotone_prefix_of_batch_for_all_two_chunk_splits"}
+{"id":"stream_clean.feed_every_split.corpus_01","op":"stream_clean.feed_every_split","input":{"text":"  leading and trailing whitespace  "},"from_test":"stream_clean::stable_is_monotone_prefix_of_batch_for_all_two_chunk_splits"}
+{"id":"stream_clean.feed_every_split.corpus_02","op":"stream_clean.feed_every_split","input":{"text":"\"quoted reply\""},"from_test":"stream_clean::stable_is_monotone_prefix_of_batch_for_all_two_chunk_splits"}
+{"id":"stream_clean.feed_every_split.corpus_03","op":"stream_clean.feed_every_split","input":{"text":"「引号回复」"},"from_test":"stream_clean::stable_is_monotone_prefix_of_batch_for_all_two_chunk_splits"}
+{"id":"stream_clean.feed_every_split.corpus_04","op":"stream_clean.feed_every_split","input":{"text":"\"「double wrapped」\""},"from_test":"stream_clean::stable_is_monotone_prefix_of_batch_for_all_two_chunk_splits"}
+{"id":"stream_clean.feed_every_split.corpus_05","op":"stream_clean.feed_every_split","input":{"text":"```\nfenced body\n```"},"from_test":"stream_clean::stable_is_monotone_prefix_of_batch_for_all_two_chunk_splits"}
+{"id":"stream_clean.feed_every_split.corpus_06","op":"stream_clean.feed_every_split","input":{"text":"```text\nfenced with language tag\n```"},"from_test":"stream_clean::stable_is_monotone_prefix_of_batch_for_all_two_chunk_splits"}
+{"id":"stream_clean.feed_every_split.corpus_07","op":"stream_clean.feed_every_split","input":{"text":"```\nno closing fence"},"from_test":"stream_clean::stable_is_monotone_prefix_of_batch_for_all_two_chunk_splits"}
+{"id":"stream_clean.feed_every_split.corpus_08","op":"stream_clean.feed_every_split","input":{"text":"```\nA```B"},"from_test":"stream_clean::stable_is_monotone_prefix_of_batch_for_all_two_chunk_splits"}
+{"id":"stream_clean.feed_every_split.corpus_09","op":"stream_clean.feed_every_split","input":{"text":"```\nA```B```C"},"from_test":"stream_clean::stable_is_monotone_prefix_of_batch_for_all_two_chunk_splits"}
+{"id":"stream_clean.feed_every_split.corpus_10","op":"stream_clean.feed_every_split","input":{"text":"ends with partial fence``"},"from_test":"stream_clean::stable_is_monotone_prefix_of_batch_for_all_two_chunk_splits"}
+{"id":"stream_clean.feed_every_split.corpus_11","op":"stream_clean.feed_every_split","input":{"text":"ends in quote run\"」"},"from_test":"stream_clean::stable_is_monotone_prefix_of_batch_for_all_two_chunk_splits"}
+{"id":"stream_clean.feed_every_split.corpus_12","op":"stream_clean.feed_every_split","input":{"text":"\"say \""},"from_test":"stream_clean::stable_is_monotone_prefix_of_batch_for_all_two_chunk_splits"}
+{"id":"stream_clean.feed_every_split.corpus_13","op":"stream_clean.feed_every_split","input":{"text":"trailing ideographic space\u3000"},"from_test":"stream_clean::stable_is_monotone_prefix_of_batch_for_all_two_chunk_splits"}
+{"id":"stream_clean.feed_every_split.corpus_14","op":"stream_clean.feed_every_split","input":{"text":"trailing nbsp\u00a0"},"from_test":"stream_clean::stable_is_monotone_prefix_of_batch_for_all_two_chunk_splits"}
+{"id":"stream_clean.feed_every_split.corpus_15","op":"stream_clean.feed_every_split","input":{"text":"短中文"},"from_test":"stream_clean::stable_is_monotone_prefix_of_batch_for_all_two_chunk_splits"}
+{"id":"stream_clean.feed_every_split.corpus_16","op":"stream_clean.feed_every_split","input":{"text":"```"},"from_test":"stream_clean::stable_is_monotone_prefix_of_batch_for_all_two_chunk_splits"}
+{"id":"stream_clean.feed_every_split.corpus_17","op":"stream_clean.feed_every_split","input":{"text":"``"},"from_test":"stream_clean::stable_is_monotone_prefix_of_batch_for_all_two_chunk_splits"}
+{"id":"stream_clean.feed_by_char.corpus_00","op":"stream_clean.feed_by_char","input":{"text":"plain text with no artifacts at all"},"from_test":"stream_clean::stable_is_monotone_prefix_under_char_by_char_feed"}
+{"id":"stream_clean.feed_by_char.corpus_01","op":"stream_clean.feed_by_char","input":{"text":"  leading and trailing whitespace  "},"from_test":"stream_clean::stable_is_monotone_prefix_under_char_by_char_feed"}
+{"id":"stream_clean.feed_by_char.corpus_02","op":"stream_clean.feed_by_char","input":{"text":"\"quoted reply\""},"from_test":"stream_clean::stable_is_monotone_prefix_under_char_by_char_feed"}
+{"id":"stream_clean.feed_by_char.corpus_03","op":"stream_clean.feed_by_char","input":{"text":"「引号回复」"},"from_test":"stream_clean::stable_is_monotone_prefix_under_char_by_char_feed"}
+{"id":"stream_clean.feed_by_char.corpus_04","op":"stream_clean.feed_by_char","input":{"text":"\"「double wrapped」\""},"from_test":"stream_clean::stable_is_monotone_prefix_under_char_by_char_feed"}
+{"id":"stream_clean.feed_by_char.corpus_05","op":"stream_clean.feed_by_char","input":{"text":"```\nfenced body\n```"},"from_test":"stream_clean::stable_is_monotone_prefix_under_char_by_char_feed"}
+{"id":"stream_clean.feed_by_char.corpus_06","op":"stream_clean.feed_by_char","input":{"text":"```text\nfenced with language tag\n```"},"from_test":"stream_clean::stable_is_monotone_prefix_under_char_by_char_feed"}
+{"id":"stream_clean.feed_by_char.corpus_07","op":"stream_clean.feed_by_char","input":{"text":"```\nno closing fence"},"from_test":"stream_clean::stable_is_monotone_prefix_under_char_by_char_feed"}
+{"id":"stream_clean.feed_by_char.corpus_08","op":"stream_clean.feed_by_char","input":{"text":"```\nA```B"},"from_test":"stream_clean::stable_is_monotone_prefix_under_char_by_char_feed"}
+{"id":"stream_clean.feed_by_char.corpus_09","op":"stream_clean.feed_by_char","input":{"text":"```\nA```B```C"},"from_test":"stream_clean::stable_is_monotone_prefix_under_char_by_char_feed"}
+{"id":"stream_clean.feed_by_char.corpus_10","op":"stream_clean.feed_by_char","input":{"text":"ends with partial fence``"},"from_test":"stream_clean::stable_is_monotone_prefix_under_char_by_char_feed"}
+{"id":"stream_clean.feed_by_char.corpus_11","op":"stream_clean.feed_by_char","input":{"text":"ends in quote run\"」"},"from_test":"stream_clean::stable_is_monotone_prefix_under_char_by_char_feed"}
+{"id":"stream_clean.feed_by_char.corpus_12","op":"stream_clean.feed_by_char","input":{"text":"\"say \""},"from_test":"stream_clean::stable_is_monotone_prefix_under_char_by_char_feed"}
+{"id":"stream_clean.feed_by_char.corpus_13","op":"stream_clean.feed_by_char","input":{"text":"trailing ideographic space\u3000"},"from_test":"stream_clean::stable_is_monotone_prefix_under_char_by_char_feed"}
+{"id":"stream_clean.feed_by_char.corpus_14","op":"stream_clean.feed_by_char","input":{"text":"trailing nbsp\u00a0"},"from_test":"stream_clean::stable_is_monotone_prefix_under_char_by_char_feed"}
+{"id":"stream_clean.feed_by_char.corpus_15","op":"stream_clean.feed_by_char","input":{"text":"短中文"},"from_test":"stream_clean::stable_is_monotone_prefix_under_char_by_char_feed"}
+{"id":"stream_clean.feed_by_char.corpus_16","op":"stream_clean.feed_by_char","input":{"text":"```"},"from_test":"stream_clean::stable_is_monotone_prefix_under_char_by_char_feed"}
+{"id":"stream_clean.feed_by_char.corpus_17","op":"stream_clean.feed_by_char","input":{"text":"``"},"from_test":"stream_clean::stable_is_monotone_prefix_under_char_by_char_feed"}
+{"id":"stream_clean.feed_every_split.extra_00","op":"stream_clean.feed_every_split","input":{"text":"a「你好」😀 \"x\" ```"}}
+{"id":"stream_clean.feed_by_char.extra_00","op":"stream_clean.feed_by_char","input":{"text":"a「你好」😀 \"x\" ```"}}
+{"id":"stream_clean.feed_every_split.extra_01","op":"stream_clean.feed_every_split","input":{"text":"```\n「你」\n```😀"}}
+{"id":"stream_clean.feed_by_char.extra_01","op":"stream_clean.feed_by_char","input":{"text":"```\n「你」\n```😀"}}
+{"id":"stream_clean.feed_every_split.extra_02","op":"stream_clean.feed_every_split","input":{"text":"  \u3000```json\n{\"a\":1}\n``` \u00a0"}}
+{"id":"stream_clean.feed_by_char.extra_02","op":"stream_clean.feed_by_char","input":{"text":"  \u3000```json\n{\"a\":1}\n``` \u00a0"}}
+{"id":"stream_clean.feed_every_split.extra_03","op":"stream_clean.feed_every_split","input":{"text":"\"「」\""}}
+{"id":"stream_clean.feed_by_char.extra_03","op":"stream_clean.feed_by_char","input":{"text":"\"「」\""}}
+{"id":"stream_clean.feed_every_split.extra_04","op":"stream_clean.feed_every_split","input":{"text":"``` \n x ```"}}
+{"id":"stream_clean.feed_by_char.extra_04","op":"stream_clean.feed_by_char","input":{"text":"``` \n x ```"}}

@@ -1,0 +1,48 @@
+{"id":"byte_bpe.garbled.empty","ok":false}
+{"id":"byte_bpe.garbled.clean_cjk","ok":false}
+{"id":"byte_bpe.garbled.pinyin_macron","ok":false}
+{"id":"byte_bpe.garbled.maltese_sentence_1","ok":false}
+{"id":"byte_bpe.garbled.maltese_sentence_2","ok":false}
+{"id":"byte_bpe.garbled.maltese_word_1","ok":false}
+{"id":"byte_bpe.garbled.maltese_word_2","ok":false}
+{"id":"byte_bpe.garbled.maltese_word_3","ok":false}
+{"id":"byte_bpe.garbled.dense_markers","ok":true}
+{"id":"byte_bpe.garbled.three_percent","ok":true}
+{"id":"byte_bpe.garbled.two_percent","ok":false}
+{"id":"byte_bpe.garbled.issue_84_sample","ok":true}
+{"id":"byte_bpe.garbled.issue_84_repaired","ok":false}
+{"id":"byte_bpe.garbled.floor_len_7_all_markers","ok":false}
+{"id":"byte_bpe.garbled.floor_len_8_all_markers","ok":true}
+{"id":"byte_bpe.garbled.floor_len_7_cjk_with_markers","ok":false}
+{"id":"byte_bpe.garbled.floor_len_8_cjk_with_markers","ok":true}
+{"id":"byte_bpe.garbled.floor_len_7_emoji_with_markers","ok":false}
+{"id":"byte_bpe.garbled.floor_len_8_emoji_with_markers","ok":true}
+{"id":"byte_bpe.garbled.floor_markers_1_of_8","ok":false}
+{"id":"byte_bpe.garbled.floor_markers_2_of_8","ok":true}
+{"id":"byte_bpe.garbled.floor_markers_1_at_density_above_3_percent","ok":false}
+{"id":"byte_bpe.garbled.floor_markers_1_of_100","ok":false}
+{"id":"byte_bpe.garbled.density_2_of_66","ok":true}
+{"id":"byte_bpe.garbled.density_2_of_67","ok":false}
+{"id":"byte_bpe.garbled.density_3_of_100","ok":true}
+{"id":"byte_bpe.garbled.density_both_markers_mixed","ok":true}
+{"id":"byte_bpe.garbled.real_space","ok":false}
+{"id":"byte_bpe.garbled.real_newline","ok":false}
+{"id":"byte_bpe.garbled.real_tab","ok":false}
+{"id":"byte_bpe.garbled.real_carriage_return","ok":false}
+{"id":"byte_bpe.garbled.real_space_at_the_start","ok":false}
+{"id":"byte_bpe.garbled.no_break_space_is_not_real_whitespace","ok":true}
+{"id":"byte_bpe.garbled.ideographic_space_is_not_real_whitespace","ok":true}
+{"id":"byte_bpe.garbled.vertical_tab_is_not_real_whitespace","ok":true}
+{"id":"byte_bpe.garbled.lowercase_glyphs_are_not_markers","ok":false}
+{"id":"byte_bpe.garbled.pinyin_density","ok":false}
+{"id":"byte_bpe.garbled.garbled_cjk_around_markers","ok":true}
+{"id":"byte_bpe.repair.space_and_newline","ok":"Hello there.\nBye"}
+{"id":"byte_bpe.repair.clean_text","ok":"你好，世界。\nHello."}
+{"id":"byte_bpe.repair.pinyin","ok":"māo"}
+{"id":"byte_bpe.repair.issue_84_sample","ok":"{\n   \"reply\": \"Hello there.\"\n}"}
+{"id":"byte_bpe.repair.empty","ok":""}
+{"id":"byte_bpe.repair.only_markers","ok":" \n \n"}
+{"id":"byte_bpe.repair.lowercase_glyphs_are_kept","ok":"ġċ   \n"}
+{"id":"byte_bpe.repair.is_idempotent","ok":"Hello there.\nBye"}
+{"id":"byte_bpe.repair.cjk_between_markers","ok":"你好 世界\n😀 "}
+{"id":"byte_bpe.repair.neighbouring_range_is_kept","ok":"ĀāĂĄĆĈċĎĐĒ ĚĜĞġĢ"}

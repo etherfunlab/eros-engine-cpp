@@ -1,0 +1,50 @@
+{"id":"openrouter.clean_response.strips_code_fence","op":"openrouter.clean_response","input":"```text\n你好呀\n```","from_test":"openrouter::test_clean_response_strips_code_fence"}
+{"id":"openrouter.clean_response.strips_language_less_fence","op":"openrouter.clean_response","input":"```\n哈哈\n```","from_test":"openrouter::test_clean_response_strips_language_less_fence"}
+{"id":"openrouter.clean_response.strips_double_quotes","op":"openrouter.clean_response","input":"\"hi there\"","from_test":"openrouter::test_clean_response_strips_quotes"}
+{"id":"openrouter.clean_response.strips_corner_brackets","op":"openrouter.clean_response","input":"「你好」","from_test":"openrouter::test_clean_response_strips_quotes"}
+{"id":"openrouter.clean_response.passthrough_plain","op":"openrouter.clean_response","input":"hello","from_test":"openrouter::test_clean_response_passthrough_plain"}
+{"id":"openrouter.clean_response.empty","op":"openrouter.clean_response","input":""}
+{"id":"openrouter.clean_response.white_space_only","op":"openrouter.clean_response","input":" \t\r\n\u3000\u00a0 "}
+{"id":"openrouter.clean_response.trims_unicode_white_space","op":"openrouter.clean_response","input":"\u3000\u00a0hello\u2003\u2028"}
+{"id":"openrouter.clean_response.fence_without_newline","op":"openrouter.clean_response","input":"```abc```"}
+{"id":"openrouter.clean_response.fence_without_newline_or_closing","op":"openrouter.clean_response","input":"```abc"}
+{"id":"openrouter.clean_response.bare_fence","op":"openrouter.clean_response","input":"```"}
+{"id":"openrouter.clean_response.bare_fence_then_newline","op":"openrouter.clean_response","input":"```\n"}
+{"id":"openrouter.clean_response.two_backticks_are_not_a_fence","op":"openrouter.clean_response","input":"``"}
+{"id":"openrouter.clean_response.four_backticks","op":"openrouter.clean_response","input":"````"}
+{"id":"openrouter.clean_response.fence_with_no_closing_fence","op":"openrouter.clean_response","input":"```\nno closing fence"}
+{"id":"openrouter.clean_response.fence_cuts_at_the_last_fence","op":"openrouter.clean_response","input":"```\nA```B"}
+{"id":"openrouter.clean_response.fence_cuts_at_the_last_of_two","op":"openrouter.clean_response","input":"```\nA```B```C"}
+{"id":"openrouter.clean_response.fence_with_surrounding_white_space","op":"openrouter.clean_response","input":"  \n```text\n  body  \n```  \n"}
+{"id":"openrouter.clean_response.fence_with_language_tag_and_white_space","op":"openrouter.clean_response","input":"```  \nbody```"}
+{"id":"openrouter.clean_response.fence_with_crlf","op":"openrouter.clean_response","input":"```text\r\nbody\r\n```"}
+{"id":"openrouter.clean_response.fence_with_json_body","op":"openrouter.clean_response","input":"```json\n{\"a\": 1}\n```"}
+{"id":"openrouter.clean_response.fence_body_keeps_inner_lines","op":"openrouter.clean_response","input":"```\nline 1\n\nline 2\n```"}
+{"id":"openrouter.clean_response.fence_body_in_quotes","op":"openrouter.clean_response","input":"```\n\"quoted\"\n```"}
+{"id":"openrouter.clean_response.fence_body_in_corner_brackets","op":"openrouter.clean_response","input":"```\n「你好」\n```"}
+{"id":"openrouter.clean_response.fence_not_at_the_start","op":"openrouter.clean_response","input":"intro\n```\nbody\n```"}
+{"id":"openrouter.clean_response.fence_with_text_after_the_closing_fence","op":"openrouter.clean_response","input":"```\nbody\n``` trailing"}
+{"id":"openrouter.clean_response.fence_with_empty_body","op":"openrouter.clean_response","input":"```\n```"}
+{"id":"openrouter.clean_response.fence_with_only_the_tag_line","op":"openrouter.clean_response","input":"```text\n"}
+{"id":"openrouter.clean_response.inline_backticks_are_kept","op":"openrouter.clean_response","input":"a `b` c"}
+{"id":"openrouter.clean_response.several_double_quotes","op":"openrouter.clean_response","input":"\"\"hi\"\"\""}
+{"id":"openrouter.clean_response.only_double_quotes","op":"openrouter.clean_response","input":"\"\"\""}
+{"id":"openrouter.clean_response.single_double_quote","op":"openrouter.clean_response","input":"\""}
+{"id":"openrouter.clean_response.unbalanced_leading_quote","op":"openrouter.clean_response","input":"\"hi"}
+{"id":"openrouter.clean_response.unbalanced_trailing_quote","op":"openrouter.clean_response","input":"hi\""}
+{"id":"openrouter.clean_response.inner_quotes_are_kept","op":"openrouter.clean_response","input":"say \"hi\" now"}
+{"id":"openrouter.clean_response.inner_trailing_space_survives","op":"openrouter.clean_response","input":"\"say \""}
+{"id":"openrouter.clean_response.white_space_inside_the_quotes","op":"openrouter.clean_response","input":"\" hi \""}
+{"id":"openrouter.clean_response.corner_brackets_in_any_order","op":"openrouter.clean_response","input":"」「你好」「"}
+{"id":"openrouter.clean_response.several_corner_brackets","op":"openrouter.clean_response","input":"「「你好」」"}
+{"id":"openrouter.clean_response.only_corner_brackets","op":"openrouter.clean_response","input":"「」「」"}
+{"id":"openrouter.clean_response.lone_corner_bracket","op":"openrouter.clean_response","input":"「"}
+{"id":"openrouter.clean_response.double_quotes_around_corner_brackets","op":"openrouter.clean_response","input":"\"「double wrapped」\""}
+{"id":"openrouter.clean_response.corner_brackets_around_double_quotes","op":"openrouter.clean_response","input":"「\"x\"」"}
+{"id":"openrouter.clean_response.quote_then_corner_bracket_then_quote","op":"openrouter.clean_response","input":"\"「\"x\"」\""}
+{"id":"openrouter.clean_response.quote_run_before_a_trailing_corner_bracket","op":"openrouter.clean_response","input":"quote run\"」"}
+{"id":"openrouter.clean_response.white_space_between_quote_and_bracket","op":"openrouter.clean_response","input":"\" 「x」 \""}
+{"id":"openrouter.clean_response.trailing_ideographic_space","op":"openrouter.clean_response","input":"trailing ideographic space\u3000"}
+{"id":"openrouter.clean_response.cjk_and_emoji","op":"openrouter.clean_response","input":"「你好😀」"}
+{"id":"openrouter.clean_response.single_quotes_are_kept","op":"openrouter.clean_response","input":"'hi'"}
+{"id":"openrouter.clean_response.fullwidth_quotes_are_kept","op":"openrouter.clean_response","input":"“hi”『hi』"}
