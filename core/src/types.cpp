@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
-#include "eros/core/types_fwd.hpp"
+#include "eros/core/types.hpp"
+
+#include "eros/core/events.hpp"
 
 #include <algorithm>
 #include <array>
@@ -7,12 +9,14 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <type_traits>
 #include <utility>
 #include <variant>
+#include <vector>
 
 namespace eros::core {
 
@@ -230,7 +234,7 @@ constexpr auto REPLY_MODE_WIRE = std::to_array<Wire<ReplyMode>>({
 
 // The together actions she may turn down only for not caring for the outdoors: a refusal drops
 // bond.
-[[maybe_unused]] const auto OUTDOOR_ACTIONS = std::to_array<UserAction>({
+const auto OUTDOOR_ACTIONS = std::to_array<UserAction>({
     UserAction{UserAction::JogTogether{}},
     UserAction{UserAction::HikeTogether{}},
     UserAction{UserAction::SkiTogether{}},
@@ -1404,6 +1408,384 @@ void to_json(Json& j, const TurnNudges& value) {
   j["affirm"] = value.affirm;
   j["share_slice"] = value.share_slice;
   j["open_question"] = value.open_question;
+}
+
+// ---- The rest of `types`: what names another module ----
+
+namespace {
+
+// The event a together action places, by action type; nullopt for every other action.
+template <class V> constexpr std::optional<EventKind> PLACES{};
+
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::ShowerTogether>{EventKind::ShoweringTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::BathTogether>{EventKind::BathingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::SaunaTogether>{EventKind::SaunaTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::HotSpringTogether>{
+    EventKind::HotSpringTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::FightTogether>{EventKind::FightingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::ToiletTogether>{
+    EventKind::UsingToiletTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::SmokeTogether>{EventKind::SmokingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::FallAsleepTogether>{
+    EventKind::AsleepTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::SexTogether>{EventKind::HavingSexTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::WalkTogether>{EventKind::WalkingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::SmokeWeedTogether>{
+    EventKind::SmokingWeedTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::JogTogether>{EventKind::JoggingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::YogaTogether>{EventKind::YogaTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::StargazeTogether>{
+    EventKind::StargazingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::RideHorseTogether>{
+    EventKind::HorseRidingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::StreakTogether>{EventKind::StreakingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::DrinkTogether>{EventKind::DrinkingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::WorkoutTogether>{
+    EventKind::WorkingOutTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::SwimTogether>{EventKind::SwimmingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::ScubaDiveTogether>{
+    EventKind::ScubaDivingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::SurfTogether>{EventKind::SurfingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::WindsurfTogether>{
+    EventKind::WindsurfingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::CycleTogether>{EventKind::CyclingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::HikeTogether>{EventKind::HikingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::SkiTogether>{EventKind::SkiingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::DanceTogether>{EventKind::DancingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::AdventureTogether>{
+    EventKind::AdventuringTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::PlayWithFireTogether>{
+    EventKind::PlayingWithFireTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::SingTogether>{EventKind::SingingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::SkinnyDipTogether>{
+    EventKind::SkinnyDippingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::FreeDiveTogether>{
+    EventKind::FreeDivingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::SurfNakedTogether>{
+    EventKind::NakedSurfingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::CommitCrimeTogether>{
+    EventKind::CommittingCrimeTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::FishTogether>{EventKind::FishingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::RideHorseNakedTogether>{
+    EventKind::NakedHorseRidingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::YogaNakedTogether>{
+    EventKind::NakedYogaTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::HikeNakedTogether>{
+    EventKind::NakedHikingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::SkiNakedTogether>{
+    EventKind::NakedSkiingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::HotSpringNakedTogether>{
+    EventKind::NakedHotSpringTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::DanceNakedTogether>{
+    EventKind::NakedDancingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::MassageTogether>{
+    EventKind::MassagingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::MassageNakedTogether>{
+    EventKind::NakedMassagingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::DiscoTogether>{EventKind::DiscoTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::RockClimbTogether>{
+    EventKind::RockClimbingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::MushroomTogether>{
+    EventKind::EatingMushroomsTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::SunbatheTogether>{
+    EventKind::SunbathingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::ViewHouseTogether>{
+    EventKind::HouseViewingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::HotpotTogether>{
+    EventKind::EatingHotpotTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::HighSpeedRailTogether>{
+    EventKind::OnHighSpeedRailTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::TreatMeal>{EventKind::EatingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::AskTreatMeal>{EventKind::EatingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::TreatMilkTea>{
+    EventKind::DrinkingMilkTeaTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::AskTreatMilkTea>{
+    EventKind::DrinkingMilkTeaTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::CookTogether>{EventKind::CookingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::SparTogether>{EventKind::SparringTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::QuarrelTogether>{
+    EventKind::QuarrelingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::BuyCarTogether>{EventKind::CarBuyingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::CampTogether>{EventKind::CampingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::BbqTogether>{EventKind::BarbecuingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::HuntTogether>{EventKind::HuntingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::FarmTogether>{EventKind::FarmingTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::CatchFishTogether>{
+    EventKind::CatchingFishTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::CatchFishNakedTogether>{
+    EventKind::NakedCatchingFishTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::SeafoodTogether>{
+    EventKind::EatingSeafoodTogether};
+template <>
+constexpr std::optional<EventKind> PLACES<UserAction::CustomTogether>{EventKind::CustomTogether};
+
+constexpr std::array<AffinityLine, 0> NO_LINES{};
+constexpr std::array<AffinityLine, 1> BOND_LINE{AffinityLine::Bond};
+constexpr std::array<AffinityLine, 1> CHEMISTRY_LINE{AffinityLine::Chemistry};
+constexpr std::array<AffinityLine, 2> BOTH_LINES{AffinityLine::Bond, AffinityLine::Chemistry};
+
+Event::UserMessage read_user_message(const Json& j) {
+  require_object(j);
+  return Event::UserMessage{
+      .content = read_required<std::string>(j, "content"),
+      .message_id = read_required<Uuid>(j, "message_id"),
+      .prompt_traits = read_default<std::vector<PromptTrait>>(j, "prompt_traits", {}),
+      .audit = read_optional<LlmAudit>(j, "audit"),
+      .tier = read_optional<std::string>(j, "tier"),
+      .memory_scope = read_default<MemoryScope>(j, "memory_scope", MemoryScope_default()),
+      .affinity_scope = read_default<AffinityScope>(j, "affinity_scope", AffinityScope::bond()),
+      .quote = read_optional<QuotedMessage>(j, "quote"),
+      .action = read_optional<UserAction>(j, "action"),
+      .outfit = read_optional<std::string>(j, "outfit"),
+      .fkk = read_default<bool>(j, "fkk", false),
+  };
+}
+
+} // namespace
+
+void to_json(Json& j, const Event& value) {
+  std::visit(overloaded{
+                 [&j](const Event::UserMessage& message) {
+                   Json body = Json::object();
+                   body["content"] = message.content;
+                   body["message_id"] = message.message_id;
+                   body["prompt_traits"] = message.prompt_traits;
+                   body["audit"] = message.audit;
+                   body["tier"] = message.tier;
+                   body["memory_scope"] = message.memory_scope;
+                   body["affinity_scope"] = message.affinity_scope;
+                   body["quote"] = message.quote;
+                   body["action"] = message.action;
+                   body["outfit"] = message.outfit;
+                   body["fkk"] = message.fkk;
+                   j = Json::object();
+                   j["UserMessage"] = std::move(body);
+                 },
+                 [&j](const Event::ProactiveTrigger&) { j = "ProactiveTrigger"; },
+                 [&j](const Event::AppOpen&) { j = "AppOpen"; },
+             },
+             value.value);
+}
+
+// Externally tagged, as `SideClothing` is: a unit variant is its name, or a single-key object
+// holding null; a struct variant is a single-key object holding its fields.
+void from_json(const Json& j, Event& value) {
+  if (j.is_string()) {
+    const std::string& wire = string_value(j);
+    if (wire == "ProactiveTrigger") {
+      value = Event{Event::ProactiveTrigger{}};
+    } else if (wire == "AppOpen") {
+      value = Event{Event::AppOpen{}};
+    } else if (wire == "UserMessage") {
+      bad_value(j, "invalid type: unit variant, expected struct variant");
+    } else {
+      bad_value(j, "unknown variant `" + wire + "`");
+    }
+    return;
+  }
+  if (!j.is_object()) {
+    bad_type(j, "string or object");
+  }
+  if (j.size() != 1) {
+    bad_value(j, "invalid value: map, expected map with a single key");
+  }
+  const std::string& wire = j.begin().key();
+  const Json& content = j.begin().value();
+  if (wire == "UserMessage") {
+    value = Event{read_user_message(content)};
+    return;
+  }
+  if (wire != "ProactiveTrigger" && wire != "AppOpen") {
+    bad_value(j, "unknown variant `" + wire + "`");
+  }
+  // A unit variant carries a unit: JSON null.
+  if (!content.is_null()) {
+    bad_type(content, "null");
+  }
+  value = wire == "ProactiveTrigger" ? Event{Event::ProactiveTrigger{}} : Event{Event::AppOpen{}};
+}
+
+bool speaks_emotionally(const UserAction& self) {
+  const auto placed = group(self);
+  return placed == ActionGroup::Nude || placed == ActionGroup::Sex ||
+         holds_any<UserAction::FrenchKiss, UserAction::Tease, UserAction::HugFromBehind,
+                   UserAction::Touch, UserAction::Strip, UserAction::AskStrip, UserAction::Propose,
+                   UserAction::BreakUp, UserAction::Threaten, UserAction::Tip,
+                   UserAction::QuarrelTogether>(self.value);
+}
+
+std::optional<ActionGroup> together_group(const UserAction& self) {
+  const auto kind = together_kind(self);
+  if (!kind) {
+    return std::nullopt;
+  }
+  return together_group(*kind);
+}
+
+std::optional<ActionGroup> group(const UserAction& self) {
+  if (const auto* ask = std::get_if<UserAction::AskWear>(&self.value)) {
+    return ask->style ? group(*ask->style) : ActionGroup::General;
+  }
+  if (std::holds_alternative<UserAction::AskWearAccessory>(self.value)) {
+    return ActionGroup::General;
+  }
+  return together_group(self);
+}
+
+std::optional<StatusAsk> status_ask(const UserAction& self) {
+  if (std::holds_alternative<UserAction::Propose>(self.value)) {
+    return StatusAsk::Propose;
+  }
+  if (std::holds_alternative<UserAction::BreakUp>(self.value)) {
+    return StatusAsk::BreakUp;
+  }
+  return std::nullopt;
+}
+
+std::optional<EventKind> together_kind(const UserAction& self) {
+  return std::visit(
+      [](const auto& variant) { return PLACES<std::remove_cvref_t<decltype(variant)>>; },
+      self.value);
+}
+
+std::optional<Undress> fkk_undress(const UserAction& self, bool fkk, bool romance_compatible) {
+  if (const auto* ask = std::get_if<UserAction::AskWear>(&self.value)) {
+    const bool ignores_fkk = ask->style == WearStyle::Topless || ask->style == WearStyle::Leaf;
+    if (fkk && romance_compatible && !ignores_fkk) {
+      return Undress::Half;
+    }
+    return std::nullopt;
+  }
+  const auto kind = together_kind(self);
+  if (!kind) {
+    return std::nullopt;
+  }
+  return undressed_by_fkk(*kind, fkk, romance_compatible);
+}
+
+std::span<const AffinityLine> refusal_lines(const UserAction& self) {
+  if (holds_any<UserAction::Tip, UserAction::Bluff, UserAction::Threaten, UserAction::Trick,
+                UserAction::Propose, UserAction::BreakUp, UserAction::Challenge, UserAction::Bet,
+                UserAction::PlayMahjong, UserAction::PlayPoker, UserAction::ChallengeCooking,
+                UserAction::Date, UserAction::QuarrelTogether>(self.value)) {
+    return NO_LINES;
+  }
+  if (holds_any<UserAction::Give, UserAction::Gift>(self.value)) {
+    return BOND_LINE;
+  }
+  // A named passion act (spec 2026-11-27-passion-group-design.md §6).
+  if (const auto* sex = std::get_if<UserAction::SexTogether>(&self.value);
+      sex != nullptr && sex->name) {
+    return BOTH_LINES;
+  }
+  if (group(self) == ActionGroup::Thrill) {
+    return BOND_LINE;
+  }
+  if (std::ranges::find(OUTDOOR_ACTIONS, self) != OUTDOOR_ACTIONS.end()) {
+    return BOND_LINE;
+  }
+  if (const auto kind = together_kind(self)) {
+    if (const auto counterpart = clothed_counterpart(*kind)) {
+      const bool outdoor = std::ranges::any_of(OUTDOOR_ACTIONS, [&counterpart](const auto& o) {
+        return together_kind(o) == counterpart;
+      });
+      if (outdoor) {
+        return BOTH_LINES;
+      }
+    }
+  }
+  return CHEMISTRY_LINE;
+}
+
+ActionGroup group(WearStyle self) {
+  if (self == WearStyle::Underwear || self == WearStyle::Towel || self == WearStyle::Leaves ||
+      self == WearStyle::Leaf || self == WearStyle::NakedApron) {
+    return ActionGroup::Nude;
+  }
+  if (self == WearStyle::Lingerie || self == WearStyle::SexyPajamas) {
+    return ActionGroup::Sex;
+  }
+  if (self == WearStyle::Topless) {
+    return ActionGroup::Thrill;
+  }
+  return ActionGroup::General;
+}
+
+bool kept_in(WearStyle self, EventKind kind) {
+  using enum EventKind;
+  if (self == WearStyle::Swimsuit || self == WearStyle::Towel) {
+    return kind == SwimmingTogether || kind == SunbathingTogether || kind == ScubaDivingTogether ||
+           kind == SurfingTogether || kind == WindsurfingTogether || kind == HotSpringTogether ||
+           kind == SaunaTogether;
+  }
+  if (self == WearStyle::Bathrobe || self == WearStyle::Yukata) {
+    return kind == HotSpringTogether || kind == SaunaTogether;
+  }
+  return false;
 }
 
 } // namespace eros::core

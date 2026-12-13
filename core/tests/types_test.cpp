@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
+#include "eros/core/events.hpp"
 #include "eros/core/json.hpp"
+#include "eros/core/scope.hpp"
 #include "eros/core/time.hpp"
-#include "eros/core/types_fwd.hpp"
+#include "eros/core/types.hpp"
 #include "eros/core/uuid.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -10,8 +12,11 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <map>
 #include <optional>
+#include <ranges>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -207,11 +212,82 @@ constexpr auto DANCE_WORDS = std::to_array<DanceWord>({
     {DanceStyle::Belly, "belly", "埃及肚皮舞"},
 });
 
+using Text = std::optional<std::string>;
+
+Uuid uuid_of(std::string_view text) {
+  const auto parsed = Uuid::parse(text);
+  if (!parsed) {
+    throw std::logic_error("not a uuid");
+  }
+  return *parsed;
+}
+
+constexpr std::string_view LEGACY_USER_MESSAGE =
+    R"({"UserMessage":{"content":"hi","message_id":"00000000-0000-0000-0000-000000000001"}})";
+
+const Event::UserMessage& user_message(const Event& ev) {
+  const auto* message = std::get_if<Event::UserMessage>(&ev.value);
+  if (message == nullptr) {
+    throw std::logic_error("expected UserMessage");
+  }
+  return *message;
+}
+
+template <class V> bool holds(const UserAction& a) { return std::holds_alternative<V>(a.value); }
+
+template <class R, class T> bool contains(const R& range, const T& value) {
+  return std::ranges::find(range, value) != std::ranges::end(range);
+}
+
+// `{"type": wire}`.
+Json typed(std::string_view wire) {
+  Json v = Json::object();
+  v["type"] = std::string{wire};
+  return v;
+}
+
+// An action without a field travels as `{"type": wire}` and reads back as itself.
+void check_wire(const UserAction& a, std::string_view wire) {
+  REQUIRE(sorted_dump(to_value(a)) == sorted_dump(typed(wire)));
+  REQUIRE(from_value<UserAction>(typed(wire)) == a);
+}
+
+// Whether a refusal of `a` drops exactly the lines `want`, in order.
+bool refuses(const UserAction& a, std::initializer_list<AffinityLine> want) {
+  return std::ranges::equal(refusal_lines(a), want);
+}
+
+template <std::ranges::input_range R> bool refuses(const UserAction& a, const R& want) {
+  return std::ranges::equal(refusal_lines(a), want);
+}
+
 std::array<UserAction, 3> styled(DanceStyle style, std::optional<std::string> name) {
   return {
       act(UserAction::AskDancing{.style = style, .name = name}),
       act(UserAction::DanceTogether{.style = style, .name = name}),
       act(UserAction::DanceNakedTogether{.style = style, .name = std::move(name)}),
+  };
+}
+
+std::vector<UserAction> nude_actions() {
+  return {
+      act<UserAction::CatchFishNakedTogether>(), act<UserAction::FreeDiveTogether>(),
+      act<UserAction::SurfNakedTogether>(),      act<UserAction::SkiNakedTogether>(),
+      UserAction::dance_naked_together(),        act<UserAction::MassageNakedTogether>(),
+      act<UserAction::ShowerTogether>(),         act<UserAction::BathTogether>(),
+      act<UserAction::StreakTogether>(),         act<UserAction::SkinnyDipTogether>(),
+      act<UserAction::RideHorseNakedTogether>(), act<UserAction::YogaNakedTogether>(),
+      act<UserAction::HikeNakedTogether>(),      act<UserAction::HotSpringNakedTogether>(),
+  };
+}
+
+std::vector<UserAction> thrill_actions() {
+  return {
+      act<UserAction::AdventureTogether>(),    act<UserAction::CommitCrimeTogether>(),
+      act<UserAction::PlayWithFireTogether>(), act<UserAction::FightTogether>(),
+      act<UserAction::ToiletTogether>(),       act<UserAction::SmokeWeedTogether>(),
+      act<UserAction::ScubaDiveTogether>(),    act<UserAction::SurfTogether>(),
+      act<UserAction::WindsurfTogether>(),     act<UserAction::SkiTogether>(),
   };
 }
 
@@ -574,6 +650,1119 @@ TEST_CASE("types::stored_action_puts_fkk_beside_the_fields") {
           sorted_dump(parse(R"({"type": "jog_together"})")));
   REQUIRE(stored_fkk(parse(R"({"type": "jog_together", "fkk": true, "response": "accept"})")));
   REQUIRE(!stored_fkk(parse(R"({"type": "jog_together"})")));
+}
+
+TEST_CASE("types::nine_actions_speak_emotionally") {
+  const std::vector<UserAction> every{
+      give(GivenItem::Food, std::nullopt, 1),
+      act<UserAction::Kiss>(),
+      act<UserAction::Hug>(),
+      act<UserAction::Touch>(),
+      act<UserAction::Lick>(),
+      act<UserAction::FrenchKiss>(),
+      act<UserAction::HugFromBehind>(),
+      act<UserAction::Tease>(),
+      act<UserAction::Pat>(),
+      act<UserAction::Wink>(),
+      act<UserAction::Blink>(),
+      act<UserAction::AskMassage>(),
+      UserAction::ask_dancing(),
+      act<UserAction::Photo>(),
+      act<UserAction::Bluff>(),
+      act<UserAction::Threaten>(),
+      act<UserAction::Trick>(),
+      act<UserAction::Strip>(),
+      act<UserAction::ShowerTogether>(),
+      act<UserAction::BathTogether>(),
+      act<UserAction::SaunaTogether>(),
+      act(UserAction::Custom{"x"}),
+      act(UserAction::Tip{5.0}),
+      gift(ItemKind::Item, "x"),
+  };
+  std::vector<UserAction> listed;
+  for (const UserAction& a : every) {
+    if (speaks_emotionally(a)) {
+      listed.push_back(a);
+    }
+  }
+  const std::vector<UserAction> expected{
+      act<UserAction::Touch>(),          act<UserAction::FrenchKiss>(),
+      act<UserAction::HugFromBehind>(),  act<UserAction::Tease>(),
+      act<UserAction::Threaten>(),       act<UserAction::Strip>(),
+      act<UserAction::ShowerTogether>(), act<UserAction::BathTogether>(),
+      act(UserAction::Tip{5.0}),
+  };
+  REQUIRE(listed == expected);
+}
+
+TEST_CASE("types::the_together_actions_name_their_events") {
+  using Row = std::tuple<UserAction, std::string_view, EventKind>;
+  const std::vector<Row> rows{
+      {act<UserAction::ShowerTogether>(), "shower_together", EventKind::ShoweringTogether},
+      {act<UserAction::BathTogether>(), "bath_together", EventKind::BathingTogether},
+      {act<UserAction::SaunaTogether>(), "sauna_together", EventKind::SaunaTogether},
+      {act<UserAction::ToiletTogether>(), "toilet_together", EventKind::UsingToiletTogether},
+      {act<UserAction::SmokeTogether>(), "smoke_together", EventKind::SmokingTogether},
+      {act<UserAction::FallAsleepTogether>(), "fall_asleep_together", EventKind::AsleepTogether},
+      {UserAction::sex_together(), "sex_together", EventKind::HavingSexTogether},
+      {act<UserAction::WalkTogether>(), "walk_together", EventKind::WalkingTogether},
+      {act<UserAction::SmokeWeedTogether>(), "smoke_weed_together", EventKind::SmokingWeedTogether},
+      {act<UserAction::JogTogether>(), "jog_together", EventKind::JoggingTogether},
+      {act<UserAction::YogaTogether>(), "yoga_together", EventKind::YogaTogether},
+      {act<UserAction::StargazeTogether>(), "stargaze_together", EventKind::StargazingTogether},
+      {act<UserAction::RideHorseTogether>(), "ride_horse_together", EventKind::HorseRidingTogether},
+      {act<UserAction::StreakTogether>(), "streak_together", EventKind::StreakingTogether},
+      {act<UserAction::DrinkTogether>(), "drink_together", EventKind::DrinkingTogether},
+  };
+  for (const auto& [a, wire, kind] : rows) {
+    check_wire(a, wire);
+    REQUIRE(together_kind(a) == std::optional{kind});
+    if (holds<UserAction::JogTogether>(a) || holds<UserAction::RideHorseTogether>(a)) {
+      REQUIRE(refuses(a, {AffinityLine::Bond}));
+    } else if (holds<UserAction::ToiletTogether>(a) || holds<UserAction::SmokeWeedTogether>(a)) {
+      REQUIRE(refuses(a, {AffinityLine::Bond}));
+    } else if (holds<UserAction::StreakTogether>(a)) {
+      REQUIRE(refuses(a, {AffinityLine::Bond, AffinityLine::Chemistry}));
+    } else {
+      REQUIRE(refuses(a, {AffinityLine::Chemistry}));
+    }
+  }
+  for (const UserAction& a : std::vector<UserAction>{
+           act<UserAction::Kiss>(),
+           act<UserAction::Strip>(),
+           UserAction::ask_dancing(),
+           act<UserAction::Photo>(),
+           act(UserAction::Custom{"x"}),
+           date(DateDuration::Short, "海边", "看海"),
+       }) {
+    REQUIRE(together_kind(a) == std::nullopt);
+  }
+}
+
+TEST_CASE("types::sex_streaking_and_a_proposal_speak_emotionally") {
+  for (const UserAction& a : std::vector<UserAction>{
+           UserAction::sex_together(),
+           act<UserAction::StreakTogether>(),
+           act<UserAction::Propose>(),
+       }) {
+    REQUIRE(speaks_emotionally(a));
+  }
+  for (const UserAction& a : std::vector<UserAction>{
+           act<UserAction::ToiletTogether>(),
+           act<UserAction::SmokeTogether>(),
+           act<UserAction::FallAsleepTogether>(),
+           act<UserAction::WalkTogether>(),
+           act<UserAction::SmokeWeedTogether>(),
+           act<UserAction::JogTogether>(),
+           act<UserAction::YogaTogether>(),
+           act<UserAction::StargazeTogether>(),
+           act<UserAction::RideHorseTogether>(),
+           act<UserAction::DrinkTogether>(),
+       }) {
+    REQUIRE(!speaks_emotionally(a));
+  }
+}
+
+TEST_CASE("types::hot_spring_and_fight_together_name_their_events") {
+  using Row = std::tuple<UserAction, std::string_view, EventKind>;
+  const std::vector<Row> rows{
+      {act<UserAction::HotSpringTogether>(), "hot_spring_together", EventKind::HotSpringTogether},
+      {act<UserAction::FightTogether>(), "fight_together", EventKind::FightingTogether},
+  };
+  for (const auto& [a, wire, kind] : rows) {
+    check_wire(a, wire);
+    REQUIRE(together_kind(a) == std::optional{kind});
+    // A fight is a thrill action.
+    if (a == act<UserAction::FightTogether>()) {
+      REQUIRE(refuses(a, {AffinityLine::Bond}));
+    } else {
+      REQUIRE(refuses(a, {AffinityLine::Chemistry}));
+    }
+    REQUIRE(!speaks_emotionally(a));
+  }
+}
+
+TEST_CASE("types::workout_swim_cycle_and_hike_together_name_their_events") {
+  using Row = std::tuple<UserAction, std::string_view, EventKind>;
+  const std::vector<Row> rows{
+      {act<UserAction::WorkoutTogether>(), "workout_together", EventKind::WorkingOutTogether},
+      {act<UserAction::SwimTogether>(), "swim_together", EventKind::SwimmingTogether},
+      {act<UserAction::CycleTogether>(), "cycle_together", EventKind::CyclingTogether},
+      {act<UserAction::HikeTogether>(), "hike_together", EventKind::HikingTogether},
+  };
+  for (const auto& [a, wire, kind] : rows) {
+    check_wire(a, wire);
+    REQUIRE(together_kind(a) == std::optional{kind});
+    if (holds<UserAction::CycleTogether>(a) || holds<UserAction::HikeTogether>(a)) {
+      REQUIRE(refuses(a, {AffinityLine::Bond}));
+    } else {
+      REQUIRE(refuses(a, {AffinityLine::Chemistry}));
+    }
+    REQUIRE(!speaks_emotionally(a));
+    REQUIRE(consumed(a) == std::nullopt);
+    REQUIRE(status_ask(a) == std::nullopt);
+  }
+}
+
+TEST_CASE("types::six_more_together_actions_name_their_events") {
+  using enum EventKind;
+  using Row = std::tuple<UserAction, std::string_view, EventKind>;
+  const std::vector<Row> rows{
+      {UserAction::dance_together(), "dance_together", DancingTogether},
+      {act<UserAction::AdventureTogether>(), "adventure_together", AdventuringTogether},
+      {act<UserAction::PlayWithFireTogether>(), "play_with_fire_together", PlayingWithFireTogether},
+      {act<UserAction::SingTogether>(), "sing_together", SingingTogether},
+      {act<UserAction::SkinnyDipTogether>(), "skinny_dip_together", SkinnyDippingTogether},
+      {act<UserAction::CommitCrimeTogether>(), "commit_crime_together", CommittingCrimeTogether},
+  };
+  for (const auto& [a, wire, kind] : rows) {
+    check_wire(a, wire);
+    REQUIRE(together_kind(a) == std::optional{kind});
+    REQUIRE(consumed(a) == std::nullopt);
+    REQUIRE(status_ask(a) == std::nullopt);
+  }
+}
+
+TEST_CASE("types::custom_together_carries_its_text") {
+  const UserAction a{UserAction::CustomTogether{"去海边放烟花"}};
+  const Json v = parse(R"({"type": "custom_together", "text": "去海边放烟花"})");
+  REQUIRE(sorted_dump(to_value(a)) == sorted_dump(v));
+  REQUIRE(from_value<UserAction>(v) == a);
+  REQUIRE(together_kind(a) == std::optional{EventKind::CustomTogether});
+  REQUIRE(together_text(a) == Text{"去海边放烟花"});
+  REQUIRE(together_group(a) == std::optional{ActionGroup::General});
+  REQUIRE(!speaks_emotionally(a));
+  REQUIRE(refuses(a, {AffinityLine::Chemistry}));
+  REQUIRE(consumed(a) == std::nullopt);
+  REQUIRE(status_ask(a) == std::nullopt);
+  // No other action carries text for a together event.
+  for (const UserAction& other : all_actions()) {
+    if (!holds<UserAction::CustomTogether>(other)) {
+      REQUIRE(together_text(other) == std::nullopt);
+    }
+  }
+}
+
+TEST_CASE("types::only_skinny_dip_of_the_six_speaks_emotionally_and_only_crime_drops_bond") {
+  REQUIRE(speaks_emotionally(act<UserAction::SkinnyDipTogether>()));
+  for (const UserAction& a : std::vector<UserAction>{
+           UserAction::dance_together(),
+           act<UserAction::AdventureTogether>(),
+           act<UserAction::PlayWithFireTogether>(),
+           act<UserAction::SingTogether>(),
+           act<UserAction::CommitCrimeTogether>(),
+       }) {
+    REQUIRE(!speaks_emotionally(a));
+  }
+  REQUIRE(refuses(act<UserAction::CommitCrimeTogether>(), {AffinityLine::Bond}));
+  REQUIRE(refuses(act<UserAction::SkinnyDipTogether>(), {AffinityLine::Chemistry}));
+  REQUIRE(refuses(act<UserAction::SingTogether>(), {AffinityLine::Chemistry}));
+}
+
+TEST_CASE("types::outdoor_together_refusals_drop_bond") {
+  for (const UserAction& a : std::vector<UserAction>{
+           act<UserAction::JogTogether>(),
+           act<UserAction::HikeTogether>(),
+           act<UserAction::FishTogether>(),
+           act<UserAction::CycleTogether>(),
+           act<UserAction::RideHorseTogether>(),
+       }) {
+    REQUIRE(refuses(a, {AffinityLine::Bond}));
+  }
+  for (const UserAction& a : std::vector<UserAction>{
+           act<UserAction::WalkTogether>(),
+           act<UserAction::SwimTogether>(),
+           act<UserAction::WorkoutTogether>(),
+           act<UserAction::YogaTogether>(),
+           act<UserAction::StargazeTogether>(),
+           UserAction::dance_together(),
+           act<UserAction::SingTogether>(),
+       }) {
+    REQUIRE(refuses(a, {AffinityLine::Chemistry}));
+  }
+}
+
+TEST_CASE("types::refusal_lines_by_group_and_counterpart") {
+  const std::vector<UserAction> outdoor{
+      act<UserAction::JogTogether>(),   act<UserAction::HikeTogether>(),
+      act<UserAction::SkiTogether>(),   act<UserAction::FishTogether>(),
+      act<UserAction::CycleTogether>(), act<UserAction::RideHorseTogether>(),
+      act<UserAction::FarmTogether>(),  act<UserAction::CatchFishTogether>(),
+  };
+  const std::vector<UserAction> both{
+      act<UserAction::StreakTogether>(),         act<UserAction::HikeNakedTogether>(),
+      act<UserAction::SkiNakedTogether>(),       act<UserAction::RideHorseNakedTogether>(),
+      act<UserAction::CatchFishNakedTogether>(),
+  };
+  for (const UserAction& a : all_actions()) {
+    if (!together_kind(a)) {
+      continue;
+    }
+    if (contains(both, a)) {
+      REQUIRE(refuses(a, {AffinityLine::Bond, AffinityLine::Chemistry}));
+    } else if (contains(outdoor, a) || contains(thrill_actions(), a)) {
+      REQUIRE(refuses(a, {AffinityLine::Bond}));
+    } else {
+      REQUIRE(refuses(a, {AffinityLine::Chemistry}));
+    }
+  }
+  for (const UserAction& a : std::vector<UserAction>{
+           act<UserAction::SkinnyDipTogether>(),
+           act<UserAction::YogaNakedTogether>(),
+           act<UserAction::HotSpringNakedTogether>(),
+           act<UserAction::ShowerTogether>(),
+           act<UserAction::BathTogether>(),
+           UserAction::sex_together(),
+       }) {
+    REQUIRE(refuses(a, {AffinityLine::Chemistry}));
+  }
+}
+
+TEST_CASE("types::the_moved_actions_drop_bond_on_refusal") {
+  for (const UserAction& a : std::vector<UserAction>{
+           act<UserAction::ToiletTogether>(),
+           act<UserAction::SmokeWeedTogether>(),
+           act<UserAction::ScubaDiveTogether>(),
+           act<UserAction::SurfTogether>(),
+           act<UserAction::WindsurfTogether>(),
+           act<UserAction::SkiTogether>(),
+       }) {
+    REQUIRE(refuses(a, {AffinityLine::Bond}));
+  }
+  REQUIRE(
+      refuses(act<UserAction::SkiNakedTogether>(), {AffinityLine::Bond, AffinityLine::Chemistry}));
+}
+
+TEST_CASE("types::fish_together_names_its_event") {
+  const UserAction a = act<UserAction::FishTogether>();
+  check_wire(a, "fish_together");
+  REQUIRE(together_kind(a) == std::optional{EventKind::FishingTogether});
+  REQUIRE(consumed(a) == std::nullopt);
+  REQUIRE(status_ask(a) == std::nullopt);
+  REQUIRE(together_text(a) == std::nullopt);
+  REQUIRE(!speaks_emotionally(a));
+  REQUIRE(together_group(a) == std::optional{ActionGroup::General});
+}
+
+TEST_CASE("types::ride_horse_naked_together_is_nude_and_emotional") {
+  const UserAction a = act<UserAction::RideHorseNakedTogether>();
+  check_wire(a, "ride_horse_naked_together");
+  REQUIRE(together_kind(a) == std::optional{EventKind::NakedHorseRidingTogether});
+  REQUIRE(together_group(a) == std::optional{ActionGroup::Nude});
+  REQUIRE(speaks_emotionally(a));
+  REQUIRE(refuses(a, {AffinityLine::Bond, AffinityLine::Chemistry}));
+  REQUIRE(consumed(a) == std::nullopt);
+  REQUIRE(status_ask(a) == std::nullopt);
+  REQUIRE(together_text(a) == std::nullopt);
+}
+
+TEST_CASE("types::sex_together_protection_is_written_only_when_off") {
+  const UserAction plain = UserAction::sex_together();
+  REQUIRE(std::get<UserAction::SexTogether>(plain.value).protection);
+  REQUIRE(sorted_dump(to_value(plain)) == sorted_dump(typed("sex_together")));
+  const Json off = parse(R"({"type": "sex_together", "protection": false})");
+  const auto a = from_value<UserAction>(off);
+  REQUIRE(!std::get<UserAction::SexTogether>(a.value).protection);
+  REQUIRE(sorted_dump(to_value(a)) == sorted_dump(off));
+  // An explicit `true` is the plain action and is not written back.
+  const Json on = parse(R"({"type": "sex_together", "protection": true})");
+  REQUIRE(from_value<UserAction>(on) == plain);
+  // Stored with `fkk` beside it, and read back as the action.
+  const Json stored = stored_action(a, true);
+  REQUIRE(sorted_dump(stored) ==
+          sorted_dump(parse(R"({"type": "sex_together", "protection": false, "fkk": true})")));
+  REQUIRE(from_value<UserAction>(stored) == a);
+  // What the action is does not move.
+  REQUIRE(together_kind(a) == std::optional{EventKind::HavingSexTogether});
+  REQUIRE(together_group(a) == std::optional{ActionGroup::Sex});
+  REQUIRE(refuses(a, {AffinityLine::Chemistry}));
+  REQUIRE(together_text(a) == std::nullopt);
+  const UserAction named = sex("姿势甲", std::nullopt, RemainClothing(), false, false);
+  REQUIRE(refuses(named, {AffinityLine::Bond, AffinityLine::Chemistry}));
+}
+
+TEST_CASE("types::sex_together_is_the_passion_group") {
+  const UserAction plain = UserAction::sex_together();
+  REQUIRE(together_group(plain) == std::optional{ActionGroup::Sex});
+  REQUIRE(together_kind(plain) == std::optional{EventKind::HavingSexTogether});
+  REQUIRE(speaks_emotionally(plain));
+  REQUIRE(refuses(plain, {AffinityLine::Chemistry}));
+  REQUIRE(together_text(plain) == std::nullopt);
+  const UserAction named = sex("姿势甲", std::nullopt, RemainClothing(), false, true);
+  REQUIRE(refuses(named, {AffinityLine::Bond, AffinityLine::Chemistry}));
+  REQUIRE(together_text(named) == Text{"姿势甲"});
+}
+
+TEST_CASE("types::three_nude_actions_name_their_events") {
+  using enum EventKind;
+  using Row = std::tuple<UserAction, std::string_view, EventKind>;
+  const std::vector<Row> rows{
+      {act<UserAction::YogaNakedTogether>(), "yoga_naked_together", NakedYogaTogether},
+      {act<UserAction::HikeNakedTogether>(), "hike_naked_together", NakedHikingTogether},
+      {
+          act<UserAction::HotSpringNakedTogether>(),
+          "hot_spring_naked_together",
+          NakedHotSpringTogether,
+      },
+  };
+  for (const auto& [a, wire, kind] : rows) {
+    check_wire(a, wire);
+    REQUIRE(together_kind(a) == std::optional{kind});
+    REQUIRE(consumed(a) == std::nullopt);
+    REQUIRE(status_ask(a) == std::nullopt);
+    REQUIRE(together_text(a) == std::nullopt);
+  }
+}
+
+TEST_CASE("types::nude_actions_place_the_kinds_a_chemistry_drop_ends") {
+  const auto sorted = [](std::vector<EventKind> kinds) {
+    std::ranges::sort(kinds, {}, [](EventKind k) { return as_str(k); });
+    return kinds;
+  };
+  std::vector<EventKind> nude;
+  for (const UserAction& a : all_actions()) {
+    const auto placed = together_group(a);
+    if (placed == ActionGroup::Nude || placed == ActionGroup::Sex) {
+      if (const auto kind = together_kind(a)) {
+        nude.push_back(*kind);
+      }
+    }
+  }
+  REQUIRE(sorted(nude) == sorted(std::vector<EventKind>(EventKind_ENDS_ON_CHEMISTRY_DROP.begin(),
+                                                        EventKind_ENDS_ON_CHEMISTRY_DROP.end())));
+}
+
+TEST_CASE("types::every_together_action_has_its_group") {
+  for (const UserAction& a : all_actions()) {
+    std::optional<ActionGroup> want;
+    if (contains(nude_actions(), a)) {
+      want = ActionGroup::Nude;
+    } else if (holds<UserAction::SexTogether>(a)) {
+      want = ActionGroup::Sex;
+    } else if (contains(thrill_actions(), a)) {
+      want = ActionGroup::Thrill;
+    } else if (together_kind(a)) {
+      want = ActionGroup::General;
+    }
+    REQUIRE(together_group(a) == want);
+  }
+  for (const UserAction& a : std::vector<UserAction>{
+           act<UserAction::FallAsleepTogether>(),
+           act<UserAction::SwimTogether>(),
+           act<UserAction::HotSpringTogether>(),
+       }) {
+    REQUIRE(together_group(a) == std::optional{ActionGroup::General});
+  }
+}
+
+TEST_CASE("types::nude_actions_speak_emotionally") {
+  for (const UserAction& a : all_actions()) {
+    if (!together_kind(a)) {
+      continue;
+    }
+    const auto placed = together_group(a);
+    REQUIRE(speaks_emotionally(a) == (placed == ActionGroup::Nude || placed == ActionGroup::Sex));
+  }
+}
+
+TEST_CASE("types::a_challenge_and_a_bet_are_social_actions") {
+  for (const auto& [a, wire] : std::vector<std::pair<UserAction, std::string_view>>{
+           {act<UserAction::Challenge>(), "challenge"},
+           {act<UserAction::Bet>(), "bet"},
+       }) {
+    check_wire(a, wire);
+    REQUIRE(together_kind(a) == std::nullopt);
+    REQUIRE(refuses(a, {}));
+    REQUIRE(!speaks_emotionally(a));
+  }
+}
+
+TEST_CASE("types::mahjong_poker_and_a_cooking_challenge_are_social_actions") {
+  for (const auto& [a, wire] : std::vector<std::pair<UserAction, std::string_view>>{
+           {act<UserAction::PlayMahjong>(), "play_mahjong"},
+           {act<UserAction::PlayPoker>(), "play_poker"},
+           {act<UserAction::ChallengeCooking>(), "challenge_cooking"},
+       }) {
+    check_wire(a, wire);
+    REQUIRE(together_kind(a) == std::nullopt);
+    REQUIRE(group(a) == std::nullopt);
+    REQUIRE(refuses(a, {}));
+    REQUIRE(!speaks_emotionally(a));
+    REQUIRE(!is_passion(a));
+    REQUIRE(consumed(a) == std::nullopt);
+    REQUIRE(status_ask(a) == std::nullopt);
+    for (const bool compatible : {true, false}) {
+      REQUIRE(fkk_undress(a, true, compatible) == std::nullopt);
+    }
+  }
+}
+
+TEST_CASE("types::the_four_together_actions_of_v2_11_3") {
+  using enum AffinityLine;
+  using Row =
+      std::tuple<UserAction, std::string_view, EventKind, std::vector<AffinityLine>, UserAction>;
+  const std::vector<Row> cases{
+      {
+          act<UserAction::FarmTogether>(),
+          "farm_together",
+          EventKind::FarmingTogether,
+          {Bond},
+          act<UserAction::CampTogether>(),
+      },
+      {
+          act<UserAction::CatchFishTogether>(),
+          "catch_fish_together",
+          EventKind::CatchingFishTogether,
+          {Bond},
+          act<UserAction::HikeTogether>(),
+      },
+      {
+          act<UserAction::CatchFishNakedTogether>(),
+          "catch_fish_naked_together",
+          EventKind::NakedCatchingFishTogether,
+          {Bond, Chemistry},
+          act<UserAction::HikeNakedTogether>(),
+      },
+      {
+          act<UserAction::SeafoodTogether>(),
+          "seafood_together",
+          EventKind::EatingSeafoodTogether,
+          {Chemistry},
+          act<UserAction::BbqTogether>(),
+      },
+  };
+  for (const auto& [a, wire, kind, lines, mirror] : cases) {
+    check_wire(a, wire);
+    REQUIRE(together_kind(a) == std::optional{kind});
+    REQUIRE(refuses(a, lines));
+    REQUIRE(refuses(a, refusal_lines(mirror)));
+    REQUIRE(group(a) == group(mirror));
+    REQUIRE(consumed(a) == consumed(mirror));
+    REQUIRE(speaks_emotionally(a) == speaks_emotionally(mirror));
+    for (const bool compatible : {true, false}) {
+      REQUIRE(fkk_undress(a, true, compatible) == fkk_undress(mirror, true, compatible));
+      REQUIRE(fkk_undress(a, false, compatible) == std::nullopt);
+    }
+    REQUIRE(together_text(a) == std::nullopt);
+    REQUIRE(status_ask(a) == std::nullopt);
+    REQUIRE(!is_passion(a));
+  }
+  // The naturism counterpart alone is answered in the `emotional` tone.
+  REQUIRE(speaks_emotionally(act<UserAction::CatchFishNakedTogether>()));
+  // `fkk` on catching fish reads as it does on a hike: half undressed for a compatible pair,
+  // clothed otherwise; the naked one ignores it.
+  REQUIRE(fkk_undress(act<UserAction::CatchFishTogether>(), true, true) ==
+          std::optional{Undress::Half});
+  REQUIRE(fkk_undress(act<UserAction::CatchFishTogether>(), true, false) == std::nullopt);
+  REQUIRE(fkk_undress(act<UserAction::CatchFishNakedTogether>(), true, true) == std::nullopt);
+  REQUIRE(fkk_undress(act<UserAction::FarmTogether>(), true, false) ==
+          std::optional{Undress::Naked});
+  // Seafood is one dish she takes; the other three hand her nothing.
+  REQUIRE(consumed(act<UserAction::SeafoodTogether>()) == took(GivenItem::Cuisine, 1));
+  for (const UserAction& a : std::vector<UserAction>{
+           act<UserAction::FarmTogether>(),
+           act<UserAction::CatchFishTogether>(),
+           act<UserAction::CatchFishNakedTogether>(),
+       }) {
+    REQUIRE(consumed(a) == std::nullopt);
+  }
+}
+
+TEST_CASE("types::a_refused_proposal_drops_no_line") {
+  REQUIRE(refuses(act<UserAction::Propose>(), {}));
+}
+
+TEST_CASE("types::propose_is_a_plain_action") {
+  const Json v = typed("propose");
+  REQUIRE(sorted_dump(to_value(act<UserAction::Propose>())) == sorted_dump(v));
+  REQUIRE(from_value<UserAction>(v) == act<UserAction::Propose>());
+  REQUIRE(together_kind(act<UserAction::Propose>()) == std::nullopt);
+}
+
+TEST_CASE("types::break_up_is_a_plain_charged_action") {
+  const Json v = typed("break_up");
+  REQUIRE(sorted_dump(to_value(act<UserAction::BreakUp>())) == sorted_dump(v));
+  REQUIRE(from_value<UserAction>(v) == act<UserAction::BreakUp>());
+  REQUIRE(speaks_emotionally(act<UserAction::BreakUp>()));
+  REQUIRE(refuses(act<UserAction::BreakUp>(), {}));
+  REQUIRE(together_kind(act<UserAction::BreakUp>()) == std::nullopt);
+  REQUIRE(consumed(act<UserAction::BreakUp>()) == std::nullopt);
+}
+
+TEST_CASE("types::propose_and_break_up_are_the_status_asks") {
+  REQUIRE(status_ask(act<UserAction::Propose>()) == std::optional{StatusAsk::Propose});
+  REQUIRE(status_ask(act<UserAction::BreakUp>()) == std::optional{StatusAsk::BreakUp});
+  for (const UserAction& a : std::vector<UserAction>{
+           act<UserAction::Kiss>(),
+           UserAction::sex_together(),
+           act<UserAction::FallAsleepTogether>(),
+           act<UserAction::Challenge>(),
+           act(UserAction::Custom{"x"}),
+           date(DateDuration::Short, "海边", "看海"),
+       }) {
+    REQUIRE(status_ask(a) == std::nullopt);
+  }
+}
+
+TEST_CASE("types::date_action_round_trips_and_drops_no_line") {
+  const auto a = from_value<UserAction>(parse(R"({
+    "type": "date", "duration": "mid", "place": "海边", "content": "看海"
+  })"));
+  REQUIRE(a == date(DateDuration::Mid, "海边", "看海"));
+  REQUIRE(to_value(a).at("duration") == str("mid"));
+  REQUIRE(refuses(a, {}));
+  REQUIRE(!speaks_emotionally(a));
+  REQUIRE(hours(DateDuration::Short) == 1);
+  REQUIRE(hours(DateDuration::Mid) == 4);
+  for (const DateDuration d : {DateDuration::Short, DateDuration::Mid}) {
+    REQUIRE(DateDuration_parse(as_str(d)) == std::optional{d});
+  }
+  REQUIRE(DateDuration_parse("long") == std::nullopt);
+}
+
+TEST_CASE("types::event_user_message_defaults_prompt_traits_to_empty_vec") {
+  const auto ev = from_value<Event>(parse(LEGACY_USER_MESSAGE));
+  REQUIRE(user_message(ev).prompt_traits.empty());
+}
+
+TEST_CASE("types::event_user_message_defaults_audit_to_none") {
+  const auto ev = from_value<Event>(parse(LEGACY_USER_MESSAGE));
+  REQUIRE(user_message(ev).audit == std::nullopt);
+}
+
+TEST_CASE("types::event_user_message_defaults_tier_to_none") {
+  const auto ev = from_value<Event>(parse(LEGACY_USER_MESSAGE));
+  REQUIRE(user_message(ev).tier == std::nullopt);
+}
+
+TEST_CASE("types::user_message_defaults_scopes_when_absent") {
+  const auto ev = from_value<Event>(parse(LEGACY_USER_MESSAGE));
+  REQUIRE(user_message(ev).memory_scope == MemoryScope::NeutralAndRelationship);
+  REQUIRE(user_message(ev).affinity_scope == AffinityScope::bond());
+}
+
+TEST_CASE("types::quote_defaults_to_none_and_event_omits_it") {
+  // An event JSON without `quote` still parses, defaulting to None.
+  const auto ev = from_value<Event>(parse(LEGACY_USER_MESSAGE));
+  REQUIRE(user_message(ev).quote == std::nullopt);
+
+  // A resolved quote round-trips through serde: the queue path serializes the whole event.
+  const QuotedMessage q{
+      .message_id = Uuid::nil(),
+      .role = "assistant",
+      .content = "那我们礼拜六去看展",
+      .sent_at = Timestamp{},
+      .trigger = std::nullopt,
+  };
+  const std::string s = to_value(q).dump();
+  // `trigger: None` serializes without the key, so this also proves a pre-`trigger` payload (the
+  // queue may hold old events) still parses.
+  REQUIRE(s.find("trigger") == std::string::npos);
+  REQUIRE(from_value<QuotedMessage>(parse(s)) == q);
+}
+
+TEST_CASE("types::user_action_line_maps_give_to_bond_and_the_rest_to_chemistry") {
+  const UserAction medicine = give(GivenItem::Medicine, std::nullopt, 1);
+  REQUIRE(refuses(medicine, {AffinityLine::Bond}));
+  for (const UserAction& a : std::vector<UserAction>{
+           act<UserAction::Kiss>(),
+           act<UserAction::Hug>(),
+           act<UserAction::Touch>(),
+           act<UserAction::Lick>(),
+           act<UserAction::FrenchKiss>(),
+           act<UserAction::HugFromBehind>(),
+           act<UserAction::Tease>(),
+           act<UserAction::Pat>(),
+           act<UserAction::Wink>(),
+           act<UserAction::Blink>(),
+           act<UserAction::AskMassage>(),
+           UserAction::ask_dancing(),
+           act<UserAction::Photo>(),
+           act<UserAction::Strip>(),
+           act<UserAction::ShowerTogether>(),
+           act<UserAction::BathTogether>(),
+           act<UserAction::SaunaTogether>(),
+           act(UserAction::Custom{"x"}),
+       }) {
+    REQUIRE(refuses(a, {AffinityLine::Chemistry}));
+  }
+}
+
+TEST_CASE("types::a_refused_gift_drops_bond_like_give") {
+  REQUIRE(refuses(gift(ItemKind::Item, "摩托车"), {AffinityLine::Bond}));
+}
+
+TEST_CASE("types::a_refused_social_action_drops_no_line") {
+  for (const UserAction& a : std::vector<UserAction>{
+           act<UserAction::Bluff>(),
+           act<UserAction::Threaten>(),
+           act<UserAction::Trick>(),
+       }) {
+    REQUIRE(refuses(a, {}));
+  }
+}
+
+TEST_CASE("types::a_refused_tip_drops_no_line") {
+  REQUIRE(refuses(act(UserAction::Tip{20.0}), {}));
+}
+
+TEST_CASE("types::event_user_message_defaults_action_to_none") {
+  const auto ev = from_value<Event>(parse(LEGACY_USER_MESSAGE));
+  REQUIRE(user_message(ev).action == std::nullopt);
+}
+
+TEST_CASE("types::ask_massage_is_a_gesture") {
+  const UserAction a = act<UserAction::AskMassage>();
+  REQUIRE(together_kind(a) == std::nullopt);
+  REQUIRE(refuses(a, {AffinityLine::Chemistry}));
+  REQUIRE(!speaks_emotionally(a));
+  REQUIRE(is_passion(a));
+}
+
+TEST_CASE("types::the_three_together_actions") {
+  using enum EventKind;
+  using Row = std::tuple<UserAction, std::string_view, EventKind, ActionGroup, bool>;
+  const std::vector<Row> rows{
+      {
+          UserAction::dance_naked_together(),
+          "dance_naked_together",
+          NakedDancingTogether,
+          ActionGroup::Nude,
+          true,
+      },
+      {
+          act<UserAction::MassageTogether>(),
+          "massage_together",
+          MassagingTogether,
+          ActionGroup::General,
+          false,
+      },
+      {
+          act<UserAction::MassageNakedTogether>(),
+          "massage_naked_together",
+          NakedMassagingTogether,
+          ActionGroup::Nude,
+          true,
+      },
+  };
+  for (const auto& [a, wire, kind, want_group, emotional] : rows) {
+    check_wire(a, wire);
+    REQUIRE(together_kind(a) == std::optional{kind});
+    REQUIRE(together_group(a) == std::optional{want_group});
+    REQUIRE(refuses(a, {AffinityLine::Chemistry}));
+    REQUIRE(speaks_emotionally(a) == emotional);
+    REQUIRE(!is_passion(a));
+  }
+  REQUIRE(clothed_counterpart(NakedDancingTogether) == std::optional{DancingTogether});
+  REQUIRE(clothed_counterpart(NakedMassagingTogether) == std::optional{MassagingTogether});
+}
+
+TEST_CASE("types::a_style_changes_no_property_of_a_dance_action") {
+  const std::array<UserAction, 3> plain{
+      UserAction::ask_dancing(),
+      UserAction::dance_together(),
+      UserAction::dance_naked_together(),
+  };
+  for (const auto& with : {
+           styled(DanceStyle::Pole, std::nullopt),
+           styled(DanceStyle::Custom, "机械舞"),
+       }) {
+    for (std::size_t i = 0; i < plain.size(); ++i) {
+      const UserAction& a = plain[i];
+      const UserAction& b = with[i];
+      REQUIRE(together_kind(a) == together_kind(b));
+      REQUIRE(together_group(a) == together_group(b));
+      REQUIRE(refuses(a, refusal_lines(b)));
+      REQUIRE(speaks_emotionally(a) == speaks_emotionally(b));
+      REQUIRE(is_passion(a) == is_passion(b));
+      REQUIRE(consumed(a) == consumed(b));
+    }
+  }
+}
+
+TEST_CASE("types::the_dives_the_ski_and_the_surf_are_together_actions") {
+  using enum EventKind;
+  using Row = std::tuple<UserAction, std::string_view, EventKind, UserAction>;
+  const std::vector<Row> rows{
+      {
+          act<UserAction::ScubaDiveTogether>(),
+          "scuba_dive_together",
+          ScubaDivingTogether,
+          act<UserAction::SwimTogether>(),
+      },
+      {
+          act<UserAction::SurfTogether>(),
+          "surf_together",
+          SurfingTogether,
+          act<UserAction::SwimTogether>(),
+      },
+      {
+          act<UserAction::WindsurfTogether>(),
+          "windsurf_together",
+          WindsurfingTogether,
+          act<UserAction::SwimTogether>(),
+      },
+      {
+          act<UserAction::SkiTogether>(),
+          "ski_together",
+          SkiingTogether,
+          act<UserAction::HikeTogether>(),
+      },
+      {
+          act<UserAction::FreeDiveTogether>(),
+          "free_dive_together",
+          FreeDivingTogether,
+          act<UserAction::SkinnyDipTogether>(),
+      },
+      {
+          act<UserAction::SurfNakedTogether>(),
+          "surf_naked_together",
+          NakedSurfingTogether,
+          act<UserAction::SkinnyDipTogether>(),
+      },
+      {
+          act<UserAction::SkiNakedTogether>(),
+          "ski_naked_together",
+          NakedSkiingTogether,
+          act<UserAction::HikeNakedTogether>(),
+      },
+  };
+  for (const auto& [a, wire, kind, model] : rows) {
+    REQUIRE(sorted_dump(to_value(a)) == sorted_dump(typed(wire)));
+    REQUIRE(together_kind(a) == std::optional{kind});
+    const bool thrill = holds<UserAction::ScubaDiveTogether>(a) ||
+                        holds<UserAction::SurfTogether>(a) ||
+                        holds<UserAction::WindsurfTogether>(a) || holds<UserAction::SkiTogether>(a);
+    if (thrill) {
+      REQUIRE(together_group(a) == std::optional{ActionGroup::Thrill});
+      REQUIRE(refuses(a, {AffinityLine::Bond}));
+    } else {
+      REQUIRE(together_group(a) == together_group(model));
+      REQUIRE(refuses(a, refusal_lines(model)));
+    }
+    REQUIRE(speaks_emotionally(a) == speaks_emotionally(model));
+    REQUIRE(is_passion(a) == is_passion(model));
+    REQUIRE(consumed(a) == std::nullopt);
+  }
+}
+
+TEST_CASE("types::ask_strip_shares_the_properties_of_strip") {
+  const UserAction ask = act<UserAction::AskStrip>();
+  const UserAction strip = act<UserAction::Strip>();
+  REQUIRE(sorted_dump(to_value(ask)) == sorted_dump(typed("ask_strip")));
+  REQUIRE(from_value<UserAction>(typed("ask_strip")) == ask);
+  REQUIRE(together_kind(ask) == std::nullopt);
+  REQUIRE(together_group(ask) == std::nullopt);
+  REQUIRE(refuses(ask, refusal_lines(strip)));
+  REQUIRE(speaks_emotionally(ask) == speaks_emotionally(strip));
+  REQUIRE(speaks_emotionally(ask));
+  REQUIRE(is_passion(ask) == is_passion(strip));
+  REQUIRE(!is_passion(ask));
+  REQUIRE(consumed(ask) == std::nullopt);
+}
+
+TEST_CASE("types::wear_styles_have_their_wire_names_words_and_groups") {
+  using enum ActionGroup;
+  using Zh = std::optional<std::string_view>;
+  using Row = std::tuple<WearStyle, std::string_view, Zh, ActionGroup>;
+  const auto table = std::to_array<Row>({
+      {WearStyle::Home, "home", Zh{"家居服"}, General},
+      {WearStyle::Casual, "casual", Zh{"休闲服"}, General},
+      {WearStyle::Sportswear, "sportswear", Zh{"运动服"}, General},
+      {WearStyle::WorkUniform, "work_uniform", Zh{"工作制服"}, General},
+      {WearStyle::Underwear, "underwear", Zh{"内衣"}, Nude},
+      {WearStyle::Lingerie, "lingerie", Zh{"性感内衣"}, Sex},
+      {WearStyle::Swimsuit, "swimsuit", Zh{"泳衣"}, General},
+      {WearStyle::Formal, "formal", Zh{"正装"}, General},
+      {WearStyle::Gown, "gown", Zh{"礼服"}, General},
+      {WearStyle::Military, "military", Zh{"军服"}, General},
+      {WearStyle::Favorite, "favorite", Zh{"你最喜欢的那身衣服"}, General},
+      {WearStyle::Folk, "folk", Zh{"民族服装"}, General},
+      {WearStyle::Summer, "summer", Zh{"夏装（热裤、短裤这类）"}, General},
+      {WearStyle::Winter, "winter", Zh{"冬装"}, General},
+      {WearStyle::Maid, "maid", Zh{"女仆装"}, General},
+      {WearStyle::Kimono, "kimono", Zh{"和服"}, General},
+      {WearStyle::Qipao, "qipao", Zh{"旗袍"}, General},
+      {WearStyle::Hawaiian, "hawaiian", Zh{"夏威夷衫"}, General},
+      {WearStyle::Towel, "towel", Zh{"浴巾"}, Nude},
+      {WearStyle::Bathrobe, "bathrobe", Zh{"浴袍"}, General},
+      {WearStyle::Topless, "topless", Zh{"上空"}, Thrill},
+      {WearStyle::Pajamas, "pajamas", Zh{"睡衣"}, General},
+      {WearStyle::SexyPajamas, "sexy_pajamas", Zh{"性感睡衣"}, Sex},
+      {WearStyle::Hanfu, "hanfu", Zh{"汉服"}, General},
+      {WearStyle::CourtDress, "court_dress", Zh{"西式宫廷服"}, General},
+      {WearStyle::Yuppie, "yuppie", Zh{"雅痞装"}, General},
+      {WearStyle::Gentleman, "gentleman", Zh{"绅士服"}, General},
+      {WearStyle::JkUniform, "jk_uniform", Zh{"日式校服（JK 制服）"}, General},
+      {WearStyle::Jersey, "jersey", Zh{"球衣"}, General},
+      {WearStyle::Yukata, "yukata", Zh{"日式浴衣"}, General},
+      {WearStyle::Leaves, "leaves", Zh{"树叶做的衣服"}, Nude},
+      {WearStyle::Leaf, "leaf", Zh{"几片树叶"}, Nude},
+      {WearStyle::Ninja, "ninja", Zh{"忍者服"}, General},
+      {WearStyle::Samurai, "samurai", Zh{"日本武士服"}, General},
+      {WearStyle::Nurse, "nurse", Zh{"护士服"}, General},
+      {WearStyle::Nun, "nun", Zh{"修女服"}, General},
+      {WearStyle::Monk, "monk", Zh{"和尚服"}, General},
+      {WearStyle::NakedApron, "naked_apron", Zh{"裸体围裙"}, Nude},
+      {WearStyle::Custom, "custom", std::nullopt, General},
+  });
+  REQUIRE(WearStyle_ALL.size() == table.size());
+  for (std::size_t i = 0; i < table.size(); ++i) {
+    REQUIRE(WearStyle_ALL[i] == std::get<0>(table[i]));
+  }
+  for (const auto& [style, wire, words, style_group] : table) {
+    REQUIRE(as_str(style) == wire);
+    REQUIRE(WearStyle_parse(wire) == std::optional{style});
+    REQUIRE(to_value(style) == str(wire));
+    REQUIRE(zh(style) == words);
+    REQUIRE(group(style) == style_group);
+  }
+  REQUIRE(WearStyle_parse("tango") == std::nullopt);
+}
+
+TEST_CASE("types::the_group_of_an_action_is_its_kinds_or_its_wear_styles") {
+  for (const UserAction& a : all_actions()) {
+    if (together_kind(a)) {
+      REQUIRE(group(a) == together_group(a));
+    }
+  }
+  REQUIRE(group(UserAction::ask_wear()) == std::optional{ActionGroup::General});
+  for (const WearStyle s : WearStyle_ALL) {
+    const UserAction a = wearing(s, std::nullopt);
+    REQUIRE(group(a) == std::optional{group(s)});
+    REQUIRE(together_group(a) == std::nullopt);
+  }
+  for (const UserAction& a : std::vector<UserAction>{
+           act<UserAction::Kiss>(),
+           act<UserAction::AskStrip>(),
+           act<UserAction::Bet>(),
+       }) {
+    REQUIRE(group(a) == std::nullopt);
+  }
+}
+
+TEST_CASE("types::ask_wear_accessory_round_trips_and_is_general") {
+  using Row = std::tuple<Accessory, std::string_view, std::string_view, std::string_view,
+                         std::string_view, std::string_view>;
+  const auto words = std::to_array<Row>({
+      {Accessory::Mask, "mask", "口罩", "戴着口罩", "戴上", "不戴"},
+      {Accessory::Necklace, "necklace", "项链", "戴着项链", "戴上", "不戴"},
+      {Accessory::Earrings, "earrings", "耳环", "戴着耳环", "戴上", "不戴"},
+      {Accessory::Lipstick, "lipstick", "口红", "涂着口红", "涂上", "不涂"},
+      {Accessory::Shoes, "shoes", "鞋子", "穿着鞋子", "穿上", "不穿"},
+      {Accessory::Socks, "socks", "袜子", "穿着袜子", "穿上", "不穿"},
+      {Accessory::Stockings, "stockings", "丝袜", "穿着丝袜", "穿上", "不穿"},
+      {Accessory::Hat, "hat", "帽子", "戴着帽子", "戴上", "不戴"},
+      {Accessory::TattooSticker, "tattoo_sticker", "纹身贴纸", "贴着纹身贴纸", "贴上", "不贴"},
+  });
+  REQUIRE(Accessory_ALL.size() == words.size());
+  for (const auto& [item, wire, zh_of, worn_of, verb_of, refusal_of] : words) {
+    REQUIRE(as_str(item) == wire);
+    REQUIRE(Accessory_parse(wire) == std::optional{item});
+    REQUIRE(std::tuple{zh(item), worn(item), verb(item), refusal(item)} ==
+            std::tuple{zh_of, worn_of, verb_of, refusal_of});
+    const UserAction a{UserAction::AskWearAccessory{item}};
+    Json v = typed("ask_wear_accessory");
+    v["accessory"] = std::string{wire};
+    REQUIRE(sorted_dump(to_value(a)) == sorted_dump(v));
+    REQUIRE(from_value<UserAction>(v) == a);
+    REQUIRE(group(a) == std::optional{ActionGroup::General});
+    REQUIRE(refuses(a, {AffinityLine::Chemistry}));
+    REQUIRE(together_kind(a) == std::nullopt);
+    REQUIRE(wear(a) == std::nullopt);
+    REQUIRE(accessory(a) == std::optional{item});
+    REQUIRE(fkk_undress(a, true, true) == std::nullopt);
+    REQUIRE(!speaks_emotionally(a));
+    REQUIRE(!is_passion(a));
+  }
+  REQUIRE(Accessory_parse("scarf") == std::nullopt);
+  REQUIRE(accessory(UserAction::ask_wear()) == std::nullopt);
+}
+
+TEST_CASE("types::ask_wear_follows_its_group") {
+  using enum AffinityLine;
+  for (const WearStyle s : {WearStyle::Underwear, WearStyle::Towel, WearStyle::Lingerie}) {
+    REQUIRE(speaks_emotionally(wearing(s, std::nullopt)));
+  }
+  for (const std::optional<WearStyle> style : {
+           std::optional{WearStyle::Topless},
+           std::optional{WearStyle::Maid},
+           std::optional<WearStyle>{},
+       }) {
+    REQUIRE(!speaks_emotionally(wearing(style, std::nullopt)));
+  }
+  for (const WearStyle s : WearStyle_ALL) {
+    if (s == WearStyle::Topless) {
+      REQUIRE(refuses(wearing(s, std::nullopt), {Bond}));
+    } else {
+      REQUIRE(refuses(wearing(s, std::nullopt), {Chemistry}));
+    }
+  }
+  REQUIRE(refuses(UserAction::ask_wear(), {Chemistry}));
+  using Worn = std::pair<std::optional<WearStyle>, std::optional<std::string_view>>;
+  REQUIRE(wear(UserAction::ask_wear()) == std::optional{Worn{std::nullopt, std::nullopt}});
+  REQUIRE(wear(wearing(WearStyle::Custom, "x")) ==
+          std::optional{Worn{WearStyle::Custom, std::optional<std::string_view>{"x"}}});
+  REQUIRE(wear(act<UserAction::AskStrip>()) == std::nullopt);
+  for (const WearStyle s : WearStyle_ALL) {
+    const UserAction a = wearing(s, std::nullopt);
+    REQUIRE(!is_passion(a));
+    REQUIRE(together_kind(a) == std::nullopt);
+    REQUIRE(consumed(a) == std::nullopt);
+  }
+}
+
+TEST_CASE("types::wear_styles_kept_in_the_water") {
+  using enum EventKind;
+  const std::array wet5{
+      SwimmingTogether,    ScubaDivingTogether, SurfingTogether,
+      WindsurfingTogether, HotSpringTogether,   SaunaTogether,
+  };
+  const std::array kinds{
+      SwimmingTogether,      ScubaDivingTogether,    SurfingTogether,
+      WindsurfingTogether,   HotSpringTogether,      SaunaTogether,
+      SkinnyDippingTogether, NakedHotSpringTogether, JoggingTogether,
+  };
+  for (const WearStyle s : WearStyle_ALL) {
+    for (const EventKind k : kinds) {
+      bool want = false;
+      if (s == WearStyle::Swimsuit || s == WearStyle::Towel) {
+        want = contains(wet5, k);
+      } else if (s == WearStyle::Bathrobe || s == WearStyle::Yukata) {
+        want = k == HotSpringTogether || k == SaunaTogether;
+      }
+      REQUIRE(kept_in(s, k) == want);
+    }
+  }
+}
+
+TEST_CASE("types::a_user_message_without_fkk_reads_false") {
+  const auto ev = from_value<Event>(parse(LEGACY_USER_MESSAGE));
+  REQUIRE(!user_message(ev).fkk);
+}
+
+TEST_CASE("types::fkk_undress_reads_the_kind_the_action_places") {
+  REQUIRE(fkk_undress(act<UserAction::JogTogether>(), true, true) == std::optional{Undress::Half});
+  REQUIRE(fkk_undress(act<UserAction::JogTogether>(), true, false) == std::nullopt);
+  REQUIRE(fkk_undress(act<UserAction::WalkTogether>(), true, false) ==
+          std::optional{Undress::Naked});
+  REQUIRE(fkk_undress(act<UserAction::WalkTogether>(), false, true) == std::nullopt);
+  REQUIRE(fkk_undress(act<UserAction::Kiss>(), true, true) == std::nullopt);
+}
+
+TEST_CASE("types::the_six_together_actions_of_this_batch") {
+  using Row = std::tuple<UserAction, std::string_view, EventKind>;
+  const std::vector<Row> rows{
+      {act<UserAction::SparTogether>(), "spar_together", EventKind::SparringTogether},
+      {act<UserAction::QuarrelTogether>(), "quarrel_together", EventKind::QuarrelingTogether},
+      {act<UserAction::BuyCarTogether>(), "buy_car_together", EventKind::CarBuyingTogether},
+      {act<UserAction::CampTogether>(), "camp_together", EventKind::CampingTogether},
+      {act<UserAction::BbqTogether>(), "bbq_together", EventKind::BarbecuingTogether},
+      {act<UserAction::HuntTogether>(), "hunt_together", EventKind::HuntingTogether},
+  };
+  for (const auto& [a, wire, kind] : rows) {
+    check_wire(a, wire);
+    REQUIRE(together_kind(a) == std::optional{kind});
+    for (const bool compatible : {true, false}) {
+      REQUIRE(fkk_undress(a, true, compatible) == std::optional{Undress::Naked});
+    }
+    REQUIRE(speaks_emotionally(a) == (a == act<UserAction::QuarrelTogether>()));
+    REQUIRE(consumed(a) ==
+            (a == act<UserAction::BbqTogether>() ? took(GivenItem::Cuisine, 1) : Consumed{}));
+  }
+  for (const UserAction& a : std::vector<UserAction>{
+           act<UserAction::SparTogether>(),
+           act<UserAction::HuntTogether>(),
+           act<UserAction::CampTogether>(),
+       }) {
+    REQUIRE(refuses(a, {AffinityLine::Bond}));
+  }
+  for (const UserAction& a : std::vector<UserAction>{
+           act<UserAction::BuyCarTogether>(),
+           act<UserAction::BbqTogether>(),
+       }) {
+    REQUIRE(refuses(a, {AffinityLine::Chemistry}));
+  }
+  REQUIRE(refuses(act<UserAction::QuarrelTogether>(), {}));
+}
+
+TEST_CASE("types::leaf_ignores_fkk") {
+  const UserAction leaf = wearing(WearStyle::Leaf, std::nullopt);
+  REQUIRE(fkk_undress(leaf, true, true) == std::nullopt);
+  REQUIRE(refuses(leaf, {AffinityLine::Chemistry}));
+  REQUIRE(group(leaf) == std::optional{ActionGroup::Nude});
+  REQUIRE(WearStyle_parse("leaf") == std::optional{WearStyle::Leaf});
+}
+
+TEST_CASE("types::fkk_on_ask_wear_is_half_undressed") {
+  for (const WearStyle style : WearStyle_ALL) {
+    const UserAction named = wearing(
+        style, style == WearStyle::Custom ? std::optional<std::string>{"白衬衫"} : std::nullopt);
+    const std::optional<Undress> want = (style != WearStyle::Topless && style != WearStyle::Leaf)
+                                            ? std::optional{Undress::Half}
+                                            : std::nullopt;
+    REQUIRE(fkk_undress(named, true, true) == want);
+    REQUIRE(fkk_undress(named, true, false) == std::nullopt);
+    REQUIRE(fkk_undress(named, false, true) == std::nullopt);
+  }
+  REQUIRE(fkk_undress(wearing(std::nullopt, std::nullopt), true, true) ==
+          std::optional{Undress::Half});
+  REQUIRE(fkk_undress(wearing(std::nullopt, std::nullopt), true, false) == std::nullopt);
+  REQUIRE(fkk_undress(act<UserAction::AskStrip>(), true, true) == std::nullopt);
+}
+
+TEST_CASE("types::the_seven_together_actions_of_v2_10_2_have_their_wire_names") {
+  for (const auto& [action, wire] : std::vector<std::pair<UserAction, std::string_view>>{
+           {act<UserAction::DiscoTogether>(), "disco_together"},
+           {act<UserAction::RockClimbTogether>(), "rock_climb_together"},
+           {act<UserAction::MushroomTogether>(), "mushroom_together"},
+           {act<UserAction::SunbatheTogether>(), "sunbathe_together"},
+           {act<UserAction::ViewHouseTogether>(), "view_house_together"},
+           {act<UserAction::HotpotTogether>(), "hotpot_together"},
+           {act<UserAction::HighSpeedRailTogether>(), "high_speed_rail_together"},
+       }) {
+    check_wire(action, wire);
+  }
+  for (const WearStyle style : {WearStyle::Swimsuit, WearStyle::Towel}) {
+    REQUIRE(kept_in(style, EventKind::SunbathingTogether));
+  }
+  REQUIRE(!kept_in(WearStyle::Bathrobe, EventKind::SunbathingTogether));
+}
+
+TEST_CASE("types::the_five_together_actions_of_card_v1_6_have_their_wire_names") {
+  using Row = std::tuple<UserAction, std::string_view, EventKind, GivenItem>;
+  const std::vector<Row> rows{
+      {act<UserAction::TreatMeal>(), "treat_meal", EventKind::EatingTogether, GivenItem::Cuisine},
+      {
+          act<UserAction::TreatMilkTea>(),
+          "treat_milk_tea",
+          EventKind::DrinkingMilkTeaTogether,
+          GivenItem::MilkTea,
+      },
+      {
+          act<UserAction::AskTreatMeal>(),
+          "ask_treat_meal",
+          EventKind::EatingTogether,
+          GivenItem::Cuisine,
+      },
+      {
+          act<UserAction::AskTreatMilkTea>(),
+          "ask_treat_milk_tea",
+          EventKind::DrinkingMilkTeaTogether,
+          GivenItem::MilkTea,
+      },
+      {
+          act<UserAction::CookTogether>(),
+          "cook_together",
+          EventKind::CookingTogether,
+          GivenItem::Cuisine,
+      },
+  };
+  for (const auto& [action, wire, kind, took_item] : rows) {
+    check_wire(action, wire);
+    REQUIRE(together_kind(action) == std::optional{kind});
+    REQUIRE(consumed(action) == took(took_item, 1));
+  }
 }
 
 // The extra checks below pin the JSON surface beyond the ported upstream tests: the wire strings
@@ -1323,4 +2512,227 @@ TEST_CASE("types::ConversationSignals and ChatResponse start empty") {
   REQUIRE(signals.hours_since_last_ghost == std::nullopt);
   const ChatResponse response;
   REQUIRE(response.reply.empty());
+}
+
+TEST_CASE("types::Event writes every field and reads the serde shapes back") {
+  const auto legacy = from_value<Event>(parse(LEGACY_USER_MESSAGE));
+  const auto& message = user_message(legacy);
+  REQUIRE(message.content == "hi");
+  REQUIRE(message.message_id == uuid_of("00000000-0000-0000-0000-000000000001"));
+  REQUIRE(message.prompt_traits.empty());
+  REQUIRE(message.outfit == std::nullopt);
+  REQUIRE(message.memory_scope == MemoryScope::NeutralAndRelationship);
+  REQUIRE(message.affinity_scope == AffinityScope::bond());
+  REQUIRE(
+      to_value(legacy).dump() ==
+      R"({"UserMessage":{"content":"hi","message_id":"00000000-0000-0000-0000-000000000001",)"
+      R"("prompt_traits":[],"audit":null,"tier":null,"memory_scope":"neutral_and_relationship",)"
+      R"("affinity_scope":{"warmth":true,"trust":false,"intrigue":false,"intimacy":true,)"
+      R"("patience":false,"tension":true},"quote":null,"action":null,"outfit":null,)"
+      R"("fkk":false}})");
+
+  const Json full = parse(R"({"UserMessage": {
+    "content": "你好",
+    "message_id": "00000000-0000-0000-0000-0000000000AB",
+    "prompt_traits": [{"tag": "nsfw_boost", "text": "be more daring"}, {"tag": "b", "text": ""}],
+    "audit": {"user": "u_abc", "session_id": "conv_xyz", "metadata": {"plan": "pro", "a": 1}},
+    "tier": "gold",
+    "memory_scope": "relationship_only",
+    "affinity_scope": {"warmth": false, "trust": true, "intrigue": true, "intimacy": false,
+                       "patience": true, "tension": false},
+    "quote": {"message_id": "00000000-0000-0000-0000-000000000000", "role": "assistant",
+              "content": "那我们礼拜六去看展", "sent_at": "1970-01-01T00:00:00Z",
+              "trigger": "周六有空吗"},
+    "action": {"type": "dance_together", "style": "tango"},
+    "outfit": "白衬衫",
+    "fkk": true
+  }})");
+  const auto read = from_value<Event>(full);
+  const auto& m = user_message(read);
+  REQUIRE(m.prompt_traits.size() == 2);
+  REQUIRE(m.audit.has_value());
+  REQUIRE(m.tier == Text{"gold"});
+  REQUIRE(m.memory_scope == MemoryScope::RelationshipOnly);
+  REQUIRE(!m.affinity_scope.warmth);
+  REQUIRE(m.affinity_scope.trust);
+  REQUIRE(m.quote.has_value());
+  REQUIRE(m.action ==
+          std::optional{act(UserAction::DanceTogether{DanceStyle::Tango, std::nullopt})});
+  REQUIRE(m.outfit == Text{"白衬衫"});
+  REQUIRE(m.fkk);
+  REQUIRE(sorted_dump(to_value(read)) == sorted_dump(parse(R"({"UserMessage": {
+    "content": "你好",
+    "message_id": "00000000-0000-0000-0000-0000000000ab",
+    "prompt_traits": [{"tag": "nsfw_boost", "text": "be more daring"}, {"tag": "b", "text": ""}],
+    "audit": {"user": "u_abc", "session_id": "conv_xyz", "metadata": {"plan": "pro", "a": 1}},
+    "tier": "gold",
+    "memory_scope": "relationship_only",
+    "affinity_scope": {"warmth": false, "trust": true, "intrigue": true, "intimacy": false,
+                       "patience": true, "tension": false},
+    "quote": {"message_id": "00000000-0000-0000-0000-000000000000", "role": "assistant",
+              "content": "那我们礼拜六去看展", "sent_at": "1970-01-01T00:00:00Z",
+              "trigger": "周六有空吗"},
+    "action": {"type": "dance_together", "style": "tango"},
+    "outfit": "白衬衫",
+    "fkk": true
+  }})")));
+
+  // Null is an absent optional field; the defaulted fields also read when they are missing.
+  const auto nulls = from_value<Event>(parse(R"({"UserMessage": {
+    "content": "hi", "message_id": "00000000-0000-0000-0000-000000000001",
+    "audit": null, "tier": null, "quote": null, "action": null, "outfit": null,
+    "unknown": {"deep": [1, 2]}
+  }})"));
+  REQUIRE(user_message(nulls).audit == std::nullopt);
+  REQUIRE(user_message(nulls).quote == std::nullopt);
+  REQUIRE(user_message(nulls).action == std::nullopt);
+}
+
+TEST_CASE("types::Event reads the unit variants") {
+  const Event proactive{Event::ProactiveTrigger{}};
+  const Event open{Event::AppOpen{}};
+  REQUIRE(to_value(proactive) == str("ProactiveTrigger"));
+  REQUIRE(to_value(open) == str("AppOpen"));
+  REQUIRE(std::holds_alternative<Event::ProactiveTrigger>(
+      from_value<Event>(str("ProactiveTrigger")).value));
+  REQUIRE(std::holds_alternative<Event::AppOpen>(from_value<Event>(str("AppOpen")).value));
+  // A unit variant also reads as a single-key object holding null.
+  REQUIRE(std::holds_alternative<Event::AppOpen>(
+      from_value<Event>(parse(R"({"AppOpen": null})")).value));
+  REQUIRE(std::holds_alternative<Event::ProactiveTrigger>(
+      from_value<Event>(parse(R"({"ProactiveTrigger": null})")).value));
+}
+
+TEST_CASE("types::Event rejects what serde rejects") {
+  const std::string legacy_fields =
+      R"("content": "hi", "message_id": "00000000-0000-0000-0000-000000000001")";
+  const auto message = [&legacy_fields](const std::string& extra) {
+    return R"({"UserMessage": {)" + legacy_fields + ", " + extra + "}}";
+  };
+  const std::vector<std::string> rejected{
+      R"("UserMessage")",
+      R"("Nope")",
+      R"("")",
+      R"({"Nope": null})",
+      R"({})",
+      R"({"AppOpen": null, "ProactiveTrigger": null})",
+      R"({"AppOpen": {}})",
+      R"({"AppOpen": 0})",
+      R"({"AppOpen": false})",
+      R"([])",
+      "5",
+      "null",
+      "true",
+      R"({"UserMessage": null})",
+      R"({"UserMessage": []})",
+      R"({"UserMessage": {}})",
+      R"({"UserMessage": 5})",
+      R"({"UserMessage": {"content": 1, "message_id": "00000000-0000-0000-0000-000000000001"}})",
+      R"({"UserMessage": {"content": "hi", "message_id": "nope"}})",
+      R"({"UserMessage": {"content": "hi", "message_id": 5}})",
+      message(R"("prompt_traits": null)"),
+      message(R"("prompt_traits": {})"),
+      message(R"("prompt_traits": [{"tag": "a"}])"),
+      message(R"("audit": 1)"),
+      message(R"("audit": {"user": 1})"),
+      message(R"("tier": 1)"),
+      message(R"("memory_scope": null)"),
+      message(R"("memory_scope": "bogus")"),
+      message(R"("memory_scope": "None")"),
+      message(R"("affinity_scope": null)"),
+      message(R"("affinity_scope": {})"),
+      message(R"("quote": {})"),
+      message(R"("action": {"type": "bogus"})"),
+      message(R"("action": "kiss")"),
+      message(R"("outfit": 1)"),
+      message(R"("fkk": null)"),
+      message(R"("fkk": "true")"),
+      message(R"("fkk": 1)"),
+  };
+  for (const std::string& text : rejected) {
+    CAPTURE(text);
+    REQUIRE_THROWS_AS(from_value<Event>(parse(text)), Json::exception);
+  }
+}
+
+TEST_CASE("types::Event rejects a missing required field") {
+  REQUIRE_THROWS_AS(
+      from_value<Event>(
+          parse(R"({"UserMessage": {"message_id": "00000000-0000-0000-0000-000000000001"}})")),
+      Json::exception);
+  REQUIRE_THROWS_AS(from_value<Event>(parse(R"({"UserMessage": {"content": "hi"}})")),
+                    Json::exception);
+}
+
+TEST_CASE("types::ActionPlan holds what the PDE decides") {
+  const ActionPlan plan{
+      .action_type = ActionType::ReplyText,
+      .reply_style = ReplyStyle::Warm,
+      .affinity_deltas = AffinityDeltas(),
+      .energy_cost = 0.5,
+      .context_hints = {"a", "b"},
+      .reply_mode = ReplyMode::Follow,
+      .nudges = TurnNudges{.affirm = true},
+      .clothing = "白衬衫",
+      .image_caption = std::nullopt,
+      .image_ref = ImageRef::Face,
+      .aspect_ratio = std::nullopt,
+      .action_response = ActionResponse::Accept,
+      .refusal_free = false,
+  };
+  REQUIRE(plan.context_hints.size() == 2);
+  REQUIRE(plan.nudges.affirm);
+  REQUIRE(plan.image_ref == ImageRef::Face);
+  REQUIRE(plan.action_response == std::optional{ActionResponse::Accept});
+}
+
+TEST_CASE("types::the seven together actions of v2.10.2 place their events") {
+  using enum EventKind;
+  using enum ActionGroup;
+  using enum AffinityLine;
+  using Row = std::tuple<UserAction, EventKind, ActionGroup, AffinityLine, Consumed>;
+  const Consumed none;
+  const Consumed cuisine = took(GivenItem::Cuisine, 1);
+  const std::vector<Row> rows{
+      {act<UserAction::DiscoTogether>(), DiscoTogether, Thrill, Bond, none},
+      {act<UserAction::RockClimbTogether>(), RockClimbingTogether, Thrill, Bond, none},
+      {act<UserAction::MushroomTogether>(), EatingMushroomsTogether, Thrill, Bond, none},
+      {act<UserAction::SunbatheTogether>(), SunbathingTogether, General, Chemistry, none},
+      {act<UserAction::ViewHouseTogether>(), HouseViewingTogether, General, Chemistry, none},
+      {act<UserAction::HotpotTogether>(), EatingHotpotTogether, General, Chemistry, cuisine},
+      {act<UserAction::HighSpeedRailTogether>(), OnHighSpeedRailTogether, General, Chemistry, none},
+  };
+  for (const auto& [a, kind, group_of, line, eaten] : rows) {
+    REQUIRE(together_kind(a) == std::optional{kind});
+    REQUIRE(together_group(a) == std::optional{group_of});
+    REQUIRE(group(a) == std::optional{group_of});
+    REQUIRE(refuses(a, {line}));
+    REQUIRE(consumed(a) == eaten);
+    REQUIRE(fkk_undress(a, true, true) == std::optional{Undress::Naked});
+    REQUIRE(!speaks_emotionally(a));
+  }
+}
+
+TEST_CASE("types::stored_fkk reads only a boolean true under the key") {
+  const auto set = std::to_array<std::string_view>({
+      R"({"fkk": true})",
+      R"({"type": "kiss", "fkk": true, "response": "accept"})",
+  });
+  for (const std::string_view text : set) {
+    REQUIRE(stored_fkk(parse(text)));
+  }
+  const auto unset = std::to_array<std::string_view>({
+      R"({"fkk": false})",
+      R"({"fkk": 1})",
+      R"({"fkk": "true"})",
+      R"({"fkk": null})",
+      R"({})",
+      R"([])",
+      "null",
+      "true",
+      R"({"FKK": true})",
+  });
+  for (const std::string_view text : unset) {
+    REQUIRE(!stored_fkk(parse(text)));
+  }
 }
