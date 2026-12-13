@@ -1,10 +1,24 @@
 # SPDX-License-Identifier: MIT
 find_package(nlohmann_json CONFIG REQUIRED)
 
-add_library(eros_core STATIC src/json.cpp src/time.cpp src/types.cpp src/uuid.cpp)
+add_library(eros_core STATIC
+  src/effects.cpp
+  src/json.cpp
+  src/needs.cpp
+  src/persona.cpp
+  src/time.cpp
+  src/types.cpp
+  src/uuid.cpp)
 target_include_directories(eros_core PUBLIC include)
 target_link_libraries(eros_core PUBLIC nlohmann_json::nlohmann_json PRIVATE eros_warnings)
 
-add_executable(eros_core_tests tests/support_test.cpp tests/types_test.cpp)
+add_executable(eros_core_tests
+  tests/effects_test.cpp
+  tests/needs_test.cpp
+  tests/persona_test.cpp
+  tests/support_test.cpp
+  tests/types_test.cpp)
+# The tests of a module that call its private items include `src/<m>_internal.hpp`.
+target_include_directories(eros_core_tests PRIVATE src)
 target_link_libraries(eros_core_tests PRIVATE eros_core eros_warnings Catch2::Catch2WithMain)
 catch_discover_tests(eros_core_tests)
