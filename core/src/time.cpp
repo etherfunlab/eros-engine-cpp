@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "eros/core/time.hpp"
 
+#include "text_internal.hpp"
+
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -36,33 +38,10 @@ constexpr DivMod floor_divmod(std::int64_t dividend, std::int64_t divisor) {
 constexpr bool is_digit(char c) { return c >= '0' && c <= '9'; }
 
 // The size in bytes of the white space character `text` starts with, or 0: Rust's
-// `char::is_whitespace`, which is Unicode's White_Space property.
+// `char::is_whitespace`. A sequence cut off by the end of `text` is not a character.
 std::size_t whitespace_size(std::string_view text) {
-  const auto byte = [&](std::size_t index) -> unsigned {
-    return index < text.size() ? static_cast<unsigned char>(text[index]) : 0U;
-  };
-  const unsigned first = byte(0);
-  if ((first >= 0x09 && first <= 0x0D) || first == 0x20) {
-    return 1;
-  }
-  if (first == 0xC2 && (byte(1) == 0x85 || byte(1) == 0xA0)) {
-    return 2;
-  }
-  if (first == 0xE1 && byte(1) == 0x9A && byte(2) == 0x80) {
-    return 3;
-  }
-  if (first == 0xE2 && byte(1) == 0x80 &&
-      ((byte(2) >= 0x80 && byte(2) <= 0x8A) || byte(2) == 0xA8 || byte(2) == 0xA9 ||
-       byte(2) == 0xAF)) {
-    return 3;
-  }
-  if (first == 0xE2 && byte(1) == 0x81 && byte(2) == 0x9F) {
-    return 3;
-  }
-  if (first == 0xE3 && byte(1) == 0x80 && byte(2) == 0x80) {
-    return 3;
-  }
-  return 0;
+  const auto [c, width] = detail::decode(text, 0);
+  return width <= text.size() && detail::is_whitespace(c) ? width : 0;
 }
 
 // Reads text the way chrono's relaxed RFC 3339 parser does. Each method consumes what it matches

@@ -9,6 +9,7 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <format>
 #include <limits>
 #include <optional>
 #include <stdexcept>
@@ -109,6 +110,46 @@ TEST_CASE("support::rfc3339 input accepts the relaxed forms chrono accepts") {
   const Timestamp new_year = sys_days{2027y / 1 / 1};
   REQUIRE(parse_rfc3339("2026-12-31T23:59:60Z") == new_year);
   REQUIRE(parse_rfc3339("2026-12-31T23:59:60.25Z") == new_year + 250ms);
+}
+
+TEST_CASE("support::rfc3339 input skips exactly the Unicode White_Space characters") {
+  using eros::core::parse_rfc3339;
+  const Timestamp base = base_time();
+  for (const char* space : {
+           " ",
+           "\t",
+           "\v",
+           "\xC2\x85",
+           "\xC2\xA0",
+           "\xE1\x9A\x80",
+           "\xE2\x80\x80",
+           "\xE2\x80\x8A",
+           "\xE2\x80\xA8",
+           "\xE2\x80\xA9",
+           "\xE2\x80\xAF",
+           "\xE2\x81\x9F",
+           "\xE3\x80\x80",
+       }) {
+    REQUIRE(parse_rfc3339(std::format("{0}2026-12-13T06:35:31Z{0}", space)) == base);
+    REQUIRE(parse_rfc3339(std::format("2026-12-13T06:35:31{}Z", space)) == base);
+  }
+  // The code points next to the White_Space ones are not white space, and a sequence cut off by
+  // the end of the text is no character at all.
+  for (const char* other : {
+           "\xC2\x84",
+           "\xC2\xA1",
+           "\xE1\x9A\x81",
+           "\xE1\xA0\x8E",
+           "\xE2\x80\x8B",
+           "\xE2\x80\xAA",
+           "\xE2\x81\x9E",
+           "\xE3\x80\x81",
+           "\xE2\x80",
+           "\xE3",
+       }) {
+    REQUIRE(parse_rfc3339(std::format("2026-12-13T06:35:31Z{}", other)) == std::nullopt);
+    REQUIRE(parse_rfc3339(std::format("{}2026-12-13T06:35:31Z", other)) == std::nullopt);
+  }
 }
 
 TEST_CASE("support::rfc3339 input rejects what chrono rejects") {
