@@ -108,6 +108,15 @@ CI fails when any carried file differs from the pinned tag.
 - **Coroutine lifetimes.** A reference held across a suspension point can dangle. CI runs the unit and differential suites under AddressSanitizer and UndefinedBehaviorSanitizer.
 - **Upstream dependencies without an obvious C++ counterpart**: the IANA time-zone database, the Chinese lunar calendar, public-holiday tables, the emoji table, cron expressions. Each needs a permissive C++ library, or a data table generated from the upstream dependency where its licence allows; either way the differential suite covers it.
 - **Regular expressions.** Upstream's dialect has no permissive C++ equivalent; see "Sanctioned differences".
+- **JSON text.** The C++ JSON library and serde_json read and write raw text differently:
+  - `-0` is accepted for an integer field, and is written as `0.0` rather than `-0.0`.
+  - Float exponents are spelt `1e-07`, not `1e-7`.
+  - A leading byte-order mark is accepted.
+  - A repeated key is accepted.
+  - A NUL byte ends the input.
+  - `1e400` or a lone surrogate escape inside an ignored value is rejected.
+
+  Each of these is a bug under the equivalence rule. Stage 4, which parses and writes every HTTP body, closes them. Until then they also reach `core`'s one text reader, the judge-verdict parser.
 - **Randomness.** Upstream draws random numbers without a seed (life events, reaction dice, group casting, retry jitter). Those outcomes cannot be compared exactly; see "Equivalence".
 
 ## Sanctioned differences
@@ -142,7 +151,7 @@ Two mechanisms, split by component.
 
 ### `core`: the upstream tests, ported
 
-Every test in upstream's `core` crate (547 at v3.0.2) is re-expressed against the C++ API with the same case, inputs and expected values. These pin the numeric behaviour — grading, damping, decay, tiers — where an indirect comparison would be too coarse.
+Every test in upstream's `core` crate (553 at v3.0.3) is re-expressed against the C++ API with the same case, inputs and expected values. These pin the numeric behaviour — grading, damping, decay, tiers — where an indirect comparison would be too coarse.
 
 ### `llm`, `store`, `server`: differential tests against the Rust engine
 
@@ -209,7 +218,7 @@ Each stage gets its own plan. A stage that raises design questions this document
 | 1 | `core` | Every ported upstream `core` test passes |
 | 2 | `llm` | Model configuration loads; chat streaming and embeddings work against the fake provider |
 | 3 | `store` | `migrate` produces a database the Rust server accepts, and the reverse |
-| 4 | `server`: one chat turn end to end, and the differential rig | The text-reply scenario matches the oracle |
+| 4 | `server`: one chat turn end to end, and the differential rig | The text-reply scenario matches the oracle, and JSON text is read and written as serde_json does (see "Known hazards") |
 | 5 | `server`: remaining routes, pipelines and sweepers | The coverage bar is met |
 | 6 | Benchmark and release | The report is published and `v0.1.0` is on GHCR |
 
