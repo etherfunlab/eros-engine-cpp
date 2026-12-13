@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -69,13 +70,15 @@ std::int32_t saturating_sub(std::int32_t a, std::int32_t b) {
                                std::numeric_limits<std::int32_t>::max()));
 }
 
-// serde_json's `POW10`: 1e0 through 1e308, each the correctly rounded double.
+// serde_json's `POW10`: 1e0 through 1e308, each the correctly rounded double. `strtod` reads
+// `1e<n>` the same in every locale (no decimal point) and rounds correctly in glibc and Apple's
+// libc; Apple's libc++ has no floating-point `std::from_chars`.
 const std::array<double, 309>& pow10() {
   static const std::array<double, 309> table = [] {
     std::array<double, 309> powers{};
     for (std::size_t i = 0; i < powers.size(); ++i) {
       const std::string text = "1e" + std::to_string(i);
-      std::from_chars(text.data(), text.data() + text.size(), powers.at(i));
+      powers.at(i) = std::strtod(text.c_str(), nullptr);
     }
     return powers;
   }();

@@ -12,12 +12,11 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include <charconv>
 #include <cstdint>
+#include <cstdlib>
 #include <expected>
 #include <stdexcept>
 #include <string>
-#include <system_error>
 #include <utility>
 
 namespace eros::llm::testing {
@@ -26,10 +25,12 @@ namespace {
 
 using core::Value;
 
+// The correctly rounded double of a decimal (the test runs in the "C" locale). Apple's libc++ has
+// no floating-point `std::from_chars`.
 double parse_double(const std::string& text) {
-  double x = 0;
-  const auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), x);
-  if (ec != std::errc{} || end != text.data() + text.size()) {
+  char* end = nullptr;
+  const double x = std::strtod(text.c_str(), &end);
+  if (text.empty() || end != text.c_str() + text.size()) {
     throw std::invalid_argument("not a float: " + text);
   }
   return x;
