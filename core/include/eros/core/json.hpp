@@ -45,10 +45,13 @@ const Json& required_field(const Json& object, std::string_view key);
 
 } // namespace detail
 
+// One row of a wire-string table: a variant and its wire string.
+template <class E> using Wire = std::pair<E, std::string_view>;
+
 // Fieldless enums travel as their wire string, looked up in a table of {value, "wire"} pairs.
 template <class E, std::size_t N>
-void enum_to_json(Json& j, E value, const std::array<std::pair<E, std::string_view>, N>& table) {
-  const auto entry = std::ranges::find(table, value, &std::pair<E, std::string_view>::first);
+void enum_to_json(Json& j, E value, const std::array<Wire<E>, N>& table) {
+  const auto entry = std::ranges::find(table, value, &Wire<E>::first);
   if (entry == table.end()) {
     throw std::logic_error("enum value has no wire string");
   }
@@ -58,11 +61,9 @@ void enum_to_json(Json& j, E value, const std::array<std::pair<E, std::string_vi
 // Throws Json::type_error for a non-string and Json::other_error, naming the string, for an
 // unknown one.
 template <class E, std::size_t N>
-void enum_from_json(const Json& j, E& value,
-                    const std::array<std::pair<E, std::string_view>, N>& table) {
+void enum_from_json(const Json& j, E& value, const std::array<Wire<E>, N>& table) {
   const std::string& wire = detail::string_value(j);
-  const auto entry =
-      std::ranges::find(table, std::string_view{wire}, &std::pair<E, std::string_view>::second);
+  const auto entry = std::ranges::find(table, std::string_view{wire}, &Wire<E>::second);
   if (entry == table.end()) {
     detail::bad_value(j, "unknown variant `" + wire + "`");
   }

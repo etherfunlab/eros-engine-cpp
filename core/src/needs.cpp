@@ -26,8 +26,6 @@ using detail::read_default;
 using detail::read_required;
 using detail::require_object;
 
-template <class E> using Wire = std::pair<E, std::string_view>;
-
 constexpr auto NEED_LEVEL_WIRE = std::to_array<Wire<NeedLevel>>({
     {NeedLevel::Low, "low"},
     {NeedLevel::Mid, "mid"},

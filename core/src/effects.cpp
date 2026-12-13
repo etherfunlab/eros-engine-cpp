@@ -126,8 +126,6 @@ Rows rows_of(Shape kind) {
   throw std::logic_error("enumerator out of range");
 }
 
-template <class E> using Wire = std::pair<E, std::string_view>;
-
 constexpr auto EFFECT_PHASE_WIRE = std::to_array<Wire<EffectPhase>>({
     {EffectPhase::Rising, "rising"},
     {EffectPhase::Peak, "peak"},

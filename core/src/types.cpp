@@ -34,8 +34,6 @@ template <class... Ts> struct overloaded : Ts... {
   using Ts::operator()...;
 };
 
-template <class E> using Wire = std::pair<E, std::string_view>;
-
 [[noreturn]] void bad_enumerator() { throw std::logic_error("enumerator out of range"); }
 
 std::optional<std::string_view> as_deref(const std::optional<std::string>& value) {
