@@ -10,6 +10,7 @@ add_library(eros_core STATIC
   src/group.cpp
   src/json.cpp
   src/needs.cpp
+  src/pde.cpp
   src/persona.cpp
   src/relationship.cpp
   src/scope.cpp
@@ -28,6 +29,7 @@ add_executable(eros_core_tests
   tests/ghost_test.cpp
   tests/group_test.cpp
   tests/needs_test.cpp
+  tests/pde_test.cpp
   tests/persona_test.cpp
   tests/relationship_test.cpp
   tests/scope_test.cpp
