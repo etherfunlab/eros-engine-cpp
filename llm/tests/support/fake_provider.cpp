@@ -36,8 +36,11 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-// The process environment; the child inherits it.
+// The process environment, which the child inherits. glibc's <unistd.h> declares it; macOS's does
+// not.
+#ifdef __APPLE__
 extern "C" char** environ;
+#endif
 
 namespace eros::llm::testing {
 
