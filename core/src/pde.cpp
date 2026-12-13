@@ -146,11 +146,7 @@ AffinityDeltas predict_reply_deltas(const DecisionInput& input) {
   AffinityDeltas d;
 
   if (const auto* message = std::get_if<Event::UserMessage>(&input.event.value)) {
-    std::size_t chars = 0;
-    for (std::size_t at = 0; at < message->content.size();) {
-      at += detail::decode(message->content, at).second;
-      ++chars;
-    }
+    const std::size_t chars = detail::char_count(message->content);
     // Long, thoughtful user message: small intrigue bump
     if (chars >= LONG_MSG_CHARS) {
       d.intrigue += INTRIGUE_LONG_BUMP;

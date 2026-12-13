@@ -36,6 +36,15 @@ inline std::pair<char32_t, std::size_t> decode(std::string_view text, std::size_
           4};
 }
 
+// `str::chars().count()`: the number of code points in `text`.
+inline std::size_t char_count(std::string_view text) {
+  std::size_t count = 0;
+  for (std::size_t at = 0; at < text.size(); at += decode(text, at).second) {
+    ++count;
+  }
+  return count;
+}
+
 // The Unicode White_Space property, which `char::is_whitespace` and so `str::trim` follow.
 inline bool is_whitespace(char32_t c) {
   return (c >= 0x09 && c <= 0x0D) || c == 0x20 || c == 0x85 || c == 0xA0 || c == 0x1680 ||

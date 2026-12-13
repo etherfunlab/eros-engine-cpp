@@ -5,7 +5,18 @@
 
 #include <string_view>
 
+using eros::core::detail::char_count;
 using eros::core::detail::trim;
+
+TEST_CASE("text::char_count counts code points, not bytes") {
+  REQUIRE(char_count("") == 0);
+  REQUIRE(char_count("abc") == 3);
+  REQUIRE(char_count("a\xC3\xA9") == 2);
+  REQUIRE(char_count("\xE5\x91\xA8\xE6\x9C\xAB\xE7\x88\xAC\xE5\xB1\xB1") == 4);
+  REQUIRE(char_count("\xF0\x9F\x98\x80x") == 2);
+  // A sequence cut off by the end of the text still counts once.
+  REQUIRE(char_count("x\xE3\x80") == 2);
+}
 
 TEST_CASE("text::trim removes Unicode white space at both ends and keeps what is inside") {
   REQUIRE(trim("") == "");

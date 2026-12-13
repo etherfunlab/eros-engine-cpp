@@ -67,6 +67,18 @@ std::optional<std::size_t> seat_of(std::string_view member, std::size_t seats) {
 // `char::is_control`: the C0 and C1 control characters and DEL.
 bool is_control(char32_t c) { return c < 0x20 || (c >= 0x7F && c <= 0x9F); }
 
+// `text.chars().any(char::is_control)`.
+bool has_control(std::string_view text) {
+  for (std::size_t at = 0; at < text.size();) {
+    const auto [c, width] = detail::decode(text, at);
+    if (is_control(c)) {
+      return true;
+    }
+    at += width;
+  }
+  return false;
+}
+
 } // namespace
 
 void to_json(Json& j, DirectorAction value) { enum_to_json(j, value, DIRECTOR_ACTION_WIRE); }
@@ -201,15 +213,7 @@ std::pair<std::string_view, std::string> render_line(LineSpeaker speaker, std::s
 
 std::optional<std::string> normalize_title(std::string_view raw) {
   const std::string_view t = detail::trim(raw);
-  std::size_t chars = 0;
-  bool control = false;
-  for (std::size_t at = 0; at < t.size();) {
-    const auto [c, width] = detail::decode(t, at);
-    ++chars;
-    control = control || is_control(c);
-    at += width;
-  }
-  if (t.empty() || chars > GROUP_TITLE_MAX_CHARS || control) {
+  if (t.empty() || detail::char_count(t) > GROUP_TITLE_MAX_CHARS || has_control(t)) {
     return std::nullopt;
   }
   return std::string{t};
