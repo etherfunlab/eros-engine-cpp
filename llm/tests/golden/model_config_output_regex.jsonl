@@ -1,0 +1,63 @@
+{"id":"model_config_output_regex.rule.full","ok":{"models":["a/b","a/c"],"pattern":"\\bfoo\\b","replacement":"bar"}}
+{"id":"model_config_output_regex.rule.no_replacement","ok":{"models":["sao10k/l3.3-euryale-70b"],"pattern":"\\s*\\[x[^\\]]*\\]\\s*$","replacement":null}}
+{"id":"model_config_output_regex.rule.null_replacement","ok":{"models":[],"pattern":"x","replacement":null}}
+{"id":"model_config_output_regex.rule.empty_replacement","ok":{"models":["m"],"pattern":"x","replacement":""}}
+{"id":"model_config_output_regex.rule.unknown_field_ignored","ok":{"models":["m"],"pattern":"x","replacement":null}}
+{"id":"model_config_output_regex.rule.positional","ok":{"models":["m"],"pattern":"x","replacement":"y"}}
+{"id":"model_config_output_regex.rule.positional_short","ok":{"models":["m"],"pattern":"x","replacement":null}}
+{"error":{"kind":"Serde"},"id":"model_config_output_regex.rule.positional_long"}
+{"error":{"kind":"Serde"},"id":"model_config_output_regex.rule.missing_models"}
+{"error":{"kind":"Serde"},"id":"model_config_output_regex.rule.missing_pattern"}
+{"error":{"kind":"Serde"},"id":"model_config_output_regex.rule.models_not_a_list"}
+{"error":{"kind":"Serde"},"id":"model_config_output_regex.rule.pattern_not_a_string"}
+{"error":{"kind":"Serde"},"id":"model_config_output_regex.rule.replacement_not_a_string"}
+{"error":{"kind":"Serde"},"id":"model_config_output_regex.rule.not_an_object"}
+{"id":"model_config_output_regex.compiled.delete","ok":{"models":["x/y"],"regex":"\\[z\\]$","replacement":""}}
+{"id":"model_config_output_regex.compiled.replace","ok":{"models":["a/b"],"regex":"q","replacement":"Q"}}
+{"id":"model_config_output_regex.strips_targeted_model","ok":{"cleaned":"晚安宝贝","matched_rules":[0]}}
+{"id":"model_config_output_regex.skips_non_targeted_model","ok":{"cleaned":"hi[x]","matched_rules":[]}}
+{"id":"model_config_output_regex.applies_multiple_rules_in_order","ok":{"cleaned":"F B","matched_rules":[0,1]}}
+{"id":"model_config_output_regex.no_match_reports_no_change","ok":{"cleaned":"hello","matched_rules":[]}}
+{"id":"model_config_output_regex.artifact_only_strips_to_empty","ok":{"cleaned":"","matched_rules":[0]}}
+{"id":"model_config_output_regex.whitespace_only_result_collapses","ok":{"cleaned":"","matched_rules":[0]}}
+{"id":"model_config_output_regex.example_ascii_colon","ok":{"cleaned":"晚安宝贝","matched_rules":[0]}}
+{"id":"model_config_output_regex.example_trailing_space","ok":{"cleaned":"晚安宝贝","matched_rules":[0]}}
+{"id":"model_config_output_regex.example_not_at_end","ok":{"cleaned":"[你的照片：海边自拍] 晚安宝贝","matched_rules":[]}}
+{"id":"model_config_output_regex.example_two_brackets","ok":{"cleaned":"你好世界!","matched_rules":[0]}}
+{"id":"model_config_output_regex.example_two_brackets_replace","ok":{"cleaned":"你好·世界·!","matched_rules":[0]}}
+{"id":"model_config_output_regex.example_emoji","ok":{"cleaned":"😀 hi  bye","matched_rules":[0]}}
+{"id":"model_config_output_regex.example_head_hmm","ok":{"cleaned":"好的","matched_rules":[0]}}
+{"id":"model_config_output_regex.example_head_paren","ok":{"cleaned":"你好","matched_rules":[0]}}
+{"id":"model_config_output_regex.example_head_untouched","ok":{"cleaned":"好的嗯...","matched_rules":[]}}
+{"id":"model_config_output_regex.production_three_rules","ok":{"cleaned":"你好","matched_rules":[0,1]}}
+{"id":"model_config_output_regex.rule_order_matters","ok":{"cleaned":"ccc","matched_rules":[0,1]}}
+{"id":"model_config_output_regex.rule_order_reversed","ok":{"cleaned":"bbc","matched_rules":[0,1]}}
+{"id":"model_config_output_regex.later_rule_sees_earlier_output","ok":{"cleaned":"aza","matched_rules":[0,1]}}
+{"id":"model_config_output_regex.rule_index_skips_untargeted","ok":{"cleaned":"23","matched_rules":[1,2]}}
+{"id":"model_config_output_regex.models_list_second_entry","ok":{"cleaned":"bar","matched_rules":[0]}}
+{"id":"model_config_output_regex.models_list_empty","ok":{"cleaned":"foo","matched_rules":[]}}
+{"id":"model_config_output_regex.model_id_is_exact","ok":{"cleaned":"foo","matched_rules":[]}}
+{"id":"model_config_output_regex.no_rules","ok":{"cleaned":"hello","matched_rules":[]}}
+{"id":"model_config_output_regex.replacement_with_expansion","ok":{"cleaned":"34-12","matched_rules":[0]}}
+{"id":"model_config_output_regex.replacement_named_group","ok":{"cleaned":"a<1>b<22>","matched_rules":[0]}}
+{"id":"model_config_output_regex.replacement_same_text_not_reported","ok":{"cleaned":"aaa","matched_rules":[]}}
+{"id":"model_config_output_regex.replacement_changes_nothing_second_rule_reports","ok":{"cleaned":"a","matched_rules":[1]}}
+{"id":"model_config_output_regex.empty_matching_pattern","ok":{"cleaned":"abc","matched_rules":[]}}
+{"id":"model_config_output_regex.empty_matching_pattern_replaced","ok":{"cleaned":"-a-b-c-","matched_rules":[0]}}
+{"id":"model_config_output_regex.whitespace_only_untouched","ok":{"cleaned":"  \n ","matched_rules":[]}}
+{"id":"model_config_output_regex.whitespace_only_untouched_by_other_model","ok":{"cleaned":"   ","matched_rules":[]}}
+{"id":"model_config_output_regex.whitespace_result_ascii","ok":{"cleaned":"","matched_rules":[0]}}
+{"id":"model_config_output_regex.whitespace_result_ideographic","ok":{"cleaned":"","matched_rules":[0]}}
+{"id":"model_config_output_regex.whitespace_result_nbsp_nel","ok":{"cleaned":"","matched_rules":[0]}}
+{"id":"model_config_output_regex.whitespace_result_zero_width_kept","ok":{"cleaned":"​","matched_rules":[0]}}
+{"id":"model_config_output_regex.whitespace_result_replacement_space","ok":{"cleaned":"","matched_rules":[0]}}
+{"id":"model_config_output_regex.whitespace_result_between_rules","ok":{"cleaned":"","matched_rules":[0,1]}}
+{"id":"model_config_output_regex.whitespace_collapse_needs_a_match","ok":{"cleaned":"   ","matched_rules":[]}}
+{"id":"model_config_output_regex.cjk_only","ok":{"cleaned":"我好我","matched_rules":[0]}}
+{"id":"model_config_output_regex.empty_text","ok":{"cleaned":"x","matched_rules":[0]}}
+{"id":"model_config_output_regex.empty_text_no_match","ok":{"cleaned":"","matched_rules":[]}}
+{"id":"model_config_output_regex.anchored_end_with_newline","ok":{"cleaned":"abc","matched_rules":[0]}}
+{"id":"model_config_output_regex.multiline_flag","ok":{"cleaned":"a\nb","matched_rules":[0]}}
+{"id":"model_config_output_regex.dot_does_not_cross_newline","ok":{"cleaned":"a[x\ny]b","matched_rules":[0]}}
+{"id":"model_config_output_regex.replacement_dollar_dollar","ok":{"cleaned":"$$","matched_rules":[0]}}
+{"id":"model_config_output_regex.replacement_unknown_group","ok":{"cleaned":"[][]","matched_rules":[0]}}

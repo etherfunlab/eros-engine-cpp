@@ -1,0 +1,459 @@
+{"id":"dep_regex.find_iter.000_foo_ascii","ok":[[0,3],[17,20]]}
+{"id":"dep_regex.find_iter.001_empty_cjk","ok":[[0,6],[18,24]]}
+{"id":"dep_regex.find_iter.002_empty_emoji","ok":[[1,5],[6,10],[10,14]]}
+{"id":"dep_regex.find_iter.003_empty_emoji","ok":[[1,5],[6,14]]}
+{"id":"dep_regex.find_iter.004_empty_a_b_c","ok":[[1,2],[3,4]]}
+{"id":"dep_regex.find_iter.005_x_x_a_x","ok":[[0,3],[4,7]]}
+{"id":"dep_regex.find_iter.006_empty_a_b_c","ok":[[1,2],[3,4]]}
+{"id":"dep_regex.find_iter.007_n_nl","ok":[[5,6],[12,13],[18,19],[19,20]]}
+{"id":"dep_regex.find_iter.008_r_n_nl","ok":[[11,13]]}
+{"id":"dep_regex.find_iter.009_t_a_b","ok":[[1,2],[3,4]]}
+{"id":"dep_regex.find_iter.010_empty_empty","ok":[[0,14]]}
+{"id":"dep_regex.find_iter.011_empty_e","ok":[[2,4]]}
+{"id":"dep_regex.find_iter.012_empty_ab","ok":[[0,0],[1,1],[2,2]]}
+{"id":"dep_regex.find_iter.013_empty_empty","ok":[[0,0],[3,3],[6,6]]}
+{"id":"dep_regex.find_iter.014_empty_empty","ok":[[0,0]]}
+{"id":"dep_regex.find_iter.015_empty_nl","ok":[[0,1],[1,2],[2,3],[3,4],[4,5],[6,7],[7,8],[8,9],[9,10],[10,11],[11,12],[13,14],[14,15],[15,16],[16,17],[17,18],[20,21],[21,22],[22,23]]}
+{"id":"dep_regex.find_iter.016_empty_emoji","ok":[[0,1],[1,5],[5,6],[6,10],[10,14],[14,15]]}
+{"id":"dep_regex.find_iter.017_empty_nl","ok":[[0,5],[6,12],[13,18],[20,23]]}
+{"id":"dep_regex.find_iter.018_s_nl","ok":[[0,23]]}
+{"id":"dep_regex.find_iter.019_s_a_b","ok":[[0,1],[1,2],[2,3]]}
+{"id":"dep_regex.find_iter.020_s_a","ok":[[0,1]]}
+{"id":"dep_regex.find_iter.021_s_a","ok":[[0,1],[1,2],[2,6]]}
+{"id":"dep_regex.find_iter.022_s_a_b_a_b_a_b","ok":[[0,3],[4,7]]}
+{"id":"dep_regex.find_iter.023_a_b_a_b_a_b_a_b","ok":[[4,7],[8,14]]}
+{"id":"dep_regex.find_iter.024_d_ascii","ok":[[13,16]]}
+{"id":"dep_regex.find_iter.025_d_mixed","ok":[[17,21]]}
+{"id":"dep_regex.find_iter.026_D_ascii","ok":[[0,13],[16,24]]}
+{"id":"dep_regex.find_iter.027_D_mixed","ok":[[0,17],[21,32]]}
+{"id":"dep_regex.find_iter.028_s_ascii","ok":[[3,4],[7,9],[12,13],[16,17]]}
+{"id":"dep_regex.find_iter.029_s_nl","ok":[[5,6],[11,13],[18,20]]}
+{"id":"dep_regex.find_iter.030_s_a_b_c","ok":[[1,3],[4,7]]}
+{"id":"dep_regex.find_iter.031_S_ascii","ok":[[0,3],[4,7],[9,12],[13,16],[17,24]]}
+{"id":"dep_regex.find_iter.032_S_cjk","ok":[[0,24],[25,31]]}
+{"id":"dep_regex.find_iter.033_w_ascii","ok":[[0,3],[4,7],[9,12],[13,16],[17,24]]}
+{"id":"dep_regex.find_iter.034_w_mixed","ok":[[0,9],[10,16],[17,21],[27,30],[31,32]]}
+{"id":"dep_regex.find_iter.035_w_cjk","ok":[[0,6],[9,15],[18,24],[25,31]]}
+{"id":"dep_regex.find_iter.036_W_ascii","ok":[[3,4],[7,9],[12,13],[16,17]]}
+{"id":"dep_regex.find_iter.037_W_mixed","ok":[[9,10],[16,17],[21,27],[30,31]]}
+{"id":"dep_regex.find_iter.038_W_cjk","ok":[[6,9],[15,18],[24,25]]}
+{"id":"dep_regex.find_iter.039_p_L_mixed","ok":[[0,9],[10,16],[27,28],[29,30],[31,32]]}
+{"id":"dep_regex.find_iter.040_p_L_cjk","ok":[[0,6],[9,15],[18,24],[25,31]]}
+{"id":"dep_regex.find_iter.041_P_L_mixed","ok":[[9,10],[16,27],[28,29],[30,31]]}
+{"id":"dep_regex.find_iter.042_p_Lu_n_code","ok":[[0,2],[10,12],[12,14]]}
+{"id":"dep_regex.find_iter.043_p_Ll_n_code","ok":[[2,9]]}
+{"id":"dep_regex.find_iter.044_p_Lt_x","ok":[[0,2]]}
+{"id":"dep_regex.find_iter.045_p_Lm_x","ok":[[0,2]]}
+{"id":"dep_regex.find_iter.046_p_Lo_mixed","ok":[[10,16]]}
+{"id":"dep_regex.find_iter.047_p_M_e_a","ok":[[1,3]]}
+{"id":"dep_regex.find_iter.048_p_N_mixed","ok":[[17,21]]}
+{"id":"dep_regex.find_iter.049_p_Nd_mixed","ok":[[17,21]]}
+{"id":"dep_regex.find_iter.050_p_P_a_b_c","ok":[[1,2],[3,4],[5,12]]}
+{"id":"dep_regex.find_iter.051_p_S_a_b_c","ok":[[1,2],[3,4],[5,9]]}
+{"id":"dep_regex.find_iter.052_p_Z_a_b_c_d","ok":[[1,2],[3,5],[6,9]]}
+{"id":"dep_regex.find_iter.053_p_Letter_mixed","ok":[[0,9],[10,16],[27,28],[29,30],[31,32]]}
+{"id":"dep_regex.find_iter.054_p_Uppercase_Letter_n","ok":[[0,2]]}
+{"id":"dep_regex.find_iter.055_p_Han_cjk","ok":[[0,6],[9,15],[18,24],[25,31]]}
+{"id":"dep_regex.find_iter.056_p_Han_mixed","ok":[[10,16]]}
+{"id":"dep_regex.find_iter.057_p_Hiragana_empty","ok":[[0,12]]}
+{"id":"dep_regex.find_iter.058_p_Katakana_empty","ok":[[12,24]]}
+{"id":"dep_regex.find_iter.059_p_Hangul_abc","ok":[[0,9]]}
+{"id":"dep_regex.find_iter.060_p_Latin_abc_n","ok":[[0,3],[4,9]]}
+{"id":"dep_regex.find_iter.061_p_Cyrillic_empty","ok":[[0,12],[13,19]]}
+{"id":"dep_regex.find_iter.062_p_Greek_abc","ok":[[0,6]]}
+{"id":"dep_regex.find_iter.063_a_c_abcabd","ok":[[0,5]]}
+{"id":"dep_regex.find_iter.064_a_c_abcxyzabc","ok":[[3,6]]}
+{"id":"dep_regex.find_iter.065_a_a_b","ok":[[0,3]]}
+{"id":"dep_regex.find_iter.066_a_a_b","ok":[[3,4]]}
+{"id":"dep_regex.find_iter.067_a_a_b","ok":[[0,2],[3,4]]}
+{"id":"dep_regex.find_iter.068_a_a_b","ok":[[0,2],[3,4]]}
+{"id":"dep_regex.find_iter.069_d_a1_2b","ok":[[1,4]]}
+{"id":"dep_regex.find_iter.070_p_Han_a_a_b","ok":[[0,7]]}
+{"id":"dep_regex.find_iter.071_n_nl","ok":[[0,5],[6,12],[13,18],[19,19],[20,23]]}
+{"id":"dep_regex.find_iter.072_s_S_nl","ok":[[0,23]]}
+{"id":"dep_regex.find_iter.073_s_S_abc","ok":[]}
+{"id":"dep_regex.find_iter.074_empty_cjk","ok":[[0,6],[9,15],[18,24],[25,31]]}
+{"id":"dep_regex.find_iter.075_empty_emoji","ok":[[1,5],[6,14]]}
+{"id":"dep_regex.find_iter.076_empty_emoji","ok":[[0,1],[5,6],[14,15]]}
+{"id":"dep_regex.find_iter.077_W_d_mixed","ok":[[9,10],[16,27],[30,31]]}
+{"id":"dep_regex.find_iter.078_a_aaa","ok":[[0,1]]}
+{"id":"dep_regex.find_iter.079_a_baa","ok":[]}
+{"id":"dep_regex.find_iter.080_a_aaa","ok":[[2,3]]}
+{"id":"dep_regex.find_iter.081_a_aab","ok":[]}
+{"id":"dep_regex.find_iter.082_m_a_a_ab_a","ok":[[0,1],[2,3],[5,6]]}
+{"id":"dep_regex.find_iter.083_m_a_a_ab_a","ok":[[0,1],[5,6]]}
+{"id":"dep_regex.find_iter.084_Aa_aaa","ok":[[0,1]]}
+{"id":"dep_regex.find_iter.085_a_z_aaa","ok":[[2,3]]}
+{"id":"dep_regex.find_iter.086_a_z_aa","ok":[]}
+{"id":"dep_regex.find_iter.087_m_a_b","ok":[[2,2],[5,5]]}
+{"id":"dep_regex.find_iter.088_empty_empty","ok":[[0,0]]}
+{"id":"dep_regex.find_iter.089_empty_a","ok":[]}
+{"id":"dep_regex.find_iter.090_empty_a_b","ok":[[0,0]]}
+{"id":"dep_regex.find_iter.091_empty_a_b","ok":[[4,4]]}
+{"id":"dep_regex.find_iter.092_m_a_b","ok":[[0,0],[2,2],[4,4]]}
+{"id":"dep_regex.find_iter.093_m_a_b","ok":[[1,1],[3,3],[4,4]]}
+{"id":"dep_regex.find_iter.094_m_w_ab_cd_ef","ok":[[0,2],[3,5],[7,9]]}
+{"id":"dep_regex.find_iter.095_m_a_a_a","ok":[[0,1]]}
+{"id":"dep_regex.find_iter.096_m_a_b_a_ab","ok":[[2,4]]}
+{"id":"dep_regex.find_iter.097_sm_a_b","ok":[[0,1],[3,4]]}
+{"id":"dep_regex.find_iter.098_s_abc","ok":[[3,6]]}
+{"id":"dep_regex.find_iter.099_s_abc","ok":[[3,3]]}
+{"id":"dep_regex.find_iter.100_s_abc","ok":[[0,2]]}
+{"id":"dep_regex.find_iter.101_s_abc","ok":[[0,0]]}
+{"id":"dep_regex.find_iter.102_a_baaac","ok":[[0,0],[1,4],[5,5]]}
+{"id":"dep_regex.find_iter.103_a_empty","ok":[[0,0],[3,3],[6,6]]}
+{"id":"dep_regex.find_iter.104_a_a","ok":[[0,0],[4,5],[9,9]]}
+{"id":"dep_regex.find_iter.105_a_empty","ok":[[0,0]]}
+{"id":"dep_regex.find_iter.106_a_baaac","ok":[[1,4]]}
+{"id":"dep_regex.find_iter.107_a_baaac","ok":[[0,0],[1,2],[2,3],[3,4],[5,5]]}
+{"id":"dep_regex.find_iter.108_a_2_aaaaa","ok":[[0,2],[2,4]]}
+{"id":"dep_regex.find_iter.109_a_2_a_aa_aaaaa","ok":[[2,4],[5,10]]}
+{"id":"dep_regex.find_iter.110_a_2_3_aaaaaaa","ok":[[0,3],[3,6]]}
+{"id":"dep_regex.find_iter.111_a_0_aa","ok":[[0,0],[1,1],[2,2]]}
+{"id":"dep_regex.find_iter.112_a_0_0_b_aab","ok":[[2,3]]}
+{"id":"dep_regex.find_iter.113_a_1_aa","ok":[[0,1],[1,2]]}
+{"id":"dep_regex.find_iter.114_a_baaac","ok":[[0,0],[1,1],[2,2],[3,3],[4,4],[5,5]]}
+{"id":"dep_regex.find_iter.115_a_baaac","ok":[[1,2],[2,3],[3,4]]}
+{"id":"dep_regex.find_iter.116_a_baaac","ok":[[0,0],[1,1],[2,2],[3,3],[4,4],[5,5]]}
+{"id":"dep_regex.find_iter.117_a_2_3_aaaaaaa","ok":[[0,2],[2,4],[4,6]]}
+{"id":"dep_regex.find_iter.118_a_2_aaaaaaa","ok":[[0,2],[2,4],[4,6]]}
+{"id":"dep_regex.find_iter.119_ab_ababab_ab","ok":[[0,6],[7,9]]}
+{"id":"dep_regex.find_iter.120_ab_c_ababc","ok":[[0,5]]}
+{"id":"dep_regex.find_iter.121_a_b_c_abac","ok":[[0,4]]}
+{"id":"dep_regex.find_iter.122_empty_ab","ok":[[0,0],[1,1],[2,2]]}
+{"id":"dep_regex.find_iter.123_empty_empty","ok":[[0,0],[3,3]]}
+{"id":"dep_regex.find_iter.124_s_a_b","ok":[[0,0],[1,3],[4,4]]}
+{"id":"dep_regex.find_iter.125_s_empty","ok":[[0,0],[3,4],[7,7]]}
+{"id":"dep_regex.find_iter.126_s_empty","ok":[[0,0],[4,5],[9,9]]}
+{"id":"dep_regex.find_iter.127_x_empty","ok":[[0,0],[3,3],[6,6],[10,10]]}
+{"id":"dep_regex.find_iter.128_a_ba","ok":[[0,0],[1,2]]}
+{"id":"dep_regex.find_iter.129_a_aab","ok":[[0,0],[1,1],[2,2],[3,3]]}
+{"id":"dep_regex.find_iter.130_a_aab","ok":[[0,1],[1,2],[3,3]]}
+{"id":"dep_regex.find_iter.131_m_s_a_b_c","ok":[[0,0],[2,4],[6,7]]}
+{"id":"dep_regex.find_iter.132_m_n_a_b","ok":[[1,2],[3,4]]}
+{"id":"dep_regex.find_iter.133_p_Han_a_b","ok":[[0,0],[1,7],[8,8]]}
+{"id":"dep_regex.find_iter.134_a_z_ab1cd","ok":[[0,2],[3,5]]}
+{"id":"dep_regex.find_iter.135_a_aba","ok":[[0,0],[1,2],[3,3]]}
+{"id":"dep_regex.find_iter.136_a_ab_abc_abc","ok":[[0,1]]}
+{"id":"dep_regex.find_iter.137_abc_ab_a_abc","ok":[[0,3]]}
+{"id":"dep_regex.find_iter.138_a_ab_c_bcd_abcd","ok":[[0,4]]}
+{"id":"dep_regex.find_iter.139_a_b_ab_abab","ok":[[0,1],[1,2],[2,3],[3,4]]}
+{"id":"dep_regex.find_iter.140_a_aaa","ok":[[0,0],[1,1],[2,2],[3,3]]}
+{"id":"dep_regex.find_iter.141_a_aaa","ok":[[0,3]]}
+{"id":"dep_regex.find_iter.142_foo_foobar_bar_foo_bar_baz_","ok":[[0,3],[4,7],[17,20],[21,24]]}
+{"id":"dep_regex.find_iter.143_empty_empty","ok":[[0,6],[18,24]]}
+{"id":"dep_regex.find_iter.144_a_b_abab","ok":[[0,2],[2,4]]}
+{"id":"dep_regex.find_iter.145_a_b_ab","ok":[[0,2]]}
+{"id":"dep_regex.find_iter.146_P_x_a_y_b_ab","ok":[[0,2]]}
+{"id":"dep_regex.find_iter.147_a_ab_c_bcd_d_abcd","ok":[[0,4]]}
+{"id":"dep_regex.find_iter.148_a_b_abab","ok":[[0,4]]}
+{"id":"dep_regex.find_iter.149_a_aab","ok":[[0,2],[3,3]]}
+{"id":"dep_regex.find_iter.150_a_aab","ok":[[0,2],[3,3]]}
+{"id":"dep_regex.find_iter.151_a_b_abab_c","ok":[[0,4],[5,5],[6,6]]}
+{"id":"dep_regex.find_iter.152_s_s_a","ok":[[0,1]]}
+{"id":"dep_regex.find_iter.153_m_m_a_a_a","ok":[[0,1]]}
+{"id":"dep_regex.find_iter.154_sm_a","ok":[[0,1],[1,2]]}
+{"id":"dep_regex.find_iter.155_s_a_b_a_b","ok":[]}
+{"id":"dep_regex.find_iter.156_a_s_b_a_b","ok":[[0,2],[2,4]]}
+{"id":"dep_regex.find_iter.157_s_note_s_hello_note_x","ok":[[5,17]]}
+{"id":"dep_regex.find_iter.158_s_note_s_note","ok":[[6,22]]}
+{"id":"dep_regex.find_iter.159_s_note_s_note_x_mid","ok":[]}
+{"id":"dep_regex.find_iter.160_empty_a_x_b_y_c","ok":[[1,4],[5,8]]}
+{"id":"dep_regex.find_iter.161_empty_empty","ok":[[0,29]]}
+{"id":"dep_regex.find_iter.162_3_6_1_2_s_empty","ok":[[0,6]]}
+{"id":"dep_regex.find_iter.163_3_6_1_2_s_empty","ok":[[0,9]]}
+{"id":"dep_regex.find_iter.164_3_6_1_2_s_empty","ok":[]}
+{"id":"dep_regex.find_iter.165_s_think_think_s_think_a_b_th","ok":[[0,20],[23,39]]}
+{"id":"dep_regex.find_iter.166_3_6_s_1_2_s_empty","ok":[[0,5]]}
+{"id":"dep_regex.find_iter.167_3_6_s_1_2_s_empty","ok":[[0,7]]}
+{"id":"dep_regex.find_iter.168_3_6_s_1_2_s_empty","ok":[]}
+{"id":"dep_regex.find_iter.169_a_1000_aaaaaaaaaaaa","ok":[[0,1000]]}
+{"id":"dep_regex.find_iter.170_a_1000_aaaaaaaaaaaa","ok":[]}
+{"id":"dep_regex.find_iter.171_ab_1_1000_ababababab","ok":[[0,10]]}
+{"id":"dep_regex.find.000_a","ok":[0,0]}
+{"id":"dep_regex.find.001_b","ok":[1,4]}
+{"id":"dep_regex.find.002_x","ok":null}
+{"id":"dep_regex.find.003_m_b","ok":[2,3]}
+{"id":"dep_regex.find.004_empty","ok":[6,6]}
+{"id":"dep_regex.find.005_p_Han","ok":[2,8]}
+{"id":"dep_regex.find.006_empty","ok":[0,0]}
+{"id":"dep_regex.find.007_empty","ok":[1,5]}
+{"id":"dep_regex.find_iter.172_refused_word_boundary","ok":[[2,5]]}
+{"id":"dep_regex.find_iter.173_refused_case_insensitive_flag","ok":[[0,3]]}
+{"id":"dep_regex.find_iter.174_refused_hex_escape","ok":[[0,1]]}
+{"id":"dep_regex.find_iter.175_refused_ASCII_class","ok":[[0,2]]}
+{"id":"dep_regex.find_iter.176_refused_set_operation","ok":[[1,2]]}
+{"id":"dep_regex.find_iter.177_refused_count_above_1000","ok":[]}
+{"id":"dep_regex.find_iter.178_refused_bare_p_class","ok":[[0,1]]}
+{"error":{"kind":"Syntax","text":"regex parse error:\n    (\n    ^\nerror: unclosed group"},"id":"dep_regex.find_iter.179_syntax_empty"}
+{"error":{"kind":"Syntax","text":"regex parse error:\n    a)\n     ^\nerror: unopened group"},"id":"dep_regex.find_iter.180_syntax_a"}
+{"error":{"kind":"Syntax","text":"regex parse error:\n    [a\n    ^\nerror: unclosed character class"},"id":"dep_regex.find_iter.181_syntax_a"}
+{"error":{"kind":"Syntax","text":"regex parse error:\n    *a\n    ^\nerror: repetition operator missing expression"},"id":"dep_regex.find_iter.182_syntax_a"}
+{"error":{"kind":"Syntax","text":"regex parse error:\n    a{2,1}\n     ^^^^^\nerror: invalid repetition count range, the start must be <= the end"},"id":"dep_regex.find_iter.183_syntax_a_2_1"}
+{"error":{"kind":"Syntax","text":"regex parse error:\n    [z-a]\n     ^^^\nerror: invalid character class range, the start must be <= the end"},"id":"dep_regex.find_iter.184_syntax_z_a"}
+{"error":{"kind":"Syntax","text":"regex parse error:\n    (?P<n>a)(?P<n>b)\n        ^       ^\nerror: duplicate capture group name"},"id":"dep_regex.find_iter.185_syntax_P_n_a_P_n_b"}
+{"error":{"kind":"Syntax","text":"regex parse error:\n    (?P<1>a)\n        ^\nerror: invalid capture group character"},"id":"dep_regex.find_iter.186_syntax_P_1_a"}
+{"error":{"kind":"Syntax","text":"regex parse error:\n    \\\n    ^\nerror: incomplete escape sequence, reached end of pattern prematurely"},"id":"dep_regex.find_iter.187_syntax_empty"}
+{"id":"dep_regex.find_iter.188_syntax_a","ok":[[0,1],[2,2],[3,3]]}
+{"error":{"kind":"Syntax","text":"regex parse error:\n    (?<n\n        ^\nerror: unclosed capture group name"},"id":"dep_regex.find_iter.189_syntax_n"}
+{"error":{"kind":"Syntax","text":"regex parse error:\n    a{\n     ^\nerror: unclosed counted repetition"},"id":"dep_regex.find_iter.190_syntax_a"}
+{"error":{"kind":"Syntax","text":"regex parse error:\n    [a-\\d]\n       ^^\nerror: invalid range boundary, must be a literal"},"id":"dep_regex.find_iter.191_syntax_a_d"}
+{"id":"dep_regex.replace.000_a_X","ok":"bXnana"}
+{"id":"dep_regex.replace_all.000_a_X","ok":"bXnXnX"}
+{"id":"dep_regex.replace.001_a_empty","ok":"bnana"}
+{"id":"dep_regex.replace_all.001_a_empty","ok":"bnn"}
+{"id":"dep_regex.replace.002_an_0","ok":"b<an>ana"}
+{"id":"dep_regex.replace_all.002_an_0","ok":"b<an><an>a"}
+{"id":"dep_regex.replace.003_a_n_2_1","ok":"bnaana"}
+{"id":"dep_regex.replace_all.003_a_n_2_1","ok":"bnanaa"}
+{"id":"dep_regex.replace.004_P_first_a_P_second_n_second_first","ok":"bnaana"}
+{"id":"dep_regex.replace_all.004_P_first_a_P_second_n_second_first","ok":"bnanaa"}
+{"id":"dep_regex.replace.005_P_first_a_P_second_n_second_first","ok":"bn-aana"}
+{"id":"dep_regex.replace_all.005_P_first_a_P_second_n_second_first","ok":"bn-an-aa"}
+{"id":"dep_regex.replace.006_w_w_w","ok":"[ab] cd"}
+{"id":"dep_regex.replace_all.006_w_w_w","ok":"[ab] [cd]"}
+{"id":"dep_regex.replace.007_a_b_1_2","ok":"[a|]bc"}
+{"id":"dep_regex.replace_all.007_a_b_1_2","ok":"[a|][|b]c"}
+{"id":"dep_regex.replace.008_a_b_1","ok":"<a>bc"}
+{"id":"dep_regex.replace_all.008_a_b_1","ok":"<a><>c"}
+{"id":"dep_regex.replace.009_s_x_s_empty","ok":"hi"}
+{"id":"dep_regex.replace_all.009_s_x_s_empty","ok":"hi"}
+{"id":"dep_regex.replace.010_empty_empty","ok":"你好世界[b]"}
+{"id":"dep_regex.replace_all.010_empty_empty","ok":"你好世界"}
+{"id":"dep_regex.replace.011_empty_empty","ok":"你好·世界[b]"}
+{"id":"dep_regex.replace_all.011_empty_empty","ok":"你好·世界·"}
+{"id":"dep_regex.replace.012_foo_empty","ok":"😀 bar  baz 123 foo_bar"}
+{"id":"dep_regex.replace_all.012_foo_empty","ok":"😀 bar  baz 123 😀_bar"}
+{"id":"dep_regex.replace.013_empty_hi","ok":"hi，世界！你好 世界"}
+{"id":"dep_regex.replace_all.013_empty_hi","ok":"hi，世界！hi 世界"}
+{"id":"dep_regex.replace.014_empty_empty","ok":"aéb😀😀c"}
+{"id":"dep_regex.replace_all.014_empty_empty","ok":"aébééc"}
+{"id":"dep_regex.replace.015_a_empty","ok":"-baaac"}
+{"id":"dep_regex.replace_all.015_a_empty","ok":"-b-c-"}
+{"id":"dep_regex.replace.016_a_empty","ok":"-世界"}
+{"id":"dep_regex.replace_all.016_a_empty","ok":"-世-界-"}
+{"id":"dep_regex.replace.017_a_empty","ok":"-ab"}
+{"id":"dep_regex.replace_all.017_a_empty","ok":"-a-b-"}
+{"id":"dep_regex.replace.018_m_empty","ok":"> a\nb\n"}
+{"id":"dep_regex.replace_all.018_m_empty","ok":"> a\n> b\n> "}
+{"id":"dep_regex.replace.019_empty_empty","ok":"a\nb\n!"}
+{"id":"dep_regex.replace_all.019_empty_empty","ok":"a\nb\n!"}
+{"id":"dep_regex.replace.020_m_empty","ok":"a!\nb\n"}
+{"id":"dep_regex.replace_all.020_m_empty","ok":"a!\nb!\n!"}
+{"id":"dep_regex.replace.021_s_empty","ok":"_a b"}
+{"id":"dep_regex.replace_all.021_s_empty","ok":"_a_b_"}
+{"id":"dep_regex.replace.022_empty_empty","ok":"-ab"}
+{"id":"dep_regex.replace_all.022_empty_empty","ok":"-a-b-"}
+{"id":"dep_regex.replace.023_empty_x","ok":"x"}
+{"id":"dep_regex.replace_all.023_empty_x","ok":"x"}
+{"id":"dep_regex.replace.024_x_Y","ok":"abc"}
+{"id":"dep_regex.replace_all.024_x_Y","ok":"abc"}
+{"id":"dep_regex.replace.025_x_Y","ok":"Y"}
+{"id":"dep_regex.replace_all.025_x_Y","ok":"Y"}
+{"id":"dep_regex.replace.026_s_empty","ok":".\nb"}
+{"id":"dep_regex.replace_all.026_s_empty","ok":"..."}
+{"id":"dep_regex.replace.027_empty_empty","ok":".\nb"}
+{"id":"dep_regex.replace_all.027_empty_empty","ok":".\n."}
+{"id":"dep_regex.replace.028_p_Han_0","ok":"ab[世界]cd"}
+{"id":"dep_regex.replace_all.028_p_Han_0","ok":"ab[世界]cd"}
+{"id":"dep_regex.replace.029_a_c_0","ok":"ab<xyz>abc"}
+{"id":"dep_regex.replace_all.029_a_c_0","ok":"ab<xyz>abc"}
+{"id":"dep_regex.replace.030_a_b_1_2","ok":"[a,b] a"}
+{"id":"dep_regex.replace_all.030_a_b_1_2","ok":"[a,b] [a,]"}
+{"id":"dep_regex.replace.031_a_b_1_2_3_4","ok":"ab|a|b|"}
+{"id":"dep_regex.replace_all.031_a_b_1_2_3_4","ok":"ab|a|b|"}
+{"id":"dep_regex.replace.032_a_1","ok":"[aa]b"}
+{"id":"dep_regex.replace_all.032_a_1","ok":"[aa]b[]"}
+{"id":"dep_regex.replace.033_a_1","ok":"[]b"}
+{"id":"dep_regex.replace_all.033_a_1","ok":"[]b[]"}
+{"id":"dep_regex.replace.034_a_b_1","ok":"[a]"}
+{"id":"dep_regex.replace_all.034_a_b_1","ok":"[a]"}
+{"id":"dep_regex.replace_all.035_exp_a_P_name_b_c_0","ok":"abc ac"}
+{"id":"dep_regex.replace_all.036_exp_a_P_name_b_c_1","ok":"a a"}
+{"id":"dep_regex.replace_all.037_exp_a_P_name_b_c_1","ok":"a a"}
+{"id":"dep_regex.replace_all.038_exp_a_P_name_b_c_name","ok":"b "}
+{"id":"dep_regex.replace_all.039_exp_a_P_name_b_c_name","ok":"b "}
+{"id":"dep_regex.replace_all.040_exp_a_P_name_b_c_empty","ok":"$ $"}
+{"id":"dep_regex.replace_all.041_exp_a_P_name_b_c_1","ok":"$1 $1"}
+{"id":"dep_regex.replace_all.042_exp_a_P_name_b_c_1","ok":"$a $a"}
+{"id":"dep_regex.replace_all.043_exp_a_P_name_b_c_9","ok":" "}
+{"id":"dep_regex.replace_all.044_exp_a_P_name_b_c_9","ok":" "}
+{"id":"dep_regex.replace_all.045_exp_a_P_name_b_c_1a","ok":" "}
+{"id":"dep_regex.replace_all.046_exp_a_P_name_b_c_1_a","ok":"aa aa"}
+{"id":"dep_regex.replace_all.047_exp_a_P_name_b_c_name_x","ok":" "}
+{"id":"dep_regex.replace_all.048_exp_a_P_name_b_c_name_x","ok":"b_x _x"}
+{"id":"dep_regex.replace_all.049_exp_a_P_name_b_c_empty","ok":"$ $"}
+{"id":"dep_regex.replace_all.050_exp_a_P_name_b_c_a","ok":"a$ a$"}
+{"id":"dep_regex.replace_all.051_exp_a_P_name_b_c_empty","ok":"$- $-"}
+{"id":"dep_regex.replace_all.052_exp_a_P_name_b_c_1","ok":"$ 1 $ 1"}
+{"id":"dep_regex.replace_all.053_exp_a_P_name_b_c_empty","ok":"${ ${"}
+{"id":"dep_regex.replace_all.054_exp_a_P_name_b_c_1","ok":"${1 ${1"}
+{"id":"dep_regex.replace_all.055_exp_a_P_name_b_c_empty","ok":" "}
+{"id":"dep_regex.replace_all.056_exp_a_P_name_b_c_1","ok":"a a"}
+{"id":"dep_regex.replace_all.057_exp_a_P_name_b_c_01","ok":"a a"}
+{"id":"dep_regex.replace_all.058_exp_a_P_name_b_c_01","ok":"a a"}
+{"id":"dep_regex.replace_all.059_exp_a_P_name_b_c_00","ok":"abc ac"}
+{"id":"dep_regex.replace_all.060_exp_a_P_name_b_c_000001","ok":"a a"}
+{"id":"dep_regex.replace_all.061_exp_a_P_name_b_c_99999999999999999999","ok":" "}
+{"id":"dep_regex.replace_all.062_exp_a_P_name_b_c_99999999999999999999","ok":" "}
+{"id":"dep_regex.replace_all.063_exp_a_P_name_b_c_1","ok":" "}
+{"id":"dep_regex.replace_all.064_exp_a_P_name_b_c_1","ok":" "}
+{"id":"dep_regex.replace_all.065_exp_a_P_name_b_c_1","ok":" "}
+{"id":"dep_regex.replace_all.066_exp_a_P_name_b_c_empty","ok":" "}
+{"id":"dep_regex.replace_all.067_exp_a_P_name_b_c_empty","ok":"$名 $名"}
+{"id":"dep_regex.replace_all.068_exp_a_P_name_b_c_empty","ok":" "}
+{"id":"dep_regex.replace_all.069_exp_a_P_name_b_c_1","ok":" "}
+{"id":"dep_regex.replace_all.070_exp_a_P_name_b_c_a_b","ok":" "}
+{"id":"dep_regex.replace_all.071_exp_a_P_name_b_c_a_b","ok":" "}
+{"id":"dep_regex.replace_all.072_exp_a_P_name_b_c_1_2","ok":"ab a"}
+{"id":"dep_regex.replace_all.073_exp_a_P_name_b_c_2_1","ok":"ba a"}
+{"id":"dep_regex.replace_all.074_exp_a_P_name_b_c_1_2","ok":"a-b a-"}
+{"id":"dep_regex.replace_all.075_exp_a_P_name_b_c_1_2","ok":"ab a"}
+{"id":"dep_regex.replace_all.076_exp_a_P_name_b_c_0","ok":"<abc> <ac>"}
+{"id":"dep_regex.replace_all.077_exp_a_P_name_b_c_0","ok":"éabc世 éac世"}
+{"id":"dep_regex.replace_all.078_exp_a_P_name_b_c_1","ok":"😀a😀 😀a😀"}
+{"id":"dep_regex.replace_all.079_exp_a_P_name_b_c_name","ok":"$name $name"}
+{"id":"dep_regex.replace_all.080_exp_a_P_name_b_c_n","ok":" "}
+{"id":"dep_regex.replace_all.081_exp_a_P_name_b_c_nam","ok":" "}
+{"id":"dep_regex.replace_all.082_exp_P_name_w_P_n_0","ok":"ab1 cd"}
+{"id":"dep_regex.replace_all.083_exp_P_name_w_P_n_1","ok":"ab1 cd"}
+{"id":"dep_regex.replace_all.084_exp_P_name_w_P_n_1","ok":"ab1 cd"}
+{"id":"dep_regex.replace_all.085_exp_P_name_w_P_n_name","ok":"ab1 cd"}
+{"id":"dep_regex.replace_all.086_exp_P_name_w_P_n_name","ok":"ab1 cd"}
+{"id":"dep_regex.replace_all.087_exp_P_name_w_P_n_empty","ok":"$ $"}
+{"id":"dep_regex.replace_all.088_exp_P_name_w_P_n_1","ok":"$1 $1"}
+{"id":"dep_regex.replace_all.089_exp_P_name_w_P_n_1","ok":"$ab1 $cd"}
+{"id":"dep_regex.replace_all.090_exp_P_name_w_P_n_9","ok":" "}
+{"id":"dep_regex.replace_all.091_exp_P_name_w_P_n_9","ok":" "}
+{"id":"dep_regex.replace_all.092_exp_P_name_w_P_n_1a","ok":" "}
+{"id":"dep_regex.replace_all.093_exp_P_name_w_P_n_1_a","ok":"ab1a cda"}
+{"id":"dep_regex.replace_all.094_exp_P_name_w_P_n_name_x","ok":" "}
+{"id":"dep_regex.replace_all.095_exp_P_name_w_P_n_name_x","ok":"ab1_x cd_x"}
+{"id":"dep_regex.replace_all.096_exp_P_name_w_P_n_empty","ok":"$ $"}
+{"id":"dep_regex.replace_all.097_exp_P_name_w_P_n_a","ok":"a$ a$"}
+{"id":"dep_regex.replace_all.098_exp_P_name_w_P_n_empty","ok":"$- $-"}
+{"id":"dep_regex.replace_all.099_exp_P_name_w_P_n_1","ok":"$ 1 $ 1"}
+{"id":"dep_regex.replace_all.100_exp_P_name_w_P_n_empty","ok":"${ ${"}
+{"id":"dep_regex.replace_all.101_exp_P_name_w_P_n_1","ok":"${1 ${1"}
+{"id":"dep_regex.replace_all.102_exp_P_name_w_P_n_empty","ok":" "}
+{"id":"dep_regex.replace_all.103_exp_P_name_w_P_n_1","ok":"ab1 cd"}
+{"id":"dep_regex.replace_all.104_exp_P_name_w_P_n_01","ok":"ab1 cd"}
+{"id":"dep_regex.replace_all.105_exp_P_name_w_P_n_01","ok":"ab1 cd"}
+{"id":"dep_regex.replace_all.106_exp_P_name_w_P_n_00","ok":"ab1 cd"}
+{"id":"dep_regex.replace_all.107_exp_P_name_w_P_n_000001","ok":"ab1 cd"}
+{"id":"dep_regex.replace_all.108_exp_P_name_w_P_n_99999999999999999999","ok":" "}
+{"id":"dep_regex.replace_all.109_exp_P_name_w_P_n_99999999999999999999","ok":" "}
+{"id":"dep_regex.replace_all.110_exp_P_name_w_P_n_1","ok":" "}
+{"id":"dep_regex.replace_all.111_exp_P_name_w_P_n_1","ok":" "}
+{"id":"dep_regex.replace_all.112_exp_P_name_w_P_n_1","ok":" "}
+{"id":"dep_regex.replace_all.113_exp_P_name_w_P_n_empty","ok":" "}
+{"id":"dep_regex.replace_all.114_exp_P_name_w_P_n_empty","ok":"$名 $名"}
+{"id":"dep_regex.replace_all.115_exp_P_name_w_P_n_empty","ok":" "}
+{"id":"dep_regex.replace_all.116_exp_P_name_w_P_n_1","ok":" "}
+{"id":"dep_regex.replace_all.117_exp_P_name_w_P_n_a_b","ok":" "}
+{"id":"dep_regex.replace_all.118_exp_P_name_w_P_n_a_b","ok":" "}
+{"id":"dep_regex.replace_all.119_exp_P_name_w_P_n_1_2","ok":"ab1 cd"}
+{"id":"dep_regex.replace_all.120_exp_P_name_w_P_n_2_1","ok":"ab1 cd"}
+{"id":"dep_regex.replace_all.121_exp_P_name_w_P_n_1_2","ok":"ab1- cd-"}
+{"id":"dep_regex.replace_all.122_exp_P_name_w_P_n_1_2","ok":"ab1 cd"}
+{"id":"dep_regex.replace_all.123_exp_P_name_w_P_n_0","ok":"<ab1> <cd>"}
+{"id":"dep_regex.replace_all.124_exp_P_name_w_P_n_0","ok":"éab1世 écd世"}
+{"id":"dep_regex.replace_all.125_exp_P_name_w_P_n_1","ok":"😀ab1😀 😀cd😀"}
+{"id":"dep_regex.replace_all.126_exp_P_name_w_P_n_name","ok":"$name $name"}
+{"id":"dep_regex.replace_all.127_exp_P_name_w_P_n_n","ok":" "}
+{"id":"dep_regex.replace_all.128_exp_P_name_w_P_n_nam","ok":" "}
+{"id":"dep_regex.replace_all.129_exp_b_0","ok":"abab"}
+{"id":"dep_regex.replace_all.130_exp_b_1","ok":"aa"}
+{"id":"dep_regex.replace_all.131_exp_b_1","ok":"aa"}
+{"id":"dep_regex.replace_all.132_exp_b_name","ok":"aa"}
+{"id":"dep_regex.replace_all.133_exp_b_name","ok":"aa"}
+{"id":"dep_regex.replace_all.134_exp_b_empty","ok":"a$a$"}
+{"id":"dep_regex.replace_all.135_exp_b_1","ok":"a$1a$1"}
+{"id":"dep_regex.replace_all.136_exp_b_1","ok":"a$a$"}
+{"id":"dep_regex.replace_all.137_exp_b_9","ok":"aa"}
+{"id":"dep_regex.replace_all.138_exp_b_9","ok":"aa"}
+{"id":"dep_regex.replace_all.139_exp_b_1a","ok":"aa"}
+{"id":"dep_regex.replace_all.140_exp_b_1_a","ok":"aaaa"}
+{"id":"dep_regex.replace_all.141_exp_b_name_x","ok":"aa"}
+{"id":"dep_regex.replace_all.142_exp_b_name_x","ok":"a_xa_x"}
+{"id":"dep_regex.replace_all.143_exp_b_empty","ok":"a$a$"}
+{"id":"dep_regex.replace_all.144_exp_b_a","ok":"aa$aa$"}
+{"id":"dep_regex.replace_all.145_exp_b_empty","ok":"a$-a$-"}
+{"id":"dep_regex.replace_all.146_exp_b_1","ok":"a$ 1a$ 1"}
+{"id":"dep_regex.replace_all.147_exp_b_empty","ok":"a${a${"}
+{"id":"dep_regex.replace_all.148_exp_b_1","ok":"a${1a${1"}
+{"id":"dep_regex.replace_all.149_exp_b_empty","ok":"aa"}
+{"id":"dep_regex.replace_all.150_exp_b_1","ok":"aa"}
+{"id":"dep_regex.replace_all.151_exp_b_01","ok":"aa"}
+{"id":"dep_regex.replace_all.152_exp_b_01","ok":"aa"}
+{"id":"dep_regex.replace_all.153_exp_b_00","ok":"abab"}
+{"id":"dep_regex.replace_all.154_exp_b_000001","ok":"aa"}
+{"id":"dep_regex.replace_all.155_exp_b_99999999999999999999","ok":"aa"}
+{"id":"dep_regex.replace_all.156_exp_b_99999999999999999999","ok":"aa"}
+{"id":"dep_regex.replace_all.157_exp_b_1","ok":"aa"}
+{"id":"dep_regex.replace_all.158_exp_b_1","ok":"aa"}
+{"id":"dep_regex.replace_all.159_exp_b_1","ok":"aa"}
+{"id":"dep_regex.replace_all.160_exp_b_empty","ok":"aa"}
+{"id":"dep_regex.replace_all.161_exp_b_empty","ok":"a$名a$名"}
+{"id":"dep_regex.replace_all.162_exp_b_empty","ok":"aa"}
+{"id":"dep_regex.replace_all.163_exp_b_1","ok":"aa"}
+{"id":"dep_regex.replace_all.164_exp_b_a_b","ok":"aa"}
+{"id":"dep_regex.replace_all.165_exp_b_a_b","ok":"aa"}
+{"id":"dep_regex.replace_all.166_exp_b_1_2","ok":"aa"}
+{"id":"dep_regex.replace_all.167_exp_b_2_1","ok":"aa"}
+{"id":"dep_regex.replace_all.168_exp_b_1_2","ok":"a-a-"}
+{"id":"dep_regex.replace_all.169_exp_b_1_2","ok":"aa"}
+{"id":"dep_regex.replace_all.170_exp_b_0","ok":"a<b>a<b>"}
+{"id":"dep_regex.replace_all.171_exp_b_0","ok":"aéb世aéb世"}
+{"id":"dep_regex.replace_all.172_exp_b_1","ok":"a😀😀a😀😀"}
+{"id":"dep_regex.replace_all.173_exp_b_name","ok":"a$namea$name"}
+{"id":"dep_regex.replace_all.174_exp_b_n","ok":"aa"}
+{"id":"dep_regex.replace_all.175_exp_b_nam","ok":"aa"}
+{"id":"dep_regex.replace.035_exp_0","ok":"abc ac abc"}
+{"id":"dep_regex.replace.036_exp_1","ok":"a ac abc"}
+{"id":"dep_regex.replace.037_exp_1","ok":"a ac abc"}
+{"id":"dep_regex.replace.038_exp_name","ok":"b ac abc"}
+{"id":"dep_regex.replace.039_exp_name","ok":"b ac abc"}
+{"id":"dep_regex.replace.040_exp_empty","ok":"$ ac abc"}
+{"id":"dep_regex.replace.041_exp_1","ok":"$1 ac abc"}
+{"id":"dep_regex.replace.042_exp_1","ok":"$a ac abc"}
+{"id":"dep_regex.replace.043_exp_9","ok":" ac abc"}
+{"id":"dep_regex.replace.044_exp_9","ok":" ac abc"}
+{"id":"dep_regex.replace.045_exp_1a","ok":" ac abc"}
+{"id":"dep_regex.replace.046_exp_1_a","ok":"aa ac abc"}
+{"id":"dep_regex.replace_all.176_dropped_group_1","ok":""}
+{"id":"dep_regex.replace_all.177_dropped_group_2","ok":"b"}
+{"id":"dep_regex.replace_all.178_dropped_group_3","ok":"c"}
+{"id":"dep_regex.replace_all.179_dropped_group_x","ok":""}
+{"id":"dep_regex.replace_all.180_dropped_group_y","ok":"b"}
+{"id":"dep_regex.replace.047_no_match","ok":"abc"}
+{"id":"dep_regex.replace.048_empty_haystack","ok":"Q"}
+{"error":{"kind":"Syntax","text":"regex parse error:\n    (\n    ^\nerror: unclosed group"},"id":"dep_regex.replace.049_syntax_error"}
+{"id":"dep_regex.replace.050_refused_word_boundary","ok":"Q b"}
+{"id":"dep_regex.replace_all.181_no_match","ok":"abc"}
+{"id":"dep_regex.replace_all.182_empty_haystack","ok":"Q"}
+{"error":{"kind":"Syntax","text":"regex parse error:\n    (\n    ^\nerror: unclosed group"},"id":"dep_regex.replace_all.183_syntax_error"}
+{"id":"dep_regex.replace_all.184_refused_word_boundary","ok":"Q b"}
+{"error":{"kind":"CompiledTooBig","text":"Compiled regex exceeds size limit of 1048576 bytes."},"id":"dep_regex.compile_with_limit.000_over_1mib_word_1000"}
+{"error":{"kind":"CompiledTooBig","text":"Compiled regex exceeds size limit of 1048576 bytes."},"id":"dep_regex.compile_with_limit.001_over_1mib_letter_1000"}
+{"error":{"kind":"CompiledTooBig","text":"Compiled regex exceeds size limit of 1048576 bytes."},"id":"dep_regex.compile_with_limit.002_over_1mib_words"}
+{"error":{"kind":"CompiledTooBig","text":"Compiled regex exceeds size limit of 10485760 bytes."},"id":"dep_regex.compile_with_limit.003_over_default_word_1000"}
+{"error":{"kind":"CompiledTooBig","text":"Compiled regex exceeds size limit of 10485760 bytes."},"id":"dep_regex.compile_with_limit.004_over_default_letter_1000"}
+{"error":{"kind":"CompiledTooBig","text":"Compiled regex exceeds size limit of 1048576 bytes."},"id":"dep_regex.compile_with_limit.005_over_1mib_word_100"}
+{"error":{"kind":"CompiledTooBig","text":"Compiled regex exceeds size limit of 1024 bytes."},"id":"dep_regex.compile_with_limit.006_over_1kib_note"}
+{"id":"dep_regex.compile_with_limit.007_under_1mib_word_10","ok":"\\w{10}"}
+{"id":"dep_regex.compile_with_limit.008_under_1mib_a_z_1000","ok":"[a-z]{1000}"}
+{"id":"dep_regex.compile_with_limit.009_under_1mib_note","ok":"\\s*\\[note:[^\\]]*\\]\\s*$"}
+{"id":"dep_regex.compile_with_limit.010_under_1mib_han","ok":"\\p{Han}+"}
+{"id":"dep_regex.compile_with_limit.011_under_default_word_100","ok":"\\w{100}"}
+{"id":"dep_regex.compile_with_limit.012_under_default_letter_100","ok":"\\p{L}{100}"}
+{"id":"dep_regex.compile_with_limit.013_under_default_a_z_1000","ok":"[a-z]{1000}"}
+{"id":"dep_regex.compile_with_limit.014_under_default_alternation","ok":"(?:abc|def|ghi){1000}"}
+{"id":"dep_regex.compile_with_limit.015_under_1mib_empty","ok":""}
+{"id":"dep_regex.compile_with_limit.016_under_1mib_cjk","ok":"你好|世界"}
+{"error":{"kind":"Syntax","text":"regex parse error:\n    (\n    ^\nerror: unclosed group"},"id":"dep_regex.compile_with_limit.017_syntax_error"}
+{"error":{"kind":"Syntax","text":"regex parse error:\n    [a\n    ^\nerror: unclosed character class"},"id":"dep_regex.compile_with_limit.018_syntax_error_class"}
+{"error":{"kind":"Syntax","text":"regex parse error:\n    \\w{1000}(\n            ^\nerror: unclosed group"},"id":"dep_regex.compile_with_limit.019_syntax_error_over"}
+{"id":"dep_regex.compile_with_limit.020_nested_product_over_1000","ok":"(?:a{50}){50}"}
+{"error":{"kind":"CompiledTooBig","text":"Compiled regex exceeds size limit of 1048576 bytes."},"id":"dep_regex.compile_with_limit.021_nested_product_word"}
+{"id":"dep_regex.compile_with_limit.022_nested_product_1000","ok":"(?:a{10}){100}"}

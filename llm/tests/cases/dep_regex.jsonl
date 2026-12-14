@@ -1,0 +1,459 @@
+{"id":"dep_regex.find_iter.000_foo_ascii","op":"dep.regex.find_iter","input":{"pattern":"foo","haystack":"foo bar  baz 123 foo_bar"}}
+{"id":"dep_regex.find_iter.001_empty_cjk","op":"dep.regex.find_iter","input":{"pattern":"你好","haystack":"你好，世界！你好 世界"}}
+{"id":"dep_regex.find_iter.002_empty_emoji","op":"dep.regex.find_iter","input":{"pattern":"😀","haystack":"a😀b😀😀c"}}
+{"id":"dep_regex.find_iter.003_empty_emoji","op":"dep.regex.find_iter","input":{"pattern":"😀+","haystack":"a😀b😀😀c"}}
+{"id":"dep_regex.find_iter.004_empty_a_b_c","op":"dep.regex.find_iter","input":{"pattern":"\\.","haystack":"a.b.c"}}
+{"id":"dep_regex.find_iter.005_x_x_a_x","op":"dep.regex.find_iter","input":{"pattern":"\\[x\\]","haystack":"[x]a[x]"}}
+{"id":"dep_regex.find_iter.006_empty_a_b_c","op":"dep.regex.find_iter","input":{"pattern":"\\\\","haystack":"a\\b\\c"}}
+{"id":"dep_regex.find_iter.007_n_nl","op":"dep.regex.find_iter","input":{"pattern":"\\n","haystack":"line1\nline2\r\nline3\n\nend"}}
+{"id":"dep_regex.find_iter.008_r_n_nl","op":"dep.regex.find_iter","input":{"pattern":"\\r\\n","haystack":"line1\nline2\r\nline3\n\nend"}}
+{"id":"dep_regex.find_iter.009_t_a_b","op":"dep.regex.find_iter","input":{"pattern":"\\t","haystack":"a\tb\t"}}
+{"id":"dep_regex.find_iter.010_empty_empty","op":"dep.regex.find_iter","input":{"pattern":"\\*\\+\\?\\(\\)\\|\\{\\}\\^\\$\\#\\&\\-\\~","haystack":"*+?()|{}^$#&-~"}}
+{"id":"dep_regex.find_iter.011_empty_e","op":"dep.regex.find_iter","input":{"pattern":"é","haystack":"Éé é"}}
+{"id":"dep_regex.find_iter.012_empty_ab","op":"dep.regex.find_iter","input":{"pattern":"","haystack":"ab"}}
+{"id":"dep_regex.find_iter.013_empty_empty","op":"dep.regex.find_iter","input":{"pattern":"","haystack":"世界"}}
+{"id":"dep_regex.find_iter.014_empty_empty","op":"dep.regex.find_iter","input":{"pattern":"","haystack":""}}
+{"id":"dep_regex.find_iter.015_empty_nl","op":"dep.regex.find_iter","input":{"pattern":".","haystack":"line1\nline2\r\nline3\n\nend"}}
+{"id":"dep_regex.find_iter.016_empty_emoji","op":"dep.regex.find_iter","input":{"pattern":".","haystack":"a😀b😀😀c"}}
+{"id":"dep_regex.find_iter.017_empty_nl","op":"dep.regex.find_iter","input":{"pattern":".+","haystack":"line1\nline2\r\nline3\n\nend"}}
+{"id":"dep_regex.find_iter.018_s_nl","op":"dep.regex.find_iter","input":{"pattern":"(?s).+","haystack":"line1\nline2\r\nline3\n\nend"}}
+{"id":"dep_regex.find_iter.019_s_a_b","op":"dep.regex.find_iter","input":{"pattern":"(?s:.)","haystack":"a\nb"}}
+{"id":"dep_regex.find_iter.020_s_a","op":"dep.regex.find_iter","input":{"pattern":"(?-s).","haystack":"a\n"}}
+{"id":"dep_regex.find_iter.021_s_a","op":"dep.regex.find_iter","input":{"pattern":"(?s).","haystack":"a\n😀"}}
+{"id":"dep_regex.find_iter.022_s_a_b_a_b_a_b","op":"dep.regex.find_iter","input":{"pattern":"(?s)a.b","haystack":"a\nb a\rb"}}
+{"id":"dep_regex.find_iter.023_a_b_a_b_a_b_a_b","op":"dep.regex.find_iter","input":{"pattern":"a.b","haystack":"a\nb a\rb a😀b"}}
+{"id":"dep_regex.find_iter.024_d_ascii","op":"dep.regex.find_iter","input":{"pattern":"\\d+","haystack":"foo bar  baz 123 foo_bar"}}
+{"id":"dep_regex.find_iter.025_d_mixed","op":"dep.regex.find_iter","input":{"pattern":"\\d+","haystack":"Ünïcode 世界 ٣٤ 😀 x_y-z"}}
+{"id":"dep_regex.find_iter.026_D_ascii","op":"dep.regex.find_iter","input":{"pattern":"\\D+","haystack":"foo bar  baz 123 foo_bar"}}
+{"id":"dep_regex.find_iter.027_D_mixed","op":"dep.regex.find_iter","input":{"pattern":"\\D+","haystack":"Ünïcode 世界 ٣٤ 😀 x_y-z"}}
+{"id":"dep_regex.find_iter.028_s_ascii","op":"dep.regex.find_iter","input":{"pattern":"\\s+","haystack":"foo bar  baz 123 foo_bar"}}
+{"id":"dep_regex.find_iter.029_s_nl","op":"dep.regex.find_iter","input":{"pattern":"\\s+","haystack":"line1\nline2\r\nline3\n\nend"}}
+{"id":"dep_regex.find_iter.030_s_a_b_c","op":"dep.regex.find_iter","input":{"pattern":"\\s+","haystack":"a b　c"}}
+{"id":"dep_regex.find_iter.031_S_ascii","op":"dep.regex.find_iter","input":{"pattern":"\\S+","haystack":"foo bar  baz 123 foo_bar"}}
+{"id":"dep_regex.find_iter.032_S_cjk","op":"dep.regex.find_iter","input":{"pattern":"\\S+","haystack":"你好，世界！你好 世界"}}
+{"id":"dep_regex.find_iter.033_w_ascii","op":"dep.regex.find_iter","input":{"pattern":"\\w+","haystack":"foo bar  baz 123 foo_bar"}}
+{"id":"dep_regex.find_iter.034_w_mixed","op":"dep.regex.find_iter","input":{"pattern":"\\w+","haystack":"Ünïcode 世界 ٣٤ 😀 x_y-z"}}
+{"id":"dep_regex.find_iter.035_w_cjk","op":"dep.regex.find_iter","input":{"pattern":"\\w+","haystack":"你好，世界！你好 世界"}}
+{"id":"dep_regex.find_iter.036_W_ascii","op":"dep.regex.find_iter","input":{"pattern":"\\W+","haystack":"foo bar  baz 123 foo_bar"}}
+{"id":"dep_regex.find_iter.037_W_mixed","op":"dep.regex.find_iter","input":{"pattern":"\\W+","haystack":"Ünïcode 世界 ٣٤ 😀 x_y-z"}}
+{"id":"dep_regex.find_iter.038_W_cjk","op":"dep.regex.find_iter","input":{"pattern":"\\W+","haystack":"你好，世界！你好 世界"}}
+{"id":"dep_regex.find_iter.039_p_L_mixed","op":"dep.regex.find_iter","input":{"pattern":"\\p{L}+","haystack":"Ünïcode 世界 ٣٤ 😀 x_y-z"}}
+{"id":"dep_regex.find_iter.040_p_L_cjk","op":"dep.regex.find_iter","input":{"pattern":"\\p{L}+","haystack":"你好，世界！你好 世界"}}
+{"id":"dep_regex.find_iter.041_P_L_mixed","op":"dep.regex.find_iter","input":{"pattern":"\\P{L}+","haystack":"Ünïcode 世界 ٣٤ 😀 x_y-z"}}
+{"id":"dep_regex.find_iter.042_p_Lu_n_code","op":"dep.regex.find_iter","input":{"pattern":"\\p{Lu}","haystack":"Ünïcode ÀÉ"}}
+{"id":"dep_regex.find_iter.043_p_Ll_n_code","op":"dep.regex.find_iter","input":{"pattern":"\\p{Ll}+","haystack":"Ünïcode"}}
+{"id":"dep_regex.find_iter.044_p_Lt_x","op":"dep.regex.find_iter","input":{"pattern":"\\p{Lt}","haystack":"ǅ x"}}
+{"id":"dep_regex.find_iter.045_p_Lm_x","op":"dep.regex.find_iter","input":{"pattern":"\\p{Lm}","haystack":"ʰ x"}}
+{"id":"dep_regex.find_iter.046_p_Lo_mixed","op":"dep.regex.find_iter","input":{"pattern":"\\p{Lo}+","haystack":"Ünïcode 世界 ٣٤ 😀 x_y-z"}}
+{"id":"dep_regex.find_iter.047_p_M_e_a","op":"dep.regex.find_iter","input":{"pattern":"\\p{M}","haystack":"é a"}}
+{"id":"dep_regex.find_iter.048_p_N_mixed","op":"dep.regex.find_iter","input":{"pattern":"\\p{N}+","haystack":"Ünïcode 世界 ٣٤ 😀 x_y-z"}}
+{"id":"dep_regex.find_iter.049_p_Nd_mixed","op":"dep.regex.find_iter","input":{"pattern":"\\p{Nd}+","haystack":"Ünïcode 世界 ٣٤ 😀 x_y-z"}}
+{"id":"dep_regex.find_iter.050_p_P_a_b_c","op":"dep.regex.find_iter","input":{"pattern":"\\p{P}+","haystack":"a,b.c!？！"}}
+{"id":"dep_regex.find_iter.051_p_S_a_b_c","op":"dep.regex.find_iter","input":{"pattern":"\\p{S}+","haystack":"a+b$c😀"}}
+{"id":"dep_regex.find_iter.052_p_Z_a_b_c_d","op":"dep.regex.find_iter","input":{"pattern":"\\p{Z}+","haystack":"a b c　d"}}
+{"id":"dep_regex.find_iter.053_p_Letter_mixed","op":"dep.regex.find_iter","input":{"pattern":"\\p{Letter}+","haystack":"Ünïcode 世界 ٣٤ 😀 x_y-z"}}
+{"id":"dep_regex.find_iter.054_p_Uppercase_Letter_n","op":"dep.regex.find_iter","input":{"pattern":"\\p{Uppercase_Letter}","haystack":"Ünï"}}
+{"id":"dep_regex.find_iter.055_p_Han_cjk","op":"dep.regex.find_iter","input":{"pattern":"\\p{Han}+","haystack":"你好，世界！你好 世界"}}
+{"id":"dep_regex.find_iter.056_p_Han_mixed","op":"dep.regex.find_iter","input":{"pattern":"\\p{Han}+","haystack":"Ünïcode 世界 ٣٤ 😀 x_y-z"}}
+{"id":"dep_regex.find_iter.057_p_Hiragana_empty","op":"dep.regex.find_iter","input":{"pattern":"\\p{Hiragana}+","haystack":"ひらがなカタカナ"}}
+{"id":"dep_regex.find_iter.058_p_Katakana_empty","op":"dep.regex.find_iter","input":{"pattern":"\\p{Katakana}+","haystack":"ひらがなカタカナ"}}
+{"id":"dep_regex.find_iter.059_p_Hangul_abc","op":"dep.regex.find_iter","input":{"pattern":"\\p{Hangul}+","haystack":"한국어 abc"}}
+{"id":"dep_regex.find_iter.060_p_Latin_abc_n","op":"dep.regex.find_iter","input":{"pattern":"\\p{Latin}+","haystack":"abc Ünï 世界"}}
+{"id":"dep_regex.find_iter.061_p_Cyrillic_empty","op":"dep.regex.find_iter","input":{"pattern":"\\p{Cyrillic}+","haystack":"Привет мир"}}
+{"id":"dep_regex.find_iter.062_p_Greek_abc","op":"dep.regex.find_iter","input":{"pattern":"\\p{Greek}+","haystack":"αβγ abc"}}
+{"id":"dep_regex.find_iter.063_a_c_abcabd","op":"dep.regex.find_iter","input":{"pattern":"[a-c]+","haystack":"abcabd"}}
+{"id":"dep_regex.find_iter.064_a_c_abcxyzabc","op":"dep.regex.find_iter","input":{"pattern":"[^a-c]+","haystack":"abcxyzabc"}}
+{"id":"dep_regex.find_iter.065_a_a_b","op":"dep.regex.find_iter","input":{"pattern":"[]a]+","haystack":"a]]b"}}
+{"id":"dep_regex.find_iter.066_a_a_b","op":"dep.regex.find_iter","input":{"pattern":"[^]a]+","haystack":"a]]b"}}
+{"id":"dep_regex.find_iter.067_a_a_b","op":"dep.regex.find_iter","input":{"pattern":"[a-]+","haystack":"a-b-"}}
+{"id":"dep_regex.find_iter.068_a_a_b","op":"dep.regex.find_iter","input":{"pattern":"[-a]+","haystack":"a-b-"}}
+{"id":"dep_regex.find_iter.069_d_a1_2b","op":"dep.regex.find_iter","input":{"pattern":"[\\d_]+","haystack":"a1_2b"}}
+{"id":"dep_regex.find_iter.070_p_Han_a_a_b","op":"dep.regex.find_iter","input":{"pattern":"[\\p{Han}a]+","haystack":"a世界b"}}
+{"id":"dep_regex.find_iter.071_n_nl","op":"dep.regex.find_iter","input":{"pattern":"[^\\n]*","haystack":"line1\nline2\r\nline3\n\nend"}}
+{"id":"dep_regex.find_iter.072_s_S_nl","op":"dep.regex.find_iter","input":{"pattern":"[\\s\\S]+","haystack":"line1\nline2\r\nline3\n\nend"}}
+{"id":"dep_regex.find_iter.073_s_S_abc","op":"dep.regex.find_iter","input":{"pattern":"[^\\s\\S]","haystack":"abc"}}
+{"id":"dep_regex.find_iter.074_empty_cjk","op":"dep.regex.find_iter","input":{"pattern":"[世-界]+","haystack":"你好，世界！你好 世界"}}
+{"id":"dep_regex.find_iter.075_empty_emoji","op":"dep.regex.find_iter","input":{"pattern":"[😀]+","haystack":"a😀b😀😀c"}}
+{"id":"dep_regex.find_iter.076_empty_emoji","op":"dep.regex.find_iter","input":{"pattern":"[^😀]+","haystack":"a😀b😀😀c"}}
+{"id":"dep_regex.find_iter.077_W_d_mixed","op":"dep.regex.find_iter","input":{"pattern":"[\\W\\d]+","haystack":"Ünïcode 世界 ٣٤ 😀 x_y-z"}}
+{"id":"dep_regex.find_iter.078_a_aaa","op":"dep.regex.find_iter","input":{"pattern":"^a","haystack":"aaa"}}
+{"id":"dep_regex.find_iter.079_a_baa","op":"dep.regex.find_iter","input":{"pattern":"^a","haystack":"baa"}}
+{"id":"dep_regex.find_iter.080_a_aaa","op":"dep.regex.find_iter","input":{"pattern":"a$","haystack":"aaa"}}
+{"id":"dep_regex.find_iter.081_a_aab","op":"dep.regex.find_iter","input":{"pattern":"a$","haystack":"aab"}}
+{"id":"dep_regex.find_iter.082_m_a_a_ab_a","op":"dep.regex.find_iter","input":{"pattern":"(?m)^a","haystack":"a\nab\na"}}
+{"id":"dep_regex.find_iter.083_m_a_a_ab_a","op":"dep.regex.find_iter","input":{"pattern":"(?m)a$","haystack":"a\nab\na"}}
+{"id":"dep_regex.find_iter.084_Aa_aaa","op":"dep.regex.find_iter","input":{"pattern":"\\Aa","haystack":"aaa"}}
+{"id":"dep_regex.find_iter.085_a_z_aaa","op":"dep.regex.find_iter","input":{"pattern":"a\\z","haystack":"aaa"}}
+{"id":"dep_regex.find_iter.086_a_z_aa","op":"dep.regex.find_iter","input":{"pattern":"a\\z","haystack":"aa\n"}}
+{"id":"dep_regex.find_iter.087_m_a_b","op":"dep.regex.find_iter","input":{"pattern":"(?m)^$","haystack":"a\n\nb\n"}}
+{"id":"dep_regex.find_iter.088_empty_empty","op":"dep.regex.find_iter","input":{"pattern":"^$","haystack":""}}
+{"id":"dep_regex.find_iter.089_empty_a","op":"dep.regex.find_iter","input":{"pattern":"^$","haystack":"a"}}
+{"id":"dep_regex.find_iter.090_empty_a_b","op":"dep.regex.find_iter","input":{"pattern":"^","haystack":"a\nb"}}
+{"id":"dep_regex.find_iter.091_empty_a_b","op":"dep.regex.find_iter","input":{"pattern":"$","haystack":"a\nb\n"}}
+{"id":"dep_regex.find_iter.092_m_a_b","op":"dep.regex.find_iter","input":{"pattern":"(?m)^","haystack":"a\nb\n"}}
+{"id":"dep_regex.find_iter.093_m_a_b","op":"dep.regex.find_iter","input":{"pattern":"(?m)$","haystack":"a\nb\n"}}
+{"id":"dep_regex.find_iter.094_m_w_ab_cd_ef","op":"dep.regex.find_iter","input":{"pattern":"(?m)^\\w+$","haystack":"ab\ncd\n\nef"}}
+{"id":"dep_regex.find_iter.095_m_a_a_a","op":"dep.regex.find_iter","input":{"pattern":"(?-m)^a","haystack":"a\na"}}
+{"id":"dep_regex.find_iter.096_m_a_b_a_ab","op":"dep.regex.find_iter","input":{"pattern":"(?m:^a)b","haystack":"a\nab"}}
+{"id":"dep_regex.find_iter.097_sm_a_b","op":"dep.regex.find_iter","input":{"pattern":"(?sm)^.$","haystack":"a\n\nb"}}
+{"id":"dep_regex.find_iter.098_s_abc","op":"dep.regex.find_iter","input":{"pattern":"\\s*$","haystack":"abc  \n"}}
+{"id":"dep_regex.find_iter.099_s_abc","op":"dep.regex.find_iter","input":{"pattern":"\\s*$","haystack":"abc"}}
+{"id":"dep_regex.find_iter.100_s_abc","op":"dep.regex.find_iter","input":{"pattern":"^\\s*","haystack":"  abc"}}
+{"id":"dep_regex.find_iter.101_s_abc","op":"dep.regex.find_iter","input":{"pattern":"^\\s*","haystack":"abc"}}
+{"id":"dep_regex.find_iter.102_a_baaac","op":"dep.regex.find_iter","input":{"pattern":"a*","haystack":"baaac"}}
+{"id":"dep_regex.find_iter.103_a_empty","op":"dep.regex.find_iter","input":{"pattern":"a*","haystack":"世界"}}
+{"id":"dep_regex.find_iter.104_a_a","op":"dep.regex.find_iter","input":{"pattern":"a*","haystack":"😀a😀"}}
+{"id":"dep_regex.find_iter.105_a_empty","op":"dep.regex.find_iter","input":{"pattern":"a*","haystack":""}}
+{"id":"dep_regex.find_iter.106_a_baaac","op":"dep.regex.find_iter","input":{"pattern":"a+","haystack":"baaac"}}
+{"id":"dep_regex.find_iter.107_a_baaac","op":"dep.regex.find_iter","input":{"pattern":"a?","haystack":"baaac"}}
+{"id":"dep_regex.find_iter.108_a_2_aaaaa","op":"dep.regex.find_iter","input":{"pattern":"a{2}","haystack":"aaaaa"}}
+{"id":"dep_regex.find_iter.109_a_2_a_aa_aaaaa","op":"dep.regex.find_iter","input":{"pattern":"a{2,}","haystack":"a aa aaaaa"}}
+{"id":"dep_regex.find_iter.110_a_2_3_aaaaaaa","op":"dep.regex.find_iter","input":{"pattern":"a{2,3}","haystack":"aaaaaaa"}}
+{"id":"dep_regex.find_iter.111_a_0_aa","op":"dep.regex.find_iter","input":{"pattern":"a{0}","haystack":"aa"}}
+{"id":"dep_regex.find_iter.112_a_0_0_b_aab","op":"dep.regex.find_iter","input":{"pattern":"a{0,0}b","haystack":"aab"}}
+{"id":"dep_regex.find_iter.113_a_1_aa","op":"dep.regex.find_iter","input":{"pattern":"a{1}","haystack":"aa"}}
+{"id":"dep_regex.find_iter.114_a_baaac","op":"dep.regex.find_iter","input":{"pattern":"a*?","haystack":"baaac"}}
+{"id":"dep_regex.find_iter.115_a_baaac","op":"dep.regex.find_iter","input":{"pattern":"a+?","haystack":"baaac"}}
+{"id":"dep_regex.find_iter.116_a_baaac","op":"dep.regex.find_iter","input":{"pattern":"a??","haystack":"baaac"}}
+{"id":"dep_regex.find_iter.117_a_2_3_aaaaaaa","op":"dep.regex.find_iter","input":{"pattern":"a{2,3}?","haystack":"aaaaaaa"}}
+{"id":"dep_regex.find_iter.118_a_2_aaaaaaa","op":"dep.regex.find_iter","input":{"pattern":"a{2,}?","haystack":"aaaaaaa"}}
+{"id":"dep_regex.find_iter.119_ab_ababab_ab","op":"dep.regex.find_iter","input":{"pattern":"(?:ab)+","haystack":"ababab ab"}}
+{"id":"dep_regex.find_iter.120_ab_c_ababc","op":"dep.regex.find_iter","input":{"pattern":"(?:ab)*?c","haystack":"ababc"}}
+{"id":"dep_regex.find_iter.121_a_b_c_abac","op":"dep.regex.find_iter","input":{"pattern":"(?:a|b)*?c","haystack":"abac"}}
+{"id":"dep_regex.find_iter.122_empty_ab","op":"dep.regex.find_iter","input":{"pattern":"(?:)","haystack":"ab"}}
+{"id":"dep_regex.find_iter.123_empty_empty","op":"dep.regex.find_iter","input":{"pattern":"(?:)","haystack":"世"}}
+{"id":"dep_regex.find_iter.124_s_a_b","op":"dep.regex.find_iter","input":{"pattern":"\\s*","haystack":"a  b"}}
+{"id":"dep_regex.find_iter.125_s_empty","op":"dep.regex.find_iter","input":{"pattern":"\\s*","haystack":"世 界"}}
+{"id":"dep_regex.find_iter.126_s_empty","op":"dep.regex.find_iter","input":{"pattern":"\\s*","haystack":"😀 😀"}}
+{"id":"dep_regex.find_iter.127_x_empty","op":"dep.regex.find_iter","input":{"pattern":"x*","haystack":"世界😀"}}
+{"id":"dep_regex.find_iter.128_a_ba","op":"dep.regex.find_iter","input":{"pattern":"(?:a|)","haystack":"ba"}}
+{"id":"dep_regex.find_iter.129_a_aab","op":"dep.regex.find_iter","input":{"pattern":"|a","haystack":"aab"}}
+{"id":"dep_regex.find_iter.130_a_aab","op":"dep.regex.find_iter","input":{"pattern":"a|","haystack":"aab"}}
+{"id":"dep_regex.find_iter.131_m_s_a_b_c","op":"dep.regex.find_iter","input":{"pattern":"(?m)^\\s*","haystack":"a\n  b\n\nc"}}
+{"id":"dep_regex.find_iter.132_m_n_a_b","op":"dep.regex.find_iter","input":{"pattern":"(?m)$\\n","haystack":"a\nb\n"}}
+{"id":"dep_regex.find_iter.133_p_Han_a_b","op":"dep.regex.find_iter","input":{"pattern":"\\p{Han}*","haystack":"a世界b"}}
+{"id":"dep_regex.find_iter.134_a_z_ab1cd","op":"dep.regex.find_iter","input":{"pattern":"[a-z]*","haystack":"ab1cd"}}
+{"id":"dep_regex.find_iter.135_a_aba","op":"dep.regex.find_iter","input":{"pattern":"[^a]*","haystack":"aba"}}
+{"id":"dep_regex.find_iter.136_a_ab_abc_abc","op":"dep.regex.find_iter","input":{"pattern":"a|ab|abc","haystack":"abc"}}
+{"id":"dep_regex.find_iter.137_abc_ab_a_abc","op":"dep.regex.find_iter","input":{"pattern":"abc|ab|a","haystack":"abc"}}
+{"id":"dep_regex.find_iter.138_a_ab_c_bcd_abcd","op":"dep.regex.find_iter","input":{"pattern":"(?:a|ab)(?:c|bcd)","haystack":"abcd"}}
+{"id":"dep_regex.find_iter.139_a_b_ab_abab","op":"dep.regex.find_iter","input":{"pattern":"a|b|ab","haystack":"abab"}}
+{"id":"dep_regex.find_iter.140_a_aaa","op":"dep.regex.find_iter","input":{"pattern":"(?:|a)+","haystack":"aaa"}}
+{"id":"dep_regex.find_iter.141_a_aaa","op":"dep.regex.find_iter","input":{"pattern":"(?:a|)+","haystack":"aaa"}}
+{"id":"dep_regex.find_iter.142_foo_foobar_bar_foo_bar_baz_","op":"dep.regex.find_iter","input":{"pattern":"foo|foobar|bar","haystack":"foo bar  baz 123 foo_bar"}}
+{"id":"dep_regex.find_iter.143_empty_empty","op":"dep.regex.find_iter","input":{"pattern":"你好|你好世界","haystack":"你好，世界！你好 世界"}}
+{"id":"dep_regex.find_iter.144_a_b_abab","op":"dep.regex.find_iter","input":{"pattern":"(a)(b)","haystack":"abab"}}
+{"id":"dep_regex.find_iter.145_a_b_ab","op":"dep.regex.find_iter","input":{"pattern":"(?:a)(b)","haystack":"ab"}}
+{"id":"dep_regex.find_iter.146_P_x_a_y_b_ab","op":"dep.regex.find_iter","input":{"pattern":"(?P<x>a)(?<y>b)","haystack":"ab"}}
+{"id":"dep_regex.find_iter.147_a_ab_c_bcd_d_abcd","op":"dep.regex.find_iter","input":{"pattern":"(a|ab)(c|bcd)(d*)","haystack":"abcd"}}
+{"id":"dep_regex.find_iter.148_a_b_abab","op":"dep.regex.find_iter","input":{"pattern":"((a)|b)+","haystack":"abab"}}
+{"id":"dep_regex.find_iter.149_a_aab","op":"dep.regex.find_iter","input":{"pattern":"(a*)*","haystack":"aab"}}
+{"id":"dep_regex.find_iter.150_a_aab","op":"dep.regex.find_iter","input":{"pattern":"(a*)+","haystack":"aab"}}
+{"id":"dep_regex.find_iter.151_a_b_abab_c","op":"dep.regex.find_iter","input":{"pattern":"(a|b)*","haystack":"abab c"}}
+{"id":"dep_regex.find_iter.152_s_s_a","op":"dep.regex.find_iter","input":{"pattern":"(?s)(?-s).","haystack":"a\n"}}
+{"id":"dep_regex.find_iter.153_m_m_a_a_a","op":"dep.regex.find_iter","input":{"pattern":"(?m)(?-m)^a","haystack":"a\na"}}
+{"id":"dep_regex.find_iter.154_sm_a","op":"dep.regex.find_iter","input":{"pattern":"(?sm).","haystack":"a\n"}}
+{"id":"dep_regex.find_iter.155_s_a_b_a_b","op":"dep.regex.find_iter","input":{"pattern":"(?s:a.)b.","haystack":"a\nb\n"}}
+{"id":"dep_regex.find_iter.156_a_s_b_a_b","op":"dep.regex.find_iter","input":{"pattern":"a(?s).|b.","haystack":"a\nb\n"}}
+{"id":"dep_regex.find_iter.157_s_note_s_hello_note_x","op":"dep.regex.find_iter","input":{"pattern":"\\s*\\[note[：:][^\\]]*\\]\\s*$","haystack":"hello [note: x]  "}}
+{"id":"dep_regex.find_iter.158_s_note_s_note","op":"dep.regex.find_iter","input":{"pattern":"\\s*\\[note[：:][^\\]]*\\]\\s*$","haystack":"晚安[note：海边]\n"}}
+{"id":"dep_regex.find_iter.159_s_note_s_note_x_mid","op":"dep.regex.find_iter","input":{"pattern":"\\s*\\[note[：:][^\\]]*\\]\\s*$","haystack":"[note:x] mid"}}
+{"id":"dep_regex.find_iter.160_empty_a_x_b_y_c","op":"dep.regex.find_iter","input":{"pattern":"\\[[^\\]]*\\]","haystack":"a[x]b[y]c"}}
+{"id":"dep_regex.find_iter.161_empty_empty","op":"dep.regex.find_iter","input":{"pattern":"\\[[^\\]]*\\]","haystack":"[你的照片：海边自拍]"}}
+{"id":"dep_regex.find_iter.162_3_6_1_2_s_empty","op":"dep.regex.find_iter","input":{"pattern":"^嗯(?:\\.{3,6}|…{1,2})\\s*","haystack":"嗯...好的"}}
+{"id":"dep_regex.find_iter.163_3_6_1_2_s_empty","op":"dep.regex.find_iter","input":{"pattern":"^嗯(?:\\.{3,6}|…{1,2})\\s*","haystack":"嗯……好"}}
+{"id":"dep_regex.find_iter.164_3_6_1_2_s_empty","op":"dep.regex.find_iter","input":{"pattern":"^嗯(?:\\.{3,6}|…{1,2})\\s*","haystack":"好嗯..."}}
+{"id":"dep_regex.find_iter.165_s_think_think_s_think_a_b_th","op":"dep.regex.find_iter","input":{"pattern":"(?s)<think>.*?</think>\\s*","haystack":"<think>a\nb</think> \nhi <think>c</think>x"}}
+{"id":"dep_regex.find_iter.166_3_6_s_1_2_s_empty","op":"dep.regex.find_iter","input":{"pattern":"^(?:[(（][^)）]*[)）]|\\.{3,6}\\s*|…{1,2}\\s*)","haystack":"(笑)你好"}}
+{"id":"dep_regex.find_iter.167_3_6_s_1_2_s_empty","op":"dep.regex.find_iter","input":{"pattern":"^(?:[(（][^)）]*[)）]|\\.{3,6}\\s*|…{1,2}\\s*)","haystack":"…… 你好"}}
+{"id":"dep_regex.find_iter.168_3_6_s_1_2_s_empty","op":"dep.regex.find_iter","input":{"pattern":"^(?:[(（][^)）]*[)）]|\\.{3,6}\\s*|…{1,2}\\s*)","haystack":"你好"}}
+{"id":"dep_regex.find_iter.169_a_1000_aaaaaaaaaaaa","op":"dep.regex.find_iter","input":{"pattern":"a{1000}","haystack":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}
+{"id":"dep_regex.find_iter.170_a_1000_aaaaaaaaaaaa","op":"dep.regex.find_iter","input":{"pattern":"a{1000}","haystack":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}
+{"id":"dep_regex.find_iter.171_ab_1_1000_ababababab","op":"dep.regex.find_iter","input":{"pattern":"(?:ab){1,1000}","haystack":"ababababab"}}
+{"id":"dep_regex.find.000_a","op":"dep.regex.find","input":{"pattern":"a*","haystack":"baaac"}}
+{"id":"dep_regex.find.001_b","op":"dep.regex.find","input":{"pattern":"b+","haystack":"abbbc"}}
+{"id":"dep_regex.find.002_x","op":"dep.regex.find","input":{"pattern":"x","haystack":"abc"}}
+{"id":"dep_regex.find.003_m_b","op":"dep.regex.find","input":{"pattern":"(?m)^b","haystack":"a\nb"}}
+{"id":"dep_regex.find.004_empty","op":"dep.regex.find","input":{"pattern":"$","haystack":"世界"}}
+{"id":"dep_regex.find.005_p_Han","op":"dep.regex.find","input":{"pattern":"\\p{Han}+","haystack":"ab世界"}}
+{"id":"dep_regex.find.006_empty","op":"dep.regex.find","input":{"pattern":"","haystack":""}}
+{"id":"dep_regex.find.007_empty","op":"dep.regex.find","input":{"pattern":"😀","haystack":"a😀"}}
+{"id":"dep_regex.find_iter.172_refused_word_boundary","op":"dep.regex.find_iter","input":{"pattern":"\\bfoo\\b","haystack":"a foo b"},"cpp":"refused"}
+{"id":"dep_regex.find_iter.173_refused_case_insensitive_flag","op":"dep.regex.find_iter","input":{"pattern":"(?i)FOO","haystack":"Foo"},"cpp":"refused"}
+{"id":"dep_regex.find_iter.174_refused_hex_escape","op":"dep.regex.find_iter","input":{"pattern":"\\x41","haystack":"A"},"cpp":"refused"}
+{"id":"dep_regex.find_iter.175_refused_ASCII_class","op":"dep.regex.find_iter","input":{"pattern":"[[:alpha:]]+","haystack":"ab1"},"cpp":"refused"}
+{"id":"dep_regex.find_iter.176_refused_set_operation","op":"dep.regex.find_iter","input":{"pattern":"[a-c&&b]","haystack":"abc"},"cpp":"refused"}
+{"id":"dep_regex.find_iter.177_refused_count_above_1000","op":"dep.regex.find_iter","input":{"pattern":"a{1001}","haystack":"a"},"cpp":"refused"}
+{"id":"dep_regex.find_iter.178_refused_bare_p_class","op":"dep.regex.find_iter","input":{"pattern":"\\pL","haystack":"a"},"cpp":"refused"}
+{"id":"dep_regex.find_iter.179_syntax_empty","op":"dep.regex.find_iter","input":{"pattern":"(","haystack":"abc"}}
+{"id":"dep_regex.find_iter.180_syntax_a","op":"dep.regex.find_iter","input":{"pattern":"a)","haystack":"abc"}}
+{"id":"dep_regex.find_iter.181_syntax_a","op":"dep.regex.find_iter","input":{"pattern":"[a","haystack":"abc"}}
+{"id":"dep_regex.find_iter.182_syntax_a","op":"dep.regex.find_iter","input":{"pattern":"*a","haystack":"abc"}}
+{"id":"dep_regex.find_iter.183_syntax_a_2_1","op":"dep.regex.find_iter","input":{"pattern":"a{2,1}","haystack":"abc"}}
+{"id":"dep_regex.find_iter.184_syntax_z_a","op":"dep.regex.find_iter","input":{"pattern":"[z-a]","haystack":"abc"}}
+{"id":"dep_regex.find_iter.185_syntax_P_n_a_P_n_b","op":"dep.regex.find_iter","input":{"pattern":"(?P<n>a)(?P<n>b)","haystack":"abc"}}
+{"id":"dep_regex.find_iter.186_syntax_P_1_a","op":"dep.regex.find_iter","input":{"pattern":"(?P<1>a)","haystack":"abc"}}
+{"id":"dep_regex.find_iter.187_syntax_empty","op":"dep.regex.find_iter","input":{"pattern":"\\","haystack":"abc"}}
+{"id":"dep_regex.find_iter.188_syntax_a","op":"dep.regex.find_iter","input":{"pattern":"a**","haystack":"abc"}}
+{"id":"dep_regex.find_iter.189_syntax_n","op":"dep.regex.find_iter","input":{"pattern":"(?<n","haystack":"abc"}}
+{"id":"dep_regex.find_iter.190_syntax_a","op":"dep.regex.find_iter","input":{"pattern":"a{","haystack":"abc"}}
+{"id":"dep_regex.find_iter.191_syntax_a_d","op":"dep.regex.find_iter","input":{"pattern":"[a-\\d]","haystack":"abc"}}
+{"id":"dep_regex.replace.000_a_X","op":"dep.regex.replace","input":{"pattern":"a","haystack":"banana","replacement":"X"}}
+{"id":"dep_regex.replace_all.000_a_X","op":"dep.regex.replace_all","input":{"pattern":"a","haystack":"banana","replacement":"X"}}
+{"id":"dep_regex.replace.001_a_empty","op":"dep.regex.replace","input":{"pattern":"a","haystack":"banana","replacement":""}}
+{"id":"dep_regex.replace_all.001_a_empty","op":"dep.regex.replace_all","input":{"pattern":"a","haystack":"banana","replacement":""}}
+{"id":"dep_regex.replace.002_an_0","op":"dep.regex.replace","input":{"pattern":"an","haystack":"banana","replacement":"<$0>"}}
+{"id":"dep_regex.replace_all.002_an_0","op":"dep.regex.replace_all","input":{"pattern":"an","haystack":"banana","replacement":"<$0>"}}
+{"id":"dep_regex.replace.003_a_n_2_1","op":"dep.regex.replace","input":{"pattern":"(a)(n)","haystack":"banana","replacement":"$2$1"}}
+{"id":"dep_regex.replace_all.003_a_n_2_1","op":"dep.regex.replace_all","input":{"pattern":"(a)(n)","haystack":"banana","replacement":"$2$1"}}
+{"id":"dep_regex.replace.004_P_first_a_P_second_n_second_first","op":"dep.regex.replace","input":{"pattern":"(?P<first>a)(?P<second>n)","haystack":"banana","replacement":"${second}${first}"}}
+{"id":"dep_regex.replace_all.004_P_first_a_P_second_n_second_first","op":"dep.regex.replace_all","input":{"pattern":"(?P<first>a)(?P<second>n)","haystack":"banana","replacement":"${second}${first}"}}
+{"id":"dep_regex.replace.005_P_first_a_P_second_n_second_first","op":"dep.regex.replace","input":{"pattern":"(?P<first>a)(?P<second>n)","haystack":"banana","replacement":"$second-$first"}}
+{"id":"dep_regex.replace_all.005_P_first_a_P_second_n_second_first","op":"dep.regex.replace_all","input":{"pattern":"(?P<first>a)(?P<second>n)","haystack":"banana","replacement":"$second-$first"}}
+{"id":"dep_regex.replace.006_w_w_w","op":"dep.regex.replace","input":{"pattern":"(?<w>\\w+)","haystack":"ab cd","replacement":"[$w]"}}
+{"id":"dep_regex.replace_all.006_w_w_w","op":"dep.regex.replace_all","input":{"pattern":"(?<w>\\w+)","haystack":"ab cd","replacement":"[$w]"}}
+{"id":"dep_regex.replace.007_a_b_1_2","op":"dep.regex.replace","input":{"pattern":"(a)|(b)","haystack":"abc","replacement":"[$1|$2]"}}
+{"id":"dep_regex.replace_all.007_a_b_1_2","op":"dep.regex.replace_all","input":{"pattern":"(a)|(b)","haystack":"abc","replacement":"[$1|$2]"}}
+{"id":"dep_regex.replace.008_a_b_1","op":"dep.regex.replace","input":{"pattern":"(a)|b","haystack":"abc","replacement":"<$1>"}}
+{"id":"dep_regex.replace_all.008_a_b_1","op":"dep.regex.replace_all","input":{"pattern":"(a)|b","haystack":"abc","replacement":"<$1>"}}
+{"id":"dep_regex.replace.009_s_x_s_empty","op":"dep.regex.replace","input":{"pattern":"\\s*\\[x\\]\\s*$","haystack":"hi [x] ","replacement":""}}
+{"id":"dep_regex.replace_all.009_s_x_s_empty","op":"dep.regex.replace_all","input":{"pattern":"\\s*\\[x\\]\\s*$","haystack":"hi [x] ","replacement":""}}
+{"id":"dep_regex.replace.010_empty_empty","op":"dep.regex.replace","input":{"pattern":"\\[[^\\]]*\\]","haystack":"你好[a]世界[b]","replacement":""}}
+{"id":"dep_regex.replace_all.010_empty_empty","op":"dep.regex.replace_all","input":{"pattern":"\\[[^\\]]*\\]","haystack":"你好[a]世界[b]","replacement":""}}
+{"id":"dep_regex.replace.011_empty_empty","op":"dep.regex.replace","input":{"pattern":"\\[[^\\]]*\\]","haystack":"你好[a]世界[b]","replacement":"·"}}
+{"id":"dep_regex.replace_all.011_empty_empty","op":"dep.regex.replace_all","input":{"pattern":"\\[[^\\]]*\\]","haystack":"你好[a]世界[b]","replacement":"·"}}
+{"id":"dep_regex.replace.012_foo_empty","op":"dep.regex.replace","input":{"pattern":"foo","haystack":"foo bar  baz 123 foo_bar","replacement":"😀"}}
+{"id":"dep_regex.replace_all.012_foo_empty","op":"dep.regex.replace_all","input":{"pattern":"foo","haystack":"foo bar  baz 123 foo_bar","replacement":"😀"}}
+{"id":"dep_regex.replace.013_empty_hi","op":"dep.regex.replace","input":{"pattern":"你好","haystack":"你好，世界！你好 世界","replacement":"hi"}}
+{"id":"dep_regex.replace_all.013_empty_hi","op":"dep.regex.replace_all","input":{"pattern":"你好","haystack":"你好，世界！你好 世界","replacement":"hi"}}
+{"id":"dep_regex.replace.014_empty_empty","op":"dep.regex.replace","input":{"pattern":"😀","haystack":"a😀b😀😀c","replacement":"é"}}
+{"id":"dep_regex.replace_all.014_empty_empty","op":"dep.regex.replace_all","input":{"pattern":"😀","haystack":"a😀b😀😀c","replacement":"é"}}
+{"id":"dep_regex.replace.015_a_empty","op":"dep.regex.replace","input":{"pattern":"a*","haystack":"baaac","replacement":"-"}}
+{"id":"dep_regex.replace_all.015_a_empty","op":"dep.regex.replace_all","input":{"pattern":"a*","haystack":"baaac","replacement":"-"}}
+{"id":"dep_regex.replace.016_a_empty","op":"dep.regex.replace","input":{"pattern":"a*","haystack":"世界","replacement":"-"}}
+{"id":"dep_regex.replace_all.016_a_empty","op":"dep.regex.replace_all","input":{"pattern":"a*","haystack":"世界","replacement":"-"}}
+{"id":"dep_regex.replace.017_a_empty","op":"dep.regex.replace","input":{"pattern":"a*?","haystack":"ab","replacement":"-"}}
+{"id":"dep_regex.replace_all.017_a_empty","op":"dep.regex.replace_all","input":{"pattern":"a*?","haystack":"ab","replacement":"-"}}
+{"id":"dep_regex.replace.018_m_empty","op":"dep.regex.replace","input":{"pattern":"(?m)^","haystack":"a\nb\n","replacement":"> "}}
+{"id":"dep_regex.replace_all.018_m_empty","op":"dep.regex.replace_all","input":{"pattern":"(?m)^","haystack":"a\nb\n","replacement":"> "}}
+{"id":"dep_regex.replace.019_empty_empty","op":"dep.regex.replace","input":{"pattern":"$","haystack":"a\nb\n","replacement":"!"}}
+{"id":"dep_regex.replace_all.019_empty_empty","op":"dep.regex.replace_all","input":{"pattern":"$","haystack":"a\nb\n","replacement":"!"}}
+{"id":"dep_regex.replace.020_m_empty","op":"dep.regex.replace","input":{"pattern":"(?m)$","haystack":"a\nb\n","replacement":"!"}}
+{"id":"dep_regex.replace_all.020_m_empty","op":"dep.regex.replace_all","input":{"pattern":"(?m)$","haystack":"a\nb\n","replacement":"!"}}
+{"id":"dep_regex.replace.021_s_empty","op":"dep.regex.replace","input":{"pattern":"\\s*","haystack":"a b","replacement":"_"}}
+{"id":"dep_regex.replace_all.021_s_empty","op":"dep.regex.replace_all","input":{"pattern":"\\s*","haystack":"a b","replacement":"_"}}
+{"id":"dep_regex.replace.022_empty_empty","op":"dep.regex.replace","input":{"pattern":"","haystack":"ab","replacement":"-"}}
+{"id":"dep_regex.replace_all.022_empty_empty","op":"dep.regex.replace_all","input":{"pattern":"","haystack":"ab","replacement":"-"}}
+{"id":"dep_regex.replace.023_empty_x","op":"dep.regex.replace","input":{"pattern":"","haystack":"","replacement":"x"}}
+{"id":"dep_regex.replace_all.023_empty_x","op":"dep.regex.replace_all","input":{"pattern":"","haystack":"","replacement":"x"}}
+{"id":"dep_regex.replace.024_x_Y","op":"dep.regex.replace","input":{"pattern":"x","haystack":"abc","replacement":"Y"}}
+{"id":"dep_regex.replace_all.024_x_Y","op":"dep.regex.replace_all","input":{"pattern":"x","haystack":"abc","replacement":"Y"}}
+{"id":"dep_regex.replace.025_x_Y","op":"dep.regex.replace","input":{"pattern":"x*","haystack":"","replacement":"Y"}}
+{"id":"dep_regex.replace_all.025_x_Y","op":"dep.regex.replace_all","input":{"pattern":"x*","haystack":"","replacement":"Y"}}
+{"id":"dep_regex.replace.026_s_empty","op":"dep.regex.replace","input":{"pattern":"(?s).","haystack":"a\nb","replacement":"."}}
+{"id":"dep_regex.replace_all.026_s_empty","op":"dep.regex.replace_all","input":{"pattern":"(?s).","haystack":"a\nb","replacement":"."}}
+{"id":"dep_regex.replace.027_empty_empty","op":"dep.regex.replace","input":{"pattern":".","haystack":"a\nb","replacement":"."}}
+{"id":"dep_regex.replace_all.027_empty_empty","op":"dep.regex.replace_all","input":{"pattern":".","haystack":"a\nb","replacement":"."}}
+{"id":"dep_regex.replace.028_p_Han_0","op":"dep.regex.replace","input":{"pattern":"\\p{Han}+","haystack":"ab世界cd","replacement":"[$0]"}}
+{"id":"dep_regex.replace_all.028_p_Han_0","op":"dep.regex.replace_all","input":{"pattern":"\\p{Han}+","haystack":"ab世界cd","replacement":"[$0]"}}
+{"id":"dep_regex.replace.029_a_c_0","op":"dep.regex.replace","input":{"pattern":"[^a-c]+","haystack":"abxyzabc","replacement":"<$0>"}}
+{"id":"dep_regex.replace_all.029_a_c_0","op":"dep.regex.replace_all","input":{"pattern":"[^a-c]+","haystack":"abxyzabc","replacement":"<$0>"}}
+{"id":"dep_regex.replace.030_a_b_1_2","op":"dep.regex.replace","input":{"pattern":"(a)(b)?","haystack":"ab a","replacement":"[$1,$2]"}}
+{"id":"dep_regex.replace_all.030_a_b_1_2","op":"dep.regex.replace_all","input":{"pattern":"(a)(b)?","haystack":"ab a","replacement":"[$1,$2]"}}
+{"id":"dep_regex.replace.031_a_b_1_2_3_4","op":"dep.regex.replace","input":{"pattern":"((a)(b))","haystack":"ab","replacement":"$1|$2|$3|$4"}}
+{"id":"dep_regex.replace_all.031_a_b_1_2_3_4","op":"dep.regex.replace_all","input":{"pattern":"((a)(b))","haystack":"ab","replacement":"$1|$2|$3|$4"}}
+{"id":"dep_regex.replace.032_a_1","op":"dep.regex.replace","input":{"pattern":"(a*)*","haystack":"aab","replacement":"[$1]"}}
+{"id":"dep_regex.replace_all.032_a_1","op":"dep.regex.replace_all","input":{"pattern":"(a*)*","haystack":"aab","replacement":"[$1]"}}
+{"id":"dep_regex.replace.033_a_1","op":"dep.regex.replace","input":{"pattern":"(a*)+","haystack":"b","replacement":"[$1]"}}
+{"id":"dep_regex.replace_all.033_a_1","op":"dep.regex.replace_all","input":{"pattern":"(a*)+","haystack":"b","replacement":"[$1]"}}
+{"id":"dep_regex.replace.034_a_b_1","op":"dep.regex.replace","input":{"pattern":"(?:(a)|b)*","haystack":"ab","replacement":"[$1]"}}
+{"id":"dep_regex.replace_all.034_a_b_1","op":"dep.regex.replace_all","input":{"pattern":"(?:(a)|b)*","haystack":"ab","replacement":"[$1]"}}
+{"id":"dep_regex.replace_all.035_exp_a_P_name_b_c_0","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"$0"}}
+{"id":"dep_regex.replace_all.036_exp_a_P_name_b_c_1","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"$1"}}
+{"id":"dep_regex.replace_all.037_exp_a_P_name_b_c_1","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"${1}"}}
+{"id":"dep_regex.replace_all.038_exp_a_P_name_b_c_name","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"$name"}}
+{"id":"dep_regex.replace_all.039_exp_a_P_name_b_c_name","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"${name}"}}
+{"id":"dep_regex.replace_all.040_exp_a_P_name_b_c_empty","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"$$"}}
+{"id":"dep_regex.replace_all.041_exp_a_P_name_b_c_1","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"$$1"}}
+{"id":"dep_regex.replace_all.042_exp_a_P_name_b_c_1","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"$$$1"}}
+{"id":"dep_regex.replace_all.043_exp_a_P_name_b_c_9","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"$9"}}
+{"id":"dep_regex.replace_all.044_exp_a_P_name_b_c_9","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"${9}"}}
+{"id":"dep_regex.replace_all.045_exp_a_P_name_b_c_1a","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"$1a"}}
+{"id":"dep_regex.replace_all.046_exp_a_P_name_b_c_1_a","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"${1}a"}}
+{"id":"dep_regex.replace_all.047_exp_a_P_name_b_c_name_x","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"$name_x"}}
+{"id":"dep_regex.replace_all.048_exp_a_P_name_b_c_name_x","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"${name}_x"}}
+{"id":"dep_regex.replace_all.049_exp_a_P_name_b_c_empty","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"$"}}
+{"id":"dep_regex.replace_all.050_exp_a_P_name_b_c_a","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"a$"}}
+{"id":"dep_regex.replace_all.051_exp_a_P_name_b_c_empty","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"$-"}}
+{"id":"dep_regex.replace_all.052_exp_a_P_name_b_c_1","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"$ 1"}}
+{"id":"dep_regex.replace_all.053_exp_a_P_name_b_c_empty","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"${"}}
+{"id":"dep_regex.replace_all.054_exp_a_P_name_b_c_1","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"${1"}}
+{"id":"dep_regex.replace_all.055_exp_a_P_name_b_c_empty","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"${}"}}
+{"id":"dep_regex.replace_all.056_exp_a_P_name_b_c_1","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"${+1}"}}
+{"id":"dep_regex.replace_all.057_exp_a_P_name_b_c_01","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"${01}"}}
+{"id":"dep_regex.replace_all.058_exp_a_P_name_b_c_01","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"$01"}}
+{"id":"dep_regex.replace_all.059_exp_a_P_name_b_c_00","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"$00"}}
+{"id":"dep_regex.replace_all.060_exp_a_P_name_b_c_000001","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"$000001"}}
+{"id":"dep_regex.replace_all.061_exp_a_P_name_b_c_99999999999999999999","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"$99999999999999999999"}}
+{"id":"dep_regex.replace_all.062_exp_a_P_name_b_c_99999999999999999999","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"${99999999999999999999}"}}
+{"id":"dep_regex.replace_all.063_exp_a_P_name_b_c_1","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"${-1}"}}
+{"id":"dep_regex.replace_all.064_exp_a_P_name_b_c_1","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"${ 1}"}}
+{"id":"dep_regex.replace_all.065_exp_a_P_name_b_c_1","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"${1 }"}}
+{"id":"dep_regex.replace_all.066_exp_a_P_name_b_c_empty","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"${名字}"}}
+{"id":"dep_regex.replace_all.067_exp_a_P_name_b_c_empty","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"$名"}}
+{"id":"dep_regex.replace_all.068_exp_a_P_name_b_c_empty","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"$_"}}
+{"id":"dep_regex.replace_all.069_exp_a_P_name_b_c_1","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"$_1"}}
+{"id":"dep_regex.replace_all.070_exp_a_P_name_b_c_a_b","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"${a-b}"}}
+{"id":"dep_regex.replace_all.071_exp_a_P_name_b_c_a_b","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"${a.b}"}}
+{"id":"dep_regex.replace_all.072_exp_a_P_name_b_c_1_2","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"$1$2"}}
+{"id":"dep_regex.replace_all.073_exp_a_P_name_b_c_2_1","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"$2$1"}}
+{"id":"dep_regex.replace_all.074_exp_a_P_name_b_c_1_2","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"$1-$2"}}
+{"id":"dep_regex.replace_all.075_exp_a_P_name_b_c_1_2","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"${1}${2}"}}
+{"id":"dep_regex.replace_all.076_exp_a_P_name_b_c_0","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"<$0>"}}
+{"id":"dep_regex.replace_all.077_exp_a_P_name_b_c_0","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"é$0世"}}
+{"id":"dep_regex.replace_all.078_exp_a_P_name_b_c_1","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"😀$1😀"}}
+{"id":"dep_regex.replace_all.079_exp_a_P_name_b_c_name","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"$$name"}}
+{"id":"dep_regex.replace_all.080_exp_a_P_name_b_c_n","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"$n"}}
+{"id":"dep_regex.replace_all.081_exp_a_P_name_b_c_nam","op":"dep.regex.replace_all","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac","replacement":"$nam"}}
+{"id":"dep_regex.replace_all.082_exp_P_name_w_P_n_0","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"$0"}}
+{"id":"dep_regex.replace_all.083_exp_P_name_w_P_n_1","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"$1"}}
+{"id":"dep_regex.replace_all.084_exp_P_name_w_P_n_1","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"${1}"}}
+{"id":"dep_regex.replace_all.085_exp_P_name_w_P_n_name","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"$name"}}
+{"id":"dep_regex.replace_all.086_exp_P_name_w_P_n_name","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"${name}"}}
+{"id":"dep_regex.replace_all.087_exp_P_name_w_P_n_empty","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"$$"}}
+{"id":"dep_regex.replace_all.088_exp_P_name_w_P_n_1","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"$$1"}}
+{"id":"dep_regex.replace_all.089_exp_P_name_w_P_n_1","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"$$$1"}}
+{"id":"dep_regex.replace_all.090_exp_P_name_w_P_n_9","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"$9"}}
+{"id":"dep_regex.replace_all.091_exp_P_name_w_P_n_9","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"${9}"}}
+{"id":"dep_regex.replace_all.092_exp_P_name_w_P_n_1a","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"$1a"}}
+{"id":"dep_regex.replace_all.093_exp_P_name_w_P_n_1_a","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"${1}a"}}
+{"id":"dep_regex.replace_all.094_exp_P_name_w_P_n_name_x","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"$name_x"}}
+{"id":"dep_regex.replace_all.095_exp_P_name_w_P_n_name_x","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"${name}_x"}}
+{"id":"dep_regex.replace_all.096_exp_P_name_w_P_n_empty","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"$"}}
+{"id":"dep_regex.replace_all.097_exp_P_name_w_P_n_a","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"a$"}}
+{"id":"dep_regex.replace_all.098_exp_P_name_w_P_n_empty","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"$-"}}
+{"id":"dep_regex.replace_all.099_exp_P_name_w_P_n_1","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"$ 1"}}
+{"id":"dep_regex.replace_all.100_exp_P_name_w_P_n_empty","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"${"}}
+{"id":"dep_regex.replace_all.101_exp_P_name_w_P_n_1","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"${1"}}
+{"id":"dep_regex.replace_all.102_exp_P_name_w_P_n_empty","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"${}"}}
+{"id":"dep_regex.replace_all.103_exp_P_name_w_P_n_1","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"${+1}"}}
+{"id":"dep_regex.replace_all.104_exp_P_name_w_P_n_01","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"${01}"}}
+{"id":"dep_regex.replace_all.105_exp_P_name_w_P_n_01","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"$01"}}
+{"id":"dep_regex.replace_all.106_exp_P_name_w_P_n_00","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"$00"}}
+{"id":"dep_regex.replace_all.107_exp_P_name_w_P_n_000001","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"$000001"}}
+{"id":"dep_regex.replace_all.108_exp_P_name_w_P_n_99999999999999999999","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"$99999999999999999999"}}
+{"id":"dep_regex.replace_all.109_exp_P_name_w_P_n_99999999999999999999","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"${99999999999999999999}"}}
+{"id":"dep_regex.replace_all.110_exp_P_name_w_P_n_1","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"${-1}"}}
+{"id":"dep_regex.replace_all.111_exp_P_name_w_P_n_1","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"${ 1}"}}
+{"id":"dep_regex.replace_all.112_exp_P_name_w_P_n_1","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"${1 }"}}
+{"id":"dep_regex.replace_all.113_exp_P_name_w_P_n_empty","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"${名字}"}}
+{"id":"dep_regex.replace_all.114_exp_P_name_w_P_n_empty","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"$名"}}
+{"id":"dep_regex.replace_all.115_exp_P_name_w_P_n_empty","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"$_"}}
+{"id":"dep_regex.replace_all.116_exp_P_name_w_P_n_1","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"$_1"}}
+{"id":"dep_regex.replace_all.117_exp_P_name_w_P_n_a_b","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"${a-b}"}}
+{"id":"dep_regex.replace_all.118_exp_P_name_w_P_n_a_b","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"${a.b}"}}
+{"id":"dep_regex.replace_all.119_exp_P_name_w_P_n_1_2","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"$1$2"}}
+{"id":"dep_regex.replace_all.120_exp_P_name_w_P_n_2_1","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"$2$1"}}
+{"id":"dep_regex.replace_all.121_exp_P_name_w_P_n_1_2","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"$1-$2"}}
+{"id":"dep_regex.replace_all.122_exp_P_name_w_P_n_1_2","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"${1}${2}"}}
+{"id":"dep_regex.replace_all.123_exp_P_name_w_P_n_0","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"<$0>"}}
+{"id":"dep_regex.replace_all.124_exp_P_name_w_P_n_0","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"é$0世"}}
+{"id":"dep_regex.replace_all.125_exp_P_name_w_P_n_1","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"😀$1😀"}}
+{"id":"dep_regex.replace_all.126_exp_P_name_w_P_n_name","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"$$name"}}
+{"id":"dep_regex.replace_all.127_exp_P_name_w_P_n_n","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"$n"}}
+{"id":"dep_regex.replace_all.128_exp_P_name_w_P_n_nam","op":"dep.regex.replace_all","input":{"pattern":"(?P<name>\\w+)(?P<n>\\d)?","haystack":"ab1 cd","replacement":"$nam"}}
+{"id":"dep_regex.replace_all.129_exp_b_0","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"$0"}}
+{"id":"dep_regex.replace_all.130_exp_b_1","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"$1"}}
+{"id":"dep_regex.replace_all.131_exp_b_1","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"${1}"}}
+{"id":"dep_regex.replace_all.132_exp_b_name","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"$name"}}
+{"id":"dep_regex.replace_all.133_exp_b_name","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"${name}"}}
+{"id":"dep_regex.replace_all.134_exp_b_empty","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"$$"}}
+{"id":"dep_regex.replace_all.135_exp_b_1","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"$$1"}}
+{"id":"dep_regex.replace_all.136_exp_b_1","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"$$$1"}}
+{"id":"dep_regex.replace_all.137_exp_b_9","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"$9"}}
+{"id":"dep_regex.replace_all.138_exp_b_9","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"${9}"}}
+{"id":"dep_regex.replace_all.139_exp_b_1a","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"$1a"}}
+{"id":"dep_regex.replace_all.140_exp_b_1_a","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"${1}a"}}
+{"id":"dep_regex.replace_all.141_exp_b_name_x","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"$name_x"}}
+{"id":"dep_regex.replace_all.142_exp_b_name_x","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"${name}_x"}}
+{"id":"dep_regex.replace_all.143_exp_b_empty","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"$"}}
+{"id":"dep_regex.replace_all.144_exp_b_a","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"a$"}}
+{"id":"dep_regex.replace_all.145_exp_b_empty","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"$-"}}
+{"id":"dep_regex.replace_all.146_exp_b_1","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"$ 1"}}
+{"id":"dep_regex.replace_all.147_exp_b_empty","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"${"}}
+{"id":"dep_regex.replace_all.148_exp_b_1","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"${1"}}
+{"id":"dep_regex.replace_all.149_exp_b_empty","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"${}"}}
+{"id":"dep_regex.replace_all.150_exp_b_1","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"${+1}"}}
+{"id":"dep_regex.replace_all.151_exp_b_01","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"${01}"}}
+{"id":"dep_regex.replace_all.152_exp_b_01","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"$01"}}
+{"id":"dep_regex.replace_all.153_exp_b_00","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"$00"}}
+{"id":"dep_regex.replace_all.154_exp_b_000001","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"$000001"}}
+{"id":"dep_regex.replace_all.155_exp_b_99999999999999999999","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"$99999999999999999999"}}
+{"id":"dep_regex.replace_all.156_exp_b_99999999999999999999","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"${99999999999999999999}"}}
+{"id":"dep_regex.replace_all.157_exp_b_1","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"${-1}"}}
+{"id":"dep_regex.replace_all.158_exp_b_1","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"${ 1}"}}
+{"id":"dep_regex.replace_all.159_exp_b_1","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"${1 }"}}
+{"id":"dep_regex.replace_all.160_exp_b_empty","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"${名字}"}}
+{"id":"dep_regex.replace_all.161_exp_b_empty","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"$名"}}
+{"id":"dep_regex.replace_all.162_exp_b_empty","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"$_"}}
+{"id":"dep_regex.replace_all.163_exp_b_1","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"$_1"}}
+{"id":"dep_regex.replace_all.164_exp_b_a_b","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"${a-b}"}}
+{"id":"dep_regex.replace_all.165_exp_b_a_b","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"${a.b}"}}
+{"id":"dep_regex.replace_all.166_exp_b_1_2","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"$1$2"}}
+{"id":"dep_regex.replace_all.167_exp_b_2_1","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"$2$1"}}
+{"id":"dep_regex.replace_all.168_exp_b_1_2","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"$1-$2"}}
+{"id":"dep_regex.replace_all.169_exp_b_1_2","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"${1}${2}"}}
+{"id":"dep_regex.replace_all.170_exp_b_0","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"<$0>"}}
+{"id":"dep_regex.replace_all.171_exp_b_0","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"é$0世"}}
+{"id":"dep_regex.replace_all.172_exp_b_1","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"😀$1😀"}}
+{"id":"dep_regex.replace_all.173_exp_b_name","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"$$name"}}
+{"id":"dep_regex.replace_all.174_exp_b_n","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"$n"}}
+{"id":"dep_regex.replace_all.175_exp_b_nam","op":"dep.regex.replace_all","input":{"pattern":"b","haystack":"abab","replacement":"$nam"}}
+{"id":"dep_regex.replace.035_exp_0","op":"dep.regex.replace","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac abc","replacement":"$0"}}
+{"id":"dep_regex.replace.036_exp_1","op":"dep.regex.replace","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac abc","replacement":"$1"}}
+{"id":"dep_regex.replace.037_exp_1","op":"dep.regex.replace","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac abc","replacement":"${1}"}}
+{"id":"dep_regex.replace.038_exp_name","op":"dep.regex.replace","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac abc","replacement":"$name"}}
+{"id":"dep_regex.replace.039_exp_name","op":"dep.regex.replace","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac abc","replacement":"${name}"}}
+{"id":"dep_regex.replace.040_exp_empty","op":"dep.regex.replace","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac abc","replacement":"$$"}}
+{"id":"dep_regex.replace.041_exp_1","op":"dep.regex.replace","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac abc","replacement":"$$1"}}
+{"id":"dep_regex.replace.042_exp_1","op":"dep.regex.replace","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac abc","replacement":"$$$1"}}
+{"id":"dep_regex.replace.043_exp_9","op":"dep.regex.replace","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac abc","replacement":"$9"}}
+{"id":"dep_regex.replace.044_exp_9","op":"dep.regex.replace","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac abc","replacement":"${9}"}}
+{"id":"dep_regex.replace.045_exp_1a","op":"dep.regex.replace","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac abc","replacement":"$1a"}}
+{"id":"dep_regex.replace.046_exp_1_a","op":"dep.regex.replace","input":{"pattern":"(a)(?P<name>b)?(c)","haystack":"abc ac abc","replacement":"${1}a"}}
+{"id":"dep_regex.replace_all.176_dropped_group_1","op":"dep.regex.replace_all","input":{"pattern":"(?P<x>a){0}(?P<y>b)(c)","haystack":"bc","replacement":"$1"}}
+{"id":"dep_regex.replace_all.177_dropped_group_2","op":"dep.regex.replace_all","input":{"pattern":"(?P<x>a){0}(?P<y>b)(c)","haystack":"bc","replacement":"$2"}}
+{"id":"dep_regex.replace_all.178_dropped_group_3","op":"dep.regex.replace_all","input":{"pattern":"(?P<x>a){0}(?P<y>b)(c)","haystack":"bc","replacement":"$3"}}
+{"id":"dep_regex.replace_all.179_dropped_group_x","op":"dep.regex.replace_all","input":{"pattern":"(?P<x>a){0}(?P<y>b)(c)","haystack":"bc","replacement":"${x}"}}
+{"id":"dep_regex.replace_all.180_dropped_group_y","op":"dep.regex.replace_all","input":{"pattern":"(?P<x>a){0}(?P<y>b)(c)","haystack":"bc","replacement":"${y}"}}
+{"id":"dep_regex.replace.047_no_match","op":"dep.regex.replace","input":{"pattern":"z","haystack":"abc","replacement":"Q"}}
+{"id":"dep_regex.replace.048_empty_haystack","op":"dep.regex.replace","input":{"pattern":"a*","haystack":"","replacement":"Q"}}
+{"id":"dep_regex.replace.049_syntax_error","op":"dep.regex.replace","input":{"pattern":"(","haystack":"abc","replacement":"Q"}}
+{"id":"dep_regex.replace.050_refused_word_boundary","op":"dep.regex.replace","input":{"pattern":"\\ba","haystack":"a b","replacement":"Q"},"cpp":"refused"}
+{"id":"dep_regex.replace_all.181_no_match","op":"dep.regex.replace_all","input":{"pattern":"z","haystack":"abc","replacement":"Q"}}
+{"id":"dep_regex.replace_all.182_empty_haystack","op":"dep.regex.replace_all","input":{"pattern":"a*","haystack":"","replacement":"Q"}}
+{"id":"dep_regex.replace_all.183_syntax_error","op":"dep.regex.replace_all","input":{"pattern":"(","haystack":"abc","replacement":"Q"}}
+{"id":"dep_regex.replace_all.184_refused_word_boundary","op":"dep.regex.replace_all","input":{"pattern":"\\ba","haystack":"a b","replacement":"Q"},"cpp":"refused"}
+{"id":"dep_regex.compile_with_limit.000_over_1mib_word_1000","op":"dep.regex.compile_with_limit","input":{"pattern":"\\w{1000}","size_limit":1048576}}
+{"id":"dep_regex.compile_with_limit.001_over_1mib_letter_1000","op":"dep.regex.compile_with_limit","input":{"pattern":"\\p{L}{1000}","size_limit":1048576}}
+{"id":"dep_regex.compile_with_limit.002_over_1mib_words","op":"dep.regex.compile_with_limit","input":{"pattern":"(?:\\w+\\s){1000}","size_limit":1048576}}
+{"id":"dep_regex.compile_with_limit.003_over_default_word_1000","op":"dep.regex.compile_with_limit","input":{"pattern":"\\w{1000}","size_limit":10485760}}
+{"id":"dep_regex.compile_with_limit.004_over_default_letter_1000","op":"dep.regex.compile_with_limit","input":{"pattern":"\\p{L}{1000}","size_limit":10485760}}
+{"id":"dep_regex.compile_with_limit.005_over_1mib_word_100","op":"dep.regex.compile_with_limit","input":{"pattern":"\\w{100}","size_limit":1048576}}
+{"id":"dep_regex.compile_with_limit.006_over_1kib_note","op":"dep.regex.compile_with_limit","input":{"pattern":"\\s*\\[note:[^\\]]*\\]\\s*$","size_limit":1024}}
+{"id":"dep_regex.compile_with_limit.007_under_1mib_word_10","op":"dep.regex.compile_with_limit","input":{"pattern":"\\w{10}","size_limit":1048576}}
+{"id":"dep_regex.compile_with_limit.008_under_1mib_a_z_1000","op":"dep.regex.compile_with_limit","input":{"pattern":"[a-z]{1000}","size_limit":1048576}}
+{"id":"dep_regex.compile_with_limit.009_under_1mib_note","op":"dep.regex.compile_with_limit","input":{"pattern":"\\s*\\[note:[^\\]]*\\]\\s*$","size_limit":1048576}}
+{"id":"dep_regex.compile_with_limit.010_under_1mib_han","op":"dep.regex.compile_with_limit","input":{"pattern":"\\p{Han}+","size_limit":1048576}}
+{"id":"dep_regex.compile_with_limit.011_under_default_word_100","op":"dep.regex.compile_with_limit","input":{"pattern":"\\w{100}","size_limit":10485760}}
+{"id":"dep_regex.compile_with_limit.012_under_default_letter_100","op":"dep.regex.compile_with_limit","input":{"pattern":"\\p{L}{100}","size_limit":10485760}}
+{"id":"dep_regex.compile_with_limit.013_under_default_a_z_1000","op":"dep.regex.compile_with_limit","input":{"pattern":"[a-z]{1000}","size_limit":10485760}}
+{"id":"dep_regex.compile_with_limit.014_under_default_alternation","op":"dep.regex.compile_with_limit","input":{"pattern":"(?:abc|def|ghi){1000}","size_limit":10485760}}
+{"id":"dep_regex.compile_with_limit.015_under_1mib_empty","op":"dep.regex.compile_with_limit","input":{"pattern":"","size_limit":1048576}}
+{"id":"dep_regex.compile_with_limit.016_under_1mib_cjk","op":"dep.regex.compile_with_limit","input":{"pattern":"你好|世界","size_limit":1048576}}
+{"id":"dep_regex.compile_with_limit.017_syntax_error","op":"dep.regex.compile_with_limit","input":{"pattern":"(","size_limit":1048576}}
+{"id":"dep_regex.compile_with_limit.018_syntax_error_class","op":"dep.regex.compile_with_limit","input":{"pattern":"[a","size_limit":1048576}}
+{"id":"dep_regex.compile_with_limit.019_syntax_error_over","op":"dep.regex.compile_with_limit","input":{"pattern":"\\w{1000}(","size_limit":1048576}}
+{"id":"dep_regex.compile_with_limit.020_nested_product_over_1000","op":"dep.regex.compile_with_limit","input":{"pattern":"(?:a{50}){50}","size_limit":10485760},"cpp":"refused"}
+{"id":"dep_regex.compile_with_limit.021_nested_product_word","op":"dep.regex.compile_with_limit","input":{"pattern":"(?:\\w{1000}){1000}","size_limit":1048576},"cpp":"refused"}
+{"id":"dep_regex.compile_with_limit.022_nested_product_1000","op":"dep.regex.compile_with_limit","input":{"pattern":"(?:a{10}){100}","size_limit":10485760}}

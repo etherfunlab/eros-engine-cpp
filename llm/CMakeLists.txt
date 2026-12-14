@@ -16,8 +16,10 @@ add_library(eros_llm STATIC
   src/http_types.cpp
   src/openrouter_errors.cpp
   src/openrouter_types.cpp
+  src/output_regex.cpp
   src/provider.cpp
   src/regex_hir.cpp
+  src/regex_match.cpp
   src/regex_parse.cpp
   src/serde_json_reader.cpp
   src/serde_json_writer.cpp
@@ -45,18 +47,22 @@ add_executable(eros_llm_tests
   tests/http_types_test.cpp
   tests/openrouter_errors_test.cpp
   tests/provider_test.cpp
+  tests/regex_match_test.cpp
   tests/regex_parse_test.cpp
   tests/serde_json_reader_test.cpp
   tests/stream_clean_test.cpp
   tests/ops/byok_analysis_ops.cpp
+  tests/ops/byok_compile_ops.cpp
   tests/ops/byte_bpe_ops.cpp
   tests/ops/dep_http_ops.cpp
+  tests/ops/dep_regex_ops.cpp
   tests/ops/dep_regex_syntax_ops.cpp
   tests/ops/dep_serde_json_ops.cpp
   tests/ops/dep_url_ops.cpp
   tests/ops/error_ops.cpp
   tests/ops/failure_ops.cpp
   tests/ops/harness_ops.cpp
+  tests/ops/model_config_output_regex_ops.cpp
   tests/ops/openrouter_errors_ops.cpp
   tests/ops/openrouter_text_ops.cpp
   tests/ops/provider_ops.cpp

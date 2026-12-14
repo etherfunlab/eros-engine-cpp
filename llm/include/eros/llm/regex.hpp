@@ -5,6 +5,7 @@
 // pattern into the HIR `regex_syntax::parse` 0.8.11 builds, with its smart constructors and
 // properties, for the patterns the subset grammar admits. Invalid patterns get regex-syntax's
 // error text byte for byte; the first construct outside the subset stops parsing with `Refused`.
+// `Regex` matches such a pattern on RE2 and iterates and replaces as the `regex` crate 1.13.1 does.
 
 #include <cstddef>
 #include <cstdint>
@@ -171,5 +172,51 @@ private:
 
 // `regex_syntax::parse` over the subset.
 std::expected<Hir, Error> parse(std::string_view pattern);
+
+// The default `size_limit` of regex 1.13.1 (`nfa_size_limit`), in bytes.
+inline constexpr std::size_t DEFAULT_SIZE_LIMIT = std::size_t{10} * (std::size_t{1} << 20U);
+
+// A match: the byte offsets of its start and end in the haystack.
+struct Match {
+  std::size_t start;
+  std::size_t end;
+  bool operator==(const Match&) const = default;
+};
+
+// A compiled pattern of the subset. Copies share one immutable program and may be used from any
+// number of threads. Haystacks are valid UTF-8, as Rust's `&str` is.
+class Regex {
+public:
+  // `Regex::new` under `size_limit`. The pattern is parsed first, so a syntax error or a construct
+  // outside the subset comes back as `parse` gives it. A pattern RE2 cannot compile is `Refused`;
+  // one whose program exceeds `size_limit` (RE2's `max_mem`) is `CompiledTooBig{size_limit}`.
+  static std::expected<Regex, Error> compile(std::string_view pattern,
+                                             std::size_t size_limit = DEFAULT_SIZE_LIMIT);
+
+  // The pattern as given to `compile`.
+  [[nodiscard]] std::string_view as_str() const&;
+  std::string_view as_str() && = delete;
+  // The pattern's syntax tree.
+  [[nodiscard]] const Hir& hir() const&;
+  const Hir& hir() && = delete;
+
+  // `Regex::find`: the leftmost-first match.
+  [[nodiscard]] std::optional<Match> find(std::string_view haystack) const;
+  // `Regex::find_iter` collected: the non-overlapping matches in order. After a match, an empty
+  // match at the same offset is skipped by advancing one byte; an empty match never splits a
+  // UTF-8 sequence.
+  [[nodiscard]] std::vector<Match> find_iter(std::string_view haystack) const;
+  // `Regex::replace` and `replace_all` with a `&str` replacement: one match or every match is
+  // replaced; a replacement holding `$` expands `$n`, `${n}`, `$name`, `${name}` and `$$`, an
+  // unknown group giving nothing.
+  [[nodiscard]] std::string replace(std::string_view text, std::string_view replacement) const;
+  [[nodiscard]] std::string replace_all(std::string_view text, std::string_view replacement) const;
+
+private:
+  struct Impl;
+  explicit Regex(std::shared_ptr<const Impl> impl) : impl_{std::move(impl)} {}
+
+  std::shared_ptr<const Impl> impl_;
+};
 
 } // namespace eros::llm::regex
