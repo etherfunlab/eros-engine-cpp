@@ -10,7 +10,6 @@
 #include <boost/asio/any_io_executor.hpp>
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/posix/stream_descriptor.hpp>
-#include <boost/system/error_code.hpp>
 
 #include <libpq-fe.h>
 
@@ -62,9 +61,6 @@ Error result_error(const PGresult* result);
 // An error libpq raised itself after the connection was made, from its message: sqlx's error for
 // the same failure.
 Error libpq_error(std::string_view message);
-
-// The error of a failed host name lookup, as std's `cvt_gai` writes it.
-Error lookup_error(const boost::system::error_code& error);
 
 // The error of a failed `PQconnectPoll`, from libpq's message: sqlx's error for the same failure.
 Error connect_error(std::string_view message);

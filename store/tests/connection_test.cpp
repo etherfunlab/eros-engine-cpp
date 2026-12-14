@@ -296,23 +296,6 @@ TEST_CASE("connection::connect_error_text") {
   }
 }
 
-TEST_CASE("connection::lookup_error_text") {
-  using eros::store::detail::lookup_error;
-  namespace error = boost::asio::error;
-  // std's `cvt_gai`: `gai_strerror` of the code, or the system error for `EAI_SYSTEM`.
-  const auto gai = [](int code) {
-    return "failed to lookup address information: " + std::string(gai_strerror(code));
-  };
-  CHECK(lookup_error(error::host_not_found).kind == ErrorKind::Io);
-  CHECK(lookup_error(error::host_not_found).message == gai(EAI_NONAME));
-  CHECK(lookup_error(error::host_not_found_try_again).message == gai(EAI_AGAIN));
-  CHECK(lookup_error(error::no_recovery).message == gai(EAI_FAIL));
-  CHECK(lookup_error(error::service_not_found).message == gai(EAI_SERVICE));
-  const boost::system::error_code system{EMFILE, boost::system::system_category()};
-  CHECK(lookup_error(system).message ==
-        std::generic_category().message(EMFILE) + " (os error " + std::to_string(EMFILE) + ")");
-}
-
 TEST_CASE("connection::libpq_error_text") {
   using eros::store::detail::libpq_error;
   const Error reset = libpq_error(

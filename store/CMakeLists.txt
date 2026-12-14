@@ -18,6 +18,7 @@ add_custom_command(
 add_library(eros_store STATIC
   src/connection.cpp
   src/error.cpp
+  src/lookup.cpp
   src/migrations.cpp
   src/options.cpp
   "${embedded_migrations_cpp}")
@@ -35,6 +36,7 @@ target_link_libraries(eros_store
 add_executable(eros_store_tests
   tests/connection_test.cpp
   tests/error_test.cpp
+  tests/lookup_test.cpp
   tests/migrations_test.cpp
   tests/options_test.cpp)
 target_include_directories(eros_store_tests PRIVATE src tests)

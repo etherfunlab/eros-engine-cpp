@@ -7,6 +7,7 @@
 #include "connection_internal.hpp"
 #include "eros/store/error.hpp"
 #include "eros/store/options.hpp"
+#include "lookup.hpp"
 
 #include <boost/asio/as_tuple.hpp>
 #include <boost/asio/cancel_after.hpp>
@@ -15,7 +16,6 @@
 #include <boost/asio/detached.hpp>
 #include <boost/asio/error.hpp>
 #include <boost/asio/ip/address.hpp>
-#include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/posix/descriptor_base.hpp>
 #include <boost/asio/posix/stream_descriptor.hpp>
 #include <boost/asio/strand.hpp>
@@ -25,7 +25,6 @@
 
 #include <fcntl.h>
 #include <libpq-fe.h>
-#include <netdb.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -304,9 +303,9 @@ std::string_view copy_message(ExecStatusType status) {
 
 using Params = std::vector<std::pair<std::string, std::string>>;
 
-// tokio's `TcpStream::connect((host, port))`: a host name is resolved on the event loop, and libpq
-// gets every address in the resolver's order as `hostaddr`, with the name repeated as `host` for
-// TLS, which tries each in turn as tokio does. A socket path or an IP literal is left as it is.
+// tokio's `TcpStream::connect((host, port))`: a host name is resolved on a thread of its own, and
+// libpq gets every address in the resolver's order as `hostaddr`, with the name repeated as `host`
+// for TLS, which tries each in turn as tokio does. A socket path or an IP literal is left as it is.
 asio::awaitable<std::expected<Params, Error>> with_addresses(Params params) {
   const auto host = std::ranges::find(params, "host", &Params::value_type::first);
   boost::system::error_code not_ip;
@@ -317,25 +316,19 @@ asio::awaitable<std::expected<Params, Error>> with_addresses(Params params) {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   const auto executor = co_await asio::this_coro::executor;
-  asio::ip::tcp::resolver resolver{executor};
-  // As std's lookup, and Asio's by default: any family, stream sockets, no flags.
-  auto [error, results] = co_await resolver.async_resolve(host->second, "", token());
-  const auto cancellation = co_await asio::this_coro::cancellation_state;
-  if (error == asio::error::operation_aborted ||
-      cancellation.cancelled() != asio::cancellation_type::none) {
-    co_return std::unexpected(cancelled_error());
+  auto found = co_await detail::lookup_on_thread(
+      executor, [name = host->second] { return detail::system_lookup(name); });
+  if (!found) {
+    co_return std::unexpected(std::move(found.error()));
   }
-  if (error) {
-    co_return std::unexpected(detail::lookup_error(error));
-  }
-  if (results.empty()) {
+  if (found->empty()) {
     co_return std::unexpected(io_error("could not resolve to any address"));
   }
   std::string names;
   std::string addresses;
-  for (const auto& entry : results) {
+  for (const std::string& address : *found) {
     names += (names.empty() ? "" : ",") + host->second;
-    addresses += (addresses.empty() ? "" : ",") + entry.endpoint().address().to_string();
+    addresses += (addresses.empty() ? "" : ",") + address;
   }
   host->second = std::move(names);
   params.emplace_back("hostaddr", std::move(addresses));
@@ -413,32 +406,6 @@ Error result_error(const PGresult* result) {
 }
 
 Error libpq_error(std::string_view message) { return classify(message, false); }
-
-Error lookup_error(const boost::system::error_code& error) {
-  // Asio's `translate_addrinfo_error`, undone. It folds `EAI_NODATA` and `EAI_ADDRFAMILY` into
-  // `EAI_NONAME`, and gives `EAI_SYSTEM` as the system error itself.
-  int code = 0;
-  if (error == asio::error::host_not_found) {
-    code = EAI_NONAME;
-  } else if (error == asio::error::host_not_found_try_again) {
-    code = EAI_AGAIN;
-  } else if (error == asio::error::no_recovery) {
-    code = EAI_FAIL;
-  } else if (error == asio::error::service_not_found) {
-    code = EAI_SERVICE;
-  } else if (error == asio::error::socket_type_not_supported) {
-    code = EAI_SOCKTYPE;
-  } else if (error == asio::error::address_family_not_supported) {
-    code = EAI_FAMILY;
-  } else if (error == asio::error::no_memory) {
-    code = EAI_MEMORY;
-  } else if (error == asio::error::invalid_argument) {
-    code = EAI_BADFLAGS;
-  } else {
-    return io_error(os_error_text(error.value()));
-  }
-  return io_error(std::string("failed to lookup address information: ") + gai_strerror(code));
-}
 
 Error connect_error(std::string_view message) {
   // libpq reports every address it tried, each from the start of a line; tokio's connect returns
