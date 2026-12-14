@@ -127,6 +127,12 @@ void HeaderMap::append(std::string name, std::string value) {
   entries_.emplace(last.base(), std::move(name), std::move(value));
 }
 
+void HeaderMap::remove(std::string_view name) {
+  std::erase_if(entries_, [lowered = lower_ascii(name)](const Entry& entry) {
+    return entry.first == lowered;
+  });
+}
+
 const std::string* HeaderMap::get(std::string_view name) const {
   const auto first = std::ranges::find(entries_, lower_ascii(name), &Entry::first);
   return first == entries_.end() ? nullptr : &first->second;

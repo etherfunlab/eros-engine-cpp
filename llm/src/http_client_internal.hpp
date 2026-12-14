@@ -5,6 +5,7 @@
 // connection pool) share.
 
 #include "eros/llm/http_client.hpp"
+#include "http_proxy.hpp"
 
 #include <boost/asio/any_io_executor.hpp>
 #include <boost/asio/ip/tcp.hpp>
@@ -19,24 +20,49 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace eros::llm::http::detail {
 
-// One HTTP/1.1 connection, plain or TLS.
+using TlsStream = boost::asio::ssl::stream<boost::asio::ip::tcp::socket&>;
+
+// One HTTP/1.1 connection: plain, TLS, or TLS through a tunnel that is itself TLS (an https
+// destination behind an https proxy).
 struct Connection {
   explicit Connection(const boost::asio::any_io_executor& executor) : socket(executor) {}
 
   boost::asio::ip::tcp::socket socket;
-  // Set for an https origin; it reads and writes through `socket`.
-  std::unique_ptr<boost::asio::ssl::stream<boost::asio::ip::tcp::socket&>> tls;
+  // Set for an https origin or an https proxy; it reads and writes through `socket`.
+  std::unique_ptr<TlsStream> tls;
+  // Set for an https origin tunnelled through an https proxy; it reads and writes through `tls`.
+  std::unique_ptr<boost::asio::ssl::stream<TlsStream&>> tunnel_tls;
   // Bytes read from the connection and not parsed yet.
   boost::beast::flat_buffer buffer;
   // The pool key of the origin: `scheme://authority`.
   std::string key;
   std::chrono::steady_clock::time_point idle_since;
 };
+
+// `f` called with the stream the connection's requests go through: the innermost layer.
+template <class F> auto with_stream(Connection& connection, F&& f) {
+  if (connection.tunnel_tls) {
+    return std::forward<F>(f)(*connection.tunnel_tls);
+  }
+  if (connection.tls) {
+    return std::forward<F>(f)(*connection.tls);
+  }
+  return std::forward<F>(f)(connection.socket);
+}
+
+// `percent_encoding::percent_decode`: `%` and two hex digits is a byte, anything else itself.
+std::string percent_decode(std::string_view text);
+
+// Standard base64 with padding.
+std::string base64(std::string_view bytes);
 
 // reqwest's socket options: no Nagle delay; TCP keep-alive probes after 15 s idle, every 15 s,
 // three of them.
@@ -87,6 +113,8 @@ struct ClientState {
   HeaderMap default_headers;
   boost::asio::ssl::context tls_context;
   std::shared_ptr<Pool> pool;
+  // The proxies from the environment, read when the client was built; none for `no_proxy()`.
+  std::optional<ProxyMatcher> proxies;
 
   static boost::asio::awaitable<std::expected<Response, HttpError>>
   send(std::shared_ptr<ClientState> self, Request request);

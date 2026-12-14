@@ -19,11 +19,15 @@ request line (`POST http://host/path`, how an HTTP proxy client talks), `host:po
 repeated headers are joined with ", ". An empty body is `{"$text": ""}`; bytes that are not UTF-8
 are decoded with U+FFFD for the text.
 
+A HEAD request is answered with the head alone.
+
 Endpoints. `POST /api/v1/chat/completions` and `POST /v1/chat/completions` (streamed when the
 body has `"stream": true`) and `POST /v1/embeddings` answer deterministically when no rule
 matches. Any other request no rule matches gets a 404, a chat body that is not a JSON object a
 400, both OpenRouter-shaped errors. An absolute-form request is served as its path. CONNECT
-tunnels to the target and is not scripted.
+tunnels to the target, unless a rule whose `match.path` is the target (`host:port`) answers it:
+then the rule's `respond` is the answer and the connection closes after it (a 200 opens no
+tunnel, so a client that goes on to a TLS handshake sees the connection end).
 
 Script (`--script`): `{"rules": [{"match": {"path"?, "model"?, "body_contains"?}, "times"?: n,
 "respond": {...}}]}`. A rule matches when every key in `match` holds: `path` equals the served
@@ -32,7 +36,9 @@ substring of the body text. The first rule in order that matches and has uses le
 default 1) wins and loses one use. `respond`:
 
     status        200 unless given.
-    headers       sent as given; a script `content-length` replaces the computed one.
+    headers       sent as given; a script `content-length` replaces the computed one. In a value,
+                  `{{query:<name>}}` is the request's query parameter `<name>`, form-decoded
+                  (empty when it has none), so a `location` can name an origin the case knows.
     body          any JSON value, sent compact; `content-type: application/json` unless given.
     body_text     a string sent as UTF-8.
     body_b64      base64 of the body bytes.
@@ -70,6 +76,7 @@ CHAT_PATHS = ("/api/v1/chat/completions", "/v1/chat/completions")
 EMBEDDINGS_PATH = "/v1/embeddings"
 UNLOGGED_HEADERS = frozenset(("host", "content-length", "connection", "transfer-encoding"))
 ABSOLUTE_FORM = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")
+QUERY_PLACEHOLDER = re.compile(r"\{\{query:([^}]*)\}\}")
 STREAM_FRAME_CODE_POINTS = 8
 DEFAULT_DIMENSION = 512
 
@@ -177,7 +184,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         model = request.get("model") if request is not None else None
         spec = self.server.pick_rule({route, served}, model, text)
         if spec is not None:
-            self.send_scripted(spec)
+            self.send_scripted(spec, urllib.parse.parse_qs(urllib.parse.urlsplit(served).query))
         elif self.command == "POST" and route in CHAT_PATHS:
             if request is None:
                 self.send_error_body(400, "chat request body is not a JSON object")
@@ -191,10 +198,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         else:
             self.send_error_body(404, f"fake provider has no route for {self.command} {route}")
 
-    do_GET = do_PUT = do_PATCH = do_DELETE = do_POST
+    do_GET = do_HEAD = do_PUT = do_PATCH = do_DELETE = do_POST
 
     def do_CONNECT(self) -> None:
         self.server.record(self.entry("CONNECT", self.path, {"$text": ""}))
+        spec = self.server.pick_rule({self.path}, None, "", path_required=True)
+        if spec is not None:
+            self.close_connection = True
+            self.send_scripted(spec, {})
+            return
         host, _, port = self.path.rpartition(":")
         try:
             upstream = socket.create_connection((host.strip("[]"), int(port)), timeout=5)
@@ -268,7 +280,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         headers = {name.lower(): value for name, value in headers.items()}
         headers.setdefault("content-length", str(len(body)))
         self.write_head(status, headers)
-        self.wfile.write(body)
+        if self.command != "HEAD":
+            self.wfile.write(body)
 
     def send_error_body(self, status: int, message: str) -> None:
         body = compact({"error": {"code": status, "message": message}})
@@ -283,6 +296,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         }
         headers["transfer-encoding"] = "chunked"
         self.write_head(status, headers)
+        if self.command == "HEAD":
+            if end is not None:
+                self.finish_with(end)
+            return
         for delay, data in chunks:
             if delay:
                 time.sleep(delay)
@@ -311,9 +328,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         else:
             raise ValueError(f"unknown end {end!r}")
 
-    def send_scripted(self, spec: dict) -> None:
+    def send_scripted(self, spec: dict, query: dict[str, list[str]]) -> None:
         status = spec.get("status", 200)
-        headers = dict(spec.get("headers", {}))
+        headers = {
+            name: QUERY_PLACEHOLDER.sub(lambda m: query.get(m.group(1), [""])[0], value)
+            for name, value in spec.get("headers", {}).items()
+        }
         names = {name.lower() for name in headers}
         end = spec.get("end")
 
@@ -436,13 +456,17 @@ class Server(http.server.ThreadingHTTPServer):
             self.log_file.write(line)
             self.log_file.flush()
 
-    def pick_rule(self, paths: set[str], model, text: str) -> dict | None:
-        """The `respond` of the first rule that matches and has uses left, which loses one."""
+    def pick_rule(
+        self, paths: set[str], model, text: str, path_required: bool = False
+    ) -> dict | None:
+        """The `respond` of the first rule that matches and has uses left, which loses one.
+        With `path_required` only a rule that names one of `paths` matches."""
         with self.lock:
             for index, rule in enumerate(self.rules):
                 match = rule.get("match", {})
                 if (
                     self.remaining[index] > 0
+                    and ("path" in match or not path_required)
                     and ("path" not in match or match["path"] in paths)
                     and ("model" not in match or match["model"] == model)
                     and ("body_contains" not in match or match["body_contains"] in text)

@@ -23,6 +23,10 @@ struct HttpError {
   bool connect = false;
   // The response status of a `Status` error; 0 for every other kind.
   std::uint16_t status = 0;
+  // The text that ends reqwest's `source()` chain when the port carries it: a `Resolver`'s failure
+  // (the BYOK address guard's `byok: destination address not allowed`); none for every other
+  // cause. For the system resolver it is Asio's wording of the OS error, which upstream's is not.
+  std::optional<std::string> source = std::nullopt;
 
   // `Error::without_url`: the same error without its URL.
   [[nodiscard]] HttpError without_url() const;

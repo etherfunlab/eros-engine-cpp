@@ -12,6 +12,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace eros::llm::detail {
 
@@ -23,6 +24,10 @@ class CrateUrl {
 public:
   // `Url::parse(input)`: nothing when the crate refuses the text.
   static std::optional<CrateUrl> parse(std::string_view input);
+
+  // `Url::join(input)`: `input` parsed with this URL as its base; nothing when the crate refuses
+  // it.
+  [[nodiscard]] std::optional<CrateUrl> join(std::string_view input) const;
 
   // The URL as ada holds it, with every `^` of the input in its place replaced by a marker that no
   // percent-encoding touches; a scheme, host or port never holds one. Setters may be called on it.
@@ -39,6 +44,11 @@ public:
   // `Url::query` / `Url::fragment`: the text after `?` / `#`, empty when there is none.
   [[nodiscard]] std::string query() const;
   [[nodiscard]] std::string fragment() const;
+
+  // `Url::query_pairs`: the `&`-separated segments of the query, empty ones skipped, each split at
+  // its first `=` into a name and a value, each form-decoded (`+` a space, `%XX` a byte) as lossy
+  // UTF-8.
+  [[nodiscard]] std::vector<std::pair<std::string, std::string>> query_pairs() const;
 
   // `Url::as_str`: the serialisation.
   [[nodiscard]] std::string as_str() const;

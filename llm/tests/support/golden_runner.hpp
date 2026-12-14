@@ -13,6 +13,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace eros::llm::testing {
@@ -43,6 +44,22 @@ OpResult refused();
 
 // The bytes of standard base64 text, as a case holds raw bytes in `{"b64": ...}`.
 std::string decode_base64(std::string_view text);
+
+// Clears every proxy variable (`ALL_PROXY`, `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`, their
+// lower-case names, `REQUEST_METHOD`), then sets the variables of `set` and unsets the ones it
+// gives no value; puts the environment back when destroyed. The runner holds one for each case.
+class EnvGuard {
+public:
+  explicit EnvGuard(const std::map<std::string, std::optional<std::string>>& set);
+  ~EnvGuard();
+  EnvGuard(const EnvGuard&) = delete;
+  EnvGuard& operator=(const EnvGuard&) = delete;
+  EnvGuard(EnvGuard&&) = delete;
+  EnvGuard& operator=(EnvGuard&&) = delete;
+
+private:
+  std::vector<std::pair<std::string, std::optional<std::string>>> saved_;
+};
 
 using OpFn = std::function<OpResult(const core::Value& input, CaseContext&)>;
 using OpTable = std::map<std::string, OpFn, std::less<>>;

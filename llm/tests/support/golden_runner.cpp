@@ -236,53 +236,6 @@ template <class Sub> void write_files(const fs::path& dir, const Value* files, c
   }
 }
 
-// Clears every proxy variable, then sets the case's own variables and unsets the ones it gives no
-// value (`null`); puts the environment back when destroyed.
-class EnvGuard {
-public:
-  explicit EnvGuard(const std::map<std::string, std::optional<std::string>>& set) {
-    std::vector<std::string> names;
-    names.reserve(PROXY_VARS.size() + set.size());
-    for (const auto name : PROXY_VARS) {
-      names.emplace_back(name);
-    }
-    for (const auto& entry : set) {
-      names.push_back(entry.first);
-    }
-    for (auto& name : names) {
-      const char* old = std::getenv(name.c_str());
-      saved_.emplace_back(std::move(name),
-                          old == nullptr ? std::nullopt : std::optional<std::string>{old});
-    }
-    for (const auto name : PROXY_VARS) {
-      unsetenv(std::string{name}.c_str());
-    }
-    for (const auto& [name, value] : set) {
-      if (value) {
-        setenv(name.c_str(), value->c_str(), 1);
-      } else {
-        unsetenv(name.c_str());
-      }
-    }
-  }
-  ~EnvGuard() {
-    for (const auto& [name, value] : std::views::reverse(saved_)) {
-      if (value) {
-        setenv(name.c_str(), value->c_str(), 1);
-      } else {
-        unsetenv(name.c_str());
-      }
-    }
-  }
-  EnvGuard(const EnvGuard&) = delete;
-  EnvGuard& operator=(const EnvGuard&) = delete;
-  EnvGuard(EnvGuard&&) = delete;
-  EnvGuard& operator=(EnvGuard&&) = delete;
-
-private:
-  std::vector<std::pair<std::string, std::optional<std::string>>> saved_;
-};
-
 // Changes the working directory when given one; puts it back when destroyed.
 class CwdGuard {
 public:
@@ -541,6 +494,42 @@ std::vector<std::string> read_lines(const fs::path& path) {
 }
 
 } // namespace
+
+EnvGuard::EnvGuard(const std::map<std::string, std::optional<std::string>>& set) {
+  std::vector<std::string> names;
+  names.reserve(PROXY_VARS.size() + set.size());
+  for (const auto name : PROXY_VARS) {
+    names.emplace_back(name);
+  }
+  for (const auto& entry : set) {
+    names.push_back(entry.first);
+  }
+  for (auto& name : names) {
+    const char* old = std::getenv(name.c_str());
+    saved_.emplace_back(std::move(name),
+                        old == nullptr ? std::nullopt : std::optional<std::string>{old});
+  }
+  for (const auto name : PROXY_VARS) {
+    unsetenv(std::string{name}.c_str());
+  }
+  for (const auto& [name, value] : set) {
+    if (value) {
+      setenv(name.c_str(), value->c_str(), 1);
+    } else {
+      unsetenv(name.c_str());
+    }
+  }
+}
+
+EnvGuard::~EnvGuard() {
+  for (const auto& [name, value] : std::views::reverse(saved_)) {
+    if (value) {
+      setenv(name.c_str(), value->c_str(), 1);
+    } else {
+      unsetenv(name.c_str());
+    }
+  }
+}
 
 std::vector<std::string> run_cases(const std::vector<std::string>& case_lines,
                                    const std::vector<std::string>& golden_lines,

@@ -14,7 +14,9 @@ add_library(eros_llm STATIC
   src/http_client.cpp
   src/http_error.cpp
   src/http_pool.cpp
+  src/http_proxy.cpp
   src/http_types.cpp
+  src/http_uri.cpp
   src/model_config_boot.cpp
   src/model_config_load.cpp
   src/model_config_resolve.cpp
@@ -53,11 +55,13 @@ target_link_libraries(eros_llm
     eros_warnings)
 
 add_executable(eros_llm_tests
+  tests/byok_test.cpp
   tests/deps_test.cpp
   tests/fake_provider_test.cpp
   tests/golden_json_test.cpp
   tests/golden_runner_test.cpp
   tests/http_client_test.cpp
+  tests/http_proxy_test.cpp
   tests/http_types_test.cpp
   tests/model_config_test.cpp
   tests/openrouter_errors_test.cpp
@@ -73,6 +77,7 @@ add_executable(eros_llm_tests
   tests/toml_bridge_test.cpp
   tests/ops/byok_analysis_ops.cpp
   tests/ops/byok_compile_ops.cpp
+  tests/ops/byok_ops.cpp
   tests/ops/byte_bpe_ops.cpp
   tests/ops/dep_http_ops.cpp
   tests/ops/dep_reqwest_ops.cpp
@@ -103,7 +108,8 @@ add_executable(eros_llm_tests
   tests/support/golden_json.cpp
   tests/support/golden_model_config.cpp
   tests/support/golden_runner.cpp
-  tests/support/llm_error_recipe.cpp)
+  tests/support/llm_error_recipe.cpp
+  tests/support/reqwest_case.cpp)
 # The tests of a module that call its private items include `src/<m>_internal.hpp`; the test
 # support code is included as `support/<name>.hpp`.
 target_include_directories(eros_llm_tests PRIVATE src tests)

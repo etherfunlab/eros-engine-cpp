@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! The ops: each runs one upstream item (or a harness check) on a case's input.
 
+mod byok;
 mod byok_analysis;
 mod byok_compile;
 mod byte_bpe;
@@ -68,6 +69,7 @@ pub fn dispatch(op: &str, case: &Case, ctx: &mut Ctx) -> Option<Outcome> {
         .or_else(|| stream_scrub::run(op, case, ctx))
         .or_else(|| dep_sse::run(op, case, ctx))
         .or_else(|| dep_reqwest::run(op, case, ctx))
+        .or_else(|| byok::run(op, case, ctx))
 }
 
 /// The input of `case` as the string an op takes.

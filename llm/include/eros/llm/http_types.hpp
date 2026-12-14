@@ -25,6 +25,9 @@ public:
   // `HeaderMap::append`: `value` goes after the last value of `name`; a new name goes last.
   void append(std::string name, std::string value);
 
+  // `HeaderMap::remove`: every value of `name` goes.
+  void remove(std::string_view name);
+
   // `HeaderMap::get`: the first value of `name`, or nullptr when it has none. The pointer is into
   // the map.
   [[nodiscard]] const std::string* get(std::string_view name) const;

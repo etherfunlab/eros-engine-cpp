@@ -7,3 +7,7 @@ model_config::cap_for_log_truncates_on_a_char_boundary_and_marks_it a private he
 provider::provider_endpoint_debug_redacts_api_key Debug is not ported; ProviderEndpoint has no formatter, so nothing prints its key
 provider::provider_endpoint_debug_redacts_headers Debug is not ported; ProviderEndpoint has no formatter, so nothing prints its header values
 provider::provider_endpoint_debug_redacts_base_url Debug is not ported; ProviderEndpoint has no formatter, so nothing prints its URL
+byok::redactor_replaces_every_credential_longest_first a pub(crate) type; ported as the C++ unit test of the same name
+byok::redactor_replaces_a_short_key a pub(crate) type; ported as the C++ unit test of the same name
+byok::read_capped_stops_at_its_cap a pub(crate) fn; ported as the C++ unit test of the same name, against the fake provider
+byok::byte_capped_ends_with_one_error_past_its_limit a pub(crate) stream adapter; the C++ stream reader of a BYOK hop applies `stream_byte_limit` itself, and its unit test of this name checks the error

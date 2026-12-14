@@ -633,6 +633,86 @@ class RecordingTest(unittest.TestCase):
         self.assertEqual(first["path"], url)
         self.assertEqual(second["path"], "http://example.invalid:80/v1/embeddings?q=1")
 
+    def test_connect_answered_by_a_rule_then_closed(self) -> None:
+        rules = [
+            {"match": {"path": "example.com:443"}, "respond": {"status": 200}},
+            {"match": {"path": "example.com:8443"}, "respond": {"status": 407}},
+            # A rule without a path never answers a CONNECT.
+            {"match": {}, "times": 5, "respond": {"status": 500}},
+        ]
+        provider = Provider(self, rules)
+        for target, status in (("example.com:443", "200 OK"), ("example.com:8443", "407 ")):
+            sock = provider.raw()
+            stream = sock.makefile("rb")
+            sock.sendall(f"CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n\r\n".encode())
+            line, headers = read_head(stream)
+            self.assertTrue(line.startswith("HTTP/1.1 " + status), line)
+            self.assertEqual(headers["content-length"], "0")
+            self.assertEqual(stream.read(), b"")  # closed: no tunnel follows
+            stream.close()
+            sock.close()
+        # The third CONNECT matches no rule with its path, so it tunnels (here to nobody: 502).
+        conn = http.client.HTTPConnection("127.0.0.1", provider.port, timeout=SOCKET_TIMEOUT)
+        conn.set_tunnel("localhost", 1)
+        with self.assertRaises(OSError):
+            conn.request("GET", "/")
+        conn.close()
+        self.assertEqual(
+            [(e["method"], e["path"]) for e in provider.log()],
+            [
+                ("CONNECT", "example.com:443"),
+                ("CONNECT", "example.com:8443"),
+                ("CONNECT", "localhost:1"),
+            ],
+        )
+
+    def test_header_value_takes_a_query_parameter(self) -> None:
+        rules = [
+            {
+                "match": {"path": "/r"},
+                "times": 2,
+                "respond": {
+                    "status": 302,
+                    "headers": {"location": "{{query:to}}/next", "x-missing": "[{{query:no}}]"},
+                },
+            }
+        ]
+        provider = Provider(self, rules)
+        conn = provider.connect()
+        conn.request("GET", "/r?to=http%3A%2F%2F127.0.0.1%3A9&x=1")
+        resp = conn.getresponse()
+        resp.read()
+        self.assertEqual(resp.status, 302)
+        self.assertEqual(resp.getheader("location"), "http://127.0.0.1:9/next")
+        self.assertEqual(resp.getheader("x-missing"), "[]")
+        conn.close()
+
+    def test_head_gets_the_head_alone(self) -> None:
+        rules = [
+            {"match": {"path": "/h"}, "respond": {"status": 200, "body_text": "abc"}},
+            {"match": {"path": "/c"}, "respond": {"chunks": [{"data": "x"}]}},
+        ]
+        provider = Provider(self, rules)
+        sock = provider.raw()
+        stream = sock.makefile("rb")
+        for path, length in (("/h", "3"), ("/c", None), ("/nowhere", None)):
+            sock.sendall(f"HEAD {path} HTTP/1.1\r\nHost: x\r\n\r\n".encode())
+            status, headers = read_head(stream)
+            self.assertEqual(status.split()[1], "404" if path == "/nowhere" else "200")
+            if length is not None:
+                self.assertEqual(headers["content-length"], length)
+        # The connection is still in step: a POST after the three heads gets its own answer.
+        sock.sendall(post_bytes("/h", {}))
+        status, headers = read_head(stream)
+        self.assertEqual(status.split()[1], "404")
+        stream.read(int(headers["content-length"]))
+        stream.close()
+        sock.close()
+        self.assertEqual(
+            [(e["method"], e["path"]) for e in provider.log()],
+            [("HEAD", "/h"), ("HEAD", "/c"), ("HEAD", "/nowhere"), ("POST", "/h")],
+        )
+
     def test_unknown_route_and_bad_chat_body_are_errors(self) -> None:
         provider = Provider(self)
         status, headers, body = provider.post("/nowhere", {"a": 1})

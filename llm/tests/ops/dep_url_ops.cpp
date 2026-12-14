@@ -169,51 +169,6 @@ std::string parse_error_text(std::string_view raw) {
   return std::string{UNEXPLAINED};
 }
 
-int hex_value(char c) {
-  if (is_ascii_digit(c)) {
-    return c - '0';
-  }
-  const char lower = ascii_lower(c);
-  return lower >= 'a' && lower <= 'f' ? lower - 'a' + 10 : -1;
-}
-
-// The `application/x-www-form-urlencoded` decoding of one name or value: `+` is a space, `%XX`
-// a byte, anything else as it is; bytes that are not UTF-8 become U+FFFD.
-std::string form_decode(std::string_view text) {
-  std::string bytes;
-  for (std::size_t i = 0; i < text.size(); ++i) {
-    if (text[i] == '+') {
-      bytes.push_back(' ');
-    } else if (text[i] == '%' && i + 2 < text.size() && hex_value(text[i + 1]) >= 0 &&
-               hex_value(text[i + 2]) >= 0) {
-      bytes.push_back(static_cast<char>((hex_value(text[i + 1]) * 16) + hex_value(text[i + 2])));
-      i += 2;
-    } else {
-      bytes.push_back(text[i]);
-    }
-  }
-  return core::from_utf8_lossy(bytes);
-}
-
-// `Url::query_pairs`: the `&`-separated segments of the query, empty ones skipped, each split at
-// its first `=` and decoded.
-core::Value query_pairs(std::string_view query) {
-  core::Value pairs = core::Value::array();
-  while (!query.empty()) {
-    const std::string_view segment = query.substr(0, query.find('&'));
-    query.remove_prefix(std::min(segment.size() + 1, query.size()));
-    if (segment.empty()) {
-      continue;
-    }
-    const auto equals = segment.find('=');
-    const std::string_view name = segment.substr(0, equals);
-    const std::string_view value =
-        equals == std::string_view::npos ? "" : segment.substr(equals + 1);
-    pairs.push_back(core::Value::array({form_decode(name), form_decode(value)}));
-  }
-  return pairs;
-}
-
 // `show` of the URL `input` parses to, or the parse error.
 template <class Show> OpResult parsed(const core::Value& input, const Show& show) {
   const auto& text = input.get_ref<const std::string&>();
@@ -230,7 +185,13 @@ OpTable dep_url_ops() {
     return parsed(input, [](const detail::CrateUrl& url) { return core::Value(url.as_str()); });
   };
   ops["dep.url.query_pairs"] = [](const core::Value& input, CaseContext&) {
-    return parsed(input, [](const detail::CrateUrl& url) { return query_pairs(url.query()); });
+    return parsed(input, [](const detail::CrateUrl& url) {
+      core::Value pairs = core::Value::array();
+      for (const auto& [name, value] : url.query_pairs()) {
+        pairs.push_back(core::Value::array({name, value}));
+      }
+      return pairs;
+    });
   };
   return ops;
 }
