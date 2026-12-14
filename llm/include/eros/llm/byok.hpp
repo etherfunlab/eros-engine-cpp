@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// Bring-your-own-key transport (spec docs/superpowers/specs/2026-10-08-byok-chat-design.md §7–§8):
-// the audit label, the address guard, the guarded HTTP client every BYOK hop posts through, and the
+// Bring-your-own-key transport (upstream's spec
+// docs/superpowers/specs/2026-10-08-byok-chat-design.md §7–§8, in the eros-engine repository): the
+// audit label, the address guard, the guarded HTTP client every BYOK hop posts through, and the
 // analysis of an end user's regex rules.
 
 #include "eros/llm/http_client.hpp"
@@ -38,8 +39,7 @@ bool address_allowed(const boost::asio::ip::address& ip);
 // connected to as it is.
 http::Client build_http(bool allow_private_network);
 
-// Compiled-size cap for an end user's `output_regex` pattern, applied to both the NFA and the lazy
-// DFA (spec §4.2).
+// The compiled-size cap for an end user's `output_regex` pattern (spec §4.2).
 inline constexpr std::size_t REGEX_SIZE_LIMIT = std::size_t{1} << 20U;
 
 // Compiles an end user's `output_regex` pattern under `REGEX_SIZE_LIMIT`. A syntax error and a

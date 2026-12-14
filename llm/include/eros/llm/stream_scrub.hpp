@@ -7,7 +7,9 @@
 // Each rule becomes a small streaming transform that holds text until its match is decided; the
 // transforms are chained in declaration order, so the composition equals the sequential
 // `replace_all` per rule that `model_config::apply_output_regex` performs. Concatenating everything
-// a scrubber emits equals `apply_output_regex` over the same full text, and the wire never shows
+// a scrubber emits equals `apply_output_regex` over the same full text, except that
+// `apply_output_regex` collapses a stripped result that is only whitespace to empty and the
+// scrubber keeps that whitespace. The wire never shows
 // text the whole-text apply would strip: text is held while a match is still viable and released
 // once it is applied, provably dead, or the stream ends. There is no fixed cap that could flush a
 // still-viable match. A rule whose shape is neither head-anchored nor a bracket span is buffered

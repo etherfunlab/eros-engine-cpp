@@ -9,3 +9,75 @@ Some of those files contain the line "SPDX-License-Identifier: AGPL-3.0-only".
 That line describes the upstream copy. EtherFun Lab, which holds the copyright
 in eros-engine, publishes the copies in this repository under the MIT licence
 in LICENSE.
+
+Third-party code
+
+Parts of llm/ translate into C++ the code of Rust crates that eros-engine
+depends on, so that the port behaves as those crates do. Each crate below is
+used under the MIT licence; a crate offered under "MIT OR Apache-2.0" may be
+used under either. The MIT licence's terms are those in LICENSE; the copyright
+holders of the translated code are the ones named below.
+
+toml_edit 0.22.27. Copyright (c) Individual contributors. MIT OR Apache-2.0.
+The TOML parser and table rules in llm/src/toml_bridge.hpp and
+llm/src/toml_bridge.cpp, and the value serializer in llm/src/toml_display.cpp.
+
+toml_write 0.1.2. Copyright (c) Individual contributors. MIT OR Apache-2.0.
+The string and key encodings in llm/src/toml_display.cpp.
+
+regex-syntax 0.8.11. Copyright (c) 2014 The Rust Project Developers. MIT OR
+Apache-2.0. The parser, its error messages and the translation into HIR in
+llm/src/regex_parse.cpp; the HIR and its code-point classes in
+llm/src/regex_hir.cpp; the Unicode class tables in
+llm/src/regex_unicode_tables.inc, generated from the crate's tables by
+tools/llm-golden/src/tables.rs.
+
+regex-automata 0.4.18. Copyright (c) 2014 The Rust Project Developers. MIT OR
+Apache-2.0. The size count of the Thompson NFA builder in
+llm/src/regex_size.cpp; match iteration, the UTF-8 rule for empty matches and
+the expansion of replacements in llm/src/regex_match.cpp.
+
+regex 1.13.1. Copyright (c) 2014 The Rust Project Developers. MIT OR
+Apache-2.0. Replacing matches (`replacen` and its literal replacement) in
+llm/src/regex_match.cpp.
+
+serde_json 1.0.151. Its licence files name no copyright holder; its authors
+are Erick Tryzelaar and David Tolnay. MIT OR Apache-2.0. The JSON reader, its
+order of checks, its error messages and its number parsing in
+llm/src/serde_json_reader.hpp and llm/src/serde_json_reader.cpp; the writer in
+llm/src/serde_json_writer.hpp and llm/src/serde_json_writer.cpp.
+
+eventsource-stream 0.2.3. Its package holds no licence file; its author is
+Julian Popescu. MIT OR Apache-2.0. The server-sent events parser in
+llm/src/sse.hpp and llm/src/sse.cpp.
+
+hyper-util 0.1.20. Copyright (c) 2023-2025 Sean McArthur. MIT. The TCP
+connect step and the request path of the legacy client in
+llm/src/http_client.cpp, the connection pool in llm/src/http_pool.cpp, and the
+proxy matcher in llm/src/http_proxy.hpp and llm/src/http_proxy.cpp.
+
+reqwest 0.12.28. Copyright (c) 2016-2025 Sean McArthur. MIT OR Apache-2.0. The
+client, its redirect policy, its proxy use and its error texts in
+llm/src/http_client.cpp, llm/include/eros/llm/http_error.hpp and
+llm/src/http_error.cpp, and the request builder steps in
+llm/src/http_request.hpp and llm/src/http_request.cpp.
+
+tower-http 0.6.11. Copyright (c) 2019-2021 Tower Contributors. MIT. The
+redirect-following rules in llm/src/http_client.cpp.
+
+http 1.5.0. Copyright (c) 2017 http-rs authors. MIT OR Apache-2.0. The URI
+parser in llm/src/http_uri.hpp and llm/src/http_uri.cpp; the header name and
+value checks and the status reasons in llm/src/http_types.cpp.
+
+ipnet 2.12.2. Copyright 2017 Juniper Networks, Inc. MIT OR Apache-2.0. Its
+address parser, in llm/src/http_proxy.cpp.
+
+The Rust Standard Library 1.98.1. Copyright: The Rust Project Developers.
+Apache-2.0 OR MIT. The IP address parser of core::net, in
+llm/src/http_proxy.cpp.
+
+Unicode data. The class tables in llm/src/regex_unicode_tables.inc (Unicode
+16.0.0, through regex-syntax) and the escaped ranges in
+llm/src/serde_json_reader.cpp (Unicode 17.0.0, through Rust 1.98.1) are
+derived from the Unicode Character Database. Copyright (c) 1991-2025 Unicode,
+Inc. Unicode License v3 (https://www.unicode.org/license.txt).
