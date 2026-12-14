@@ -424,6 +424,19 @@ std::optional<std::string> structure_difference(const Value& golden, const Value
       golden.at("draws") != actual.at("draws")) {
     return "the golden holds no outcomes for these draws; regenerate goldens";
   }
+  if (actual.at("outcomes").empty()) {
+    return "the case drew no outcome";
+  }
+  for (const char* key : {"requests", "requests2"}) {
+    const Value* expected = field(golden, key);
+    const Value* got = field(actual, key);
+    if ((expected == nullptr) != (got == nullptr) ||
+        (expected != nullptr && expected->dump() != got->dump())) {
+      return std::string{"the "} + key + " differ: expected " +
+             (expected == nullptr ? "none" : expected->dump()) + ", got " +
+             (got == nullptr ? "none" : got->dump());
+    }
+  }
   std::set<std::string> known;
   for (const auto& outcome : *allowed) {
     known.insert(outcome.dump());

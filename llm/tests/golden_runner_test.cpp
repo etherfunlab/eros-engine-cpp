@@ -222,6 +222,35 @@ TEST_CASE("golden_runner::a structure case needs every outcome in the golden set
   REQUIRE_THAT(errors[0], ContainsSubstring("a draw ended in error"));
 }
 
+TEST_CASE("golden_runner::a structure case with no draws fails") {
+  const auto none =
+      run(R"({"id":"a","op":"probe.cycle","input":null,"check":"structure","draws":0})",
+          R"({"id":"a","outcomes":[],"draws":0})");
+  REQUIRE(none.size() == 1);
+  REQUIRE_THAT(none[0], ContainsSubstring("no outcome"));
+}
+
+TEST_CASE("golden_runner::a structure case compares the requests a provider received") {
+  const std::string body = R"({"model":"m","messages":[{"role":"user","content":"hi"}]})";
+  const std::string request =
+      R"({"body":)" + body +
+      R"(,"headers":{"content-type":"application/json"},"method":"POST","path":"/v1/chat/completions"})";
+  const std::string structure =
+      R"({"id":"a","op":"probe.post","input":{"url":"{{base}}/v1/chat/completions","body":)" +
+      body + R"(},"script":{"rules":[]},"check":"structure","draws":2})";
+  const std::string golden = R"({"id":"a","outcomes":[200],"draws":2,"requests":[)";
+  const std::string both = request + "," + request;
+  REQUIRE(run(structure, golden + both + "]}").empty());
+
+  const auto wrong = run(structure, golden + request + "]}");
+  REQUIRE(wrong.size() == 1);
+  REQUIRE_THAT(wrong[0], ContainsSubstring("requests"));
+
+  const auto missing = run(structure, R"({"id":"a","outcomes":[200],"draws":2})");
+  REQUIRE(missing.size() == 1);
+  REQUIRE_THAT(missing[0], ContainsSubstring("requests"));
+}
+
 TEST_CASE("golden_runner::placeholders go in and come back out") {
   const std::string input =
       R"(["{{base}}/a","{{base2}}/b","{{dead}}/c","{{dir}}/d",{"{{base}}":1}])";
