@@ -13,11 +13,13 @@ add_library(eros_llm STATIC
   src/failure.cpp
   src/http_error.cpp
   src/http_types.cpp
+  src/model_config_boot.cpp
   src/model_config_load.cpp
   src/model_config_resolve.cpp
   src/model_config_tasks_a.cpp
   src/model_config_tasks_b.cpp
   src/model_config_types.cpp
+  src/model_config_validate.cpp
   src/openrouter_errors.cpp
   src/openrouter_types.cpp
   src/output_regex.cpp
@@ -31,7 +33,8 @@ add_library(eros_llm STATIC
   src/serde_json_writer.cpp
   src/stream_clean.cpp
   src/stream_scrub.cpp
-  src/toml_bridge.cpp)
+  src/toml_bridge.cpp
+  src/toml_display.cpp)
 target_include_directories(eros_llm PUBLIC include)
 target_link_libraries(eros_llm
   PUBLIC
@@ -74,12 +77,14 @@ add_executable(eros_llm_tests
   tests/ops/error_ops.cpp
   tests/ops/failure_ops.cpp
   tests/ops/harness_ops.cpp
+  tests/ops/model_config_boot_ops.cpp
   tests/ops/model_config_load_ops.cpp
   tests/ops/model_config_output_regex_ops.cpp
   tests/ops/model_config_resolve_ops.cpp
   tests/ops/model_config_tasks_a_ops.cpp
   tests/ops/model_config_tasks_b_ops.cpp
   tests/ops/model_config_types_ops.cpp
+  tests/ops/model_config_validate_ops.cpp
   tests/ops/openrouter_errors_ops.cpp
   tests/ops/openrouter_text_ops.cpp
   tests/ops/provider_ops.cpp

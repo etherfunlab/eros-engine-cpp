@@ -65,4 +65,38 @@ TEST_CASE("http::status_display writes the code and its reason") {
   REQUIRE(status_display(570) == "570 <unknown status code>");
 }
 
+TEST_CASE("http::HeaderMap equality compares the values of each name, not the order of the names") {
+  HeaderMap a;
+  a.insert("X-One", "1");
+  a.append("X-Two", "2a");
+  a.append("x-two", "2b");
+  HeaderMap b;
+  b.insert("x-two", "2a");
+  b.append("X-TWO", "2b");
+  b.insert("x-one", "1");
+  REQUIRE(a == b);
+  REQUIRE(HeaderMap{} == HeaderMap{});
+
+  // The values of one name are a sequence, in the order they were appended.
+  HeaderMap swapped;
+  swapped.insert("x-one", "1");
+  swapped.append("x-two", "2b");
+  swapped.append("x-two", "2a");
+  REQUIRE(!(a == swapped));
+  // A different value, a different name, a different number of values.
+  HeaderMap other_value = a;
+  other_value.insert("x-one", "one");
+  REQUIRE(!(a == other_value));
+  HeaderMap other_name;
+  other_name.insert("x-one", "1");
+  other_name.append("x-two", "2a");
+  other_name.append("x-three", "2b");
+  REQUIRE(!(a == other_name));
+  HeaderMap fewer;
+  fewer.insert("x-one", "1");
+  fewer.append("x-two", "2a");
+  REQUIRE(!(a == fewer));
+  REQUIRE(!(fewer == a));
+}
+
 } // namespace eros::llm::http

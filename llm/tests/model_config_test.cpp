@@ -5,10 +5,13 @@
 #include "toml_bridge.hpp"
 
 #include "eros/core/json.hpp"
+#include "eros/llm/http_types.hpp"
+#include "eros/llm/provider.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -17,6 +20,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <iterator>
 #include <limits>
 #include <map>
@@ -608,6 +612,172 @@ TEST_CASE("model_config::resolve_extract reads the block named, whatever its nam
   };
   CHECK(summary("any_task") == "m p");
   CHECK(summary("another_task") == std::nullopt);
+}
+
+TEST_CASE("model_config::voyage_generation_parses_main_line") {
+  CHECK(detail::voyage_model_generation("voyage-4") == 4.0);
+  CHECK(detail::voyage_model_generation("voyage-4-lite") == 4.0);
+  CHECK(detail::voyage_model_generation("voyage-4.5-large") == 4.5);
+  CHECK(detail::voyage_model_generation("voyage-10") == 10.0);
+  CHECK(detail::voyage_model_generation("voyage-3.5-lite") == 3.5);
+}
+
+TEST_CASE("model_config::voyage_generation_rejects_unparseable") {
+  CHECK(detail::voyage_model_generation("voyage-code-3") == std::nullopt);
+  CHECK(detail::voyage_model_generation("voyage-") == std::nullopt);
+  CHECK(detail::voyage_model_generation("bge-m3") == std::nullopt);
+  // Not a single number.
+  CHECK(detail::voyage_model_generation("voyage-4.5.1") == std::nullopt);
+}
+
+TEST_CASE("model_config::voyage_generation_rejects_f64_leniency") {
+  // `f64::from_str` takes far more than a version number, so the segment must be digits and dots
+  // before it is read: none of these reaches the parser.
+  CHECK(detail::voyage_model_generation("voyage-inf") == std::nullopt);
+  CHECK(detail::voyage_model_generation("voyage-nan") == std::nullopt);
+  // `4e2` is 400.0, far past the generation gate, but `e` is no version character.
+  CHECK(detail::voyage_model_generation("voyage-4e2") == std::nullopt);
+}
+
+TEST_CASE("model_config::voyage_generation reads a segment as f64::from_str reads it") {
+  CHECK(detail::voyage_model_generation("voyage-4.") == 4.0);
+  CHECK(detail::voyage_model_generation("voyage-.5") == 0.5);
+  CHECK(detail::voyage_model_generation("voyage-04") == 4.0);
+  CHECK(detail::voyage_model_generation("voyage-4-3") == 4.0);
+  // The nearest `double`, as `f64::from_str` rounds.
+  CHECK(detail::voyage_model_generation("voyage-3.99999999999999999999") == 4.0);
+  CHECK(detail::voyage_model_generation("voyage-4." + std::string(400, '0') + "1") == 4.0);
+  // Dots alone, a sign, an empty segment, a hexadecimal or a non-ASCII digit are no number.
+  const std::array<std::string_view, 9> not_numbers = {
+      "voyage-.",  "voyage-..",  "voyage--4", "voyage-+4", "voyage-0x4",
+      "voyage-١٠", "voyage-4_0", "voyage-4 ", "Voyage-4",
+  };
+  for (const std::string_view id : not_numbers) {
+    INFO(id);
+    CHECK(detail::voyage_model_generation(id) == std::nullopt);
+  }
+  // Past the range of a `double` the number is infinite, which is refused as not finite.
+  CHECK(detail::voyage_model_generation("voyage-" + std::string(400, '9')) == std::nullopt);
+}
+
+TEST_CASE("model_config::retired_task_notices names each retired block that is present") {
+  const ModelConfig present =
+      loaded("[tasks.memory_extraction]\nmodel = \"mem/m\"\nfilter_prompt = \"old prompt\"\n");
+  CHECK(detail::retired_task_notices(present) ==
+        std::vector<std::string_view>{"[tasks.memory_extraction] is retired and ignored; "
+                                      "configure [tasks.dreaming_scan] instead"});
+  CHECK(detail::retired_task_notices(loaded("[tasks.dreaming_scan]\nmodel = \"m\"\n")).empty());
+}
+
+TEST_CASE("model_config::env_var reads the process environment as std::env::var does") {
+  constexpr const char* NAME = "EROS_LLM_TEST_ENV_VAR";
+  REQUIRE(setenv(NAME, "plain", 1) == 0);
+  CHECK(detail::env_var(NAME) == "plain");
+  REQUIRE(setenv(NAME, "", 1) == 0);
+  CHECK(detail::env_var(NAME) == "");
+  // A value that is not UTF-8 is as good as unset.
+  REQUIRE(setenv(NAME, "caf\xE9", 1) == 0);
+  CHECK(detail::env_var(NAME) == std::nullopt);
+  REQUIRE(unsetenv(NAME) == 0);
+  CHECK(detail::env_var(NAME) == std::nullopt);
+}
+
+TEST_CASE("model_config::validate_providers_with reads its keys through the function it is given") {
+  const ModelConfig config = loaded("[providers]\nvenice = { chat = \"https://x/v1\" }\n"
+                                    "[tasks.chat_companion]\nmodel = \"m@venice\"\n");
+  const auto verdict = [&config](std::initializer_list<std::string_view> keys) {
+    const detail::EnvFn env = [keys](std::string_view name) -> std::optional<std::string> {
+      return std::ranges::find(keys, name) != keys.end() ? std::optional<std::string>{"k"}
+                                                         : std::nullopt;
+    };
+    const auto result = detail::validate_providers_with(config, env, nullptr);
+    return result ? std::string{"ok"} : result.error();
+  };
+  CHECK(verdict({}) ==
+        "[tasks.chat_companion].model: `m@venice` routes to provider `venice` but $VENICE_API_KEY "
+        "is unset or empty — eros-engine refuses to boot rather than fail at request time");
+  CHECK(verdict({"VENICE_API_KEY"}) ==
+        "VOYAGE_API_KEY is unset or empty but the embedding config resolves to the built-in "
+        "Voyage client — eros-engine refuses to boot rather than silently disable embeddings");
+  CHECK(verdict({"VENICE_API_KEY", "VOYAGE_API_KEY"}) == "ok");
+}
+
+TEST_CASE("model_config::validate_providers_with logs the warnings it meets, in order") {
+  const ModelConfig config =
+      loaded("[tasks.memory_extraction]\nmodel = \"m\"\n"
+             "[providers.venice]\nchat = \"https://x/c\"\n"
+             "[[providers.venice.body]]\ntasks = [\"embedding\", \"chat_companion\", \"typo\"]\n"
+             "params = { a = 1 }\n");
+  std::vector<detail::ProviderWarning> warnings;
+  const auto env = [](std::string_view) { return std::optional<std::string>{"k"}; };
+  CHECK(detail::validate_providers_with(config, env, &warnings).has_value());
+  CHECK(warnings ==
+        std::vector<detail::ProviderWarning>{
+            {.message = "[providers] body rule names a task this mechanism does not cover — it "
+                        "will never apply",
+             .provider = "venice",
+             .task = "embedding"},
+            {.message = "[providers] body rule names an unknown task — matching is exact, check "
+                        "for a typo",
+             .provider = "venice",
+             .task = "typo"},
+            {.message = "[tasks.memory_extraction] is retired and ignored; configure "
+                        "[tasks.dreaming_scan] instead",
+             .provider = std::nullopt,
+             .task = std::nullopt},
+        });
+}
+
+TEST_CASE("model_config::build_providers_with maps the entries that declare a chat URL") {
+  const ModelConfig config =
+      loaded("[providers.venice]\nchat = \"https://x/c\"\nheaders = { \"X-Team\" = \"a\" }\n"
+             "[[providers.venice.body]]\nparams = { a = 1 }\n"
+             "[providers.local]\nembeddings = \"http://e/v1/embeddings\"\n"
+             "[providers.other]\nchat = \"https://y/c\"\n");
+  const auto env = [](std::string_view name) {
+    return name == "VENICE_API_KEY" ? std::optional<std::string>{"sk-v"} : std::nullopt;
+  };
+  const auto endpoints = detail::build_providers_with(config, env);
+  REQUIRE(endpoints.size() == 2);
+  http::HeaderMap headers;
+  headers.insert("X-Team", "a");
+  CHECK(endpoints.at("venice") ==
+        provider::ProviderEndpoint{
+            .base_url = "https://x/c",
+            .api_key = "sk-v",
+            .headers = headers,
+            .body_rules = {BodyRule{.tasks = std::nullopt, .params = {{"a", 1}}}},
+        });
+  // A key that is not set is an empty key; no headers and no rules are empty ones.
+  CHECK(endpoints.at("other") ==
+        provider::ProviderEndpoint{
+            .base_url = "https://y/c", .api_key = "", .headers = {}, .body_rules = {}});
+}
+
+TEST_CASE("model_config::validate_providers and build_providers read the process environment") {
+  const ModelConfig config = loaded("[providers]\nvenice = { chat = \"https://x/c\" }\n"
+                                    "[tasks.chat_companion]\nmodel = \"m@venice\"\n");
+  REQUIRE(setenv("VOYAGE_API_KEY", "k", 1) == 0);
+  REQUIRE(setenv("VENICE_API_KEY", "sk-v", 1) == 0);
+  CHECK(config.validate_providers().has_value());
+  CHECK(config.build_providers().at("venice").api_key == "sk-v");
+  REQUIRE(setenv("VENICE_API_KEY", "", 1) == 0);
+  CHECK(!config.validate_providers().has_value());
+  CHECK(config.build_providers().at("venice").api_key.empty());
+  REQUIRE(unsetenv("VENICE_API_KEY") == 0);
+  REQUIRE(unsetenv("VOYAGE_API_KEY") == 0);
+}
+
+TEST_CASE("model_config::compile_output_regex names the rule and the pattern it refuses") {
+  const ModelConfig config = loaded("[tasks.chat_companion]\nmodel = \"m\"\n"
+                                    "output_regex = [ { models = [\"x\"], pattern = \"a\" },"
+                                    " { models = [\"x\"], pattern = '\\bfoo' } ]\n");
+  const auto compiled = config.compile_output_regex();
+  REQUIRE(!compiled.has_value());
+  // A pattern outside the regular-expression subset is refused, as one the crate does not parse.
+  CHECK(compiled.error().starts_with("[tasks.chat_companion].output_regex[1]: invalid pattern "
+                                     "\"\\\\bfoo\": pattern uses "));
+  CHECK(compiled.error().ends_with("outside the supported regular-expression subset"));
 }
 
 } // namespace eros::llm

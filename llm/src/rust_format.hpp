@@ -12,4 +12,8 @@ namespace eros::llm::detail {
 // `0.0000001`, `-0`), and `NaN`, `inf` and `-inf` for the values that are not finite.
 std::string f64_display(double x);
 
+// The same for an `f32`: the shortest decimal that reads back to the same `float` (`1.1`, not
+// `1.100000023841858`), `-0` for negative zero.
+std::string f32_display(float x);
+
 } // namespace eros::llm::detail

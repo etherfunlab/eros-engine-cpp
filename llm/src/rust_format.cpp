@@ -10,7 +10,11 @@
 
 namespace eros::llm::detail {
 
-std::string f64_display(double x) {
+namespace {
+
+// The shortest-digits layout `f64_display` and `f32_display` share, for `T` a `float` or a
+// `double`.
+template <class T> std::string shortest_display(T x) {
   if (std::isnan(x)) {
     return "NaN";
   }
@@ -19,7 +23,7 @@ std::string f64_display(double x) {
   if (std::isinf(x)) {
     return text + "inf";
   }
-  if (x == 0.0) {
+  if (x == T{0}) {
     return text + "0";
   }
 
@@ -52,5 +56,11 @@ std::string f64_display(double x) {
   }
   return text;
 }
+
+} // namespace
+
+std::string f64_display(double x) { return shortest_display(x); }
+
+std::string f32_display(float x) { return shortest_display(x); }
 
 } // namespace eros::llm::detail

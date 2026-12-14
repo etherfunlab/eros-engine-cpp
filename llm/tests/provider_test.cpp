@@ -3,6 +3,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -44,4 +45,33 @@ TEST_CASE("provider::SlugError compares by variant and slug") {
   REQUIRE(error("a@") == SlugError{SlugError::EmptyProvider{"a@"}});
   REQUIRE(!(error("a@b@c") == SlugError{SlugError::MultipleAt{"a@b@d"}}));
   REQUIRE(!(error("a@b@c") == SlugError{SlugError::EmptyModelId{"a@b@c"}}));
+}
+
+TEST_CASE("provider::ProviderEndpoint compares every field") {
+  using eros::llm::model_config::BodyRule;
+  using eros::llm::provider::ProviderEndpoint;
+  eros::llm::http::HeaderMap headers;
+  headers.insert("X-Team", "companion");
+  const ProviderEndpoint endpoint{
+      .base_url = "https://x/c",
+      .api_key = "k",
+      .headers = headers,
+      .body_rules = {BodyRule{.tasks = std::nullopt, .params = {{"a", 1}}}},
+  };
+  REQUIRE(endpoint == ProviderEndpoint{endpoint});
+  ProviderEndpoint other = endpoint;
+  other.base_url = "https://x/d";
+  REQUIRE(!(endpoint == other));
+  other = endpoint;
+  other.api_key = "";
+  REQUIRE(!(endpoint == other));
+  other = endpoint;
+  other.headers = {};
+  REQUIRE(!(endpoint == other));
+  other = endpoint;
+  other.body_rules.clear();
+  REQUIRE(!(endpoint == other));
+  // An endpoint with nothing declared on it has empty headers and no rules.
+  REQUIRE(ProviderEndpoint{.base_url = "u", .api_key = "", .headers = {}, .body_rules = {}} ==
+          ProviderEndpoint{.base_url = "u", .api_key = "", .headers = {}, .body_rules = {}});
 }

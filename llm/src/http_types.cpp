@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace eros::llm::http {
 
@@ -129,6 +130,24 @@ void HeaderMap::append(std::string name, std::string value) {
 const std::string* HeaderMap::get(std::string_view name) const {
   const auto first = std::ranges::find(entries_, lower_ascii(name), &Entry::first);
   return first == entries_.end() ? nullptr : &first->second;
+}
+
+bool HeaderMap::operator==(const HeaderMap& other) const {
+  if (entries_.size() != other.entries_.size()) {
+    return false;
+  }
+  const auto values_of = [](const std::vector<Entry>& entries, const std::string& name) {
+    std::vector<std::string_view> values;
+    for (const Entry& entry : entries) {
+      if (entry.first == name) {
+        values.emplace_back(entry.second);
+      }
+    }
+    return values;
+  };
+  return std::ranges::all_of(entries_, [&](const Entry& entry) {
+    return values_of(entries_, entry.first) == values_of(other.entries_, entry.first);
+  });
 }
 
 bool is_valid_header_name(std::string_view bytes) {

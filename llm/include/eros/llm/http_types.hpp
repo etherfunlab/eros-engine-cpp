@@ -36,6 +36,10 @@ public:
 
   [[nodiscard]] bool empty() const { return entries_.empty(); }
 
+  // `HeaderMap`'s `PartialEq`: as many values, and every name has the same values in the same
+  // order in both. The order of the names does not matter.
+  [[nodiscard]] bool operator==(const HeaderMap& other) const;
+
 private:
   std::vector<std::pair<std::string, std::string>> entries_;
 };

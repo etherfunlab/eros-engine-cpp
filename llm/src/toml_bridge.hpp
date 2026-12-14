@@ -23,4 +23,14 @@ namespace eros::llm::detail {
 //   caret, the message); its wording is the port's own.
 std::expected<core::Json, std::string> parse_toml(std::string_view text);
 
+// Whether `value` is the one-key table `parse_toml` makes of a date-time.
+bool is_toml_datetime(const core::Json& value);
+
+// What `{}` writes for a `toml::Value` held as `value` (toml 0.8.23 through `toml_edit` 0.22.27's
+// encoder): inline tables with their keys in byte order (`{ a = 1, b = [1, 2] }`), arrays as
+// `[1, 2]`, a string as a basic, literal or multi-line string by what it holds, a float with a
+// point (`2.0`, `inf`, `nan`) and a key bare or quoted. A date-time is its text as an element of an
+// array and a one-key table anywhere else, as `toml` writes it.
+std::string toml_value_text(const core::Json& value);
+
 } // namespace eros::llm::detail

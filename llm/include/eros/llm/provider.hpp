@@ -6,6 +6,8 @@
 // id. No `@` means the built-in OpenRouter.
 
 #include "eros/core/text.hpp"
+#include "eros/llm/http_types.hpp"
+#include "eros/llm/model_config.hpp"
 
 #include <expected>
 #include <optional>
@@ -13,8 +15,23 @@
 #include <string_view>
 #include <utility>
 #include <variant>
+#include <vector>
 
 namespace eros::llm::provider {
+
+// One custom OpenAI-compatible endpoint from the `[providers]` block. `base_url` is the complete
+// chat-completions URL, posted verbatim; `api_key` comes from the `<NAME>_API_KEY` environment
+// variable at boot. `headers` is the entry's config-declared `headers` table, applied per request,
+// and `body_rules` its `[[providers.<name>.body]]` rules, applied per request to chat bodies; both
+// are empty by default.
+struct ProviderEndpoint {
+  std::string base_url;
+  std::string api_key;
+  http::HeaderMap headers;
+  std::vector<model_config::BodyRule> body_rules;
+
+  bool operator==(const ProviderEndpoint&) const = default;
+};
 
 // Why a model slug failed to parse. Each variant carries the offending slug, so boot errors are
 // self-locating.

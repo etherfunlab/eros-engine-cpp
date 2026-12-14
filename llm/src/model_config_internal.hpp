@@ -4,15 +4,19 @@
 // The private items of `model_config.rs` that more than one source file, or a test, calls.
 
 #include "eros/llm/model_config.hpp"
+#include "eros/llm/provider.hpp"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -127,6 +131,29 @@ inline std::chrono::nanoseconds duration_from_secs(std::uint64_t secs) {
                      : std::chrono::seconds(static_cast<std::int64_t>(secs));
 }
 
+// The one task that takes no chat-shaped sampling parameters and routes to an `embeddings` URL.
+inline constexpr std::string_view EMBEDDING_TASK = "embedding";
+
+// The text of `parts` one after the other: how the messages of the boot gates are put together.
+template <class... Parts> std::string cat(const Parts&... parts) {
+  std::string text;
+  (text.append(parts), ...);
+  return text;
+}
+
+// The names of `map` in byte order, as a `Vec<&String>` sorted: the order the boot gates visit
+// tasks and tiers in, so that the failure they report is the same on every start.
+template <class Value>
+std::vector<const std::string*> sorted_names(const std::unordered_map<std::string, Value>& map) {
+  std::vector<const std::string*> names;
+  names.reserve(map.size());
+  for (const auto& entry : map) {
+    names.push_back(&entry.first);
+  }
+  std::ranges::sort(names, [](const std::string* a, const std::string* b) { return *a < *b; });
+  return names;
+}
+
 // Task blocks that no longer do anything, with the boot warning each earns. A present block is
 // ignored (it never fails boot) but must not stay silent.
 inline constexpr auto RETIRED_TASKS = std::to_array<std::pair<std::string_view, std::string_view>>({
@@ -152,6 +179,10 @@ enum class BodyTaskWarning : std::uint8_t {
   // Not an engine task name at all: probably a typo.
   Unknown,
 };
+
+// The boot warnings for the present task blocks the engine no longer reads: the notice of each
+// `RETIRED_TASKS` entry whose block is in `config`, in list order.
+std::vector<std::string_view> retired_task_notices(const model_config::ModelConfig& config);
 
 // The warn decision for one `[[providers.*.body]].tasks` entry, none when it is fine.
 std::optional<BodyTaskWarning> body_rule_task_warning(std::string_view task);
@@ -204,6 +235,40 @@ std::expected<void, std::string> check_variant_shape(std::string_view task,
 // every pair must be valid HTTP header material.
 std::expected<void, std::string> validate_headers(const model_config::ProviderEntry& provider,
                                                   std::string_view entry);
+
+// A `tracing::warn!` event of `validate_providers`: its message, and the `provider` and `task`
+// fields where it has them. Upstream logs them; the port keeps them, so that a golden can pin the
+// private name lists they come from.
+struct ProviderWarning {
+  std::string message;
+  std::optional<std::string> provider;
+  std::optional<std::string> task;
+
+  bool operator==(const ProviderWarning&) const = default;
+};
+
+// `std::env::var(name).ok()`: the value of the process environment variable `name`, none when it
+// is unset or its value is not UTF-8.
+std::optional<std::string> env_var(std::string_view name);
+
+// How the boot gates read the environment: `env_var`, or a stand-in in a test.
+using EnvFn = std::function<std::optional<std::string>(std::string_view)>;
+
+// `validate_providers` over `env`. The warnings upstream logs are appended to `warnings`, in order,
+// when it is not null: the ones before a failure are kept.
+std::expected<void, std::string> validate_providers_with(const model_config::ModelConfig& config,
+                                                         const EnvFn& env,
+                                                         std::vector<ProviderWarning>* warnings);
+
+// `build_providers` over `env`.
+std::unordered_map<std::string, provider::ProviderEndpoint>
+build_providers_with(const model_config::ModelConfig& config, const EnvFn& env);
+
+// The generation number of a bare Voyage model id: the segment of digits and dots right after
+// `voyage-`, up to the next `-` or the end, read as one number. None for a domain-named model
+// (`voyage-code-3`), a segment that is not one number, or one that is not finite. Only the
+// voyage-4 series and above share one vector space across model sizes.
+std::optional<double> voyage_model_generation(std::string_view bare_id);
 
 // While one lives, on its thread, the config types read as `toml`'s own `Value` deserializer reads
 // them, which a merged `toml::Table` goes through (`from_toml_dir`), and not as the document

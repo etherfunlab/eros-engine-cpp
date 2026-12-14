@@ -245,4 +245,74 @@ TEST_CASE("toml_bridge::every carried example configuration parses") {
   CHECK(files == 14);
 }
 
+TEST_CASE("toml_bridge::toml_value_text writes values the way toml_edit's encoder does") {
+  const auto text = [](std::string_view document) {
+    return detail::toml_value_text(parsed(document).at("v"));
+  };
+  CHECK(text("v = [\"node\", \"mouth\"]") == "[\"node\", \"mouth\"]");
+  CHECK(text("v = []") == "[]");
+  CHECK(text("v = {}") == "{}");
+  CHECK(text("v = { b = 1, a = [1, 2] }") == "{ a = [1, 2], b = 1 }");
+  CHECK(text("v = { a = { b = 1 }, c = 2 }") == "{ a = { b = 1 }, c = 2 }");
+  CHECK(text("v = { a = { b = 1 } }") == "{ a = { b = 1 } }");
+  CHECK(text("v = [[1, 2], [3], { k = 1 }, []]") == "[[1, 2], [3], { k = 1 }, []]");
+  CHECK(text("v = [true, false, -7, 1.5, 2.0, 1e3, \"x\"]") ==
+        "[true, false, -7, 1.5, 2.0, 1000.0, \"x\"]");
+}
+
+TEST_CASE("toml_bridge::toml_value_text keeps a point on a float and drops the sign of a NaN") {
+  const auto text = [](std::string_view literal) {
+    return detail::toml_value_text(parsed("v = " + std::string{literal}).at("v"));
+  };
+  CHECK(text("0.0") == "0.0");
+  CHECK(text("-0.0") == "-0.0");
+  CHECK(text("1e21") == "1000000000000000000000.0");
+  CHECK(text("1e-7") == "0.0000001");
+  CHECK(text("inf") == "inf");
+  CHECK(text("-inf") == "-inf");
+  CHECK(text("nan") == "nan");
+  CHECK(text("-nan") == "nan");
+}
+
+TEST_CASE("toml_bridge::toml_value_text picks the plainest string and key encoding") {
+  using detail::toml_value_text;
+  CHECK(toml_value_text(Json("abc")) == "\"abc\"");
+  CHECK(toml_value_text(Json("say \"hi\"")) == "'say \"hi\"'");
+  CHECK(toml_value_text(Json("it's")) == "\"it's\"");
+  CHECK(toml_value_text(Json("a\\b")) == "'a\\b'");
+  CHECK(toml_value_text(Json("a\nb")) == "\"\"\"\na\nb\"\"\"");
+  CHECK(toml_value_text(Json("a\n\"\"\"b")) == "'''\na\n\"\"\"b'''");
+  CHECK(toml_value_text(Json("a\tb")) == "\"a\\tb\"");
+  CHECK(toml_value_text(Json(std::string("a\x01"
+                                         "b"))) == "\"a\\u0001b\"");
+  CHECK(toml_value_text(Json(std::string("a\x7f"
+                                         "b"))) == "\"a\\u007Fb\"");
+  CHECK(toml_value_text(Json("caf\xC3\xA9")) == "\"caf\xC3\xA9\"");
+  CHECK(toml_value_text(Json("")) == "\"\"");
+  // Keys: bare when they can be, else quoted by what they hold.
+  const auto key = [](std::string_view name) {
+    Json table = Json::object();
+    table[std::string{name}] = 1;
+    return toml_value_text(table);
+  };
+  CHECK(key("a-b_C9") == "{ a-b_C9 = 1 }");
+  CHECK(key("a b") == "{ \"a b\" = 1 }");
+  CHECK(key("") == "{ \"\" = 1 }");
+  CHECK(key("d\"d") == "{ 'd\"d' = 1 }");
+  CHECK(key("q'q") == "{ \"q'q\" = 1 }");
+  CHECK(key("back\\") == "{ 'back\\' = 1 }");
+  CHECK(key("both'\"") == "{ \"both'\\\"\" = 1 }");
+}
+
+TEST_CASE("toml_bridge::toml_value_text writes a date-time as text in an array, as a table else") {
+  const Json value =
+      parsed("v = { d = 1979-05-27T07:32:00Z, list = [1979-05-27, { d = 07:32:00 }] }").at("v");
+  CHECK(detail::toml_value_text(value) ==
+        "{ d = { \"$__toml_private_datetime\" = \"1979-05-27T07:32:00Z\" }, "
+        "list = [1979-05-27, { d = { \"$__toml_private_datetime\" = \"07:32:00\" } }] }");
+  CHECK(detail::is_toml_datetime(value.at("d")));
+  CHECK(!detail::is_toml_datetime(value));
+  CHECK(!detail::is_toml_datetime(Json("1979-05-27")));
+}
+
 } // namespace eros::llm

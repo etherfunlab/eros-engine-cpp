@@ -232,10 +232,11 @@ pub fn run(op: &str, case: &Case, _ctx: &mut Ctx) -> Option<Outcome> {
     }
 }
 
-/// Every constant of the module the ported items own so far, by upstream's name; the private ones
-/// that no public item hands out (`RETIRED_TASKS`, the body-rule task lists) have no golden. The
-/// private prompts are read where upstream hands them out: the composers' built-in prompts through
-/// their resolvers, the audio-tags speech base through `resolve_voice`.
+/// Every public constant of the module, and the private prompts where upstream hands them out: the
+/// composers' built-in prompts through their resolvers, the audio-tags speech base through
+/// `resolve_voice`. The private name lists (`RETIRED_TASKS`, `BODY_UNSUPPORTED_TASKS`,
+/// `BODY_SUPPORTED_NON_CHAT_TASKS`) are read through the warnings `validate_providers` logs, in
+/// `model_config_boot`.
 fn constants_json() -> Value {
     let load = |text: &str| {
         ModelConfig::from_toml_str(text)
@@ -476,7 +477,7 @@ fn defaults_json(defaults: &DefaultConfig) -> Value {
     })
 }
 
-fn body_rule_json(rule: &BodyRule) -> Value {
+pub fn body_rule_json(rule: &BodyRule) -> Value {
     json!({
         "tasks": rule.tasks,
         "params": Value::Object(rule.params.clone()),

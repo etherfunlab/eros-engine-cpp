@@ -11,6 +11,7 @@ namespace eros::llm {
 
 namespace {
 
+using detail::f32_display;
 using detail::f64_display;
 
 } // namespace
@@ -49,6 +50,25 @@ TEST_CASE("rust_format::f64_display names the values that are not finite") {
   CHECK(f64_display(-std::numeric_limits<double>::infinity()) == "-inf");
   CHECK(f64_display(std::numeric_limits<double>::quiet_NaN()) == "NaN");
   CHECK(f64_display(-std::numeric_limits<double>::quiet_NaN()) == "NaN");
+}
+
+TEST_CASE("rust_format::f32_display writes the shortest decimal that reads back as the float") {
+  CHECK(f32_display(1.5F) == "1.5");
+  CHECK(f32_display(1.1F) == "1.1");
+  CHECK(f32_display(0.1F) == "0.1");
+  CHECK(f32_display(-0.1F) == "-0.1");
+  CHECK(f32_display(1.0000001F) == "1.0000001");
+  CHECK(f32_display(3.0F) == "3");
+  CHECK(f32_display(0.0F) == "0");
+  CHECK(f32_display(-0.0F) == "-0");
+  CHECK(f32_display(1e10F) == "10000000000");
+  CHECK(f32_display(1e-7F) == "0.0000001");
+  CHECK(f32_display(std::numeric_limits<float>::max()) ==
+        "340282350000000000000000000000000000000");
+  CHECK(f32_display(std::numeric_limits<float>::denorm_min()) == "0." + std::string(44, '0') + "1");
+  CHECK(f32_display(std::numeric_limits<float>::infinity()) == "inf");
+  CHECK(f32_display(-std::numeric_limits<float>::infinity()) == "-inf");
+  CHECK(f32_display(std::numeric_limits<float>::quiet_NaN()) == "NaN");
 }
 
 } // namespace eros::llm

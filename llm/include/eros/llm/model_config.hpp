@@ -43,6 +43,12 @@ struct DisplayOverrideBool {
 
 } // namespace eros::llm::detail
 
+namespace eros::llm::provider {
+
+struct ProviderEndpoint;
+
+} // namespace eros::llm::provider
+
 namespace eros::llm::model_config {
 
 // Per-task fallback shape: accepts either a single model id (legacy) or an ordered array.
@@ -1105,6 +1111,83 @@ struct ModelConfig {
   // Boot check: a present `[tasks.chat_product_qa]` must carry a usable `filter_prompt`; an absent
   // section means the feature is off. It never resolves, so booting advances no cursor.
   [[nodiscard]] std::expected<void, std::string> validate_product_qa_prompt() const;
+
+  // Boot gate for the prompt-bearing extraction tasks (`insight_extraction`, `dreaming_scan`,
+  // `character_insight_extraction`, `user_insight_extraction`, in that order). A block that is
+  // present must carry a usable `filter_prompt`; an absent block means that extraction is off. The
+  // message names the first misconfigured task. `character_insight_structuring` is not here: its
+  // prompt is built in, so its block carries parameters only.
+  [[nodiscard]] std::expected<void, std::string> validate_extraction_prompts() const;
+
+  // Boot gate for the shape of every `filter_prompt`. Only `[tasks.chat_image_prompt_compose]` and
+  // `[tasks.chat_image_edit_compose]` read variants, and never from a tier block, so a variant
+  // anywhere else is dead config and refused. A variant container must be non-empty, with no blank
+  // or whitespace-padded key and no blank value. Tasks and tiers are visited in name order, so the
+  // reported failure is the same on every start.
+  [[nodiscard]] std::expected<void, std::string> validate_prompt_variants() const;
+
+  // Boot gate for the `filter_prompt` of `affinity_evaluation`, `affinity_summary`,
+  // `arc_rewrite` and `activity_judge`: the prompt is engine-owned, so the key parses and is never
+  // read. It is refused in every shape, blank included.
+  [[nodiscard]] std::expected<void, std::string> validate_affinity_prompt_unset() const;
+
+  // The same gate for `character_insight_structuring`, `user_insight_structuring` and
+  // `profile_rebuild`, whose prompts must stay in lockstep with the columns they fill.
+  [[nodiscard]] std::expected<void, std::string> validate_structuring_prompt_unset() const;
+
+  // Boot gate for `[tasks.<name>.tiers.<tier>]` blocks: only `TIER_CONSUMING_TASKS` ever resolve
+  // with a tier, so a block under any other task is dead config and refused whole. Task and tier
+  // names are visited in order.
+  [[nodiscard]] std::expected<void, std::string> validate_tier_blocks() const;
+
+  // Boot gate for the four sampling knobs: a value out of range or not finite, and any knob on
+  // `[tasks.embedding]`, are refused. Task names are visited in order.
+  [[nodiscard]] std::expected<void, std::string> validate_sampling() const;
+
+  // Boot gate for `tones`: every probability of every task that carries the key must be a finite
+  // number in `[0.0, 1.0]`. Task names are visited in order.
+  [[nodiscard]] std::expected<void, std::string> validate_tones() const;
+
+  // Boot gate for `[providers]` and every `@provider` model slug. In order: the provider table
+  // (name charset, the reserved names, URLs, headers, body rules); the removed `[defaults]`
+  // routing keys; a literal scan of every candidate slug, where `@voyage` is legal only on
+  // embedding slugs and every other referenced provider needs a non-empty `<NAME>_API_KEY` in the
+  // process environment; the structure of `[tasks.embedding]`; and `VOYAGE_API_KEY`, required when
+  // the resolved embedding config routes through the built-in Voyage client.
+  [[nodiscard]] std::expected<void, std::string> validate_providers() const;
+
+  // The name to endpoint map the OpenRouter client takes at boot. It checks nothing and runs after
+  // `validate_providers` passed. Only entries with a `chat` URL are in it; an entry whose
+  // `<NAME>_API_KEY` is not set gets an empty key.
+  [[nodiscard]] std::unordered_map<std::string, provider::ProviderEndpoint> build_providers() const;
+
+  // `[providers].openrouter.chat`, the built-in chat URL override, when declared.
+  [[nodiscard]] std::optional<std::string> openrouter_chat_url() const;
+
+  // `[providers].openrouter.headers` as a header map (empty when absent): the one home of the
+  // OpenRouter attribution headers.
+  [[nodiscard]] http::HeaderMap openrouter_header_map() const;
+
+  // `[providers].openrouter.body`, the body rules of the built-in endpoint (empty when absent).
+  [[nodiscard]] std::vector<BodyRule> openrouter_body_rules() const;
+
+  // Boot gate for blocks of removed features: `[tasks.chat_image_generation]`, and the `reasoning`
+  // key of any task (the first task in name order is named, with the rule that replaces it).
+  [[nodiscard]] std::expected<void, std::string> validate_removed_tasks() const;
+
+  // Boot gate for the world sections: a present section needs a usable `filter_prompt`.
+  // `world_director` is always checked, `world_comment` and `world_reply` only when
+  // `include_town`, `world_stories_director` only when `include_stories`, so that a staged section
+  // can be switched off without blocking boot.
+  [[nodiscard]] std::expected<void, std::string> validate_world_prompts(bool include_town,
+                                                                        bool include_stories) const;
+
+  // Compiles `[tasks.chat_companion].output_regex` into rules ready to apply. The first pattern
+  // that does not compile ends it, with a message naming the rule index and the pattern; a pattern
+  // outside the regular-expression subset is refused the same way. An absent task or no rules is
+  // an empty list.
+  [[nodiscard]] std::expected<std::vector<CompiledRegexRule>, std::string>
+  compile_output_regex() const;
 
   // Whether a `[tasks.<name>]` section exists at all, whatever its contents.
   [[nodiscard]] bool has_task(std::string_view name) const;
