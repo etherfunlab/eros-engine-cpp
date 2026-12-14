@@ -9,12 +9,14 @@ find_package(Python3 COMPONENTS Interpreter REQUIRED)
 add_library(eros_llm STATIC
   src/byok.cpp
   src/byte_bpe.cpp
+  src/embedding.cpp
   src/error.cpp
   src/failure.cpp
   src/http_client.cpp
   src/http_error.cpp
   src/http_pool.cpp
   src/http_proxy.cpp
+  src/http_request.cpp
   src/http_types.cpp
   src/http_uri.cpp
   src/model_config_boot.cpp
@@ -40,7 +42,8 @@ add_library(eros_llm STATIC
   src/stream_scrub.cpp
   src/toml_bridge.cpp
   src/toml_display.cpp
-  src/url.cpp)
+  src/url.cpp
+  src/voyage.cpp)
 target_include_directories(eros_llm PUBLIC include)
 target_link_libraries(eros_llm
   PUBLIC
@@ -57,6 +60,8 @@ target_link_libraries(eros_llm
 add_executable(eros_llm_tests
   tests/byok_test.cpp
   tests/deps_test.cpp
+  tests/e2e_test.cpp
+  tests/embedding_test.cpp
   tests/fake_provider_test.cpp
   tests/golden_json_test.cpp
   tests/golden_runner_test.cpp
@@ -87,6 +92,7 @@ add_executable(eros_llm_tests
   tests/ops/dep_sse_ops.cpp
   tests/ops/dep_toml_ops.cpp
   tests/ops/dep_url_ops.cpp
+  tests/ops/embedding_ops.cpp
   tests/ops/error_ops.cpp
   tests/ops/failure_ops.cpp
   tests/ops/harness_ops.cpp
@@ -104,6 +110,8 @@ add_executable(eros_llm_tests
   tests/ops/stream_clean_ops.cpp
   tests/ops/stream_scrub_ops.cpp
   tests/ops/stream_scrub_classify_ops.cpp
+  tests/ops/voyage_ops.cpp
+  tests/support/embedding_case.cpp
   tests/support/fake_provider.cpp
   tests/support/golden_json.cpp
   tests/support/golden_model_config.cpp

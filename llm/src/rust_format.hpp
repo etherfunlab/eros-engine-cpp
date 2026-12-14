@@ -16,4 +16,10 @@ std::string f64_display(double x);
 // `1.100000023841858`), `-0` for negative zero.
 std::string f32_display(float x);
 
+// `format!("{:.6}", x)` of an `f32`: the exact decimal expansion of the float rounded to six
+// places, a tie going to the even last digit (`0.007812` for 0.0078125, `0.023438` for 0.0234375).
+// The sign of a negative number is kept when the digits round to zero (`-0.000000`); `NaN`, `inf`
+// and `-inf` for the values that are not finite.
+std::string f32_fixed6(float x);
+
 } // namespace eros::llm::detail

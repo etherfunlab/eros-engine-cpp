@@ -55,16 +55,6 @@ struct Slug {
   bool is_embedding;
 };
 
-// `s.to_uppercase()` for the names that reach it: the provider names that pass
-// `validate_providers` are `[a-z0-9_]+`.
-std::string ascii_upper(std::string_view s) {
-  std::string out{s};
-  std::ranges::transform(out, out.begin(), [](char c) {
-    return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c;
-  });
-  return out;
-}
-
 // `{:?}` of a `Vec<&str>`: `["a", "b"]`.
 std::string debug_list(const std::vector<std::string_view>& items) {
   std::string out = "[";
@@ -333,6 +323,14 @@ Verdict check_embedding_task(const TaskConfig& task) {
 }
 
 } // namespace
+
+std::string ascii_upper(std::string_view s) {
+  std::string out{s};
+  std::ranges::transform(out, out.begin(), [](char c) {
+    return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c;
+  });
+  return out;
+}
 
 std::optional<std::string> env_var(std::string_view name) {
   // NOLINTNEXTLINE(concurrency-mt-unsafe): read while the server boots, as upstream does.

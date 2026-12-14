@@ -13,6 +13,7 @@ mod dep_serde_json;
 mod dep_sse;
 mod dep_toml;
 mod dep_url;
+mod embedding;
 mod error;
 mod failure;
 mod harness;
@@ -32,6 +33,7 @@ mod provider;
 mod stream_clean;
 mod stream_scrub;
 mod stream_scrub_classify;
+mod voyage;
 
 use crate::case::{Case, Ctx, Outcome};
 
@@ -70,6 +72,8 @@ pub fn dispatch(op: &str, case: &Case, ctx: &mut Ctx) -> Option<Outcome> {
         .or_else(|| dep_sse::run(op, case, ctx))
         .or_else(|| dep_reqwest::run(op, case, ctx))
         .or_else(|| byok::run(op, case, ctx))
+        .or_else(|| voyage::run(op, case, ctx))
+        .or_else(|| embedding::run(op, case, ctx))
 }
 
 /// The input of `case` as the string an op takes.

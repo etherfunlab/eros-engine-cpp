@@ -12,6 +12,7 @@ namespace eros::llm {
 namespace {
 
 using detail::f32_display;
+using detail::f32_fixed6;
 using detail::f64_display;
 
 } // namespace
@@ -69,6 +70,46 @@ TEST_CASE("rust_format::f32_display writes the shortest decimal that reads back 
   CHECK(f32_display(std::numeric_limits<float>::infinity()) == "inf");
   CHECK(f32_display(-std::numeric_limits<float>::infinity()) == "-inf");
   CHECK(f32_display(std::numeric_limits<float>::quiet_NaN()) == "NaN");
+}
+
+TEST_CASE("rust_format::f32_fixed6 writes six places of the exact value") {
+  CHECK(f32_fixed6(1.0F) == "1.000000");
+  CHECK(f32_fixed6(0.1F) == "0.100000");
+  CHECK(f32_fixed6(-0.3F) == "-0.300000");
+  CHECK(f32_fixed6(0.0F) == "0.000000");
+  CHECK(f32_fixed6(1e-7F) == "0.000000");
+  CHECK(f32_fixed6(1.5e-6F) == "0.000002");
+  CHECK(f32_fixed6(123456.789F) == "123456.789062");
+  CHECK(f32_fixed6(16777216.0F) == "16777216.000000");
+  CHECK(f32_fixed6(std::numeric_limits<float>::max()) ==
+        "340282346638528859811704183484516925440.000000");
+  CHECK(f32_fixed6(std::numeric_limits<float>::denorm_min()) == "0.000000");
+}
+
+TEST_CASE("rust_format::f32_fixed6 rounds a tie to the even digit") {
+  // 0.0078125 and 0.0234375 are exact ties at six places; `%.6f` of a libc that rounds ties away
+  // from zero would give 0.007813 for the first.
+  CHECK(f32_fixed6(0.0078125F) == "0.007812");
+  CHECK(f32_fixed6(0.0234375F) == "0.023438");
+  CHECK(f32_fixed6(-0.0078125F) == "-0.007812");
+  CHECK(f32_fixed6(-0.0234375F) == "-0.023438");
+  CHECK(f32_fixed6(1.0078125F) == "1.007812");
+  CHECK(f32_fixed6(131071.9921875F) == "131071.992188");
+}
+
+TEST_CASE("rust_format::f32_fixed6 keeps the sign and names what is not finite") {
+  CHECK(f32_fixed6(-0.0F) == "-0.000000");
+  CHECK(f32_fixed6(-1e-7F) == "-0.000000");
+  CHECK(f32_fixed6(std::numeric_limits<float>::infinity()) == "inf");
+  CHECK(f32_fixed6(-std::numeric_limits<float>::infinity()) == "-inf");
+  CHECK(f32_fixed6(std::numeric_limits<float>::quiet_NaN()) == "NaN");
+  CHECK(f32_fixed6(-std::numeric_limits<float>::quiet_NaN()) == "NaN");
+}
+
+TEST_CASE("rust_format::f32_fixed6 carries into the whole part") {
+  CHECK(f32_fixed6(0.9999996F) == "1.000000");
+  CHECK(f32_fixed6(7.9999995F) == "8.000000");
+  CHECK(f32_fixed6(9.9999995F) == "9.999999");
 }
 
 } // namespace eros::llm

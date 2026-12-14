@@ -29,12 +29,14 @@
 //! "stories_disabled"?}}` standing for the server's world switches. The answer is `"ok"`, or
 //! `{"check": name, "text": text}` for the first check that fails: `OPENROUTER_API_KEY` (the key
 //! is not in the environment), `load` (no text: the wording of a load error is free, and the
-//! loaders have their own goldens), or the name of the method.
+//! loaders have their own goldens), or the name of the method; for `EmbeddingRouter::from_config`
+//! the text is the server's `embedding router construction failed: <error>`.
 
 use std::fmt::Debug;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use eros_engine_llm::embedding::EmbeddingRouter;
 use eros_engine_llm::model_config::ModelConfig;
 use serde_json::{Map, Value, json};
 use tracing::field::{Field, Visit};
@@ -226,7 +228,14 @@ fn boot_checks(case: &Case) -> Value {
             "validate_video_prompt_compose",
             Box::new(|| config.validate_video_prompt_compose()),
         ),
-        // `EmbeddingRouter::from_config(&model_config)` goes here (Task 19).
+        (
+            "EmbeddingRouter::from_config",
+            Box::new(|| {
+                EmbeddingRouter::from_config(config)
+                    .map(|_| ())
+                    .map_err(|e| format!("embedding router construction failed: {e}"))
+            }),
+        ),
         (
             "validate_removed_tasks",
             Box::new(|| config.validate_removed_tasks()),

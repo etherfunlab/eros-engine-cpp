@@ -7,6 +7,7 @@
 
 #include "model_config_internal.hpp"
 
+#include "eros/llm/embedding.hpp"
 #include "eros/llm/provider.hpp"
 #include "support/case_config.hpp"
 #include "support/golden_json.hpp"
@@ -204,7 +205,13 @@ OpResult boot_checks(const Value& input) {
   step("validate_tones", [&] { return config.validate_tones(); });
   step("validate_reaction", [&] { return config.validate_reaction(); });
   step("validate_video_prompt_compose", [&] { return config.validate_video_prompt_compose(); });
-  // `EmbeddingRouter::from_config(&model_config)` goes here (Task 19).
+  step("EmbeddingRouter::from_config", [&] -> std::expected<void, std::string> {
+    const auto router = embedding::EmbeddingRouter::from_config(config);
+    if (!router) {
+      return std::unexpected{"embedding router construction failed: " + to_string(router.error())};
+    }
+    return {};
+  });
   step("validate_removed_tasks", [&] { return config.validate_removed_tasks(); });
   step("validate_world_prompts", [&] -> std::expected<void, std::string> {
     if (world_disabled) {

@@ -247,6 +247,10 @@ struct ProviderWarning {
   bool operator==(const ProviderWarning&) const = default;
 };
 
+// `s.to_uppercase()` for the names that reach it: the provider names that pass `validate_providers`
+// are `[a-z0-9_]+`, so only ASCII is upper-cased.
+std::string ascii_upper(std::string_view s);
+
 // `std::env::var(name).ok()`: the value of the process environment variable `name`, none when it
 // is unset or its value is not UTF-8.
 std::optional<std::string> env_var(std::string_view name);
