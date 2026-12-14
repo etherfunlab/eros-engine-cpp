@@ -19,6 +19,7 @@
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/read_until.hpp>
 #include <boost/asio/steady_timer.hpp>
+#include <boost/asio/strand.hpp>
 #include <boost/asio/this_coro.hpp>
 #include <boost/asio/thread_pool.hpp>
 #include <boost/asio/use_awaitable.hpp>
@@ -223,6 +224,54 @@ TEST_CASE("http::a lookup on its own thread keeps the context running until it a
   std::this_thread::sleep_for(50ms);
   REQUIRE(gave_up);
   REQUIRE(answered_when_run_returned);
+}
+
+TEST_CASE("http::a lookup thread holds nothing of a context that may stop") {
+  // Set by the lookup thread as it exits, after everything it held is destroyed.
+  struct ThreadExit {
+    ThreadExit() = default;
+    ThreadExit(const ThreadExit&) = delete;
+    ThreadExit& operator=(const ThreadExit&) = delete;
+    ThreadExit(ThreadExit&&) = delete;
+    ThreadExit& operator=(ThreadExit&&) = delete;
+    ~ThreadExit() {
+      if (exited) {
+        *exited = true;
+      }
+    }
+    std::shared_ptr<std::atomic<bool>> exited;
+  };
+  // A lookup whose copy on the lookup thread takes 300 ms to destroy, after the thread has let the
+  // context go; the context, and its strand service, are destroyed meanwhile.
+  struct Linger {
+    explicit Linger(std::shared_ptr<std::atomic<bool>> exited) : exited(std::move(exited)) {}
+    Linger(const Linger&) = default;
+    Linger& operator=(const Linger&) = default;
+    Linger(Linger&&) = default;
+    Linger& operator=(Linger&&) = default;
+    ~Linger() {
+      if (std::this_thread::get_id() != test_thread) {
+        std::this_thread::sleep_for(300ms);
+      }
+    }
+    [[nodiscard]] http::detail::Lookup operator()() const {
+      static thread_local ThreadExit on_exit;
+      on_exit.exited = exited;
+      return std::vector<tcp::endpoint>{};
+    }
+    std::thread::id test_thread = std::this_thread::get_id();
+    std::shared_ptr<std::atomic<bool>> exited;
+  };
+  const auto exited = std::make_shared<std::atomic<bool>>(false);
+  {
+    asio::io_context io;
+    const auto found =
+        run(io, http::detail::lookup_on_thread(asio::make_strand(io), Linger{exited}));
+    REQUIRE(found.has_value());
+  }
+  while (!*exited) {
+    std::this_thread::sleep_for(10ms);
+  }
 }
 
 TEST_CASE("http::keep-alive reuses one connection") {

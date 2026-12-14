@@ -15,11 +15,12 @@
 #include <boost/asio/cancel_after.hpp>
 #include <boost/asio/co_spawn.hpp>
 #include <boost/asio/deferred.hpp>
-#include <boost/asio/executor_work_guard.hpp>
+#include <boost/asio/execution/outstanding_work.hpp>
 #include <boost/asio/experimental/concurrent_channel.hpp>
 #include <boost/asio/experimental/parallel_group.hpp>
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/ip/address.hpp>
+#include <boost/asio/prefer.hpp>
 #include <boost/asio/ssl/context.hpp>
 #include <boost/asio/ssl/stream.hpp>
 #include <boost/asio/steady_timer.hpp>
@@ -68,12 +69,13 @@ asio::awaitable<Lookup> lookup_on_thread(asio::any_io_executor executor,
                                          std::function<Lookup()> lookup) {
   using Channel = asio::experimental::concurrent_channel<void(boost::system::error_code, Lookup)>;
   auto channel = std::make_shared<Channel>(executor, 1);
-  std::thread([channel, work = asio::make_work_guard(executor),
+  std::thread([channel, work = asio::prefer(executor, asio::execution::outstanding_work_t::tracked),
                lookup = std::move(lookup)] mutable {
     std::ignore = channel->try_send(boost::system::error_code{}, lookup());
-    // The channel belongs to the context: let go of it before the context may stop.
+    // The channel and the executor belong to the context: let go of them before the context may
+    // stop. Releasing the tracked executor releases the work too, after a strand's own state.
     channel = nullptr;
-    work.reset();
+    work = asio::any_io_executor{};
   }).detach();
   auto [error, found] = co_await channel->async_receive(asio::as_tuple(asio::use_awaitable));
   if (error) {
