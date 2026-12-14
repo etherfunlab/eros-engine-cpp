@@ -198,12 +198,12 @@ These were the builder's to make; each can be revisited:
 
 The library reproduces upstream's crate, which leaves these duties to upstream's server. The server port takes them on.
 
-- **BYOK URLs.** `byok::build_http(false)` connects to an IP-literal URL directly, as hyper-util does. Upstream's server refuses such URLs in its own URL check before any request is made. The server port carries that check; without it, a BYOK request can reach a private address.
+- **BYOK URLs.** `byok::build_http(false)` connects to an IP-literal URL directly, as hyper-util does: the guarded resolver sees only host names. Before any request is made, upstream's server URL check refuses an IP-literal host that `byok::address_allowed` refuses, unless private networks are allowed. The server port carries that check; without it, a BYOK request can reach a private address.
 - **BYOK headers.** `http::HeaderMap` does not refuse CR or LF in a value, and `http::Client::send` throws on a header value of 64 KiB or more. The server validates BYOK keys and headers with upstream's limits before it builds a map.
 - **BYOK requests stream.** Only `execute_stream_as` drops the URL from error text and redacts BYOK secrets, as upstream does. The error text of `execute` and `execute_vision` keeps the URL, query included. BYOK requests take the streamed path, as upstream's server sends them.
 - **Exceptions stay with their request.** `DeltaStream::next()` throws `std::logic_error` where upstream's code panics: for example, on a stream body that starts with a byte-order mark, which a BYOK endpoint controls. Every coroutine the server spawns catches it and turns it into that request's error. An exception escaping a detached coroutine ends the process; upstream's panic ends only its own task.
 - **Lifetimes.** An `io_context` outlives every `http::Client`, `Response` and `DeltaStream` made on it.
-- **Cancellation.** When an outer deadline cancels `send` during the connect step, the error reads as a connect timeout to the provider.
+- **Cancellation.** When an outer deadline cancels `send` during the connect step, the error reads as a connect timeout to the provider. The server decides its own deadlines by its own timer, not by that error. It runs any call it bounds with `cancel_after` on a strand, since Asio's timed cancellation can lose its completion when two threads finish at once.
 - **JSON features.** Upstream's server enables serde_json's `raw_value` feature, which changes how an object key `$serde_json::private::RawValue` parses. The library's reader follows the crate's feature set. The server's reader follows the server's.
 - **Locale.** The process keeps the C locale. TOML floats are read with `strtod`, which follows `LC_NUMERIC`.
 - **Threads.** The server runs the client on a multi-threaded executor, and its tests do too, including under sanitisers.
