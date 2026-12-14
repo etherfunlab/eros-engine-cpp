@@ -149,3 +149,6 @@ jobs:
         run: |
           git add --intent-to-add -- llm/tests/golden llm/src/regex_unicode_tables.inc
           git diff --exit-code -- llm/tests/golden llm/src/regex_unicode_tables.inc
+      # Like the pins check above, this clones upstream at the UPSTREAM tag.
+      - name: The cases cover every public item and test of upstream
+        run: python3 tools/llm_coverage.py
