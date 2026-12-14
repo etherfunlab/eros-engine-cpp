@@ -17,6 +17,7 @@
 #include "support/golden_runner.hpp"
 #include "support/one_request.hpp"
 
+#include <boost/asio/awaitable.hpp>
 #include <boost/asio/io_context.hpp>
 
 #include <catch2/catch_test_macros.hpp>
@@ -28,6 +29,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace {
 
@@ -155,6 +157,17 @@ TEST_CASE("embedding::read_write_dispatch_hits_the_right_backend") {
   CHECK(batch->size() == 2);
   CHECK(fake.requests().at(2).at("body").at("model") == "voyage-4");
   CHECK(fake.requests().at(2).at("body").at("input_type") == "document");
+}
+
+TEST_CASE("embedding::run_embedding runs a task on a context that has run before") {
+  // The second task on one context starts after the first has run the context out of work.
+  boost::asio::io_context io;
+  const auto vector_of = [](float x)
+      -> boost::asio::awaitable<std::expected<std::vector<float>, eros::llm::LlmError>> {
+    co_return std::vector<float>{x};
+  };
+  CHECK(run_embedding(io, vector_of(1.0F)) == std::vector<float>{1.0F});
+  CHECK(run_embedding(io, vector_of(2.0F)) == std::vector<float>{2.0F});
 }
 
 TEST_CASE("embedding::a Voyage request is written field by field as upstream's struct is") {
