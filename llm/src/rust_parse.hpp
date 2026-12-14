@@ -1,14 +1,29 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// Rust's `FromStr` for the integers, where upstream parses text with it.
+// Rust's `FromStr` for the integers, where upstream parses text with it, and the C `strtod` the
+// floating-point parsers build on.
 
+#include <clocale>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
 #include <optional>
 #include <string_view>
 
+#ifdef __APPLE__
+#include <xlocale.h>
+#endif
+
 namespace eros::llm::detail {
+
+// `strtod` in the C locale, whatever `LC_NUMERIC` the process has set: Rust's float parsing knows
+// no locale, so a decimal point is always `.`. Apple's libc++ has no floating-point
+// `std::from_chars`.
+inline double strtod_c(const char* text, char** end) {
+  static const locale_t C_LOCALE = newlocale(LC_ALL_MASK, "C", nullptr);
+  return strtod_l(text, end, C_LOCALE);
+}
 
 // `usize::from_str`: an optional `+`, then decimal digits that fit in 64 bits.
 inline std::optional<std::uint64_t> parse_usize(std::string_view text) {

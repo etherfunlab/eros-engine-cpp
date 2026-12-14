@@ -441,4 +441,14 @@ TEST_CASE("serde_json_reader::an error without a position is its message alone")
           "boom at line 2 column 0");
 }
 
+TEST_CASE("serde_json_reader::a number of more digits than an i32 counts wraps its exponent",
+          "[slow]") {
+  // 19 digits fill the u64 significand; the next 2^31 count the exponent past `i32::MAX`, which
+  // wraps to `i32::MIN` as upstream's release build wraps it, and the number reads as 0.
+  const std::string nines(std::size_t{19} + (std::size_t{1} << 31U), '9');
+  const auto read = detail::from_str<double>(nines, [](JsonReader& r) { return r.read_f64(); });
+  REQUIRE(read.has_value());
+  CHECK(read.value_or(1.0) == 0.0);
+}
+
 } // namespace eros::llm

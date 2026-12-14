@@ -3,8 +3,11 @@
 
 #include "eros/core/json.hpp"
 
+#include "support/comma_locale.hpp"
+
 #include <catch2/catch_test_macros.hpp>
 
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
@@ -313,6 +316,44 @@ TEST_CASE("toml_bridge::toml_value_text writes a date-time as text in an array, 
   CHECK(detail::is_toml_datetime(value.at("d")));
   CHECK(!detail::is_toml_datetime(value));
   CHECK(!detail::is_toml_datetime(Json("1979-05-27")));
+}
+
+TEST_CASE("toml_bridge::a float reads the same in a comma-decimal locale") {
+  const testing::CommaLocale comma;
+  if (!comma.active()) {
+    SKIP("no comma-decimal locale is installed");
+  }
+  CHECK(parsed("a = 0.75\nb = 0.5\nc = 1e-2").dump() == R"({"a":0.75,"b":0.5,"c":0.01})");
+}
+
+TEST_CASE("toml_bridge::a wide table is read in linear time") {
+  std::string text;
+  for (int i = 0; i < 50'000; ++i) {
+    text += "k" + std::to_string(i) + " = 1\n";
+  }
+  const auto started = std::chrono::steady_clock::now();
+  const Json table = parsed(text);
+  const auto took = std::chrono::steady_clock::now() - started;
+  CHECK(table.size() == 50'000);
+  CHECK(table.at("k49999") == 1);
+  // Quadratic, this takes minutes.
+  CHECK(took < std::chrono::seconds(10));
+}
+
+TEST_CASE("toml_bridge::carriage returns leave a long literal string in linear time") {
+  std::string text = "a = '''";
+  for (int i = 0; i < 1'000'000; ++i) {
+    text += "x\r\n";
+  }
+  text += "'''";
+  const auto started = std::chrono::steady_clock::now();
+  const Json table = parsed(text);
+  const auto took = std::chrono::steady_clock::now() - started;
+  const auto& value = table.at("a").get_ref<const std::string&>();
+  CHECK(value.size() == 2'000'000);
+  CHECK(value.find('\r') == std::string::npos);
+  // Quadratic, this takes minutes.
+  CHECK(took < std::chrono::seconds(10));
 }
 
 } // namespace eros::llm

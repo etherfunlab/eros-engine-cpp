@@ -57,6 +57,12 @@ template <class T> bool overflows(T a, T b, T c) {
   return a >= c / 10 && (a > c / 10 || b > c % 10);
 }
 
+// `i32` `+` as upstream's release build runs it: no overflow check, so it wraps. serde_json counts
+// the digits of a number's exponent this way.
+std::int32_t wrapping_add(std::int32_t a, std::int32_t b) {
+  return static_cast<std::int32_t>(static_cast<std::uint32_t>(a) + static_cast<std::uint32_t>(b));
+}
+
 std::int32_t saturating_add(std::int32_t a, std::int32_t b) {
   const std::int64_t sum = std::int64_t{a} + std::int64_t{b};
   return static_cast<std::int32_t>(std::clamp<std::int64_t>(
@@ -450,11 +456,12 @@ double JsonReader::parse_decimal(bool positive, std::uint64_t significand,
   while (is_digit(peek_or_null())) {
     const std::uint64_t digit = digit_of(peek_or_null());
     if (overflows(significand, digit, std::numeric_limits<std::uint64_t>::max())) {
-      return parse_decimal_overflow(positive, significand, exponent_before + exponent_after);
+      return parse_decimal_overflow(positive, significand,
+                                    wrapping_add(exponent_before, exponent_after));
     }
     eat_char();
     significand = (significand * 10) + digit;
-    exponent_after -= 1;
+    exponent_after = wrapping_add(exponent_after, -1);
   }
   // At least one digit after the decimal point.
   if (exponent_after == 0) {
@@ -463,7 +470,7 @@ double JsonReader::parse_decimal(bool positive, std::uint64_t significand,
     }
     peek_error(std::string{EOF_WHILE_PARSING_VALUE});
   }
-  const std::int32_t exponent = exponent_before + exponent_after;
+  const std::int32_t exponent = wrapping_add(exponent_before, exponent_after);
   const char c = peek_or_null();
   if (c == 'e' || c == 'E') {
     return parse_exponent(positive, significand, exponent);
@@ -541,7 +548,7 @@ double JsonReader::parse_long_integer(bool positive, std::uint64_t significand) 
     const char c = peek_or_null();
     if (is_digit(c)) {
       eat_char();
-      exponent += 1;
+      exponent = wrapping_add(exponent, 1);
     } else if (c == '.') {
       return parse_decimal(positive, significand, exponent);
     } else if (c == 'e' || c == 'E') {

@@ -3,13 +3,17 @@
 
 #include "stream_scrub_internal.hpp"
 
+#include "eros/core/text.hpp"
+
 #include <catch2/catch_test_macros.hpp>
 
+#include <chrono>
 #include <cstddef>
 #include <memory>
 #include <optional>
 #include <string>
 #include <utility>
+#include <variant>
 
 namespace eros::llm {
 
@@ -71,6 +75,41 @@ TEST_CASE("regex::to_string words each error") {
   const auto refused = regex::parse("abc\\b");
   REQUIRE(!refused.has_value());
   CHECK(refused.error() == regex::Error{regex::Error::Refused{"\\b", 3}});
+}
+
+TEST_CASE("regex::a class of many separate code points is built in linear time") {
+  std::string pattern = "[";
+  for (char32_t i = 0; i < 40'000; ++i) {
+    core::push_char(pattern, 0x10000 + (2 * i));
+  }
+  pattern += ']';
+  const auto started = std::chrono::steady_clock::now();
+  const auto hir = regex::parse(pattern);
+  const auto took = std::chrono::steady_clock::now() - started;
+  REQUIRE(hir.has_value());
+  const auto* cls = std::get_if<regex::ClassUnicode>(&hir->kind());
+  REQUIRE(cls != nullptr);
+  CHECK(cls->ranges().size() == 40'000);
+  // Sorting the whole class at each code point takes minutes.
+  CHECK(took < std::chrono::seconds(10));
+}
+
+TEST_CASE("regex::many capture names are checked in linear time") {
+  std::string pattern;
+  for (int i = 0; i < 50'000; ++i) {
+    const std::string digits = std::to_string(i);
+    pattern += "(?<g" + std::string(5 - digits.size(), '0') + digits + ">a)";
+  }
+  const auto started = std::chrono::steady_clock::now();
+  const auto hir = regex::parse(pattern);
+  const auto took = std::chrono::steady_clock::now() - started;
+  REQUIRE(hir.has_value());
+  // A scan of every earlier name at each name takes minutes.
+  CHECK(took < std::chrono::seconds(10));
+  const auto duplicate = regex::parse("(?<b>x)(?<a>y)(?<b>z)");
+  REQUIRE_FALSE(duplicate.has_value());
+  CHECK(regex::to_string(duplicate.error()).find("duplicate capture group name") !=
+        std::string::npos);
 }
 
 } // namespace eros::llm

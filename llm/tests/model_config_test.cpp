@@ -8,6 +8,8 @@
 #include "eros/llm/http_types.hpp"
 #include "eros/llm/provider.hpp"
 
+#include "support/comma_locale.hpp"
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -801,6 +803,15 @@ TEST_CASE("model_config::compile_output_regex names the rule and the pattern it 
   CHECK(compiled.error().starts_with("[tasks.chat_companion].output_regex[1]: invalid pattern "
                                      "\"\\\\bfoo\": pattern uses "));
   CHECK(compiled.error().ends_with("outside the supported regular-expression subset"));
+}
+
+TEST_CASE("model_config::voyage_model_generation reads the same in a comma-decimal locale") {
+  const testing::CommaLocale comma;
+  if (!comma.active()) {
+    SKIP("no comma-decimal locale is installed");
+  }
+  CHECK(detail::voyage_model_generation("voyage-4.5") == 4.5);
+  CHECK(detail::voyage_model_generation("voyage-4,5") == std::nullopt);
 }
 
 } // namespace eros::llm

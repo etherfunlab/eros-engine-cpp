@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "toml_bridge.hpp"
 
+#include "rust_parse.hpp"
+
 #include "eros/core/json.hpp"
 #include "eros/core/text.hpp"
 
@@ -15,6 +17,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -62,6 +65,8 @@ struct Node {
   // A table's entries in the order their keys first appeared. A header takes its table out of
   // its entry (a null node) while it is built and puts it back.
   std::vector<std::pair<std::string, std::unique_ptr<Node>>> items;
+  // The place of each key in `items`, as toml_edit's `IndexMap` finds it.
+  std::unordered_map<std::string, std::size_t> index;
   std::vector<std::unique_ptr<Node>> elements;
   Json value;
 };
@@ -82,13 +87,13 @@ std::unique_ptr<Node> make_value(Json value) {
 
 using Entry = std::pair<std::string, std::unique_ptr<Node>>;
 
-Entry* find_entry(Node& table, std::string_view key) {
-  const auto found = std::ranges::find_if(
-      table.items, [key](const Entry& entry) { return std::string_view{entry.first} == key; });
-  return found == table.items.end() ? nullptr : &*found;
+Entry* find_entry(Node& table, const std::string& key) {
+  const auto found = table.index.find(key);
+  return found == table.index.end() ? nullptr : &table.items[found->second];
 }
 
 Node& add_entry(Node& table, std::string key, std::unique_ptr<Node> node) {
+  table.index.emplace(key, table.items.size());
   table.items.emplace_back(std::move(key), std::move(node));
   return *table.items.back().second;
 }
@@ -185,10 +190,13 @@ Json to_json(const Node& node) {
   case Node::Kind::Table:
     break;
   }
-  Json object = Json::object();
+  // The keys of a table are distinct: appended without the ordered map's search for each.
+  Json::object_t members;
+  members.reserve(node.items.size());
   for (const Entry& entry : node.items) {
-    object[entry.first] = to_json(*entry.second);
+    members.emplace_back(entry.first, to_json(*entry.second));
   }
+  Json object(std::move(members));
   return object;
 }
 
@@ -881,9 +889,14 @@ private:
       refuse(pos_, "invalid multiline literal string");
     }
     pos_ += 3;
-    for (std::size_t at = out.find("\r\n"); at != std::string::npos; at = out.find("\r\n", at)) {
-      out.erase(at, 1);
+    // `replace("\r\n", "\n")`, in one pass.
+    std::size_t kept = 0;
+    for (std::size_t i = 0; i < out.size(); ++i) {
+      if (out[i] != '\r' || i + 1 == out.size() || out[i + 1] != '\n') {
+        out[kept++] = out[i];
+      }
     }
+    out.resize(kept);
     return out;
   }
 
@@ -985,7 +998,7 @@ private:
       if (is_float) {
         // `strtod` rounds correctly and stops at the first byte that is not part of a number;
         // the grammar above has accepted what it reads.
-        const double result = std::strtod(digits_from(start).c_str(), nullptr);
+        const double result = strtod_c(digits_from(start).c_str(), nullptr);
         if (result == std::numeric_limits<double>::infinity()) {
           refuse(start, "number too large to fit in target type");
         }

@@ -279,9 +279,33 @@ void ClassUnicode::canonicalize() {
   ranges_ = std::move(merged);
 }
 
+// `IntervalSet::push`: the range merged into the one before it and every one after it that it
+// touches, in place of them, so that the set stays canonical without sorting it again.
 void ClassUnicode::push(ClassUnicodeRange range) {
-  ranges_.push_back(create(range.first, range.second));
-  canonicalize();
+  ClassUnicodeRange interval = create(range.first, range.second);
+  const auto at = std::ranges::lower_bound(ranges_, interval);
+  if (at != ranges_.end() && *at == interval) {
+    return;
+  }
+  const auto union_of = [](const ClassUnicodeRange& a, const ClassUnicodeRange& b) {
+    return ClassUnicodeRange{std::min(a.first, b.first), std::max(a.second, b.second)};
+  };
+  auto start = at;
+  if (at != ranges_.begin() && is_contiguous(*std::prev(at), interval)) {
+    start = std::prev(at);
+    interval = union_of(*start, interval);
+  }
+  auto end = at;
+  while (end != ranges_.end() && is_contiguous(interval, *end)) {
+    interval = union_of(interval, *end);
+    ++end;
+  }
+  if (start == end) {
+    ranges_.insert(start, std::move(interval));
+    return;
+  }
+  *start = std::move(interval);
+  ranges_.erase(std::next(start), end);
 }
 
 void ClassUnicode::union_(const ClassUnicode& other) {

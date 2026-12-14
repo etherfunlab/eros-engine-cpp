@@ -540,7 +540,7 @@ private:
   Position pos_;
   std::uint32_t capture_index_ = 0;
   std::vector<GroupState> stack_group_;
-  // Capture names and their spans, in order of appearance.
+  // Capture names and their spans, sorted by name (regex-syntax's `capture_names`).
   std::vector<std::pair<std::string, Span>> capture_names_;
   std::vector<Node> nodes_;
 };
@@ -800,12 +800,12 @@ Result<std::string> Parser::parse_capture_name(Span& name_span) {
     return error(splat(start), ErrorKind::GroupNameEmpty);
   }
   name_span = Span{start, end};
-  const auto original =
-      std::ranges::find(capture_names_, name, &std::pair<std::string, Span>::first);
-  if (original != capture_names_.end()) {
-    return error(name_span, ErrorKind::GroupNameDuplicate, original->second);
+  const auto at =
+      std::ranges::lower_bound(capture_names_, name, {}, &std::pair<std::string, Span>::first);
+  if (at != capture_names_.end() && at->first == name) {
+    return error(name_span, ErrorKind::GroupNameDuplicate, at->second);
   }
-  capture_names_.emplace_back(name, name_span);
+  capture_names_.emplace(at, name, name_span);
   return name;
 }
 
