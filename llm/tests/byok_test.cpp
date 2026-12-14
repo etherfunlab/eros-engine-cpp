@@ -9,6 +9,7 @@
 #include "eros/llm/openrouter_types.hpp"
 
 #include "support/fake_provider.hpp"
+#include "support/golden_runner.hpp"
 
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/co_spawn.hpp>
@@ -35,6 +36,7 @@ namespace byok = eros::llm::byok;
 namespace http = eros::llm::http;
 using asio::ip::tcp;
 using eros::core::Value;
+using eros::llm::testing::EnvGuard;
 using eros::llm::testing::FakeProvider;
 
 template <class T> T run(asio::awaitable<T> task) {
@@ -172,6 +174,7 @@ TEST_CASE("byok::the redactor covers every field of a parsed error body") {
 }
 
 TEST_CASE("byok::read_capped_stops_at_its_cap") {
+  const EnvGuard clean({});
   Value rule = Value::object();
   rule["match"] = Value::object();
   rule["respond"]["status"] = 500;

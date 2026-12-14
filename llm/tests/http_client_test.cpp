@@ -7,6 +7,7 @@
 
 #include "http_client_internal.hpp"
 #include "support/fake_provider.hpp"
+#include "support/golden_runner.hpp"
 
 #include <boost/asio/as_tuple.hpp>
 #include <boost/asio/awaitable.hpp>
@@ -52,6 +53,7 @@ namespace asio = boost::asio;
 namespace http = eros::llm::http;
 using asio::ip::tcp;
 using eros::core::Value;
+using eros::llm::testing::EnvGuard;
 using eros::llm::testing::FakeProvider;
 using namespace std::chrono_literals;
 
@@ -224,6 +226,7 @@ TEST_CASE("http::a lookup on its own thread keeps the context running until it a
 }
 
 TEST_CASE("http::keep-alive reuses one connection") {
+  const EnvGuard clean({});
   const FakeProvider fake{
       Value::object({{"rules", Value::array({respond_text("/v1/x", "ok", 3)})}})};
   asio::io_context io;
@@ -243,6 +246,7 @@ TEST_CASE("http::keep-alive reuses one connection") {
 }
 
 TEST_CASE("http::idle pooled connections expire") {
+  const EnvGuard clean({});
   const FakeProvider fake{
       Value::object({{"rules", Value::array({respond_text("/v1/x", "ok", 2)})}})};
   asio::io_context io;
@@ -260,6 +264,7 @@ TEST_CASE("http::idle pooled connections expire") {
 }
 
 TEST_CASE("http::connect timeout covers the TLS handshake") {
+  const EnvGuard clean({});
   asio::io_context io;
   // Listening but never accepting: the kernel completes TCP, nothing ever answers the TLS hello.
   tcp::acceptor silent{io, tcp::endpoint{asio::ip::make_address("127.0.0.1"), 0}};
@@ -280,6 +285,7 @@ TEST_CASE("http::connect timeout covers the TLS handshake") {
 }
 
 TEST_CASE("http::connect timeout covers name resolution") {
+  const EnvGuard clean({});
   asio::io_context io;
   http::ClientOptions options;
   options.connect_timeout = 200ms;
@@ -351,6 +357,7 @@ asio::ip::address loopback() { return asio::ip::address_v4::loopback(); }
 } // namespace
 
 TEST_CASE("http::each address gets its share of the connect budget") {
+  const EnvGuard clean({});
   const FakeProvider fake{
       Value::object({{"rules", Value::array({respond_text("/v1/x", "ok", 1)})}})};
   asio::io_context io;
@@ -411,6 +418,7 @@ asio::awaitable<void> answer_once(tcp::acceptor& acceptor) {
 } // namespace
 
 TEST_CASE("http::the other address family starts after 300 ms") {
+  const EnvGuard clean({});
   asio::io_context io;
   // IPv6 loopback answers; the IPv4 address resolved first never does.
   boost::system::error_code no_ipv6;
@@ -446,6 +454,7 @@ TEST_CASE("http::the other address family starts after 300 ms") {
 }
 
 TEST_CASE("http::a resolver is asked for host names only") {
+  const EnvGuard clean({});
   const FakeProvider fake{
       Value::object({{"rules", Value::array({respond_text("/v1/x", "ok", 2)})}})};
   const auto port = std::to_string(fake.port());
@@ -470,6 +479,7 @@ TEST_CASE("http::a resolver is asked for host names only") {
 }
 
 TEST_CASE("http::TLS to the fake provider with the test CA") {
+  const EnvGuard clean({});
   const FakeProvider fake{
       Value::object({{"rules", Value::array({respond_text("/v1/x", "secure", 4)})}}), true};
   const auto port = std::to_string(fake.port());
@@ -530,6 +540,7 @@ asio::awaitable<std::expected<std::size_t, std::string>> embed(http::Client clie
 } // namespace
 
 TEST_CASE("http::32 concurrent requests on four threads") {
+  const EnvGuard clean({});
   constexpr std::size_t REQUESTS = 32;
   const FakeProvider fake{Value::object({{"rules", Value::array()}})};
   const std::string url = fake.base_url() + "/v1/embeddings";
@@ -586,6 +597,7 @@ cancelled_read(http::Client client, std::string url) {
 } // namespace
 
 TEST_CASE("http::a cancelled chunk read discards the connection") {
+  const EnvGuard clean({});
   const Value stream_rule = Value::object({
       {"match", Value::object({{"path", "/v1/stream"}})},
       {
@@ -637,6 +649,7 @@ first_chunk(http::Client client, std::string url) {
 } // namespace
 
 TEST_CASE("http::a response dropped mid-body discards the connection") {
+  const EnvGuard clean({});
   const Value stream_rule = Value::object({
       {"match", Value::object({{"path", "/v1/stream"}})},
       {
@@ -666,6 +679,7 @@ TEST_CASE("http::a response dropped mid-body discards the connection") {
 }
 
 TEST_CASE("http::default headers fill in what the request leaves out") {
+  const EnvGuard clean({});
   const FakeProvider fake{
       Value::object({{"rules", Value::array({respond_text("/v1/x", "ok", 2)})}})};
   http::HeaderMap defaults;
@@ -691,6 +705,7 @@ TEST_CASE("http::default headers fill in what the request leaves out") {
 }
 
 TEST_CASE("http::https_only refuses an http URL") {
+  const EnvGuard clean({});
   asio::io_context io;
   http::ClientOptions options;
   options.https_only = true;

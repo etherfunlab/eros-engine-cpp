@@ -44,8 +44,9 @@ namespace {
 using core::Json;
 using namespace model_config;
 
-// `Json::get<T>()` reads only a default constructible `T`. Clang with libstdc++ once took
-// `DisplayOverride` for one that is not, for a default member initialiser in a nested struct.
+// `Json::get<T>()` reads only a default constructible `T`. With libstdc++, clang decides that for a
+// variant whose first alternative is a nested struct with default member initialisers while the
+// enclosing class is still open, and finds it is not.
 static_assert(std::is_default_constructible_v<DisplayOverride>);
 
 ModelConfig loaded(std::string_view text) {
@@ -759,15 +760,15 @@ TEST_CASE("model_config::build_providers_with maps the entries that declare a ch
 TEST_CASE("model_config::validate_providers and build_providers read the process environment") {
   const ModelConfig config = loaded("[providers]\nvenice = { chat = \"https://x/c\" }\n"
                                     "[tasks.chat_companion]\nmodel = \"m@venice\"\n");
-  REQUIRE(setenv("VOYAGE_API_KEY", "k", 1) == 0);
-  REQUIRE(setenv("VENICE_API_KEY", "sk-v", 1) == 0);
-  CHECK(config.validate_providers().has_value());
-  CHECK(config.build_providers().at("venice").api_key == "sk-v");
-  REQUIRE(setenv("VENICE_API_KEY", "", 1) == 0);
+  const EnvVar voyage{"VOYAGE_API_KEY", "k"};
+  {
+    const EnvVar venice{"VENICE_API_KEY", "sk-v"};
+    CHECK(config.validate_providers().has_value());
+    CHECK(config.build_providers().at("venice").api_key == "sk-v");
+  }
+  const EnvVar venice{"VENICE_API_KEY", ""};
   CHECK(!config.validate_providers().has_value());
   CHECK(config.build_providers().at("venice").api_key.empty());
-  REQUIRE(unsetenv("VENICE_API_KEY") == 0);
-  REQUIRE(unsetenv("VOYAGE_API_KEY") == 0);
 }
 
 TEST_CASE("model_config::compile_output_regex names the rule and the pattern it refuses") {
