@@ -139,10 +139,13 @@ jobs:
       - name: Unit tests of the generator
         working-directory: tools/llm-golden
         run: cargo test --release --locked
+      - name: Regenerate the Unicode tables
+        working-directory: tools/llm-golden
+        run: cargo run --release --locked -- tables
       - name: Regenerate the goldens
         working-directory: tools/llm-golden
         run: cargo run --release --locked -- --check-twice
-      - name: The goldens are what the tag gives
+      - name: The goldens and tables are what the tag gives
         run: |
-          git add --intent-to-add -- llm/tests/golden
-          git diff --exit-code -- llm/tests/golden
+          git add --intent-to-add -- llm/tests/golden llm/src/regex_unicode_tables.inc
+          git diff --exit-code -- llm/tests/golden llm/src/regex_unicode_tables.inc

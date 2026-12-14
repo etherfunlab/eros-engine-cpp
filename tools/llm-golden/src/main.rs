@@ -3,14 +3,17 @@
 //! file per case file to `llm/tests/golden`.
 //!
 //!     llm-golden [--area <a>]... [--check-twice]
+//!     llm-golden tables
 //!
 //! Without `--area` every case file is run. `--check-twice` generates each area two times and
-//! fails when the two differ (a case that depends on map order or on the clock does).
+//! fails when the two differ (a case that depends on map order or on the clock does). `tables`
+//! writes the Unicode class tables of the C++ regular-expression subset instead (`tables.rs`).
 
 mod case;
 mod fake;
 mod golden;
 mod ops;
+mod tables;
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -101,8 +104,14 @@ fn generate(
 }
 
 fn run() -> Result<(), String> {
-    let args = parse_args(std::env::args().skip(1))?;
     let repo = repo_root()?;
+    if std::env::args().nth(1).as_deref() == Some("tables") {
+        if std::env::args().nth(2).is_some() {
+            return Err("tables takes no arguments".to_owned());
+        }
+        return tables::write(&repo);
+    }
+    let args = parse_args(std::env::args().skip(1))?;
     let cases_dir = repo.join("llm/tests/cases");
     let golden_dir = repo.join("llm/tests/golden");
 

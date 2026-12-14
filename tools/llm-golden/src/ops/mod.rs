@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! The ops: each runs one upstream item (or a harness check) on a case's input.
 
+mod byok_analysis;
 mod byte_bpe;
 mod dep_http;
+mod dep_regex_syntax;
 mod dep_serde_json;
 mod dep_url;
 mod error;
@@ -14,6 +16,7 @@ mod openrouter_text;
 mod probe;
 mod provider;
 mod stream_clean;
+mod stream_scrub_classify;
 
 use crate::case::{Case, Ctx, Outcome};
 
@@ -34,6 +37,9 @@ pub fn dispatch(op: &str, case: &Case, ctx: &mut Ctx) -> Option<Outcome> {
         .or_else(|| openrouter_errors::run(op, case, ctx))
         .or_else(|| error::run(op, case, ctx))
         .or_else(|| failure::run(op, case, ctx))
+        .or_else(|| dep_regex_syntax::run(op, case, ctx))
+        .or_else(|| stream_scrub_classify::run(op, case, ctx))
+        .or_else(|| byok_analysis::run(op, case, ctx))
 }
 
 /// The input of `case` as the string an op takes.

@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+// The regular-expression subset (stage 2 spec, "Regular expressions"): a parser that turns a
+// pattern into the HIR `regex_syntax::parse` 0.8.11 builds, with its smart constructors and
+// properties, for the patterns the subset grammar admits. Invalid patterns get regex-syntax's
+// error text byte for byte; the first construct outside the subset stops parsing with `Refused`.
+
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
+#include <vector>
+
+namespace eros::llm::regex {
+
+struct Error {
+  // regex-syntax's formatted error (`regex_syntax::Error`'s Display).
+  struct Syntax {
+    std::string text;
+    bool operator==(const Syntax&) const = default;
+  };
+  // The compiled program exceeds the size limit (`regex::Error::CompiledTooBig`).
+  struct CompiledTooBig {
+    std::size_t limit;
+    bool operator==(const CompiledTooBig&) const = default;
+  };
+  // A construct outside the subset, and the byte offset where it starts.
+  struct Refused {
+    std::string construct;
+    std::size_t offset;
+    bool operator==(const Refused&) const = default;
+  };
+  std::variant<Syntax, CompiledTooBig, Refused> value;
+  bool operator==(const Error&) const = default;
+};
+
+std::string to_string(const Error& error);
+
+// The look-around assertions the subset reaches, in regex-syntax's bit order.
+enum class Look : std::uint8_t { Start, End, StartLF, EndLF };
+
+class LookSet {
+public:
+  LookSet() = default;
+
+  [[nodiscard]] static LookSet empty() { return LookSet{}; }
+  [[nodiscard]] static LookSet full() { return LookSet{~std::uint32_t{0}}; }
+  [[nodiscard]] static LookSet singleton(Look look) { return LookSet{bit(look)}; }
+
+  [[nodiscard]] bool contains(Look look) const { return (bits_ & bit(look)) != 0; }
+  [[nodiscard]] bool is_empty() const { return bits_ == 0; }
+  void set_union(LookSet other) { bits_ |= other.bits_; }
+  void set_intersect(LookSet other) { bits_ &= other.bits_; }
+
+  bool operator==(const LookSet&) const = default;
+
+private:
+  explicit LookSet(std::uint32_t bits) : bits_{bits} {}
+  static std::uint32_t bit(Look look) { return std::uint32_t{1} << static_cast<unsigned>(look); }
+
+  std::uint32_t bits_ = 0;
+};
+
+// A closed range of code points. Ranges never start or end on a surrogate.
+using ClassUnicodeRange = std::pair<char32_t, char32_t>;
+
+// A set of code points kept as sorted, non-overlapping, non-adjacent ranges (regex-syntax's
+// `IntervalSet` over `char`: adjacency is by code-point value, so `U+D7FF` and `U+E000` stay two
+// ranges unless a negation joined them).
+class ClassUnicode {
+public:
+  ClassUnicode() = default;
+  explicit ClassUnicode(std::vector<ClassUnicodeRange> ranges);
+
+  void push(ClassUnicodeRange range);
+  void union_(const ClassUnicode& other);
+  void negate();
+
+  [[nodiscard]] std::span<const ClassUnicodeRange> ranges() const { return ranges_; }
+  // The UTF-8 length of the shortest and longest code point; `nullopt` for the empty class.
+  [[nodiscard]] std::optional<std::size_t> minimum_len() const;
+  [[nodiscard]] std::optional<std::size_t> maximum_len() const;
+  // The UTF-8 bytes of the only code point, when the class holds exactly one.
+  [[nodiscard]] std::optional<std::string> literal() const;
+
+  bool operator==(const ClassUnicode&) const = default;
+
+private:
+  void canonicalize();
+
+  std::vector<ClassUnicodeRange> ranges_;
+};
+
+// The two forms `.` takes in the subset.
+enum class Dot : std::uint8_t { AnyChar, AnyCharExceptLF };
+
+struct Properties {
+  std::optional<std::size_t> minimum_len = std::nullopt;
+  std::optional<std::size_t> maximum_len = std::nullopt;
+  LookSet look_set = LookSet::empty();
+  LookSet look_set_prefix = LookSet::empty();
+  LookSet look_set_suffix = LookSet::empty();
+  std::size_t explicit_captures_len = 0;
+  bool operator==(const Properties&) const = default;
+};
+
+class Hir {
+public:
+  struct Empty {
+    bool operator==(const Empty&) const = default;
+  };
+  struct Literal {
+    std::string _0;
+    bool operator==(const Literal&) const = default;
+  };
+  struct Repetition {
+    std::uint32_t min = 0;
+    std::optional<std::uint32_t> max;
+    bool greedy = true;
+    std::shared_ptr<const Hir> sub;
+    bool operator==(const Repetition& other) const;
+  };
+  struct Capture {
+    std::uint32_t index = 0;
+    std::optional<std::string> name;
+    std::shared_ptr<const Hir> sub;
+    bool operator==(const Capture& other) const;
+  };
+  struct Concat {
+    std::vector<Hir> _0;
+    bool operator==(const Concat&) const = default;
+  };
+  struct Alternation {
+    std::vector<Hir> _0;
+    bool operator==(const Alternation&) const = default;
+  };
+  // `HirKind`; the class of the empty set is `Hir::fail()`.
+  using Kind =
+      std::variant<Empty, Literal, ClassUnicode, Look, Repetition, Capture, Concat, Alternation>;
+
+  // The smart constructors of `hir/mod.rs`, with its simplifications.
+  [[nodiscard]] static Hir empty();
+  [[nodiscard]] static Hir fail();
+  [[nodiscard]] static Hir literal(std::string bytes);
+  [[nodiscard]] static Hir class_(ClassUnicode cls);
+  [[nodiscard]] static Hir look(Look look);
+  [[nodiscard]] static Hir repetition(Repetition rep);
+  [[nodiscard]] static Hir capture(Capture capture);
+  [[nodiscard]] static Hir concat(std::vector<Hir> subs);
+  [[nodiscard]] static Hir alternation(std::vector<Hir> subs);
+  [[nodiscard]] static Hir dot(Dot dot);
+
+  [[nodiscard]] const Kind& kind() const { return kind_; }
+  [[nodiscard]] const Properties& properties() const { return props_; }
+
+  bool operator==(const Hir& other) const { return kind_ == other.kind_; }
+
+private:
+  Hir(Kind kind, Properties props) : kind_{std::move(kind)}, props_{props} {}
+
+  Kind kind_;
+  Properties props_;
+};
+
+// `regex_syntax::parse` over the subset.
+std::expected<Hir, Error> parse(std::string_view pattern);
+
+} // namespace eros::llm::regex
