@@ -5,6 +5,7 @@
 #include "eros/llm/http_error.hpp"
 #include "eros/llm/http_types.hpp"
 
+#include "http_client_internal.hpp"
 #include "support/fake_provider.hpp"
 
 #include <boost/asio/as_tuple.hpp>
@@ -172,6 +173,55 @@ private:
 };
 
 } // namespace
+
+namespace {
+
+// A lookup that answers 127.0.0.1 after 300 ms, and records that it has.
+http::detail::Lookup slow_answer(std::atomic<bool>& answered) {
+  std::this_thread::sleep_for(300ms);
+  answered = true;
+  return std::vector<tcp::endpoint>{tcp::endpoint{asio::ip::address_v4::loopback(), 0}};
+}
+
+// Waits for `lookup_on_thread` 20 ms at most, as a connect timeout does; answers whether it
+// gave up.
+asio::awaitable<bool> give_up_on(std::function<http::detail::Lookup()> lookup) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto executor = co_await asio::this_coro::executor;
+  auto [thrown, found] =
+      co_await asio::co_spawn(executor, http::detail::lookup_on_thread(executor, std::move(lookup)),
+                              asio::cancel_after(20ms, asio::as_tuple(asio::use_awaitable)));
+  co_return thrown != nullptr || !found.has_value();
+}
+
+} // namespace
+
+TEST_CASE("http::a lookup on its own thread keeps the context running until it answers") {
+  std::atomic<bool> answered = false;
+  {
+    // Awaited to its end on a single-threaded run.
+    asio::io_context io;
+    const auto found = run(io, http::detail::lookup_on_thread(io.get_executor(), [&answered] {
+                             return slow_answer(answered);
+                           }));
+    REQUIRE(answered);
+    REQUIRE(found.has_value());
+    REQUIRE(found.value_or(http::detail::Lookup::value_type{}).size() == 1);
+  }
+  answered = false;
+  // Given up on: `run()` still returns only once the lookup has answered, so the context outlives
+  // the thread's use of it.
+  asio::io_context io;
+  const bool gave_up = run(io, give_up_on([&answered] { return slow_answer(answered); }));
+  const bool answered_when_run_returned = answered;
+  while (!answered) {
+    std::this_thread::sleep_for(10ms);
+  }
+  std::this_thread::sleep_for(50ms);
+  REQUIRE(gave_up);
+  REQUIRE(answered_when_run_returned);
+}
 
 TEST_CASE("http::keep-alive reuses one connection") {
   const FakeProvider fake{

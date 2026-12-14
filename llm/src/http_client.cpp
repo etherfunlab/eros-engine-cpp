@@ -15,6 +15,7 @@
 #include <boost/asio/cancel_after.hpp>
 #include <boost/asio/co_spawn.hpp>
 #include <boost/asio/deferred.hpp>
+#include <boost/asio/executor_work_guard.hpp>
 #include <boost/asio/experimental/concurrent_channel.hpp>
 #include <boost/asio/experimental/parallel_group.hpp>
 #include <boost/asio/io_context.hpp>
@@ -45,6 +46,7 @@
 #include <cstdint>
 #include <exception>
 #include <expected>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -61,6 +63,24 @@ namespace beast = boost::beast;
 using asio::ip::tcp;
 
 namespace detail {
+
+asio::awaitable<Lookup> lookup_on_thread(asio::any_io_executor executor,
+                                         std::function<Lookup()> lookup) {
+  using Channel = asio::experimental::concurrent_channel<void(boost::system::error_code, Lookup)>;
+  auto channel = std::make_shared<Channel>(executor, 1);
+  std::thread([channel, work = asio::make_work_guard(executor),
+               lookup = std::move(lookup)] mutable {
+    std::ignore = channel->try_send(boost::system::error_code{}, lookup());
+    // The channel belongs to the context: let go of it before the context may stop.
+    channel = nullptr;
+    work.reset();
+  }).detach();
+  auto [error, found] = co_await channel->async_receive(asio::as_tuple(asio::use_awaitable));
+  if (error) {
+    co_return std::unexpected(error.message());
+  }
+  co_return std::move(found);
+}
 
 namespace {
 
@@ -168,27 +188,22 @@ std::string origin_form(const Uri& uri) {
 
 // `GaiResolver`: getaddrinfo on a thread of its own, so that a connect timeout can give up on a
 // lookup that is still running.
-asio::awaitable<std::expected<std::vector<tcp::endpoint>, std::string>>
-system_resolve(asio::any_io_executor executor, std::string host, std::uint16_t port) {
-  using Channel = asio::experimental::concurrent_channel<void(boost::system::error_code,
-                                                              std::vector<tcp::endpoint>)>;
-  auto channel = std::make_shared<Channel>(executor, 1);
-  std::thread([channel, host, port] {
+asio::awaitable<Lookup> system_resolve(asio::any_io_executor executor, std::string host,
+                                       std::uint16_t port) {
+  return lookup_on_thread(std::move(executor), [host = std::move(host), port] -> Lookup {
     asio::io_context io;
     tcp::resolver resolver{io};
     boost::system::error_code error;
     const auto results = resolver.resolve(host, std::to_string(port), error);
+    if (error) {
+      return std::unexpected(error.message());
+    }
     std::vector<tcp::endpoint> found;
     for (const auto& entry : results) {
       found.push_back(entry.endpoint());
     }
-    std::ignore = channel->try_send(error, std::move(found));
-  }).detach();
-  auto [error, found] = co_await channel->async_receive(token());
-  if (error) {
-    co_return std::unexpected(error.message());
-  }
-  co_return std::move(found);
+    return found;
+  });
 }
 
 // How connecting to one group of addresses ended: a socket, or whether the error it reports is a

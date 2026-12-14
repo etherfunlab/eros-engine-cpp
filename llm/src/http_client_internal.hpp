@@ -8,6 +8,7 @@
 #include "http_proxy.hpp"
 
 #include <boost/asio/any_io_executor.hpp>
+#include <boost/asio/awaitable.hpp>
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/ssl/context.hpp>
 #include <boost/asio/ssl/stream.hpp>
@@ -17,6 +18,8 @@
 
 #include <chrono>
 #include <cstdint>
+#include <expected>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -104,6 +107,16 @@ struct ResponseState {
   // The body is complete: the connection goes back to the pool when it may be reused.
   void finish();
 };
+
+// The endpoints of a host-name lookup, or the text of its error.
+using Lookup = std::expected<std::vector<boost::asio::ip::tcp::endpoint>, std::string>;
+
+// `lookup` run on a thread of its own, its answer delivered on `executor`. Until it has been
+// delivered the thread holds work on the executor's context, so `run()` does not return while a
+// lookup is still going, also one whose caller gave up on it (as tokio waits for its blocking
+// threads), and the context outlives the channel the thread delivers through.
+boost::asio::awaitable<Lookup> lookup_on_thread(boost::asio::any_io_executor executor,
+                                                std::function<Lookup()> lookup);
 
 struct ClientState {
   explicit ClientState(ClientOptions client_options);
