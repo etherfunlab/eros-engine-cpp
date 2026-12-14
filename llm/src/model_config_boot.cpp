@@ -17,14 +17,13 @@
 
 #include <algorithm>
 #include <array>
-#include <charconv>
+#include <cmath>
 #include <cstddef>
 #include <cstdlib>
 #include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <unordered_map>
 #include <utility>
 #include <variant>
@@ -367,14 +366,14 @@ std::optional<double> voyage_model_generation(std::string_view bare_id) {
       !std::ranges::all_of(segment, [](char c) { return (c >= '0' && c <= '9') || c == '.'; })) {
     return std::nullopt;
   }
-  double n = 0.0;
-  // `from_chars` takes the text as a pointer pair, which `segment` has no terminator for.
-  const char* const begin = segment.data(); // NOLINT(bugprone-suspicious-stringview-data-usage)
-  const char* const end = begin + segment.size();
-  const auto parsed = std::from_chars(begin, end, n);
-  // The text has to be one number: `4.5.1` stops at the second dot. A number out of the range of
-  // a `double` is infinite in Rust, and refused as not finite.
-  if (parsed.ec != std::errc{} || parsed.ptr != end) {
+  // `strtod` needs a terminated text, and Apple's libc++ has no floating-point `std::from_chars`.
+  // `ERANGE` is not a failure: an underflow is 0 or a subnormal, as Rust's `parse::<f64>` gives.
+  const std::string text{segment};
+  char* end = nullptr;
+  const double n = std::strtod(text.c_str(), &end);
+  // The text has to be one number: `4.5.1` stops at the second dot, `.` is no number. A number out
+  // of the range of a `double` is infinite in Rust, and refused as not finite.
+  if (end != text.c_str() + text.size() || !std::isfinite(n)) {
     return std::nullopt;
   }
   return n;

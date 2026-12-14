@@ -658,6 +658,8 @@ TEST_CASE("model_config::voyage_generation reads a segment as f64::from_str read
   }
   // Past the range of a `double` the number is infinite, which is refused as not finite.
   CHECK(detail::voyage_model_generation("voyage-" + std::string(400, '9')) == std::nullopt);
+  // Past the other end of the range it is 0, which `strtod` also reports as `ERANGE`.
+  CHECK(detail::voyage_model_generation("voyage-0." + std::string(400, '0') + "1") == 0.0);
 }
 
 TEST_CASE("model_config::retired_task_notices names each retired block that is present") {
