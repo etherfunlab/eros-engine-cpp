@@ -65,6 +65,7 @@ import hashlib
 import http.server
 import json
 import math
+import os
 import re
 import select
 import socket
@@ -495,7 +496,21 @@ class Server(http.server.ThreadingHTTPServer):
             super().handle_error(request, client_address)
 
 
+def exit_with_parent() -> None:
+    """Exits once the process that started this one has gone. A test process that crashes leaves
+    its fake behind, and an orphan holding the test's stderr keeps the runner waiting on it."""
+    parent = os.getppid()
+
+    def watch() -> None:
+        while os.getppid() == parent:
+            time.sleep(0.2)
+        os._exit(0)
+
+    threading.Thread(target=watch, daemon=True).start()
+
+
 def main() -> None:
+    exit_with_parent()
     parser = argparse.ArgumentParser(description="Deterministic fake model provider.")
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--script")

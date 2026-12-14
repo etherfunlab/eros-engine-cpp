@@ -9,12 +9,16 @@ import hashlib
 import http.client
 import json
 import math
+import os
+import select
+import signal
 import socket
 import ssl
 import struct
 import subprocess
 import sys
 import tempfile
+import textwrap
 import time
 import unittest
 from pathlib import Path
@@ -835,6 +839,50 @@ class TlsTest(unittest.TestCase):
                     except ConnectionResetError:
                         self.assertEqual(word, "reset")
                     stream.close()
+
+
+class LifetimeTest(unittest.TestCase):
+    def test_an_orphan_exits_and_lets_go_of_the_pipes_it_inherited(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        log = str(Path(tmp.name) / "log.jsonl")
+        # A parent that starts the fake, prints its pid and dies without stopping it, as a test
+        # process that crashes does. The fake inherits the parent's stderr: the pipe read here.
+        parent = textwrap.dedent(
+            f"""
+            import os, subprocess, sys
+            fake = subprocess.Popen(
+                [sys.executable, {str(SCRIPT)!r}, "--port", "0", "--log", {log!r}],
+                stdout=subprocess.PIPE,
+            )
+            fake.stdout.readline()
+            print(fake.pid, flush=True)
+            os._exit(1)
+            """
+        )
+        read_end, write_end = os.pipe()
+        with os.fdopen(read_end, "rb") as stderr:
+            process = subprocess.Popen(
+                [sys.executable, "-c", parent], stdout=subprocess.PIPE, stderr=write_end, text=True
+            )
+            os.close(write_end)
+            fake_pid = int(process.stdout.readline())
+            process.stdout.close()
+            process.wait()
+            self.addCleanup(self.kill, fake_pid)
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                readable, _, _ = select.select([stderr], [], [], deadline - time.monotonic())
+                if readable and not os.read(stderr.fileno(), 4096):
+                    return
+            self.fail("the orphaned fake still holds the stderr pipe after 5 s")
+
+    @staticmethod
+    def kill(pid: int) -> None:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
 
 
 if __name__ == "__main__":
