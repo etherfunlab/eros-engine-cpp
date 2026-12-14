@@ -16,6 +16,7 @@ add_library(eros_llm STATIC
   src/model_config_load.cpp
   src/model_config_resolve.cpp
   src/model_config_tasks_a.cpp
+  src/model_config_tasks_b.cpp
   src/model_config_types.cpp
   src/openrouter_errors.cpp
   src/openrouter_types.cpp
@@ -77,6 +78,7 @@ add_executable(eros_llm_tests
   tests/ops/model_config_output_regex_ops.cpp
   tests/ops/model_config_resolve_ops.cpp
   tests/ops/model_config_tasks_a_ops.cpp
+  tests/ops/model_config_tasks_b_ops.cpp
   tests/ops/model_config_types_ops.cpp
   tests/ops/openrouter_errors_ops.cpp
   tests/ops/openrouter_text_ops.cpp

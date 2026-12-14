@@ -12,6 +12,7 @@
 #include "eros/llm/http_types.hpp"
 #include "eros/llm/output_regex.hpp"
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -849,6 +850,68 @@ inline constexpr std::string_view SCENE_DIRECTOR_TASK = "pde_scene";
 // plain `filter_prompt`.
 inline constexpr std::string_view SCENE_SECRETARY_TASK = "scene_extraction";
 
+// Tasks whose config the engine ever resolves with a tier. Everything else resolves tier-free, so
+// a `[tasks.<other>.tiers.*]` block is dead config. The two consumers are `resolve(task, tier)`
+// (`chat_companion`) and `resolve_output_filter(tier)` (`chat_output_filter`); a task that starts
+// resolving with a tier is added here.
+inline constexpr std::array<std::string_view, 2> TIER_CONSUMING_TASKS = {
+    "chat_companion",
+    "chat_output_filter",
+};
+
+// Memory 2.0 scan: one call per relationship segment returns profile memories, an episode summary
+// and journal moments.
+inline constexpr std::string_view DREAMING_SCAN_TASK = "dreaming_scan";
+
+// Memory 2.0 arc rewrite. The prompt is engine-owned; the block carries only model and sampling
+// parameters.
+inline constexpr std::string_view ARC_REWRITE_TASK = "arc_rewrite";
+
+// The activity judge, which settles a date in one call. The prompt is engine-owned; the block is
+// optional and falls back to `[tasks.affinity_evaluation]`'s parameters.
+inline constexpr std::string_view ACTIVITY_JUDGE_TASK = "activity_judge";
+
+// The least `max_tokens` the activity judge is given: its reply carries an episode and moments on
+// top of the per-turn verdict, and a truncated reply parses as nothing.
+inline constexpr std::uint32_t ACTIVITY_JUDGE_MIN_TOKENS = 1200;
+
+// Every task name the chat/completions pipeline can present to the body-rules matcher
+// (`ChatRequest.task`). Used only for the boot-time typo warning on `[[providers.*.body]].tasks`:
+// matching itself is plain string equality, so an unlisted name warns and never errors. A new
+// engine task is added here and sets `ChatRequest.task` at its call site.
+inline constexpr std::array<std::string_view, 30> KNOWN_CHAT_TASKS = {
+    "chat_companion",
+    "chat_output_filter",
+    "chat_input_filter",
+    "chat_voice",
+    "chat_speech",
+    "chat_image_prompt_compose",
+    "chat_image_edit_compose",
+    "chat_product_qa",
+    "pde_decision",
+    WARDROBE_TASK,
+    SCENE_DIRECTOR_TASK,
+    SCENE_SECRETARY_TASK,
+    REACTION_TASK,
+    VIDEO_PROMPT_COMPOSE_TASK,
+    "insight_extraction",
+    DREAMING_SCAN_TASK,
+    ARC_REWRITE_TASK,
+    "character_insight_extraction",
+    "character_insight_structuring",
+    "profile_rebuild",
+    "user_insight_extraction",
+    "user_insight_structuring",
+    "affinity_evaluation",
+    "affinity_summary",
+    ACTIVITY_JUDGE_TASK,
+    "world_director",
+    "world_stories_director",
+    "world_comment",
+    "world_reply",
+    "group_director",
+};
+
 // Where the model config comes from, resolved from the two environment variables.
 struct ConfigSource {
   // A single TOML file (`MODEL_CONFIG_PATH`, or the built-in default `examples/model_config.toml`).
@@ -1045,6 +1108,61 @@ struct ModelConfig {
 
   // Whether a `[tasks.<name>]` section exists at all, whatever its contents.
   [[nodiscard]] bool has_task(std::string_view name) const;
+
+  // The image-prompt composer. None only when `[tasks.chat_image_prompt_compose]` is absent: a
+  // missing, blank or unmatched prompt runs on the built-in one. `variant` is the client's per-turn
+  // `image.prompt_variant`; it is trimmed here and a blank one counts as none. A plain
+  // `filter_prompt` ignores it. No probability or trigger gate.
+  [[nodiscard]] std::optional<ResolvedImagePromptCompose>
+  resolve_image_prompt_compose(std::optional<std::string_view> variant) const;
+
+  // The image-edit composer. With `[tasks.chat_image_edit_compose]` it is that block, its prompt
+  // selected by `variant` as above and the built-in edit prompt otherwise. Without it, the chain
+  // and parameters of `[tasks.chat_image_prompt_compose]` with the built-in edit prompt (the chat
+  // composer's own prompt is not reused, and `variant_key` is none). None when neither exists.
+  [[nodiscard]] std::optional<ResolvedImagePromptCompose>
+  resolve_image_edit_compose(std::optional<std::string_view> variant) const;
+
+  // The PDE ghost kill-switch: true unless `[tasks.pde_decision].ghosting` is false. Read
+  // independently of `filter_prompt`, so it also governs the pure rule engine.
+  [[nodiscard]] bool pde_ghosting_enabled() const;
+
+  // `[tasks.embedding]`: `model_read` and `model_write` as a pair, else one `model`, else the
+  // default (native Voyage, `voyage-4-lite`) on both sides. Call after `validate_providers` passed.
+  [[nodiscard]] ResolvedEmbedding resolve_embedding() const;
+
+  // The prompt-bearing extraction tasks. None when the block is absent or its `filter_prompt` is
+  // blank (the whole on/off switch of the feature). The model parameters are `resolve`'s: the chain
+  // is cut to the block's `retry_depth`, which defaults to 2 here, not 1.
+  [[nodiscard]] std::optional<ResolvedExtract> resolve_insight_extract() const;
+  [[nodiscard]] std::optional<ResolvedExtract> resolve_dreaming_scan() const;
+  [[nodiscard]] std::optional<ResolvedExtract> resolve_character_insight_extract() const;
+  [[nodiscard]] std::optional<ResolvedExtract> resolve_user_insight_extract() const;
+
+  // The relationship-arc rewrite. The prompt is engine-owned, so only the model parameters
+  // resolve. None when `[tasks.arc_rewrite]` is absent.
+  [[nodiscard]] std::optional<ResolvedModel> resolve_arc_rewrite() const;
+
+  // The parameters of a structuring call (stage 2): the `stage2` block when present, else the
+  // `stage1` one, never the global defaults (resolving an absent task would swap the model
+  // silently).
+  [[nodiscard]] ResolvedModel resolve_structuring(std::string_view stage2,
+                                                  std::string_view stage1) const;
+
+  // The scheduled profile rebuild: `[tasks.profile_rebuild]`, else `[tasks.insight_extraction]`.
+  [[nodiscard]] ResolvedModel resolve_profile_rebuild() const;
+
+  // The activity judge: `[tasks.activity_judge]`, else `[tasks.affinity_evaluation]`, with
+  // `max_tokens` raised to `ACTIVITY_JUDGE_MIN_TOKENS`.
+  [[nodiscard]] ResolvedModel resolve_activity_judge() const;
+
+  // The world tasks. None when the block is absent or its `filter_prompt` is blank (the sweeper
+  // goes inert). Floors: `interval_hours`, `active_window_hours` and `context_days` at 1,
+  // `round_secs` at 60, and `reply_window_secs` at `debounce_secs` plus one 30 s sweeper tick.
+  [[nodiscard]] std::optional<ResolvedWorldDirector> resolve_world_director() const;
+  [[nodiscard]] std::optional<ResolvedWorldComment> resolve_world_comment() const;
+  [[nodiscard]] std::optional<ResolvedWorldReply> resolve_world_reply() const;
+  [[nodiscard]] std::optional<ResolvedWorldStories> resolve_world_stories_director() const;
 };
 
 void from_json(const core::Json& j, ModelConfig& value);

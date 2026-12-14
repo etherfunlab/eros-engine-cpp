@@ -5,9 +5,11 @@
 
 #include "eros/llm/model_config.hpp"
 
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <expected>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -124,6 +126,41 @@ inline std::chrono::nanoseconds duration_from_secs(std::uint64_t secs) {
   return secs > most ? std::chrono::nanoseconds::max()
                      : std::chrono::seconds(static_cast<std::int64_t>(secs));
 }
+
+// Task blocks that no longer do anything, with the boot warning each earns. A present block is
+// ignored (it never fails boot) but must not stay silent.
+inline constexpr auto RETIRED_TASKS = std::to_array<std::pair<std::string_view, std::string_view>>({
+    {
+        "memory_extraction",
+        "[tasks.memory_extraction] is retired and ignored; configure [tasks.dreaming_scan] instead",
+    },
+});
+
+// Tasks that make outbound calls but build their own bodies, so body rules never reach them.
+// `embedding` takes no chat-shaped parameters at all.
+inline constexpr std::array<std::string_view, 1> BODY_UNSUPPORTED_TASKS = {"embedding"};
+
+// Tasks that build their own wire body yet still run it through the body-rule merge: `chat_vision`
+// posts a block-array body rather than a chat request, so it is absent from `KNOWN_CHAT_TASKS`, but
+// a rule naming it does apply and must not warn.
+inline constexpr std::array<std::string_view, 1> BODY_SUPPORTED_NON_CHAT_TASKS = {"chat_vision"};
+
+// What `body_rule_task_warning` found wrong with one `[[providers.*.body]].tasks` entry.
+enum class BodyTaskWarning : std::uint8_t {
+  // A real engine task whose body this mechanism does not cover.
+  Unsupported,
+  // Not an engine task name at all: probably a typo.
+  Unknown,
+};
+
+// The warn decision for one `[[providers.*.body]].tasks` entry, none when it is fine.
+std::optional<BodyTaskWarning> body_rule_task_warning(std::string_view task);
+
+// The prompt-bearing extraction resolver `resolve_insight_extract` and its siblings share: the
+// block `task` with a plain, non-blank `filter_prompt`, else none. Model, fallback chain,
+// temperature, max tokens, retry depth and sampling are `config.resolve(task, nullopt)`'s.
+std::optional<model_config::ResolvedExtract>
+resolve_extract(const model_config::ModelConfig& config, std::string_view task);
 
 // The task block `name`, or null.
 const model_config::TaskConfig* find_task(const model_config::ModelConfig& config,

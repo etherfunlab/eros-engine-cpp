@@ -22,19 +22,20 @@
 
 use eros_engine_llm::LlmError;
 use eros_engine_llm::model_config::{
-    AUDIO_TAGS_ADDENDUM, BodyRule, DEFAULT_PDE_TIMEOUT_SECS, DEFAULT_REACTION_PROBABILITY,
-    DEFAULT_SPEECH_BASE, DEFAULT_VIDEO_PROMPT, DEFAULT_VIDEO_TIMEOUT_SECS, DEFAULT_VOICE_DIRECTIVE,
+    ACTIVITY_JUDGE_MIN_TOKENS, ACTIVITY_JUDGE_TASK, ARC_REWRITE_TASK, AUDIO_TAGS_ADDENDUM,
+    BodyRule, DEFAULT_PDE_TIMEOUT_SECS, DEFAULT_REACTION_PROBABILITY, DEFAULT_SPEECH_BASE,
+    DEFAULT_VIDEO_PROMPT, DEFAULT_VIDEO_TIMEOUT_SECS, DEFAULT_VOICE_DIRECTIVE, DREAMING_SCAN_TASK,
     DefaultConfig, DisplayOverride, EmbedRoute, EmbedTarget, FallbackSpec, FilterTiming,
-    FiredPredicates, ModelConfig, ModelPreset, ModelSpec, OutputFilterTrigger, PromptSpec,
-    ProviderEntry, REACTION_TASK, ResolvedEmbedding, ResolvedExtract, ResolvedGroupDirector,
-    ResolvedImagePromptCompose, ResolvedInputFilter, ResolvedModel, ResolvedOutputFilter,
-    ResolvedPde, ResolvedProductQa, ResolvedReaction, ResolvedScene, ResolvedSpeech,
-    ResolvedVideoPromptCompose, ResolvedVision, ResolvedVoice, ResolvedWardrobe,
+    FiredPredicates, KNOWN_CHAT_TASKS, ModelConfig, ModelPreset, ModelSpec, OutputFilterTrigger,
+    PromptSpec, ProviderEntry, REACTION_TASK, ResolvedEmbedding, ResolvedExtract,
+    ResolvedGroupDirector, ResolvedImagePromptCompose, ResolvedInputFilter, ResolvedModel,
+    ResolvedOutputFilter, ResolvedPde, ResolvedProductQa, ResolvedReaction, ResolvedScene,
+    ResolvedSpeech, ResolvedVideoPromptCompose, ResolvedVision, ResolvedVoice, ResolvedWardrobe,
     ResolvedWorldComment, ResolvedWorldDirector, ResolvedWorldReply, ResolvedWorldStories,
     SCENE_DIRECTOR_TASK, SCENE_SECRETARY_TASK, SPEECH_MODE_REWRITE, SPEECH_MODE_VERBATIM,
     SPEECH_TAGS_GUIDANCE, STYLE_ANIME, STYLE_REALISTIC, STYLE_SEMI_REALISTIC, Sampling, StyleKey,
-    TaskConfig, TierConfig, Tones, TraitPredicate, VIDEO_PROMPT_COMPOSE_TASK, WARDROBE_TASK,
-    check_header_pairs, style_preset,
+    TIER_CONSUMING_TASKS, TaskConfig, TierConfig, Tones, TraitPredicate, VIDEO_PROMPT_COMPOSE_TASK,
+    WARDROBE_TASK, check_header_pairs, style_preset,
 };
 use serde_json::{Map, Value, json};
 
@@ -231,9 +232,10 @@ pub fn run(op: &str, case: &Case, _ctx: &mut Ctx) -> Option<Outcome> {
     }
 }
 
-/// Every constant of the module the ported items own so far, public or private, by upstream's name.
-/// The private prompts are read where upstream hands them out: the composers' built-in prompts
-/// through their resolvers, the audio-tags speech base through `resolve_voice`.
+/// Every constant of the module the ported items own so far, by upstream's name; the private ones
+/// that no public item hands out (`RETIRED_TASKS`, the body-rule task lists) have no golden. The
+/// private prompts are read where upstream hands them out: the composers' built-in prompts through
+/// their resolvers, the audio-tags speech base through `resolve_voice`.
 fn constants_json() -> Value {
     let load = |text: &str| {
         ModelConfig::from_toml_str(text)
@@ -277,6 +279,12 @@ fn constants_json() -> Value {
         "DEFAULT_REACTION_PROBABILITY": f64_json(DEFAULT_REACTION_PROBABILITY),
         "SCENE_DIRECTOR_TASK": SCENE_DIRECTOR_TASK,
         "SCENE_SECRETARY_TASK": SCENE_SECRETARY_TASK,
+        "TIER_CONSUMING_TASKS": TIER_CONSUMING_TASKS,
+        "DREAMING_SCAN_TASK": DREAMING_SCAN_TASK,
+        "ARC_REWRITE_TASK": ARC_REWRITE_TASK,
+        "ACTIVITY_JUDGE_TASK": ACTIVITY_JUDGE_TASK,
+        "ACTIVITY_JUDGE_MIN_TOKENS": ACTIVITY_JUDGE_MIN_TOKENS,
+        "KNOWN_CHAT_TASKS": KNOWN_CHAT_TASKS,
     })
 }
 

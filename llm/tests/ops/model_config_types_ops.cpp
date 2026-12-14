@@ -202,6 +202,13 @@ OpTable model_config_types_ops() {
   };
   ops["model_config.constants"] = [](const Value&, CaseContext&) {
     const auto text = [](std::string_view constant) { return std::string{constant}; };
+    const auto texts = [](const auto& names) {
+      Value list = Value::array();
+      for (const std::string_view name : names) {
+        list.push_back(std::string{name});
+      }
+      return list;
+    };
     return ok(Value::object({
         {"STYLE_REALISTIC", text(STYLE_REALISTIC)},
         {"STYLE_SEMI_REALISTIC", text(STYLE_SEMI_REALISTIC)},
@@ -224,6 +231,12 @@ OpTable model_config_types_ops() {
         {"DEFAULT_REACTION_PROBABILITY", golden_f64(DEFAULT_REACTION_PROBABILITY)},
         {"SCENE_DIRECTOR_TASK", text(SCENE_DIRECTOR_TASK)},
         {"SCENE_SECRETARY_TASK", text(SCENE_SECRETARY_TASK)},
+        {"TIER_CONSUMING_TASKS", texts(TIER_CONSUMING_TASKS)},
+        {"DREAMING_SCAN_TASK", text(DREAMING_SCAN_TASK)},
+        {"ARC_REWRITE_TASK", text(ARC_REWRITE_TASK)},
+        {"ACTIVITY_JUDGE_TASK", text(ACTIVITY_JUDGE_TASK)},
+        {"ACTIVITY_JUDGE_MIN_TOKENS", ACTIVITY_JUDGE_MIN_TOKENS},
+        {"KNOWN_CHAT_TASKS", texts(KNOWN_CHAT_TASKS)},
     }));
   };
   ops["model_config.ResolvedModel"] = [](const Value& input, CaseContext&) {

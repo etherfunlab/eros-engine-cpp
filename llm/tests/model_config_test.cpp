@@ -8,6 +8,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -571,6 +572,42 @@ TEST_CASE("model_config::a duration of seconds saturates where nanoseconds run o
   CHECK(detail::duration_from_secs(9'223'372'037) == nanoseconds::max());
   CHECK(detail::duration_from_secs(std::numeric_limits<std::uint64_t>::max()) ==
         nanoseconds::max());
+}
+
+TEST_CASE("model_config::body_rule_task_warning_semantics") {
+  CHECK_FALSE(detail::body_rule_task_warning("chat_companion"));
+  // `chat_vision` posts a body of its own yet runs through the body-rule merge, so naming it is
+  // legitimate and must not warn, although it is absent from `KNOWN_CHAT_TASKS`.
+  CHECK_FALSE(detail::body_rule_task_warning("chat_vision"));
+  CHECK(detail::body_rule_task_warning("embedding") == detail::BodyTaskWarning::Unsupported);
+  CHECK(detail::body_rule_task_warning("chat_companon") == detail::BodyTaskWarning::Unknown);
+  // Every name the engine lists is fine.
+  for (const std::string_view task : KNOWN_CHAT_TASKS) {
+    CHECK_FALSE(detail::body_rule_task_warning(task));
+  }
+}
+
+TEST_CASE("model_config::the retired task table names the memory_extraction block") {
+  REQUIRE(detail::RETIRED_TASKS.size() == 1);
+  CHECK(detail::RETIRED_TASKS[0].first == "memory_extraction");
+  CHECK(
+      detail::RETIRED_TASKS[0].second ==
+      "[tasks.memory_extraction] is retired and ignored; configure [tasks.dreaming_scan] instead");
+  // A retired block is no known task, so a body rule naming it earns the typo warning.
+  CHECK(std::ranges::find(KNOWN_CHAT_TASKS, "memory_extraction") == KNOWN_CHAT_TASKS.end());
+}
+
+TEST_CASE("model_config::resolve_extract reads the block named, whatever its name") {
+  const auto config =
+      ModelConfig::from_toml_str("[tasks.any_task]\nmodel = \"m\"\nfilter_prompt = \"p\"\n");
+  REQUIRE(config);
+  const auto summary = [&config](std::string_view task) {
+    return detail::resolve_extract(*config, task).transform([](const ResolvedExtract& resolved) {
+      return resolved.model + " " + resolved.extract_prompt;
+    });
+  };
+  CHECK(summary("any_task") == "m p");
+  CHECK(summary("another_task") == std::nullopt);
 }
 
 } // namespace eros::llm

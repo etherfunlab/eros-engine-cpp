@@ -17,6 +17,7 @@ mod model_config_load;
 mod model_config_output_regex;
 mod model_config_resolve;
 mod model_config_tasks_a;
+mod model_config_tasks_b;
 mod model_config_types;
 mod openrouter_errors;
 mod openrouter_text;
@@ -57,6 +58,7 @@ pub fn dispatch(op: &str, case: &Case, ctx: &mut Ctx) -> Option<Outcome> {
         .or_else(|| model_config_load::run(op, case, ctx))
         .or_else(|| model_config_resolve::run(op, case, ctx))
         .or_else(|| model_config_tasks_a::run(op, case, ctx))
+        .or_else(|| model_config_tasks_b::run(op, case, ctx))
         .or_else(|| stream_scrub::run(op, case, ctx))
 }
 
