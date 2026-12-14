@@ -26,11 +26,13 @@
 #include <boost/asio/ip/address.hpp>
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/socket_base.hpp>
+#include <boost/asio/steady_timer.hpp>
 #include <boost/asio/strand.hpp>
 #include <boost/asio/this_coro.hpp>
 #include <boost/asio/thread_pool.hpp>
 #include <boost/asio/use_awaitable.hpp>
 #include <boost/asio/use_future.hpp>
+#include <boost/system/system_error.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -351,6 +353,51 @@ TEST_CASE("openrouter::one client shared by streams and requests on four threads
     }
   }
   threads.join();
+}
+
+namespace {
+
+// Takes a stream's first item, makes the call for its second, destroys the stream, and only then
+// awaits that call; true when it threw `operation_aborted` instead of reading.
+asio::awaitable<bool> next_after_destruction(OpenRouterClient client) {
+  // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): the analyzer does not model the frame.
+  auto opened = co_await detail::StreamProbe::execute_stream_with_idle(client, hi("m"), 1h);
+  if (!opened) {
+    co_return false;
+  }
+  // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): as above.
+  auto frame = co_await opened->next();
+  if (!frame || !frame->has_value()) {
+    co_return false;
+  }
+  auto pending = opened->next();
+  opened = std::unexpected(LlmError{LlmError::Config{"dropped"}});
+  // The destructor's cancellation runs before the call starts.
+  // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): as above.
+  const auto executor = co_await asio::this_coro::executor;
+  asio::steady_timer wait{executor, 20ms};
+  co_await wait.async_wait(asio::use_awaitable);
+  try {
+    co_await std::move(pending);
+  } catch (const boost::system::system_error& e) {
+    co_return e.code() == asio::error::operation_aborted;
+  }
+  co_return false;
+}
+
+} // namespace
+
+TEST_CASE("openrouter::a next() awaited after its stream is destroyed reads nothing") {
+  const EnvGuard clean({});
+  const FakeProvider fake(stalling_script());
+  boost::asio::io_context io;
+  const auto client =
+      OpenRouterClient::with_base_url("test-key", fake.base_url() + "/api/v1/chat/completions");
+  auto answer = asio::co_spawn(io, next_after_destruction(client), asio::use_future);
+  // A read started against the stall would keep the run going for the hour of its idle bound.
+  io.run_for(3s);
+  REQUIRE(answer.wait_for(0s) == std::future_status::ready);
+  REQUIRE(answer.get());
 }
 
 } // namespace eros::llm::openrouter

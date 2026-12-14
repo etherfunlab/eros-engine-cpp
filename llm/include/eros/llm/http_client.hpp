@@ -88,7 +88,8 @@ struct ClientState;
 } // namespace detail
 
 // `reqwest::Response`. Move-only; destroying it before its body has been read to the end discards
-// the connection.
+// the connection. A read in flight shares what it reads from: the response may be moved or
+// destroyed meanwhile, and the read ends as it would have.
 class Response {
 public:
   Response(Response&& other) noexcept;
@@ -115,10 +116,11 @@ private:
   friend struct detail::ClientState;
   explicit Response(std::unique_ptr<detail::ResponseState> state);
 
-  std::unique_ptr<detail::ResponseState> state_;
+  std::shared_ptr<detail::ResponseState> state_;
 };
 
-// `reqwest::Client`. Copies share one connection pool, which is safe to use from many threads.
+// `reqwest::Client`. Copies share one connection pool, which is safe to use from many threads. A
+// request holds the pool from the call that makes it: the client may go before it is awaited.
 class Client {
 public:
   // `ClientBuilder::build`: TLS trusts OpenSSL's default verify paths; a host name gets SNI and

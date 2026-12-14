@@ -15,12 +15,15 @@
 #include <boost/asio/cancel_after.hpp>
 #include <boost/asio/co_spawn.hpp>
 #include <boost/asio/deferred.hpp>
+#include <boost/asio/execution/context.hpp>
 #include <boost/asio/execution/outstanding_work.hpp>
+#include <boost/asio/execution_context.hpp>
 #include <boost/asio/experimental/concurrent_channel.hpp>
 #include <boost/asio/experimental/parallel_group.hpp>
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/ip/address.hpp>
 #include <boost/asio/prefer.hpp>
+#include <boost/asio/query.hpp>
 #include <boost/asio/ssl/context.hpp>
 #include <boost/asio/ssl/stream.hpp>
 #include <boost/asio/steady_timer.hpp>
@@ -43,12 +46,14 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <expected>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -65,17 +70,61 @@ using asio::ip::tcp;
 
 namespace detail {
 
+namespace {
+
+// The lookup threads of one execution context still running. The context's shutdown, which its
+// destructor runs, waits for them, as tokio's runtime waits for its blocking threads: a thread
+// delivers through the context, so the context must outlive it even after `stop()`. Registered
+// after the channel service, so that its shutdown comes before that of every service a thread
+// touches.
+class LookupThreads final : public asio::execution_context::service {
+public:
+  explicit LookupThreads(asio::execution_context& context) : service(context) {}
+
+  // Every `use_service` of the class finds the one instance of its context through this. Its
+  // constructor is empty, but not declared `noexcept`.
+  // NOLINTNEXTLINE(bugprone-throwing-static-initialization)
+  static inline asio::execution_context::id id;
+
+  void started() {
+    const std::scoped_lock lock{mutex_};
+    ++running_;
+  }
+
+  // The last the thread does with the context: after this, the context may be gone.
+  void finished() {
+    const std::scoped_lock lock{mutex_};
+    --running_;
+    done_.notify_all();
+  }
+
+private:
+  void shutdown() override {
+    std::unique_lock lock{mutex_};
+    done_.wait(lock, [this] { return running_ == 0; });
+  }
+
+  std::mutex mutex_;
+  std::condition_variable done_;
+  std::size_t running_ = 0;
+};
+
+} // namespace
+
 asio::awaitable<Lookup> lookup_on_thread(asio::any_io_executor executor,
                                          std::function<Lookup()> lookup) {
   using Channel = asio::experimental::concurrent_channel<void(boost::system::error_code, Lookup)>;
   auto channel = std::make_shared<Channel>(executor, 1);
+  auto& threads = asio::use_service<LookupThreads>(asio::query(executor, asio::execution::context));
+  threads.started();
   std::thread([channel, work = asio::prefer(executor, asio::execution::outstanding_work_t::tracked),
-               lookup = std::move(lookup)] mutable {
+               lookup = std::move(lookup), &threads] mutable {
     std::ignore = channel->try_send(boost::system::error_code{}, lookup());
     // The channel and the executor belong to the context: let go of them before the context may
     // stop. Releasing the tracked executor releases the work too, after a strand's own state.
     channel = nullptr;
     work = asio::any_io_executor{};
+    threads.finished();
   }).detach();
   auto [error, found] = co_await channel->async_receive(asio::as_tuple(asio::use_awaitable));
   if (error) {
@@ -306,17 +355,23 @@ asio::awaitable<Attempt> connect_tcp(std::vector<tcp::endpoint> endpoints,
 
 // The host checks of webpki on an OpenSSL connection: subject alternative names only, a wildcard
 // only as a whole label; a host name gets SNI, an IP literal none (its certificate must name the
-// address). `alpn` false clears the context's `http/1.1`, as reqwest's TLS config for proxies does.
+// address). An absolute name (`example.com.`) is sent and checked without its trailing dot, as
+// rustls sends it and webpki matches it. `alpn` false clears the context's `http/1.1`, as reqwest's
+// TLS config for proxies does.
 bool configure_tls(SSL* ssl, const Endpoint& endpoint, bool alpn) {
   SSL_set_hostflags(ssl,
                     X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS | X509_CHECK_FLAG_NEVER_CHECK_SUBJECT);
   if (!alpn && SSL_set_alpn_protos(ssl, nullptr, 0) != 0) {
     return false;
   }
-  return endpoint.host_is_ip
-             ? X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(ssl), endpoint.host.c_str()) == 1
-             : SSL_set_tlsext_host_name(ssl, endpoint.host.c_str()) == 1 &&
-                   SSL_set1_host(ssl, endpoint.host.c_str()) == 1;
+  if (endpoint.host_is_ip) {
+    return X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(ssl), endpoint.host.c_str()) == 1;
+  }
+  std::string name = endpoint.host;
+  if (name.ends_with('.')) {
+    name.pop_back();
+  }
+  return SSL_set_tlsext_host_name(ssl, name.c_str()) == 1 && SSL_set1_host(ssl, name.c_str()) == 1;
 }
 
 // A client handshake on `stream`, given up after `left`.
@@ -536,6 +591,29 @@ std::unexpected<HttpError> decode_error() {
   return std::unexpected(HttpError{.kind = HttpError::Kind::Decode});
 }
 
+// hyper's `connection_any_close`: a `connection` value that reads as visible ASCII
+// (`HeaderValue::to_str`) holds the token `close`, in any case, among its comma-separated tokens.
+bool asks_to_close(const HeaderMap& headers) {
+  const auto visible = [](unsigned char c) { return (c >= 32 && c < 127) || c == '\t'; };
+  for (const auto& [name, value] : headers.entries()) {
+    if (name != "connection" || !std::ranges::all_of(value, visible)) {
+      continue;
+    }
+    for (std::size_t start = 0; start <= value.size();) {
+      const std::size_t comma = std::min(value.find(',', start), value.size());
+      const std::string_view token =
+          core::trim(std::string_view{value}.substr(start, comma - start));
+      if (std::ranges::equal(token, std::string_view{"close"}, [](char a, char b) {
+            return (a >= 'A' && a <= 'Z' ? static_cast<char>(a - 'A' + 'a') : a) == b;
+          })) {
+        return true;
+      }
+      start = comma + 1;
+    }
+  }
+  return false;
+}
+
 } // namespace
 
 // `percent_encoding::percent_decode`: `%` and two hex digits is a byte, anything else itself.
@@ -572,7 +650,7 @@ std::string base64(std::string_view bytes) {
 }
 
 void ResponseState::finish() {
-  if (connection && !failed && parser->keep_alive() && connection->buffer.size() == 0) {
+  if (connection && !failed && reusable && parser->keep_alive() && connection->buffer.size() == 0) {
     pool->put(std::move(connection));
   }
   connection.reset();
@@ -640,6 +718,9 @@ send_hop(std::shared_ptr<ClientState> self, Exchange exchange) {
   }
 
   const bool head = exchange.method == "HEAD";
+  // hyper takes a request's `Connection: close` as the end of the connection, whatever the
+  // response says.
+  const bool request_close = asks_to_close(exchange.headers);
   const auto message = request_message(std::move(exchange), target);
   auto [error, written] = co_await with_stream(*connection, [&message](auto& stream) {
     // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
@@ -674,6 +755,8 @@ send_hop(std::shared_ptr<ClientState> self, Exchange exchange) {
   state->connection = std::move(connection);
   state->parser = std::move(parser);
   state->pool = self->pool;
+  // A 101 switches the connection to another protocol: hyper never pools it.
+  state->reusable = !request_close && state->status != 101;
   if (state->parser->is_done()) {
     state->finish();
   }
@@ -877,12 +960,19 @@ std::uint16_t Response::status() const { return state_->status; }
 
 const HeaderMap& Response::headers() const { return state_->headers; }
 
-asio::awaitable<std::expected<std::optional<std::string>, HttpError>> Response::chunk() {
-  detail::ResponseState& state = *state_;
+namespace detail {
+
+namespace {
+
+// `Response::chunk()` on a state the read shares: a response moved or destroyed meanwhile leaves
+// the read and what it reads into alive until it ends.
+asio::awaitable<std::expected<std::optional<std::string>, HttpError>>
+read_chunk(std::shared_ptr<ResponseState> owner) {
+  ResponseState& state = *owner;
   if (state.failed) {
-    co_return detail::decode_error();
+    co_return decode_error();
   }
-  std::string bytes(detail::CHUNK_BYTES, '\0');
+  std::string bytes(CHUNK_BYTES, '\0');
   while (state.connection) {
     if (state.parser->is_done()) {
       state.finish();
@@ -892,15 +982,14 @@ asio::awaitable<std::expected<std::optional<std::string>, HttpError>> Response::
     body.data = bytes.data();
     body.size = bytes.size();
     body.more = true;
-    detail::Connection& connection = *state.connection;
-    auto [error, read] = co_await detail::with_stream(connection, [&](auto& stream) {
-      return beast::http::async_read_some(stream, connection.buffer, *state.parser,
-                                          detail::token());
+    Connection& connection = *state.connection;
+    auto [error, read] = co_await with_stream(connection, [&](auto& stream) {
+      return beast::http::async_read_some(stream, connection.buffer, *state.parser, token());
     });
     if (error && error != beast::http::error::need_buffer) {
       state.failed = true;
       state.connection.reset();
-      co_return detail::decode_error();
+      co_return decode_error();
     }
     const std::size_t got = bytes.size() - body.size;
     if (state.parser->is_done()) {
@@ -914,10 +1003,13 @@ asio::awaitable<std::expected<std::optional<std::string>, HttpError>> Response::
   co_return std::optional<std::string>{};
 }
 
-asio::awaitable<std::expected<std::string, HttpError>> Response::text() {
+asio::awaitable<std::expected<std::string, HttpError>>
+read_text(std::shared_ptr<ResponseState> owner) {
   std::string body;
   while (true) {
-    auto next = co_await chunk();
+    // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+    // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+    auto next = co_await read_chunk(owner);
     if (!next) {
       co_return std::unexpected(next.error());
     }
@@ -929,11 +1021,23 @@ asio::awaitable<std::expected<std::string, HttpError>> Response::text() {
   co_return core::from_utf8_lossy(body);
 }
 
+} // namespace
+
+} // namespace detail
+
+asio::awaitable<std::expected<std::optional<std::string>, HttpError>> Response::chunk() {
+  return detail::read_chunk(state_);
+}
+
+asio::awaitable<std::expected<std::string, HttpError>> Response::text() {
+  return detail::read_text(state_);
+}
+
 Client::Client(ClientOptions options)
     : state_(std::make_shared<detail::ClientState>(std::move(options))) {}
 
 asio::awaitable<std::expected<Response, HttpError>> Client::send(Request request) {
-  co_return co_await detail::ClientState::send(state_, std::move(request));
+  return detail::ClientState::send(state_, std::move(request));
 }
 
 asio::awaitable<std::expected<std::vector<tcp::endpoint>, std::string>>

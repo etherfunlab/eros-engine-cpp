@@ -17,6 +17,7 @@
 #include <boost/beast/http/parser.hpp>
 
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <expected>
 #include <functional>
@@ -26,6 +27,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -75,22 +77,38 @@ void set_socket_options(boost::asio::ip::tcp::socket& socket);
 class Pool {
 public:
   explicit Pool(std::chrono::nanoseconds idle_timeout) : idle_timeout_(idle_timeout) {}
+  Pool(const Pool&) = delete;
+  Pool& operator=(const Pool&) = delete;
+  Pool(Pool&&) = delete;
+  Pool& operator=(Pool&&) = delete;
+  // Stops the idle sweep and closes every idle connection.
+  ~Pool();
 
   // The idle connection to `key` used last, or nullptr. A connection idle longer than the timeout,
   // or one the peer has closed or written to while it was idle, is dropped instead.
   std::unique_ptr<Connection> checkout(const std::string& key);
 
-  // Keeps `connection` as idle from now on.
+  // Keeps `connection` as idle from now on. The first one starts the idle sweep: hyper-util's
+  // `IdleTask`, which every idle timeout (90 ms at least) closes the connections idle longer than
+  // the timeout and those the peer has closed, whether or not the pool is used meanwhile. A zero
+  // timeout starts none.
   void put(std::unique_ptr<Connection> connection);
 
 private:
-  // Moves every expired connection to `dropped`; the caller holds the lock.
-  void sweep(std::chrono::steady_clock::time_point now,
+  // Moves every expired connection to `dropped`, and with `closed` every one the peer has closed;
+  // the caller holds the lock.
+  void sweep(std::chrono::steady_clock::time_point now, bool closed,
              std::vector<std::unique_ptr<Connection>>& dropped);
 
+  // The idle sweep, on a thread of its own until the pool goes.
+  void sweep_until_stopped();
+
   std::mutex mutex_;
+  std::condition_variable tick_;
   std::chrono::nanoseconds idle_timeout_;
   std::map<std::string, std::vector<std::unique_ptr<Connection>>> idle_;
+  bool stopping_ = false;
+  std::thread sweeper_;
 };
 
 using ResponseParser = boost::beast::http::response_parser<boost::beast::http::buffer_body>;
@@ -103,6 +121,8 @@ struct ResponseState {
   std::unique_ptr<ResponseParser> parser;
   std::shared_ptr<Pool> pool;
   bool failed = false;
+  // Neither the request asked to close the connection nor the response switched protocols.
+  bool reusable = true;
 
   // The body is complete: the connection goes back to the pool when it may be reused.
   void finish();
@@ -114,7 +134,8 @@ using Lookup = std::expected<std::vector<boost::asio::ip::tcp::endpoint>, std::s
 // `lookup` run on a thread of its own, its answer delivered on `executor`. Until it has been
 // delivered the thread holds work on the executor's context, so `run()` does not return while a
 // lookup is still going, also one whose caller gave up on it (as tokio waits for its blocking
-// threads), and the context outlives the channel the thread delivers through.
+// threads), and the context outlives the channel the thread delivers through. A context stopped
+// and destroyed meanwhile waits in its destructor until the thread is done with it.
 boost::asio::awaitable<Lookup> lookup_on_thread(boost::asio::any_io_executor executor,
                                                 std::function<Lookup()> lookup);
 

@@ -97,6 +97,8 @@ struct DeltaStreamState {
 
   // A read is in flight.
   bool reading = false;
+  // The stream was destroyed: a `next()` still pending starts no read.
+  bool closed = false;
   // The body ended, or a read failed: the byte stream is fused.
   bool body_done = false;
   bool poll_deadline = true;
@@ -542,6 +544,9 @@ asio::awaitable<BytesItem> idle_item(std::shared_ptr<DeltaStreamState> state) {
       co_return std::move(**read);
     }
     if (!state->reading) {
+      if (state->closed) {
+        throw boost::system::system_error(asio::error::operation_aborted);
+      }
       state->reading = true;
       asio::co_spawn(state->strand, read_one(state),
                      asio::bind_cancellation_slot(state->cancel.slot(), asio::detached));
@@ -648,8 +653,10 @@ DeltaStream::~DeltaStream() {
   if (state_) {
     // The read in flight, if any, holds the state until it comes back: cancelling it closes the
     // connection.
-    asio::post(state_->strand,
-               [state = state_] { state->cancel.emit(asio::cancellation_type::terminal); });
+    asio::post(state_->strand, [state = state_] {
+      state->closed = true;
+      state->cancel.emit(asio::cancellation_type::terminal);
+    });
   }
 }
 

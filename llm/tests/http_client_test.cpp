@@ -11,12 +11,14 @@
 
 #include <boost/asio/as_tuple.hpp>
 #include <boost/asio/awaitable.hpp>
+#include <boost/asio/buffer.hpp>
 #include <boost/asio/cancel_after.hpp>
 #include <boost/asio/co_spawn.hpp>
 #include <boost/asio/detached.hpp>
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/ip/address.hpp>
 #include <boost/asio/ip/tcp.hpp>
+#include <boost/asio/read.hpp>
 #include <boost/asio/read_until.hpp>
 #include <boost/asio/steady_timer.hpp>
 #include <boost/asio/strand.hpp>
@@ -29,10 +31,12 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <expected>
 #include <filesystem>
 #include <functional>
@@ -763,4 +767,244 @@ TEST_CASE("http::https_only refuses an http URL") {
   const http::HttpError& error = error_of(result);
   REQUIRE(error.kind == http::HttpError::Kind::Builder);
   REQUIRE(http::to_string(error) == "builder error for url (http://127.0.0.1:9/x)");
+}
+
+TEST_CASE("http::a context destroyed with a lookup in flight waits for it") {
+  std::atomic<bool> answered = false;
+  {
+    asio::io_context io;
+    asio::co_spawn(io, give_up_on([&answered] { return slow_answer(answered); }), asio::detached);
+    // The caller gives up after 20 ms; the lookup still holds work, so the run goes on until it
+    // is stopped.
+    io.run_for(100ms);
+    io.stop();
+  }
+  // The context's destructor waited for the lookup to deliver its answer through it.
+  REQUIRE(answered);
+}
+
+namespace {
+
+// Sends through a client that is gone by the time the request is awaited.
+asio::awaitable<std::expected<Exchange, http::HttpError>> send_from_a_temporary(std::string url) {
+  auto pending = http::Client{}.send(post(std::move(url)));
+  // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): the analyzer does not model the frame.
+  auto response = co_await std::move(pending);
+  if (!response) {
+    co_return std::unexpected(response.error());
+  }
+  // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): as above.
+  auto text = co_await response->text();
+  if (!text) {
+    co_return std::unexpected(text.error());
+  }
+  co_return Exchange{.status = response->status(), .text = std::move(*text)};
+}
+
+} // namespace
+
+TEST_CASE("http::a request outlives the client that made it") {
+  const EnvGuard clean({});
+  const FakeProvider fake{
+      Value::object({{"rules", Value::array({respond_text("/v1/x", "ok", 1)})}})};
+  asio::io_context io;
+  const auto result = run(io, send_from_a_temporary(fake.base_url() + "/v1/x"));
+  REQUIRE(value_of(result).text == "ok");
+}
+
+namespace {
+
+// Starts a chunk read, destroys the response while the read waits for its bytes, then waits for
+// the read to end; what it read.
+asio::awaitable<std::optional<std::expected<std::optional<std::string>, http::HttpError>>>
+read_past_its_response(http::Client client, std::string url) {
+  using Read = std::expected<std::optional<std::string>, http::HttpError>;
+  // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): the analyzer does not model the frame.
+  auto response = co_await client.send(post(std::move(url)));
+  if (!response) {
+    co_return std::nullopt;
+  }
+  // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): as above.
+  const auto first = co_await response->chunk();
+  if (!first || *first != std::optional<std::string>{"first"}) {
+    co_return std::nullopt;
+  }
+  // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): as above.
+  const auto executor = co_await asio::this_coro::executor;
+  auto read = std::make_shared<std::optional<Read>>();
+  asio::co_spawn(executor, response->chunk(), [read](const std::exception_ptr& thrown, Read got) {
+    if (!thrown) {
+      *read = std::move(got);
+    }
+  });
+  asio::steady_timer wait{executor, 50ms};
+  co_await wait.async_wait(asio::use_awaitable);
+  response = std::unexpected(http::HttpError{.kind = http::HttpError::Kind::Builder});
+  wait.expires_after(500ms);
+  co_await wait.async_wait(asio::use_awaitable);
+  co_return *read;
+}
+
+} // namespace
+
+TEST_CASE("http::a read in flight outlives its response") {
+  const EnvGuard clean({});
+  const Value stream_rule = Value::object({
+      {"match", Value::object({{"path", "/v1/stream"}})},
+      {
+          "respond",
+          Value::object({
+              {
+                  "chunks",
+                  Value::array({
+                      Value::object({{"data", "first"}}),
+                      Value::object({{"data", "second"}, {"delay_ms", 200}}),
+                  }),
+              },
+          }),
+      },
+  });
+  const FakeProvider fake{Value::object({{"rules", Value::array({stream_rule})}})};
+  asio::io_context io;
+  const http::Client client;
+  const auto read = run(io, read_past_its_response(client, fake.base_url() + "/v1/stream"));
+  REQUIRE(read.has_value());
+  REQUIRE(value_of(read.value_or(decltype(read)::value_type{})) ==
+          std::optional<std::string>{"second"});
+}
+
+namespace {
+
+// A server that answers the requests it gets, in the order they arrive on any connection, with
+// `replies` (raw responses, written as given), and keeps every connection open.
+class ScriptedServer {
+public:
+  explicit ScriptedServer(std::vector<std::string> replies)
+      : replies_(std::move(replies)), acceptor_(io_, {asio::ip::address_v4::loopback(), 0}) {
+    asio::co_spawn(io_, accept(), asio::detached);
+    thread_ = std::thread([this] { io_.run(); });
+  }
+  ScriptedServer(const ScriptedServer&) = delete;
+  ScriptedServer& operator=(const ScriptedServer&) = delete;
+  ScriptedServer(ScriptedServer&&) = delete;
+  ScriptedServer& operator=(ScriptedServer&&) = delete;
+  ~ScriptedServer() {
+    io_.stop();
+    thread_.join();
+  }
+
+  [[nodiscard]] std::string url() const {
+    return "http://127.0.0.1:" + std::to_string(acceptor_.local_endpoint().port()) + "/v1/x";
+  }
+
+  [[nodiscard]] std::size_t connections() const { return connections_; }
+
+private:
+  asio::awaitable<void> accept() {
+    while (true) {
+      // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): the analyzer does not model the frame.
+      auto socket = co_await acceptor_.async_accept(asio::use_awaitable);
+      ++connections_;
+      asio::co_spawn(io_, serve(std::move(socket)), asio::detached);
+    }
+  }
+
+  // Answers until the peer closes `socket`.
+  asio::awaitable<void> serve(tcp::socket socket) {
+    // The analyzer does not model the frame, and stops at its first finding on a path: here, where
+    // it can be told so, rather than inside Boost.
+    // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+    co_await asio::this_coro::executor;
+    std::string buffer;
+    while (true) {
+      const auto [read_error, head] = co_await asio::async_read_until(
+          socket, asio::dynamic_buffer(buffer), "\r\n\r\n", asio::as_tuple(asio::use_awaitable));
+      if (read_error) {
+        co_return;
+      }
+      constexpr std::string_view LENGTH = "content-length: ";
+      const std::size_t at = buffer.find(LENGTH);
+      const std::size_t length =
+          at < head ? std::stoul(buffer.substr(at + LENGTH.size())) : std::size_t{0};
+      if (buffer.size() < head + length) {
+        co_await asio::async_read(socket, asio::dynamic_buffer(buffer),
+                                  asio::transfer_exactly(head + length - buffer.size()),
+                                  asio::use_awaitable);
+      }
+      buffer.erase(0, head + length);
+      const std::string reply = next_ < replies_.size() ? replies_[next_++] : std::string{};
+      co_await asio::async_write(socket, asio::buffer(reply), asio::use_awaitable);
+    }
+  }
+
+  std::vector<std::string> replies_;
+  std::size_t next_ = 0;
+  asio::io_context io_;
+  tcp::acceptor acceptor_;
+  std::atomic<std::size_t> connections_ = 0;
+  std::thread thread_;
+};
+
+constexpr std::string_view OK_REPLY = "HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok";
+
+} // namespace
+
+TEST_CASE("http::a request that asks to close its connection leaves it out of the pool") {
+  const EnvGuard clean({});
+  const ScriptedServer server{{std::string{OK_REPLY}, std::string{OK_REPLY}}};
+  asio::io_context io;
+  const http::Client client;
+  http::Request closing = post(server.url());
+  closing.headers.insert("connection", "keep-alive, Close");
+  const auto results = run(io, exchanges(client, {std::move(closing), post(server.url())}));
+  REQUIRE(value_of(results.at(0)).text == "ok");
+  REQUIRE(value_of(results.at(1)).text == "ok");
+  REQUIRE(server.connections() == 2);
+}
+
+TEST_CASE("http::a connection that switched protocols leaves the pool") {
+  const EnvGuard clean({});
+  const ScriptedServer server{{
+      "HTTP/1.1 101 Switching Protocols\r\nconnection: upgrade\r\nupgrade: websocket\r\n\r\n",
+      std::string{OK_REPLY},
+  }};
+  asio::io_context io;
+  const http::Client client;
+  const auto results = run(io, exchanges(client, {post(server.url()), post(server.url())}));
+  REQUIRE(value_of(results.at(0)).status == 101);
+  REQUIRE(value_of(results.at(1)).text == "ok");
+  REQUIRE(server.connections() == 2);
+}
+
+TEST_CASE("http::the pool closes an expired connection while it is not used") {
+  asio::io_context io;
+  tcp::acceptor acceptor{io, {asio::ip::address_v4::loopback(), 0}};
+  auto connection = std::make_unique<http::detail::Connection>(io.get_executor());
+  connection->socket.connect(acceptor.local_endpoint());
+  connection->key = "http://127.0.0.1";
+  tcp::socket peer{io};
+  acceptor.accept(peer);
+  auto pool = std::make_shared<http::detail::Pool>(100ms);
+  pool->put(std::move(connection));
+  // No checkout or put after this one: only the idle sweep can close it.
+  std::this_thread::sleep_for(500ms);
+  std::array<char, 1> byte{};
+  boost::system::error_code error;
+  peer.non_blocking(true);
+  std::ignore = peer.read_some(asio::buffer(byte), error);
+  REQUIRE(error == asio::error::eof);
+}
+
+TEST_CASE("http::an absolute host name is verified without its trailing dot") {
+  const EnvGuard clean({});
+  const FakeProvider fake{
+      Value::object({{"rules", Value::array({respond_text("/v1/x", "secure", 1)})}}), true};
+  asio::io_context io;
+  http::ClientOptions options;
+  options.extra_ca_file = test_ca();
+  options.resolver = std::make_shared<LoopbackResolver>();
+  const http::Client client{options};
+  const auto result = run(
+      io, exchange(client, post("https://localhost.:" + std::to_string(fake.port()) + "/v1/x")));
+  REQUIRE(value_of(result).text == "secure");
 }

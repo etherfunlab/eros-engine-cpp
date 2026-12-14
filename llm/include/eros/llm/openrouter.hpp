@@ -32,12 +32,12 @@ struct StreamProbe;
 
 namespace eros::llm::openrouter {
 
-// The items of one streamed completion, in order: a chunk per SSE data frame (the `[DONE]`
-// sentinel and frames that carry nothing left out), an error per frame that fails, and at the
-// head a chunk carrying only the generation id when the response named one. Move-only; it owns
-// the response, the SSE parser, the idle bound and, on a BYOK hop, the redaction and byte bound.
-// Destroying it closes the connection. Like the response, it belongs to the execution context of
-// the coroutine that opened it, which must outlive it.
+// The items of one streamed completion, in order: a chunk per SSE data frame but the `[DONE]`
+// sentinel (a frame that decodes with no field set gives a chunk with none), an error per frame
+// that fails, and at the head a chunk carrying only the generation id when the response named
+// one. Move-only; it owns the response, the SSE parser, the idle bound and, on a BYOK hop, the
+// redaction and byte bound. Destroying it closes the connection. Like the response, it belongs to
+// the execution context of the coroutine that opened it, which must outlive it.
 //
 // The body is bounded in time between its bytes: when no byte arrives for the stream idle timeout
 // (45 s) the next item is the error `Transport error: openrouter stream idle timeout: no bytes for
@@ -58,7 +58,8 @@ public:
   // the stream is polled: the stream is not to be read again. A cancelled call throws
   // `boost::system::system_error` (`operation_aborted`) and leaves the stream as it was, its read
   // still going; a caller that bounds a call with `cancel_after` on a multi-threaded executor runs
-  // it on a strand.
+  // it on a strand. A call awaited after the stream is destroyed starts no read: where it would,
+  // it throws `boost::system::system_error` (`operation_aborted`).
   boost::asio::awaitable<std::optional<std::expected<DeltaChunk, LlmError>>> next();
 
 private:
