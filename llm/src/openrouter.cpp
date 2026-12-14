@@ -277,10 +277,10 @@ LlmError::Garbled garbled_of(std::string model, Completion&& choice) {
   };
 }
 
-// §6: a custom row self-identifies as `<echo>@<provider>` so a failed eros-audit join on
-// generation_id explains itself from the model column. OpenRouter rows are byte-identical to
-// before. The echo, or the bare id, is escaped so that a literal `@` in it does not produce a
-// second unescaped `@`, which `split_model_slug` would reject.
+// A custom row self-identifies as `<echo>@<provider>`, so that an audit join on the generation id
+// reads the model column and explains itself. OpenRouter rows are the echo as it came. The echo,
+// or the bare id, is escaped so that a literal `@` in it does not produce a second unescaped `@`,
+// which `split_model_slug` would reject.
 std::optional<std::string> audit_model(const std::optional<std::string_view>& name,
                                        std::optional<std::string> echo,
                                        std::string_view bare_model) {

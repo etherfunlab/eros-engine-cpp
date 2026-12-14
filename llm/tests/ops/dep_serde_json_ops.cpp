@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: MIT
-// `dep.serde_json.*`: decoding as serde_json 1.0.151 does it, and the parts of serde's error text
-// that come from Rust's own formatting. The shapes are described in
+// `dep.serde_json.*`: decoding as serde_json 1.0.151 does it, the parts of serde's error text
+// that come from Rust's own formatting, and how it writes an `f32`. The shapes are described in
 // `tools/llm-golden/src/ops/dep_serde_json.rs`.
 
+#include "openrouter_internal.hpp"
 #include "serde_json_reader.hpp"
+#include "serde_json_writer.hpp"
 
 #include "eros/core/text.hpp"
 #include "eros/llm/decode_error.hpp"
 
+#include "support/case_floats.hpp"
 #include "support/golden_runner.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -116,6 +119,22 @@ OpTable dep_serde_json_ops() {
   };
   ops["dep.serde_json.debug_escaped_ranges"] = [](const Value&, CaseContext&) {
     return ok(debug_escaped_ranges());
+  };
+  // `serde_json::to_string` of each `f32`.
+  ops["dep.serde_json.f32_to_string_each"] = [](const Value& input, CaseContext&) {
+    Value each = Value::array();
+    for (const float x : floats_of(input)) {
+      each.push_back(detail::f32_text(x));
+    }
+    return ok(std::move(each));
+  };
+  // The text of each `f32` as a `serde_json::Value`: widened to a double.
+  ops["dep.serde_json.f32_value_to_string_each"] = [](const Value& input, CaseContext&) {
+    Value each = Value::array();
+    for (const float x : floats_of(input)) {
+      each.push_back(detail::value_text(openrouter::f32_value(x)));
+    }
+    return ok(std::move(each));
   };
   return ops;
 }

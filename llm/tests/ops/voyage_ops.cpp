@@ -4,6 +4,7 @@
 
 #include "eros/llm/voyage.hpp"
 
+#include "support/case_floats.hpp"
 #include "support/embedding_case.hpp"
 #include "support/golden_runner.hpp"
 
@@ -11,7 +12,6 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include <bit>
 #include <cstdint>
 #include <span>
 #include <stdexcept>
@@ -24,22 +24,6 @@ namespace eros::llm::testing {
 namespace {
 
 using core::Value;
-
-// An element of a list of floats: a number, or `{"bits": u32}`.
-float float_of(const Value& x) {
-  if (x.is_object()) {
-    return std::bit_cast<float>(x.at("bits").get<std::uint32_t>());
-  }
-  return static_cast<float>(x.get<double>());
-}
-
-std::vector<float> floats_of(const Value& input) {
-  std::vector<float> floats;
-  for (const Value& x : input) {
-    floats.push_back(float_of(x));
-  }
-  return floats;
-}
 
 enum class Call : std::uint8_t { Query, Document, Documents };
 

@@ -47,7 +47,7 @@ pub fn run(op: &str, case: &Case, ctx: &mut Ctx) -> Option<Outcome> {
 }
 
 /// The floats of the input list.
-fn floats_of(case: &Case) -> Vec<f32> {
+pub(super) fn floats_of(case: &Case) -> Vec<f32> {
     case.input
         .as_array()
         .unwrap_or_else(|| panic!("case {}: the op takes a list of floats", case.id))

@@ -14,6 +14,10 @@
 //! of the input string. `debug_escaped_ranges` lists, as `[[first, last], …]`, the code points
 //! above ASCII that Rust's `{:?}` of a string escapes (surrogates, which no string holds, are
 //! bridged), the table behind `Unexpected::Str`.
+//! `f32_to_string_each` and `f32_value_to_string_each` take a list of floats (a JSON number, read
+//! as an `f64` and cast to `f32`, or `{"bits": u32}` for the values a decimal cannot name) and
+//! answer one string per element: `serde_json::to_string` of the `f32` (zmij's `f32` form, `null`
+//! when it is not finite), and the text of `Value::from(f32)` (the float widened to a double).
 
 use serde::de::{Error as _, IgnoredAny, Unexpected};
 use serde_json::{Value, json};
@@ -44,6 +48,18 @@ pub fn run(op: &str, case: &Case, _ctx: &mut Ctx) -> Option<Outcome> {
             super::input_text(op, case)
         ))))),
         "dep.serde_json.debug_escaped_ranges" => Some(Outcome::ok(debug_escaped_ranges())),
+        "dep.serde_json.f32_to_string_each" => Some(Outcome::ok(Value::Array(
+            super::voyage::floats_of(case)
+                .iter()
+                .map(|x| json!(serde_json::to_string(x).expect("an f32 is written")))
+                .collect(),
+        ))),
+        "dep.serde_json.f32_value_to_string_each" => Some(Outcome::ok(Value::Array(
+            super::voyage::floats_of(case)
+                .iter()
+                .map(|x| json!(Value::from(*x).to_string()))
+                .collect(),
+        ))),
         _ => None,
     }
 }
