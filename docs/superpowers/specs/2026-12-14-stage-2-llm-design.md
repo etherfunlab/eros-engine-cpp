@@ -171,7 +171,7 @@ Each is defined by `regex-syntax` 0.8.11's behaviour, and the goldens hold its a
 - **Iteration and replacement are implemented here, not by RE2's rewriter.**
   - The next-match position after an empty match follows the `regex` crate's `find_iter`.
   - The replacement string follows `regex`'s expansion rules: `$1`, `${1}`, `$name`, `${name}`, and `$$`; an unknown group expands to nothing; the longest name wins in `$name`.
-- **Size limit.** BYOK's 1 MiB limit is enforced on RE2's program size, as the 0.1 design says.
+- **Size limit.** The port counts, from the syntax tree, the memory `regex-automata` 0.4.18's Thompson compiler would account for the pattern (forward and reverse NFA, with its UTF-8 class caches). A pattern whose count comes within 4 KiB of the limit is refused, as is any pattern RE2 cannot compile. So the port never accepts a pattern upstream rejects as too big; it refuses a few that upstream accepts just under the limit, and nested counts whose product RE2 cannot compile.
 
 ### Refusal
 

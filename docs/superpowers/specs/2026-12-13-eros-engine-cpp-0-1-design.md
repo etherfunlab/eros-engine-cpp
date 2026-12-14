@@ -144,7 +144,7 @@ The C++ implementation supports a written subset of that dialect:
 - **Parsing** is done by a parser written for this repository, which also yields what upstream reads from the syntax tree: the rule's shape (head-anchored, bracket span, or opaque) and its minimum match length.
 - **Matching** is delegated to RE2, with the pattern translated so that the result equals upstream's for every pattern in the subset.
 - **Outside the subset, a pattern is refused, never run differently.** In operator configuration the server fails at start-up with the offending pattern named; in a BYOK request it answers 400.
-- **The compiled-size limit** (1 MiB upstream) is enforced on RE2's own measure. Which patterns sit at that boundary may differ from upstream.
+- **The compiled-size limit** (1 MiB upstream) is enforced on upstream's own measure, counted by the port; a pattern within a small margin of the limit is refused, so the port never accepts a pattern upstream rejects as too big.
 
 ## Equivalence
 
