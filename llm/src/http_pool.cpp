@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// hyper-util 0.1.21's connection pool as reqwest uses it for HTTP/1.1: idle connections by origin,
+// hyper-util 0.1.20's connection pool as reqwest uses it for HTTP/1.1: idle connections by origin,
 // the most recently used first, none reused once idle longer than the pool idle timeout or once
 // the peer has closed it.
 

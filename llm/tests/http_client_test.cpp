@@ -11,14 +11,18 @@
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/cancel_after.hpp>
 #include <boost/asio/co_spawn.hpp>
+#include <boost/asio/detached.hpp>
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/ip/address.hpp>
 #include <boost/asio/ip/tcp.hpp>
+#include <boost/asio/read_until.hpp>
 #include <boost/asio/steady_timer.hpp>
 #include <boost/asio/this_coro.hpp>
 #include <boost/asio/thread_pool.hpp>
 #include <boost/asio/use_awaitable.hpp>
 #include <boost/asio/use_future.hpp>
+#include <boost/asio/write.hpp>
+#include <boost/system/error_code.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -28,13 +32,16 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <functional>
 #include <future>
 #include <memory>
 #include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <thread>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -238,6 +245,156 @@ TEST_CASE("http::connect timeout covers name resolution") {
   REQUIRE(elapsed < 4s);
 }
 
+namespace {
+
+// A resolver that answers every name with the same addresses, in order.
+class FixedResolver final : public http::Resolver {
+public:
+  explicit FixedResolver(std::vector<asio::ip::address> addresses)
+      : addresses_(std::move(addresses)) {}
+
+  asio::awaitable<std::expected<std::vector<tcp::endpoint>, std::string>>
+  resolve(std::string /*host*/, std::uint16_t /*port*/) override {
+    std::vector<tcp::endpoint> endpoints;
+    endpoints.reserve(addresses_.size());
+    for (const auto& address : addresses_) {
+      endpoints.emplace_back(address, 0);
+    }
+    co_return endpoints;
+  }
+
+private:
+  std::vector<asio::ip::address> addresses_;
+};
+
+// Whether a TCP connect to `address` neither succeeds nor fails within a second.
+asio::awaitable<bool> unanswered(asio::ip::address address, std::uint16_t port) {
+  const auto executor = co_await asio::this_coro::executor;
+  tcp::socket socket{executor};
+  auto [error] = co_await socket.async_connect(
+      tcp::endpoint{address, port}, asio::cancel_after(1s, asio::as_tuple(asio::use_awaitable)));
+  co_return error == asio::error::operation_aborted;
+}
+
+// The first of `candidates` whose SYNs go unanswered from this host. Which non-routable addresses
+// are dropped silently depends on the network (a VPN may answer for private ranges, a host with
+// no route refuses at once), so each is tried before it is used.
+std::optional<asio::ip::address>
+blackhole(asio::io_context& io, const std::vector<std::string>& candidates, std::uint16_t port) {
+  for (const auto& candidate : candidates) {
+    auto address = asio::ip::make_address(candidate);
+    if (run(io, unanswered(address, port))) {
+      return address;
+    }
+  }
+  return std::nullopt;
+}
+
+std::chrono::nanoseconds timed(const std::function<void()>& body) {
+  const auto started = std::chrono::steady_clock::now();
+  body();
+  return std::chrono::steady_clock::now() - started;
+}
+
+asio::ip::address loopback() { return asio::ip::address_v4::loopback(); }
+
+} // namespace
+
+TEST_CASE("http::each address gets its share of the connect budget") {
+  const FakeProvider fake{
+      Value::object({{"rules", Value::array({respond_text("/v1/x", "ok", 1)})}})};
+  asio::io_context io;
+  const auto hole = blackhole(io, {"10.255.255.1", "240.0.0.1", "192.0.2.1"}, fake.port());
+  if (!hole) {
+    SKIP("no IPv4 address leaves a TCP connect unanswered from this host");
+  }
+  http::ClientOptions options;
+  options.connect_timeout = 2s;
+
+  // Two addresses of one family: the unanswered one gives up after half the budget.
+  options.resolver = std::make_shared<FixedResolver>(std::vector{*hole, loopback()});
+  const http::Client client{options};
+  std::expected<Exchange, http::HttpError> reached;
+  const auto elapsed = timed([&] {
+    reached = run(
+        io, exchange(client, post("http://fake.test:" + std::to_string(fake.port()) + "/v1/x")));
+  });
+  REQUIRE(value_of(reached).text == "ok");
+  REQUIRE(elapsed >= 900ms);
+  REQUIRE(elapsed < 1900ms);
+
+  // When every address fails, the error is the first one met.
+  const std::string dead = eros::llm::testing::dead_base_url() + "/v1/x";
+  const std::string dead_by_name = "http://fake.test:" + dead.substr(dead.rfind(':') + 1);
+  options.connect_timeout = 1s;
+  options.resolver = std::make_shared<FixedResolver>(std::vector{*hole, loopback()});
+  const auto timeout_first = run(io, exchange(http::Client{options}, post(dead_by_name)));
+  REQUIRE(error_of(timeout_first).connect);
+  REQUIRE(error_of(timeout_first).timeout);
+  options.resolver = std::make_shared<FixedResolver>(std::vector{loopback(), *hole});
+  const auto refused_first = run(io, exchange(http::Client{options}, post(dead_by_name)));
+  REQUIRE(error_of(refused_first).connect);
+  REQUIRE(!error_of(refused_first).timeout);
+}
+
+namespace {
+
+// Accepts one connection on `acceptor` within five seconds, reads a request head and answers
+// `200 ok`.
+asio::awaitable<void> answer_once(tcp::acceptor& acceptor) {
+  constexpr std::string_view RESPONSE =
+      "HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok";
+  auto [accept_error, socket] =
+      co_await acceptor.async_accept(asio::cancel_after(5s, asio::as_tuple(asio::use_awaitable)));
+  if (accept_error) {
+    co_return;
+  }
+  std::string head;
+  auto [read_error, read] = co_await asio::async_read_until(
+      socket, asio::dynamic_buffer(head), "\r\n\r\n", asio::as_tuple(asio::use_awaitable));
+  if (!read_error) {
+    std::ignore = co_await asio::async_write(socket, asio::buffer(RESPONSE),
+                                             asio::as_tuple(asio::use_awaitable));
+  }
+}
+
+} // namespace
+
+TEST_CASE("http::the other address family starts after 300 ms") {
+  asio::io_context io;
+  // IPv6 loopback answers; the IPv4 address resolved first never does.
+  boost::system::error_code no_ipv6;
+  tcp::acceptor ipv6{io};
+  std::ignore = ipv6.open(tcp::v6(), no_ipv6);
+  if (!no_ipv6) {
+    std::ignore = ipv6.bind(tcp::endpoint{asio::ip::make_address("::1"), 0}, no_ipv6);
+  }
+  if (!no_ipv6) {
+    std::ignore = ipv6.listen(asio::socket_base::max_listen_connections, no_ipv6);
+  }
+  if (no_ipv6) {
+    SKIP("no IPv6 loopback on this host");
+  }
+  const auto port = ipv6.local_endpoint().port();
+  const auto hole = blackhole(io, {"10.255.255.1", "240.0.0.1", "192.0.2.1"}, port);
+  if (!hole) {
+    SKIP("no IPv4 address leaves a TCP connect unanswered from this host");
+  }
+  http::ClientOptions options;
+  options.connect_timeout = 10s;
+  options.resolver =
+      std::make_shared<FixedResolver>(std::vector{*hole, asio::ip::make_address("::1")});
+  const http::Client client{options};
+  asio::co_spawn(io, answer_once(ipv6), asio::detached);
+  std::expected<Exchange, http::HttpError> reached;
+  const auto elapsed = timed([&] {
+    reached = run(io, exchange(client, post("http://fake.test:" + std::to_string(port) + "/")));
+  });
+  REQUIRE(value_of(reached).text == "ok");
+  REQUIRE(elapsed >= 250ms);
+  REQUIRE(elapsed < 2s);
+}
+
 TEST_CASE("http::a resolver is asked for host names only") {
   const FakeProvider fake{
       Value::object({{"rules", Value::array({respond_text("/v1/x", "ok", 2)})}})};
@@ -346,7 +503,9 @@ TEST_CASE("http::32 concurrent requests on four threads") {
   threads.join();
   const auto conns = connections(fake);
   REQUIRE(conns.size() == 2 * REQUESTS);
-  REQUIRE(std::set<std::string>(conns.begin(), conns.end()).size() <= 2 * REQUESTS);
+  // The first round opens at most one connection per request and pools each one; the second
+  // round takes them all back before it opens any more.
+  REQUIRE(std::set<std::string>(conns.begin(), conns.end()).size() <= REQUESTS);
 }
 
 namespace {
@@ -404,6 +563,51 @@ TEST_CASE("http::a cancelled chunk read discards the connection") {
     REQUIRE(reads[i].error().kind == http::HttpError::Kind::Decode);
     REQUIRE(http::to_string(reads[i].error()) == "error decoding response body");
   }
+  const auto next = run(io, exchange(client, post(fake.base_url() + "/v1/x")));
+  REQUIRE(value_of(next).text == "ok");
+  const auto conns = connections(fake);
+  REQUIRE(conns.size() == 2);
+  REQUIRE(conns[1] != conns[0]);
+}
+
+namespace {
+
+// Reads the first chunk of the stream and drops the response with the rest of the body unread.
+asio::awaitable<std::expected<std::optional<std::string>, http::HttpError>>
+first_chunk(http::Client client, std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto response = co_await client.send(post(std::move(url)));
+  if (!response) {
+    co_return std::unexpected(response.error());
+  }
+  co_return co_await response->chunk();
+}
+
+} // namespace
+
+TEST_CASE("http::a response dropped mid-body discards the connection") {
+  const Value stream_rule = Value::object({
+      {"match", Value::object({{"path", "/v1/stream"}})},
+      {
+          "respond",
+          Value::object({
+              {
+                  "chunks",
+                  Value::array({
+                      Value::object({{"data", "first"}}),
+                      Value::object({{"data", "second"}, {"delay_ms", 200}}),
+                  }),
+              },
+          }),
+      },
+  });
+  const FakeProvider fake{
+      Value::object({{"rules", Value::array({stream_rule, respond_text("/v1/x", "ok", 1)})}})};
+  asio::io_context io;
+  const http::Client client;
+  const auto first = run(io, first_chunk(client, fake.base_url() + "/v1/stream"));
+  REQUIRE(value_of(first) == std::optional<std::string>{"first"});
   const auto next = run(io, exchange(client, post(fake.base_url() + "/v1/x")));
   REQUIRE(value_of(next).text == "ok");
   const auto conns = connections(fake);

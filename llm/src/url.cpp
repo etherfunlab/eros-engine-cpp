@@ -101,6 +101,19 @@ std::optional<std::string> CrateUrl::password() const {
   return unmarked(url_.get_password(), "%5E");
 }
 
+// ada leaves `^` as it is in a query and a fragment, as the crate does.
+std::string CrateUrl::query() const {
+  std::string_view search = url_.get_search();
+  search.remove_prefix(search.empty() ? 0 : 1);
+  return unmarked(search, "^");
+}
+
+std::string CrateUrl::fragment() const {
+  std::string_view hash = url_.get_hash();
+  hash.remove_prefix(hash.empty() ? 0 : 1);
+  return unmarked(hash, "^");
+}
+
 // Both encode `^` in a user name or password; only ada encodes it in a path.
 std::string CrateUrl::as_str() const {
   const std::string_view href = url_.get_href();

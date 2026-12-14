@@ -190,6 +190,7 @@
 {"id":"dep.url.query_pairs.no_value_and_empty_key","ok":[["a",""],["b",""],["","c"]]}
 {"id":"dep.url.query_pairs.empty_segments","ok":[["a","1"]]}
 {"id":"dep.url.query_pairs.equals_in_value","ok":[["a","b=c"]]}
+{"id":"dep.url.query_pairs.caret","ok":[["a","^"],["b^","c^d"],["^","e"]]}
 {"id":"dep.url.query_pairs.plus_and_percent","ok":[["q","a b c+d&e"]]}
 {"id":"dep.url.query_pairs.utf8_percent","ok":[["q","你好"],["r","你好"]]}
 {"id":"dep.url.query_pairs.invalid_utf8","ok":[["q","��abc"]]}

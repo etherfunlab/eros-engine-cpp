@@ -230,11 +230,7 @@ OpTable dep_url_ops() {
     return parsed(input, [](const detail::CrateUrl& url) { return core::Value(url.as_str()); });
   };
   ops["dep.url.query_pairs"] = [](const core::Value& input, CaseContext&) {
-    return parsed(input, [](const detail::CrateUrl& url) {
-      std::string_view query = url.components().get_search();
-      query.remove_prefix(query.empty() ? 0 : 1);
-      return query_pairs(query);
-    });
+    return parsed(input, [](const detail::CrateUrl& url) { return query_pairs(url.query()); });
   };
   return ops;
 }

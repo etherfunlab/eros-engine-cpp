@@ -25,7 +25,9 @@ public:
   static std::optional<CrateUrl> parse(std::string_view input);
 
   // The URL as ada holds it, with every `^` of the input in its place replaced by a marker that no
-  // percent-encoding touches; a host never holds one. Setters may be called on it.
+  // percent-encoding touches; a scheme, host or port never holds one. Setters may be called on it.
+  // Read the user information, query and fragment through the accessors below, and the path
+  // through `as_str`.
   [[nodiscard]] ada::url_aggregator& components() { return url_; }
   [[nodiscard]] const ada::url_aggregator& components() const { return url_; }
 
@@ -33,6 +35,10 @@ public:
   // when it is empty.
   [[nodiscard]] std::string username() const;
   [[nodiscard]] std::optional<std::string> password() const;
+
+  // `Url::query` / `Url::fragment`: the text after `?` / `#`, empty when there is none.
+  [[nodiscard]] std::string query() const;
+  [[nodiscard]] std::string fragment() const;
 
   // `Url::as_str`: the serialisation.
   [[nodiscard]] std::string as_str() const;

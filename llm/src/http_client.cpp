@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // `reqwest::Client` 0.12.28 with upstream's feature set (rustls, no `charset`), over hyper-util
-// 0.1.21's legacy client: one request on one pooled HTTP/1.1 connection, on Asio coroutines.
+// 0.1.20's legacy client: one request on one pooled HTTP/1.1 connection, on Asio coroutines.
 
 #include "eros/llm/http_client.hpp"
 
@@ -11,11 +11,14 @@
 #include <boost/asio/as_tuple.hpp>
 #include <boost/asio/cancel_after.hpp>
 #include <boost/asio/co_spawn.hpp>
+#include <boost/asio/deferred.hpp>
 #include <boost/asio/experimental/concurrent_channel.hpp>
+#include <boost/asio/experimental/parallel_group.hpp>
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/ip/address.hpp>
 #include <boost/asio/ssl/context.hpp>
 #include <boost/asio/ssl/stream.hpp>
+#include <boost/asio/steady_timer.hpp>
 #include <boost/asio/strand.hpp>
 #include <boost/asio/this_coro.hpp>
 #include <boost/asio/use_awaitable.hpp>
@@ -29,6 +32,7 @@
 
 #include <openssl/ssl.h>
 #include <openssl/x509_vfy.h>
+#include <openssl/x509v3.h>
 
 #include <algorithm>
 #include <array>
@@ -313,8 +317,104 @@ system_resolve(asio::any_io_executor executor, std::string host, std::uint16_t p
   co_return std::move(found);
 }
 
+// How connecting to one group of addresses ended: a socket, or whether the error it reports is a
+// timeout.
+struct Attempt {
+  std::optional<tcp::socket> socket;
+  bool timeout = false;
+};
+
+bool is_cancelled(const asio::cancellation_state& state) {
+  return state.cancelled() != asio::cancellation_type::none;
+}
+
+// `ConnectingTcpRemote::connect`: each address in turn, each for `per_address` at most and none
+// past `deadline`; when all fail, the first error met. `delay`, when set, is waited out before the
+// first address; `on_failure`, when set, is made to expire when every address failed.
+asio::awaitable<Attempt> connect_group(std::vector<tcp::endpoint> endpoints,
+                                       std::chrono::nanoseconds per_address,
+                                       std::chrono::steady_clock::time_point deadline,
+                                       asio::steady_timer* delay, asio::steady_timer* on_failure) {
+  const auto executor = co_await asio::this_coro::executor;
+  const auto cancellation = co_await asio::this_coro::cancellation_state;
+  if (delay != nullptr) {
+    std::ignore = co_await delay->async_wait(token());
+  }
+  std::optional<bool> first_timeout;
+  for (const auto& endpoint : endpoints) {
+    const auto left = deadline - std::chrono::steady_clock::now();
+    if (is_cancelled(cancellation) || left <= std::chrono::nanoseconds::zero()) {
+      break;
+    }
+    tcp::socket socket{executor};
+    auto [error] = co_await socket.async_connect(
+        endpoint, asio::cancel_after(std::min(per_address, left), token()));
+    if (!error) {
+      co_return Attempt{.socket = std::move(socket), .timeout = false};
+    }
+    if (!first_timeout) {
+      first_timeout = error == asio::error::operation_aborted || error == asio::error::timed_out;
+    }
+  }
+  if (on_failure != nullptr) {
+    // Ends a pending wait, and makes a later one return at once.
+    std::ignore = on_failure->expires_at(std::chrono::steady_clock::time_point::min());
+  }
+  co_return Attempt{.socket = std::nullopt, .timeout = first_timeout.value_or(true)};
+}
+
+// hyper-util's `ConnectingTcp` with its default happy-eyeballs delay: the addresses of the first
+// address's family, and 300 ms later (or as soon as those all failed) the others in parallel; the
+// first socket connected wins. Each address gets the budget divided by the size of its group.
+// When both groups fail, the error is the one of the group that failed last.
+asio::awaitable<Attempt> connect_tcp(std::vector<tcp::endpoint> endpoints,
+                                     std::chrono::nanoseconds budget,
+                                     std::chrono::steady_clock::time_point deadline) {
+  constexpr auto HAPPY_EYEBALLS_DELAY = std::chrono::milliseconds(300);
+  const bool v6 = endpoints.front().address().is_v6();
+  std::vector<tcp::endpoint> preferred;
+  std::vector<tcp::endpoint> fallback;
+  for (auto& endpoint : endpoints) {
+    (endpoint.address().is_v6() == v6 ? preferred : fallback).push_back(endpoint);
+  }
+  const auto share = [budget](const std::vector<tcp::endpoint>& group) {
+    return budget / static_cast<std::int64_t>(group.size());
+  };
+  const auto preferred_share = share(preferred);
+  if (fallback.empty()) {
+    co_return co_await connect_group(std::move(preferred), preferred_share, deadline, nullptr,
+                                     nullptr);
+  }
+  const auto fallback_share = share(fallback);
+  const auto executor = co_await asio::this_coro::executor;
+  asio::steady_timer delay{executor, HAPPY_EYEBALLS_DELAY};
+  auto [order, preferred_thrown, preferred_attempt, fallback_thrown, fallback_attempt] =
+      co_await asio::experimental::make_parallel_group(
+          asio::co_spawn(
+              executor,
+              connect_group(std::move(preferred), preferred_share, deadline, nullptr, &delay),
+              asio::deferred),
+          asio::co_spawn(
+              executor,
+              connect_group(std::move(fallback), fallback_share, deadline, &delay, nullptr),
+              asio::deferred))
+          .async_wait(
+              [](const std::exception_ptr& thrown, const Attempt& attempt) {
+                return !thrown && attempt.socket ? asio::cancellation_type::terminal
+                                                 : asio::cancellation_type::none;
+              },
+              asio::use_awaitable);
+  if (preferred_attempt.socket) {
+    co_return std::move(preferred_attempt);
+  }
+  if (fallback_attempt.socket) {
+    co_return std::move(fallback_attempt);
+  }
+  co_return std::move(order[1] == 0 ? preferred_attempt : fallback_attempt);
+}
+
 // hyper-util's `HttpConnector` and reqwest's TLS layer under one connect timeout: resolution (for
-// a host name), TCP to each address in turn, the TLS handshake.
+// a host name), TCP, the TLS handshake.
 asio::awaitable<std::expected<std::unique_ptr<Connection>, HttpError>>
 connect(std::shared_ptr<ClientState> state, Target target) {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
@@ -324,12 +424,11 @@ connect(std::shared_ptr<ClientState> state, Target target) {
       std::min(state->options.connect_timeout.value_or(NO_CONNECT_TIMEOUT), NO_CONNECT_TIMEOUT);
   const auto deadline = std::chrono::steady_clock::now() + budget;
   const auto remaining = [&deadline] { return deadline - std::chrono::steady_clock::now(); };
-  const auto timed_out = [&deadline] { return std::chrono::steady_clock::now() >= deadline; };
-  const auto failed = [&target, &timed_out] {
+  const auto failed = [&target, &deadline](bool timeout = false) {
     return std::unexpected(HttpError{
         .kind = HttpError::Kind::Request,
         .url = target.url,
-        .timeout = timed_out(),
+        .timeout = timeout || std::chrono::steady_clock::now() >= deadline,
         .connect = true,
     });
   };
@@ -352,35 +451,28 @@ connect(std::shared_ptr<ClientState> state, Target target) {
     }
   }
 
+  auto attempt = co_await connect_tcp(std::move(endpoints), budget, deadline);
+  if (!attempt.socket) {
+    co_return failed(attempt.timeout);
+  }
   auto connection = std::make_unique<Connection>(executor);
-  bool connected = false;
-  for (const auto& endpoint : endpoints) {
-    boost::system::error_code ignored;
-    std::ignore = connection->socket.close(ignored);
-    auto [error] = co_await connection->socket.async_connect(
-        endpoint, asio::cancel_after(remaining(), token()));
-    if (!error) {
-      connected = true;
-      break;
-    }
-    if (error == asio::error::operation_aborted) {
-      break;
-    }
-  }
-  if (!connected) {
-    co_return failed();
-  }
+  connection->socket = std::move(*attempt.socket);
   set_socket_options(connection->socket);
 
   if (target.tls) {
     connection->tls =
         std::make_unique<asio::ssl::stream<tcp::socket&>>(connection->socket, state->tls_context);
+    // webpki's name check: subject alternative names only, a wildcard only as a whole label.
     SSL* ssl = connection->tls->native_handle();
-    if (target.host_is_ip) {
-      X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(ssl), target.host.c_str());
-    } else {
-      SSL_set_tlsext_host_name(ssl, target.host.c_str());
-      SSL_set1_host(ssl, target.host.c_str());
+    SSL_set_hostflags(ssl,
+                      X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS | X509_CHECK_FLAG_NEVER_CHECK_SUBJECT);
+    const bool checked =
+        target.host_is_ip
+            ? X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(ssl), target.host.c_str()) == 1
+            : SSL_set_tlsext_host_name(ssl, target.host.c_str()) == 1 &&
+                  SSL_set1_host(ssl, target.host.c_str()) == 1;
+    if (!checked) {
+      co_return failed();
     }
     auto [error] = co_await connection->tls->async_handshake(
         asio::ssl::stream_base::client, asio::cancel_after(remaining(), token()));
