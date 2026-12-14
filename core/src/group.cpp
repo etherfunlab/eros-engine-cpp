@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "eros/core/group.hpp"
 
-#include "text_internal.hpp"
+#include "eros/core/text.hpp"
 
 #include <array>
 #include <cstddef>
@@ -51,7 +51,7 @@ std::optional<std::size_t> parse_usize(std::string_view text) {
 // `member.trim().strip_prefix('m')?.parse().ok()?` then the range check: the handle `m1`..`mN` of
 // a seat, as a zero-based seat.
 std::optional<std::size_t> seat_of(std::string_view member, std::size_t seats) {
-  std::string_view rest = detail::trim(member);
+  std::string_view rest = trim(member);
   if (!rest.starts_with('m')) {
     return std::nullopt;
   }
@@ -69,11 +69,9 @@ bool is_control(char32_t c) { return c < 0x20 || (c >= 0x7F && c <= 0x9F); }
 // `text.chars().any(char::is_control)`.
 bool has_control(std::string_view text) {
   for (std::size_t at = 0; at < text.size();) {
-    const auto [c, width] = detail::decode(text, at);
-    if (is_control(c)) {
+    if (is_control(next_char(text, at))) {
       return true;
     }
-    at += width;
   }
   return false;
 }
@@ -126,7 +124,7 @@ void from_json(const Json& j, DirectorVerdict& value) {
 std::string handle(std::size_t seat) { return "m" + std::to_string(seat + 1); }
 
 std::optional<DirectorVerdict> parse_verdict(std::string_view text) {
-  std::string_view t = detail::trim(text);
+  std::string_view t = trim(text);
   if (t.starts_with("```json")) {
     t.remove_prefix(7);
   } else if (t.starts_with("```")) {
@@ -135,7 +133,7 @@ std::optional<DirectorVerdict> parse_verdict(std::string_view text) {
   if (t.ends_with("```")) {
     t.remove_suffix(3);
   }
-  t = detail::trim(t);
+  t = trim(t);
   const Json parsed = Json::parse(t, nullptr, false);
   if (parsed.is_discarded()) {
     return std::nullopt;
@@ -213,8 +211,8 @@ std::pair<std::string_view, std::string> render_line(LineSpeaker speaker, std::s
 }
 
 std::optional<std::string> normalize_title(std::string_view raw) {
-  const std::string_view t = detail::trim(raw);
-  if (t.empty() || detail::char_count(t) > GROUP_TITLE_MAX_CHARS || has_control(t)) {
+  const std::string_view t = trim(raw);
+  if (t.empty() || char_count(t) > GROUP_TITLE_MAX_CHARS || has_control(t)) {
     return std::nullopt;
   }
   return std::string{t};

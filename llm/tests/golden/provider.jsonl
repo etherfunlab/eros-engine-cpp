@@ -1,0 +1,38 @@
+{"id":"provider.split.no_at","ok":["x-ai/grok-4.20",null]}
+{"id":"provider.split.one_at","ok":["some-slug","venice"]}
+{"id":"provider.split.escaped_at","ok":["weird@vendor/m",null]}
+{"id":"provider.split.escaped_at_then_provider","ok":["weird@vendor/m","venice"]}
+{"error":{"kind":"MultipleAt","text":"model slug `a@b@venice` contains more than one unescaped `@` — a literal `@` inside a model id must be escaped as `\\@` (in a TOML double-quoted string, write `\"\\\\@\"`)"},"id":"provider.split.two_unescaped_ats"}
+{"error":{"kind":"EmptyModelId","text":"model slug `@venice` has an empty model id before `@` — if the model id itself is meant to start with a literal `@` (e.g. an OpenRouter preset like `@preset/roleplay`), escape it as `\\@` (in a TOML double-quoted string, write `\"\\\\@\"`)"},"id":"provider.split.empty_model_id"}
+{"error":{"kind":"EmptyModelId","text":"model slug `@preset/roleplay` has an empty model id before `@` — if the model id itself is meant to start with a literal `@` (e.g. an OpenRouter preset like `@preset/roleplay`), escape it as `\\@` (in a TOML double-quoted string, write `\"\\\\@\"`)"},"id":"provider.split.empty_model_id_preset"}
+{"error":{"kind":"EmptyProvider","text":"model slug `x@` has an empty provider name after `@` — if the trailing `@` is meant to be a literal character in the model id, escape it as `\\@` (in a TOML double-quoted string, write `\"\\\\@\"`)"},"id":"provider.split.empty_provider"}
+{"id":"provider.split.trailing_lone_backslash","ok":["weird\\",null]}
+{"id":"provider.split.escaped_then_unescaped_adjacent","ok":["a@","venice"]}
+{"id":"provider.split.empty_slug","ok":["",null]}
+{"error":{"kind":"EmptyModelId","text":"model slug `@` has an empty model id before `@` — if the model id itself is meant to start with a literal `@` (e.g. an OpenRouter preset like `@preset/roleplay`), escape it as `\\@` (in a TOML double-quoted string, write `\"\\\\@\"`)"},"id":"provider.split.lone_at"}
+{"id":"provider.split.lone_escaped_at","ok":["@",null]}
+{"error":{"kind":"MultipleAt","text":"model slug `a@b@c@d` contains more than one unescaped `@` — a literal `@` inside a model id must be escaped as `\\@` (in a TOML double-quoted string, write `\"\\\\@\"`)"},"id":"provider.split.three_ats"}
+{"error":{"kind":"MultipleAt","text":"model slug `a@@b` contains more than one unescaped `@` — a literal `@` inside a model id must be escaped as `\\@` (in a TOML double-quoted string, write `\"\\\\@\"`)"},"id":"provider.split.adjacent_ats"}
+{"id":"provider.split.double_backslash_before_at","ok":["a\\@venice",null]}
+{"id":"provider.split.escaped_at_at_the_end","ok":["x@",null]}
+{"error":{"kind":"EmptyProvider","text":"model slug `x\\@@` has an empty provider name after `@` — if the trailing `@` is meant to be a literal character in the model id, escape it as `\\@` (in a TOML double-quoted string, write `\"\\\\@\"`)"},"id":"provider.split.escaped_at_then_empty_provider"}
+{"id":"provider.split.escaped_at_in_the_provider","ok":["m","ven\\@ice"]}
+{"id":"provider.split.backslash_without_at","ok":["a\\b\\c","venice"]}
+{"id":"provider.split.cjk","ok":["模型","提供者"]}
+{"error":{"kind":"MultipleAt","text":"model slug `模型@@提供者` contains more than one unescaped `@` — a literal `@` inside a model id must be escaped as `\\@` (in a TOML double-quoted string, write `\"\\\\@\"`)"},"id":"provider.split.cjk_error_text"}
+{"id":"provider.split.preset_escaped","ok":["@preset/roleplay",null]}
+{"id":"provider.split.preset_escaped_with_provider","ok":["@preset/roleplay","venice"]}
+{"id":"provider.escape.literal_at","ok":"weird\\@vendor/m"}
+{"id":"provider.escape.identity_without_at","ok":"plain/model"}
+{"id":"provider.escape.empty","ok":""}
+{"id":"provider.escape.every_at","ok":"\\@\\@a\\@"}
+{"id":"provider.escape.already_escaped","ok":"a\\\\@b"}
+{"id":"provider.escape.cjk","ok":"模型\\@v"}
+{"id":"provider.bare.strips_suffix","ok":"some-slug"}
+{"id":"provider.bare.unescapes","ok":"weird@vendor/m"}
+{"id":"provider.bare.plain","ok":"plain/model"}
+{"id":"provider.bare.invalid_falls_back_to_raw","ok":"a@b@c"}
+{"id":"provider.bare.empty_model_id_falls_back_to_raw","ok":"@venice"}
+{"id":"provider.bare.empty_provider_falls_back_to_raw","ok":"x@"}
+{"id":"provider.bare.escaped_with_suffix","ok":"weird@vendor/m"}
+{"id":"provider.bare.empty","ok":""}

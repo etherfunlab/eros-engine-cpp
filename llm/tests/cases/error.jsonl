@@ -1,0 +1,44 @@
+{"id":"error.LlmError.status_529_with_every_part","op":"error.LlmError","input":{"Status":{"status":529,"body":{"message":"code=529: Overloaded","code":"529","error_type":"overloaded","provider_code":"anthropic:overloaded_error"},"retry_after":30}}}
+{"id":"error.LlmError.status_429_without_retry_after","op":"error.LlmError","input":{"Status":{"status":429,"body":{"message":"code=429: slow down","code":"429"},"retry_after":null}}}
+{"id":"error.LlmError.status_402_no_credits","op":"error.LlmError","input":{"Status":{"status":402,"body":{"message":"code=402: no credits","code":"402"},"retry_after":null}}}
+{"id":"error.LlmError.status_404_empty_body","op":"error.LlmError","input":{"Status":{"status":404,"body":{"message":""},"retry_after":null}}}
+{"id":"error.LlmError.status_570_unknown","op":"error.LlmError","input":{"Status":{"status":570,"body":{"message":"code=570: odd"},"retry_after":null}}}
+{"id":"error.LlmError.status_600_unknown","op":"error.LlmError","input":{"Status":{"status":600,"body":{"message":"beyond the classes"},"retry_after":null}}}
+{"id":"error.LlmError.status_100_informational","op":"error.LlmError","input":{"Status":{"status":100,"body":{"message":"continue"},"retry_after":null}}}
+{"id":"error.LlmError.status_200_with_a_body","op":"error.LlmError","input":{"Status":{"status":200,"body":{"message":"a success that is an error"},"retry_after":null}}}
+{"id":"error.LlmError.status_418_teapot","op":"error.LlmError","input":{"Status":{"status":418,"body":{"message":"short and stout"},"retry_after":null}}}
+{"id":"error.LlmError.status_cjk_message","op":"error.LlmError","input":{"Status":{"status":503,"body":{"message":"额度不足，请充值","code":"503"},"retry_after":4294967295}}}
+{"id":"error.LlmError.status_retry_after_zero","op":"error.LlmError","input":{"Status":{"status":503,"body":{"message":"m"},"retry_after":0}}}
+{"id":"error.LlmError.provider_error_envelope","op":"error.LlmError","input":{"Provider":{"message":"openrouter 200 error body: code=400: bad request","code":"400"}}}
+{"id":"error.LlmError.provider_empty","op":"error.LlmError","input":{"Provider":{"message":""}}}
+{"id":"error.LlmError.provider_mid_stream","op":"error.LlmError","input":{"Provider":{"message":"mid-stream error: code=529: Overloaded","code":"529"}}}
+{"id":"error.LlmError.decode_eof","op":"error.LlmError","input":{"Decode":""}}
+{"id":"error.LlmError.decode_not_a_value","op":"error.LlmError","input":{"Decode":"x"}}
+{"id":"error.LlmError.decode_map_for_a_number","op":"error.LlmError","input":{"Decode":"{"}}
+{"id":"error.LlmError.decode_trailing_characters","op":"error.LlmError","input":{"Decode":"1 2"}}
+{"id":"error.LlmError.decode_negative","op":"error.LlmError","input":{"Decode":"-1"}}
+{"id":"error.LlmError.decode_beyond_u32","op":"error.LlmError","input":{"Decode":"4294967296"}}
+{"id":"error.LlmError.decode_string","op":"error.LlmError","input":{"Decode":"\"s\""}}
+{"id":"error.LlmError.decode_float","op":"error.LlmError","input":{"Decode":"1.5"}}
+{"id":"error.LlmError.decode_null","op":"error.LlmError","input":{"Decode":"null"}}
+{"id":"error.LlmError.decode_second_line","op":"error.LlmError","input":{"Decode":"\n\n  x"}}
+{"id":"error.LlmError.http_request_refused","op":"error.LlmError","input":{"Http":{"kind":"Request","url":"{{dead}}/api/v1/chat/completions"}}}
+{"id":"error.LlmError.http_request_refused_with_a_query","op":"error.LlmError","input":{"Http":{"kind":"Request","url":"{{dead}}/v1/embeddings?x=1"}}}
+{"id":"error.LlmError.http_builder_unparsable_url","op":"error.LlmError","input":{"Http":{"kind":"Builder","url":"not a url"}}}
+{"id":"error.LlmError.http_decode_of_a_body","op":"error.LlmError","input":{"Http":{"kind":"Decode"}}}
+{"id":"error.LlmError.toml_decode","op":"error.LlmError","input":{"TomlDecode":"x = "}}
+{"id":"error.LlmError.io","op":"error.LlmError","input":{"Io":"disk on fire"}}
+{"id":"error.LlmError.io_non_ascii","op":"error.LlmError","input":{"Io":"没有那个文件"}}
+{"id":"error.LlmError.config","op":"error.LlmError","input":{"Config":"no models configured"}}
+{"id":"error.LlmError.config_empty","op":"error.LlmError","input":{"Config":""}}
+{"id":"error.LlmError.stream_parse_renders_message","op":"error.LlmError","input":{"StreamParse":"bad delta envelope"},"from_test":"error::stream_parse_variant_renders_message"}
+{"id":"error.LlmError.stream_transport","op":"error.LlmError","input":{"Stream":"connection reset by peer"}}
+{"id":"error.LlmError.stream_idle_marker","op":"error.LlmError","input":{"Stream":"openrouter stream idle timeout after 30s"}}
+{"id":"error.LlmError.stream_idle_wrapped","op":"error.LlmError","input":{"Stream":"Transport error: openrouter stream idle timeout: no bytes for 45s"}}
+{"id":"error.LlmError.garbled_renders_message","op":"error.LlmError","input":{"Garbled":{"model":"thedrummer/cydonia-24b-v4.1","raw":"HelloĠthere","finish_reason":null}},"from_test":"error::garbled_variant_renders_message"}
+{"id":"error.LlmError.garbled_with_finish_reason","op":"error.LlmError","input":{"Garbled":{"model":"m","raw":"HiĠthere","finish_reason":"content_filter"}}}
+{"id":"error.LlmError.chain_empty","op":"error.LlmError","input":{"Chain":[]}}
+{"id":"error.LlmError.chain_one","op":"error.LlmError","input":{"Chain":[{"task":"chat_companion","model":"a/m","http_status":503,"message":"code=503: no provider"}]}}
+{"id":"error.LlmError.chain_names_the_last_failure","op":"error.LlmError","input":{"Chain":[{"task":"chat_companion","model":"a/m","http_status":503,"message":"code=503: no provider"},{"task":"chat_companion","model":"b/m","http_status":529,"message":"code=529: Overloaded"}]},"from_test":"error::chain_error_display_names_the_last_failure_not_just_the_count"}
+{"id":"error.LlmError.chain_ends_in_a_gateway_failure","op":"error.LlmError","input":{"Chain":[{"task":"chat_companion","model":"a/m","http_status":503,"message":"code=503: no provider"},{"task":"chat_companion","kind":"transport","message":"reset","model":"m"}]}}
+{"id":"error.LlmError.chain_of_three_cjk","op":"error.LlmError","input":{"Chain":[{"task":"chat_companion","kind":"config","message":"一"},{"task":"chat_companion","kind":"decode","message":"二","model":"m"},{"task":"chat_companion","kind":"idle_timeout","message":"三","model":"m"}]}}

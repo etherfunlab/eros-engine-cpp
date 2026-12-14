@@ -117,6 +117,7 @@ CI fails when any carried file differs from the pinned tag.
   - `1e400` or a lone surrogate escape inside an ignored value is rejected.
 
   Each of these is a bug under the equivalence rule. Stage 4, which parses and writes every HTTP body, closes them. Until then they also reach `core`'s one text reader, the judge-verdict parser.
+- **Third-party error detail.** Some upstream errors store text written by Rust libraries in `gateway_errors` rows: serde_json's decode messages and eventsource-stream's transport wrapper. The C++ implementation matches the error kind, upstream's own wording, and reqwest's top-level messages. Below those it matches only the first clause of the library detail, so the rest of such a row can differ. This is a bug under the equivalence rule. See the `llm` stage's spec.
 - **Randomness.** Upstream draws random numbers without a seed (life events, reaction dice, group casting, retry jitter). Those outcomes cannot be compared exactly; see "Equivalence".
 
 ## Sanctioned differences
@@ -143,7 +144,7 @@ The C++ implementation supports a written subset of that dialect:
 - **Parsing** is done by a parser written for this repository, which also yields what upstream reads from the syntax tree: the rule's shape (head-anchored, bracket span, or opaque) and its minimum match length.
 - **Matching** is delegated to RE2, with the pattern translated so that the result equals upstream's for every pattern in the subset.
 - **Outside the subset, a pattern is refused, never run differently.** In operator configuration the server fails at start-up with the offending pattern named; in a BYOK request it answers 400.
-- **The compiled-size limit** (1 MiB upstream) is enforced on RE2's own measure. Which patterns sit at that boundary may differ from upstream.
+- **The compiled-size limit** (1 MiB upstream) is enforced on upstream's own measure, counted by the port; a pattern within a small margin of the limit is refused, so the port never accepts a pattern upstream rejects as too big.
 
 ## Equivalence
 
@@ -197,6 +198,7 @@ A `v*` tag on `main` triggers the release workflow. The tag must be reachable fr
 - The darwin executable is published in the same package under `<version>-darwin-arm64`.
 - No emulation: each platform builds on its native runner.
 - The image keeps upstream's entrypoint contract: default command `serve`, the same default bind address, the same in-image paths for configuration, personas and migrations.
+- Before publishing, the workflow makes one HTTPS request from inside the built image. Upstream's binary carries its trust roots; the C++ build reads OpenSSL's default verify paths, so the image's CA bundle has to be there.
 
 ## Repository and workflow
 

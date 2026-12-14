@@ -1,0 +1,152 @@
+{"id":"openrouter_errors.parse_error_body.preview_flattens_and_trims","ok":{"code":null,"error_type":null,"message":"hi\\nthere","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.preview_caps_with_an_ellipsis","ok":{"code":null,"error_type":null,"message":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.moderation_drops_flagged_input","ok":{"code":"\"moderation\"","error_type":null,"message":"code=\"moderation\": flagged [provider=SomeProvider] [moderation_reasons=sexual]","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.hostile_metadata_is_bounded_and_flat","ok":{"code":"500","error_type":null,"message":"code=500: boom [provider=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA…","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.numeric_code","ok":{"code":"402","error_type":null,"message":"code=402: no credits","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.non_envelope_junk_is_previewed","ok":{"code":null,"error_type":null,"message":"boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom …","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.openrouter_metadata_fields","ok":{"code":"529","error_type":"overloaded","message":"code=529: Overloaded","provider_code":"anthropic:overloaded_error"}}
+{"id":"openrouter_errors.parse_error_body.venice_openai_compatible_shape","ok":{"code":"\"MODEL_OVERLOADED\"","error_type":"rate_limit_error","message":"code=\"MODEL_OVERLOADED\": The model is currently overloaded","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.venice_bare_string","ok":{"code":null,"error_type":null,"message":"code=?: Authentication failed","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.display_matches_legacy_scrub_output","ok":{"code":"\"moderation\"","error_type":null,"message":"code=\"moderation\": flagged [provider=SomeProvider] [moderation_reasons=sexual]","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.display_is_byte_identical","ok":{"code":"429","error_type":null,"message":"code=429: slow down [provider=SomeProvider] [moderation_reasons=sexual,violence]","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.non_string_reasons_are_dropped","ok":{"code":"403","error_type":null,"message":"code=403: no","provider_code":null}}
+{"id":"openrouter_errors.message_only.keeps_the_text","ok":{"code":null,"error_type":null,"message":"stream terminated with finish_reason=error","provider_code":null}}
+{"id":"openrouter_errors.message_only.empty","ok":{"code":null,"error_type":null,"message":"","provider_code":null}}
+{"id":"openrouter_errors.message_only.cjk_and_newlines","ok":{"code":null,"error_type":null,"message":"模型过载\n  second line ","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.preview_exactly_200_chars","ok":{"code":null,"error_type":null,"message":"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.preview_201_chars","ok":{"code":null,"error_type":null,"message":"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy…","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.preview_cjk_201_chars","ok":{"code":null,"error_type":null,"message":"界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界…","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.preview_emoji_cuts_between_chars","ok":{"code":null,"error_type":null,"message":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀…","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.preview_unicode_white_space","ok":{"code":null,"error_type":null,"message":"hi","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.preview_carriage_return_newline","ok":{"code":null,"error_type":null,"message":"line1\\r\\nline2\\rline3","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.preview_empty","ok":{"code":null,"error_type":null,"message":"","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.preview_white_space_only","ok":{"code":null,"error_type":null,"message":"","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.preview_plain_text_html","ok":{"code":null,"error_type":null,"message":"<html><body><h1>502 Bad Gateway</h1></body></html>","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_string","ok":{"code":"\"MODEL_OVERLOADED\"","error_type":null,"message":"code=\"MODEL_OVERLOADED\": m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_integer_zero","ok":{"code":"0","error_type":null,"message":"code=0: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_negative_integer","ok":{"code":"-42","error_type":null,"message":"code=-42: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_u64_max","ok":{"code":"18446744073709551615","error_type":null,"message":"code=18446744073709551615: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_beyond_u64","ok":{"code":"1.8446744073709552e+19","error_type":null,"message":"code=1.8446744073709552e+19: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_i64_min","ok":{"code":"-9223372036854775808","error_type":null,"message":"code=-9223372036854775808: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_beyond_i64","ok":{"code":"-9.223372036854776e+18","error_type":null,"message":"code=-9.223372036854776e+18: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_float","ok":{"code":"1.5","error_type":null,"message":"code=1.5: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_float_whole","ok":{"code":"100.0","error_type":null,"message":"code=100.0: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_float_exponent_whole","ok":{"code":"100.0","error_type":null,"message":"code=100.0: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_float_small","ok":{"code":"0.1","error_type":null,"message":"code=0.1: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_float_tiny","ok":{"code":"5e-324","error_type":null,"message":"code=5e-324: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_float_largest","ok":{"code":"1.7976931348623157e+308","error_type":null,"message":"code=1.7976931348623157e+308: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_float_1e16","ok":{"code":"1e+16","error_type":null,"message":"code=1e+16: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_float_1e15","ok":{"code":"1000000000000000.0","error_type":null,"message":"code=1000000000000000.0: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_float_1e_minus_5","ok":{"code":"0.00001","error_type":null,"message":"code=0.00001: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_float_1e_minus_6","ok":{"code":"1e-6","error_type":null,"message":"code=1e-6: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_float_1e_minus_7","ok":{"code":"1.25e-7","error_type":null,"message":"code=1.25e-7: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_float_long_integer","ok":{"code":"1.2345678901234568e+29","error_type":null,"message":"code=1.2345678901234568e+29: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_negative_zero_float","ok":{"code":"-0.0","error_type":null,"message":"code=-0.0: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_negative_zero_integer","ok":{"code":"-0.0","error_type":null,"message":"code=-0.0: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_true","ok":{"code":"true","error_type":null,"message":"code=true: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_false","ok":{"code":"false","error_type":null,"message":"code=false: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_array","ok":{"code":"[1,\"a\",null,2.5,{\"a\":[],\"z\":1}]","error_type":null,"message":"code=[1,\"a\",null,2.5,{\"a\":[],\"z\":1}]: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_object_sorted","ok":{"code":"{\"B\":2,\"a\":{\"c\":[true,false],\"d\":\"x\"},\"b\":1}","error_type":null,"message":"code={\"B\":2,\"a\":{\"c\":[true,false],\"d\":\"x\"},\"b\":1}: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_object_empty","ok":{"code":"{}","error_type":null,"message":"code={}: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_array_empty","ok":{"code":"[]","error_type":null,"message":"code=[]: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_nested_unsorted_duplicate_keys","ok":{"code":"{\"a\":3,\"b\":2}","error_type":null,"message":"code={\"a\":3,\"b\":2}: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_whitespace_inside","ok":{"code":"{\"a\":[1,2]}","error_type":null,"message":"code={\"a\":[1,2]}: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_number_with_leading_zero_exponent","ok":{"code":"1.0","error_type":null,"message":"code=1.0: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_null","ok":{"code":null,"error_type":null,"message":"code=?: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_string_escapes","ok":{"code":"\"quote\\\" backslash\\\\ slash/ nl\\n cr\\r tab\\t bs\\b ff\\f nul\\u0000 us\\u001f del\"","error_type":null,"message":"code=\"quote\\\" backslash\\\\ slash/ nl\\n cr\\r tab\\t bs\\b ff\\f nul\\u0000 us\\u001f del\": m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_string_non_ascii","ok":{"code":"\"café 日本 😀   \"","error_type":null,"message":"code=\"café 日本 😀   \": m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_string_raw_non_ascii","ok":{"code":"\"café 日本 😀\"","error_type":null,"message":"code=\"café 日本 😀\": m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_object_key_escapes","ok":{"code":"{\"k\\n\\\"\":1,\"é\":2}","error_type":null,"message":"code={\"k\\n\\\"\":1,\"é\":2}: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.no_message","ok":{"code":"1","error_type":null,"message":"code=1:","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.empty_error_object","ok":{"code":null,"error_type":null,"message":"code=?:","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.null_message","ok":{"code":"1","error_type":null,"message":"code=1:","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.message_with_newlines","ok":{"code":"1","error_type":null,"message":"code=1: a\\nb\\r\\nc","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.message_is_capped","ok":{"code":"1","error_type":null,"message":"code=1: mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm…","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.message_with_a_replacement_character","ok":{"code":"1","error_type":null,"message":"code=1: bad � bytes �","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.message_cjk","ok":{"code":"\"x\"","error_type":null,"message":"code=\"x\": 额度不足，请充值","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.message_cjk_capped","ok":{"code":"1","error_type":null,"message":"code=1: 额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额额…","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.provider_name_empty","ok":{"code":"1","error_type":null,"message":"code=1: m [provider=]","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.provider_name_not_a_string","ok":{"code":"1","error_type":null,"message":"code=1: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.reasons_joined_with_commas","ok":{"code":"1","error_type":null,"message":"code=1: m [moderation_reasons=a,b,c,d e]","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.reasons_empty","ok":{"code":"1","error_type":null,"message":"code=1: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.reasons_mixed_types","ok":{"code":"1","error_type":null,"message":"code=1: m [moderation_reasons=x,y]","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.reasons_not_an_array","ok":{"code":"1","error_type":null,"message":"code=1: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.reasons_all_empty_strings","ok":{"code":"1","error_type":null,"message":"code=1: m [moderation_reasons=,]","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.metadata_is_a_string","ok":{"code":"1","error_type":null,"message":"code=1: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.metadata_is_an_array","ok":{"code":"1","error_type":null,"message":"code=1: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.metadata_is_null","ok":{"code":"1","error_type":null,"message":"code=1: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.metadata_error_type_beats_type","ok":{"code":"1","error_type":"specific","message":"code=1: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.type_is_the_fallback_error_type","ok":{"code":"1","error_type":"family","message":"code=1: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.metadata_error_type_not_a_string_falls_back","ok":{"code":"1","error_type":"family","message":"code=1: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.provider_code_not_a_string","ok":{"code":"1","error_type":null,"message":"code=1: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.type_is_null","ok":{"code":"1","error_type":null,"message":"code=1: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.type_is_a_number","ok":{"code":null,"error_type":null,"message":"{\"error\":{\"code\":1,\"message\":\"m\",\"type\":5}}","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.message_is_a_number","ok":{"code":null,"error_type":null,"message":"{\"error\":{\"code\":1,\"message\":5}}","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.everything","ok":{"code":"\"moderation\"","error_type":"e","message":"code=\"moderation\": flagged\\ntwice [provider=N] [moderation_reasons=r1,r2]","provider_code":"p"}}
+{"id":"openrouter_errors.parse_error_body.unknown_fields_inside_the_error","ok":{"code":"1","error_type":null,"message":"code=1: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.error_is_null","ok":{"code":null,"error_type":null,"message":"{\"error\":null}","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.error_is_a_number","ok":{"code":null,"error_type":null,"message":"{\"error\":5}","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.error_is_a_bool","ok":{"code":null,"error_type":null,"message":"{\"error\":true}","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.error_is_an_empty_array","ok":{"code":null,"error_type":null,"message":"code=?:","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.error_is_a_positional_array","ok":{"code":"529","error_type":"family","message":"code=529: Overloaded","provider_code":"p"}}
+{"id":"openrouter_errors.parse_error_body.error_is_a_short_positional_array","ok":{"code":"529","error_type":null,"message":"code=529:","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.error_is_a_long_positional_array","ok":{"code":null,"error_type":null,"message":"{\"error\":[1,\"m\",\"t\",null,5]}","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.error_is_a_positional_array_with_a_bad_message","ok":{"code":null,"error_type":null,"message":"{\"error\":[1,2]}","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.error_is_an_array_of_bodies","ok":{"code":"{\"code\":1}","error_type":null,"message":"code={\"code\":1}:","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.error_missing","ok":{"code":null,"error_type":null,"message":"{\"x\":1}","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.error_twice","ok":{"code":null,"error_type":null,"message":"{\"error\":\"a\",\"error\":\"b\"}","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.error_code_twice","ok":{"code":null,"error_type":null,"message":"{\"error\":{\"code\":1,\"code\":2,\"message\":\"m\"}}","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.error_message_twice","ok":{"code":null,"error_type":null,"message":"{\"error\":{\"message\":\"a\",\"message\":\"b\"}}","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.error_key_written_with_an_escape","ok":{"code":null,"error_type":null,"message":"code=?: x","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.error_is_not_the_first_key","ok":{"code":null,"error_type":null,"message":"code=?: x","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.unknown_top_level_with_a_lone_surrogate","ok":{"code":null,"error_type":null,"message":"code=?: x","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.unknown_field_inside_the_error_with_a_lone_surrogate","ok":{"code":null,"error_type":null,"message":"{\"error\":{\"message\":\"m\",\"y\":\"\\ud800\"}}","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.unknown_top_level_nested_300_deep","ok":{"code":null,"error_type":null,"message":"code=?: x","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.unknown_field_inside_the_error_nested_300_deep","ok":{"code":null,"error_type":null,"message":"{\"error\":{\"message\":\"m\",\"y\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[…","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.code_nested_200_deep","ok":{"code":null,"error_type":null,"message":"{\"error\":{\"code\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[…","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.top_level_array_of_one_error","ok":{"code":"1","error_type":null,"message":"code=1: m","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.top_level_array_of_one_string","ok":{"code":null,"error_type":null,"message":"code=?: boom","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.top_level_empty_array","ok":{"code":null,"error_type":null,"message":"[]","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.top_level_array_of_two","ok":{"code":null,"error_type":null,"message":"[\"a\",\"b\"]","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.top_level_string","ok":{"code":null,"error_type":null,"message":"\"boom\"","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.top_level_number","ok":{"code":null,"error_type":null,"message":"5","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.top_level_null","ok":{"code":null,"error_type":null,"message":"null","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.trailing_garbage","ok":{"code":null,"error_type":null,"message":"{\"error\":\"x\"} y","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.trailing_white_space","ok":{"code":null,"error_type":null,"message":"code=?: x","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.leading_white_space","ok":{"code":null,"error_type":null,"message":"code=?: x","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.trailing_comma","ok":{"code":null,"error_type":null,"message":"{\"error\":\"x\",}","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.truncated","ok":{"code":null,"error_type":null,"message":"{\"error\":{\"code\":1,\"message\":\"m\"","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.single_quoted","ok":{"code":null,"error_type":null,"message":"{'error':'x'}","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.empty_input","ok":{"code":null,"error_type":null,"message":"","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.byte_order_mark","ok":{"code":null,"error_type":null,"message":"﻿{\"error\":\"x\"}","provider_code":null}}
+{"id":"openrouter_errors.parse_error_body.raw_control_character_in_a_string","ok":{"code":null,"error_type":null,"message":"{\"error\":\"a\tb\"}","provider_code":null}}
+{"id":"openrouter_errors.retry_after_secs.delay_seconds","ok":30}
+{"id":"openrouter_errors.retry_after_secs.http_date_is_not_resolved","ok":null}
+{"id":"openrouter_errors.retry_after_secs.no_headers","ok":null}
+{"id":"openrouter_errors.retry_after_secs.other_headers_only","ok":null}
+{"id":"openrouter_errors.retry_after_secs.upper_case_name","ok":7}
+{"id":"openrouter_errors.retry_after_secs.zero","ok":0}
+{"id":"openrouter_errors.retry_after_secs.leading_zeros","ok":30}
+{"id":"openrouter_errors.retry_after_secs.plus_sign","ok":30}
+{"id":"openrouter_errors.retry_after_secs.plus_alone","ok":null}
+{"id":"openrouter_errors.retry_after_secs.minus_zero","ok":null}
+{"id":"openrouter_errors.retry_after_secs.negative","ok":null}
+{"id":"openrouter_errors.retry_after_secs.u32_max","ok":4294967295}
+{"id":"openrouter_errors.retry_after_secs.beyond_u32","ok":null}
+{"id":"openrouter_errors.retry_after_secs.far_beyond_u32","ok":null}
+{"id":"openrouter_errors.retry_after_secs.fraction","ok":null}
+{"id":"openrouter_errors.retry_after_secs.unit_suffix","ok":null}
+{"id":"openrouter_errors.retry_after_secs.empty_value","ok":null}
+{"id":"openrouter_errors.retry_after_secs.spaces_only","ok":null}
+{"id":"openrouter_errors.retry_after_secs.padded","ok":30}
+{"id":"openrouter_errors.retry_after_secs.tabs","ok":30}
+{"id":"openrouter_errors.retry_after_secs.inner_space","ok":null}
+{"id":"openrouter_errors.retry_after_secs.words","ok":null}
+{"id":"openrouter_errors.retry_after_secs.hex","ok":null}
+{"id":"openrouter_errors.retry_after_secs.exponent","ok":null}
+{"id":"openrouter_errors.retry_after_secs.full_width_digits","ok":null}
+{"id":"openrouter_errors.retry_after_secs.non_ascii_after_digits","ok":null}
+{"id":"openrouter_errors.retry_after_secs.first_of_two_values","ok":30}
+{"id":"openrouter_errors.retry_after_secs.first_of_two_values_junk_first","ok":null}
+{"id":"openrouter_errors.retry_after_secs.among_other_headers","ok":12}
+{"id":"openrouter_errors.constants","ok":{"STREAM_IDLE_TIMEOUT_MSG":"openrouter stream idle timeout","VISION_TASK":"chat_vision"}}

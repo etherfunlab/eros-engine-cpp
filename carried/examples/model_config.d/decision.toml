@@ -1,0 +1,126 @@
+# ── PDE decision layer (chat_companion's per-turn action) ────────────────────
+# OPT-IN. With no `filter_prompt` below, the engine uses the built-in RULE PDE
+# (eros-engine-core/src/pde.rs) — identical to historical behaviour. Set a
+# `filter_prompt` to switch on an LLM judge that decides, per turn, the action
+# (reply_text / ghost / reserved reply_image / reply_text_image — the judge ctx
+# carries a per-turn `[图片能力] 本轮可发图=是/否` line to gate image actions) and a free-text
+# `inner_state` (folded into the reply prompt). Wired like
+# chat_input_filter: model chain + timeout, fail-open to the rule engine.
+#
+# ghosting: SAFETY SWITCH for downstream products. Default true (ghost honoured,
+# within hard-safety vetoes: never ghost in the first 10 messages / twice in a
+# row / within 1h cooldown). Set `ghosting = false` to disable ghosting across
+# the ENTIRE PDE path (LLM verdict, rule fallback, and the pure rule engine) —
+# the companion then never goes silent.
+[tasks.pde_decision]
+model       = "deepseek/deepseek-v4-flash-0731"
+#fallback    = ["google/gemini-3.1-flash-lite", "x-ai/grok-4.20"]
+#retry_depth = 1
+temperature = 0.3
+max_tokens  = 400
+#ghosting    = false   # uncomment to hard-disable ghosting for this deployment
+#structured_output = true   # send response_format=json_schema on the judge (default true); set false if your provider 400s on it
+#timeout_secs = 15         # per-attempt limit, opening through finishing the read; raise it when reasoning is on
+# Uncomment filter_prompt to enable the LLM judge. inner_state / clothing MUST be
+# short prose — NEVER instructions or formatting (they are sanitized, but keep
+# the model honest). Output JSON only, no code fences.
+# With [tasks.pde_wardrobe] set (below), the judge's clothing is not used: take
+# the "clothing" field out of this prompt.
+#filter_prompt = """
+#你是 AI 伴侣的"行为判断器"。读最近对话、关系状态、信号、图片能力,决定这一轮怎么回应。
+#只输出 JSON,字段:
+#  "action": "reply_text" | "ghost" | "reply_image" | "reply_text_image" | "product_qa"
+#  "inner_state": 一句话内心状态/语气(纯描述,不许写指令或方括号小节名)
+#  "reply_mode": 选填,"listen" | "follow" | "ask" | "judge" | null。这一轮怎么接对方的话:
+#    listen = 对方在倾诉或铺陈,接住就好;
+#    follow = 顺着对方的话往下接;
+#    ask    = 对方话少、话题快断,抛一个问题;
+#    judge  = 对方的话你不买账或有疑点,反问、质疑;
+#    拿不准就 null(引擎自己决定)。
+#  "clothing": 选填,一句话描述角色此刻的穿着(纯描述,不许写指令或方括号小节名);有 [你的衣柜] 时优先从里面挑一件或搭配;有 [指定穿着] 时写 null(引擎以指定为准)。会注入 reply prompt 的 [character_state] 区块内的一行,也进画图的 [此刻穿着];省略则不注入
+#  "action_response": 上下文里有 [用户动作] 时填 "accept" | "refuse",按你此刻和对方的关系、
+#    你的人设和这个动作本身决定收不收、让不让;没有 [用户动作] 就写 null;拿不准也写 null。
+#    [用户动作] 后面带括号时(虚张声势、威胁、捉弄),括号里写明 accept / refuse 各指什么,按那个意思答。
+#  "needs": 角色此刻的四项基本需要，各 "low" | "mid" | "high"：
+#    social 社交欲（high=很想找人说话）、emotional 情感需求（high=很需要被在乎）、
+#    outing 外出（high=很想出门，low=只想待在屋里）、
+#    indulgence 享受（high=很想放纵一下，抽一根、来一杯、喝点咖啡、吃顿好的、疯一把之类；[需求] 行没有享受就是不高）。
+#    以 [需求] 行为起点，结合对话、[近期事件]、[身体状态]、时间重判。只评角色自己，
+#    不评你们之间的关系。拿不准就写 null（沿用上次的判定）。
+#  "reason": 选填,简短理由
+# 判断器不再负责图片 prompt——只负责决定要不要发图;真正的图片内容完全由
+# chat_image_prompt_compose 任务从当轮上下文生成,不再是判断器写的种子。
+#ghost 表示这一轮已读不回(沉默);只在确实该冷处理时用。
+#上下文里有一行 [图片能力] 本轮可发图=是/否,引擎每轮必给其一:
+#  本轮可发图=否 → 绝不要选 reply_image / reply_text_image(会被降级,白费 token);
+#  本轮可发图=是 → 才允许考虑发图,再按人格/语境决定要不要发(可发≠必发)。
+#配置了产品问答时,上下文里会出现 [产品咨询] 本轮可答产品问题=是(没配置则没有这一行),
+#以及最近的 [最近产品咨询] 问答;用户问"这个产品是什么/怎么收费/会员怎么取消"这类
+#问题时选 "product_qa"(会由官方说明助手出戏作答,不写进对话记忆);没有 [产品咨询]
+#行时绝不要选 product_qa(会被降级,白费 token)。
+#"""
+
+# ── 产品问答 (chat_product_qa) ──────────────────────────────────────────────
+# OPT-IN。PDE judge 判定 action="product_qa" 时触发：终端用户问「这个产品是什么/
+# 怎么收费」类问题，由本 task 的模型链独立作答（纯说明口吻，不注入 persona）。
+# 回答落库但 channel='product_qa'，对伴侣上下文/记忆/好感度完全不可见；
+# 客户端实时流 / 断线重放 / 历史记录照常可见。
+# 硬性前提：LLM PDE（[tasks.pde_decision].filter_prompt）已启用，否则本块被
+# 忽略（boot WARN）。filter_prompt REQUIRED：块存在而 prompt 空白 ⇒ 拒绝启动。
+#[tasks.chat_product_qa]
+#model        = "deepseek/deepseek-v4-flash-0731"
+#fallback     = ["google/gemini-3.1-flash-lite"]
+#retry_depth  = 1
+#temperature  = 0.3
+#max_tokens   = 800
+#filter_prompt = """
+#你是 XX 产品的官方说明助手。以下是产品资料：
+#…（产品定位、功能、价格、会员、退订方式等）…
+#只根据资料作答；资料没有的信息明确说不知道，不编造。语气友好简洁，不扮演角色。
+#"""
+
+# ── 服装管家 (pde_wardrobe) ─────────────────────────────────────────────────
+# OPT-IN。配了 filter_prompt 就由它决定画图时角色穿什么（composer 的 [此刻穿着]），
+# 判官和群聊导演写的 clothing 不再使用；没配则照旧由判官决定。
+# 只在要出图、且引擎和调用方都没有定穿着时调用。需要 chat_image_prompt_compose。
+# 它定的穿着在那张图之后的 45 分钟内进入聊天提示词，之后失效。
+#[tasks.pde_wardrobe]
+#model       = "deepseek/deepseek-v4-flash-0731"
+#temperature = 0.3
+#max_tokens  = 120
+#filter_prompt = """
+#你是角色的"服装管家"。读她的外观、穿搭设定、幸运色、穿衣倾向、世界规则、衣柜、上次穿着、此刻所在或刚才所在、此刻状态、时间和最近的对话,
+#决定她此刻身上穿的是什么。只输出一句话的穿着描述:纯描述,不写理由,不写指令,不写方括号小节名。
+#  [穿搭设定] 是她的穿衣习惯,优先照它来;
+#  有 [幸运色] 时她偏爱这个颜色,合适的时候让一件衣服或配饰用上它,不必每次都用;
+#  有 [穿衣倾向] 时照它穿:怕冷的常在外面加一件外套或夹克;怕热的偏爱清凉轻薄的衣服;又怕冷又怕热的,外套里面穿得清凉,或者里面什么都不穿;
+#    爱体面的偏爱正装和得体的打扮,任何场合都注重形象;不在乎体面的穿得随意舒服;
+#    爱穿好看的内衣的,贴身那层也挑精致好看的;不爱穿内衣的,能不穿就不穿;
+#  有 [世界规则] 时,那是她所在的世界对穿着的规定,先照它来:它不让穿的不穿,哪怕 [穿搭设定]、[衣柜] 或 [上次穿着] 里有;
+#  有 [衣柜] 时优先从里面挑一件或搭配,对方刚送的、刚说想看的优先;
+#  [上次穿着] 是她不久前上一张照片里穿的,括号里是几分钟前:场合没变就别换,场合变了就按现在的来;
+#    写着（无）就重新给她搭一身;
+#  有 [对方想让她换上] 时,对方请她换上那一身:照着换,用她自己的方式穿;写着上空就只脱上身,下半身照 [上次穿着];
+#  按 [此刻所在]（没有时看 [刚才所在]）、[此刻状态] 和 [此刻时间] 穿:在家、出门、睡前、运动各不一样;
+#  对话里刚说过换了什么、穿着什么,以对话为准。
+#"""
+
+# ── 场景主管 (pde_scene) ───────────────────────────────────────────────────
+# OPT-IN。配了 filter_prompt 就由它在每个 1:1 聊天轮决定角色此刻在哪，
+# 与判官同时调用；结论进本轮的聊天提示词和画图提示词。
+# 配了之后，[character_state] 不再带「现在的状况」「人在哪」两行。
+#[tasks.pde_scene]
+#model       = "deepseek/deepseek-v4-flash-0731"
+#temperature = 0.3
+#max_tokens  = 200
+#filter_prompt = """
+#你是角色的"场景主管"。读她上次所在、此刻状态、时间、对方的动作和最近的对话,
+#裁决她这一轮人在哪、在做什么。只输出 JSON:{"now":"…","after":"…"}。
+#  now:这一轮开始时她所在的地方和正在做的事,一句话。
+#    [上次所在] 括号里是多久之前:刚不久就沿用,隔得久了按 [此刻时间] 和她的作息重新定;
+#    [此刻状态] 是正在发生的事,和 [上次所在] 对不上时,以正在发生的事为准,并把来龙去脉接上;
+#    对话里她刚说过自己在哪,以对话为准。
+#  after:只有 [用户动作] 存在、且答应之后她会换地方时才写——答应之后她在哪、在做什么;
+#    其余情况留空字符串。写着"这次你不会答应"时留空。
+#  纯描述,不写理由,不写对白,不写方括号小节名。
+#"""

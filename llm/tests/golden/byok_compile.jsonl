@@ -1,0 +1,42 @@
+{"id":"byok_compile.note_strip","ok":"\\s*\\[note:[^\\]]*\\]\\s*$"}
+{"error":{"kind":"CompiledTooBig","text":"Compiled regex exceeds size limit of 1048576 bytes."},"id":"byok_compile.oversized_nested"}
+{"error":{"kind":"CompiledTooBig","text":"Compiled regex exceeds size limit of 1048576 bytes."},"id":"byok_compile.oversized_word_1000"}
+{"error":{"kind":"CompiledTooBig","text":"Compiled regex exceeds size limit of 1048576 bytes."},"id":"byok_compile.oversized_letter_1000"}
+{"error":{"kind":"CompiledTooBig","text":"Compiled regex exceeds size limit of 1048576 bytes."},"id":"byok_compile.oversized_words"}
+{"error":{"kind":"CompiledTooBig","text":"Compiled regex exceeds size limit of 1048576 bytes."},"id":"byok_compile.between_word_30"}
+{"error":{"kind":"CompiledTooBig","text":"Compiled regex exceeds size limit of 1048576 bytes."},"id":"byok_compile.between_letter_digit_counts"}
+{"id":"byok_compile.under_word_20","ok":"\\w{20}"}
+{"id":"byok_compile.under_bracket_span_0_1000","ok":"\\[[^\\]]{0,1000}\\]"}
+{"id":"byok_compile.under_dot_0_1000","ok":".{0,1000}"}
+{"id":"byok_compile.under_not_newline_0_1000","ok":"[^\\n]{0,1000}"}
+{"id":"byok_compile.under_note_strip_1_1000","ok":"\\s*\\[[^\\]]{1,1000}\\]\\s*$"}
+{"id":"byok_compile.under_email","ok":"\\w+@\\w+\\.\\w+"}
+{"id":"byok_compile.under_word_10","ok":"\\w{10}"}
+{"id":"byok_compile.under_a_z_1000","ok":"[a-z]{1000}"}
+{"id":"byok_compile.under_han","ok":"\\p{Han}+"}
+{"id":"byok_compile.valid_bracket_span","ok":"\\[[^\\]]*\\]"}
+{"id":"byok_compile.valid_head_hmm","ok":"^嗯(?:\\.{3,6}|…{1,2})\\s*"}
+{"id":"byok_compile.valid_think","ok":"(?s)<think>.*?</think>\\s*"}
+{"id":"byok_compile.valid_head_paren","ok":"^(?:[(（][^)）]*[)）]|\\.{3,6}\\s*|…{1,2}\\s*)"}
+{"id":"byok_compile.valid_literal","ok":"foo"}
+{"id":"byok_compile.valid_empty","ok":""}
+{"id":"byok_compile.valid_cjk","ok":"你好|世界"}
+{"id":"byok_compile.valid_named","ok":"(?P<a>x)(?<b>y)"}
+{"error":{"kind":"Syntax","text":"regex parse error:\n    (\n    ^\nerror: unclosed group"},"id":"byok_compile.syntax_unclosed_group"}
+{"error":{"kind":"Syntax","text":"regex parse error:\n    a)\n     ^\nerror: unopened group"},"id":"byok_compile.syntax_unopened_group"}
+{"error":{"kind":"Syntax","text":"regex parse error:\n    [a\n    ^\nerror: unclosed character class"},"id":"byok_compile.syntax_unclosed_class"}
+{"error":{"kind":"Syntax","text":"regex parse error:\n    *a\n    ^\nerror: repetition operator missing expression"},"id":"byok_compile.syntax_bad_repeat"}
+{"error":{"kind":"Syntax","text":"regex parse error:\n    a{2,1}\n     ^^^^^\nerror: invalid repetition count range, the start must be <= the end"},"id":"byok_compile.syntax_bad_count"}
+{"error":{"kind":"Syntax","text":"regex parse error:\n    [z-a]\n     ^^^\nerror: invalid character class range, the start must be <= the end"},"id":"byok_compile.syntax_bad_range"}
+{"error":{"kind":"Syntax","text":"regex parse error:\n    (?P<n>a)(?P<n>b)\n        ^       ^\nerror: duplicate capture group name"},"id":"byok_compile.syntax_dup_name"}
+{"error":{"kind":"Syntax","text":"regex parse error:\n    \\\n    ^\nerror: incomplete escape sequence, reached end of pattern prematurely"},"id":"byok_compile.syntax_trailing_backslash"}
+{"id":"byok_compile.syntax_double_repeat","ok":"a**"}
+{"error":{"kind":"Syntax","text":"regex parse error:\n~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n1: a\n2: (\n   ^\n~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\nerror: unclosed group"},"id":"byok_compile.syntax_multi_line"}
+{"id":"byok_compile.refused_word_boundary","ok":"\\bfoo\\b"}
+{"id":"byok_compile.refused_case_insensitive","ok":"(?i)foo"}
+{"id":"byok_compile.refused_hex_escape","ok":"\\x41"}
+{"id":"byok_compile.refused_ascii_class","ok":"[[:alpha:]]"}
+{"id":"byok_compile.refused_count_1001","ok":"a{1001}"}
+{"error":{"kind":"Syntax","text":"regex parse error:\n    \\p{Foo}\n    ^^^^^^^\nerror: Unicode property not found"},"id":"byok_compile.refused_unicode_name"}
+{"id":"byok_compile.refused_bare_class","ok":"\\pL"}
+{"id":"byok_compile.refused_nested_class","ok":"[a[bc]]"}

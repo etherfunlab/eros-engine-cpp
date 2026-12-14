@@ -1,0 +1,50 @@
+{"id":"openrouter.clean_response.strips_code_fence","ok":"你好呀"}
+{"id":"openrouter.clean_response.strips_language_less_fence","ok":"哈哈"}
+{"id":"openrouter.clean_response.strips_double_quotes","ok":"hi there"}
+{"id":"openrouter.clean_response.strips_corner_brackets","ok":"你好"}
+{"id":"openrouter.clean_response.passthrough_plain","ok":"hello"}
+{"id":"openrouter.clean_response.empty","ok":""}
+{"id":"openrouter.clean_response.white_space_only","ok":""}
+{"id":"openrouter.clean_response.trims_unicode_white_space","ok":"hello"}
+{"id":"openrouter.clean_response.fence_without_newline","ok":"abc"}
+{"id":"openrouter.clean_response.fence_without_newline_or_closing","ok":"abc"}
+{"id":"openrouter.clean_response.bare_fence","ok":""}
+{"id":"openrouter.clean_response.bare_fence_then_newline","ok":""}
+{"id":"openrouter.clean_response.two_backticks_are_not_a_fence","ok":"``"}
+{"id":"openrouter.clean_response.four_backticks","ok":"`"}
+{"id":"openrouter.clean_response.fence_with_no_closing_fence","ok":"no closing fence"}
+{"id":"openrouter.clean_response.fence_cuts_at_the_last_fence","ok":"A"}
+{"id":"openrouter.clean_response.fence_cuts_at_the_last_of_two","ok":"A```B"}
+{"id":"openrouter.clean_response.fence_with_surrounding_white_space","ok":"body"}
+{"id":"openrouter.clean_response.fence_with_language_tag_and_white_space","ok":"body"}
+{"id":"openrouter.clean_response.fence_with_crlf","ok":"body"}
+{"id":"openrouter.clean_response.fence_with_json_body","ok":"{\"a\": 1}"}
+{"id":"openrouter.clean_response.fence_body_keeps_inner_lines","ok":"line 1\n\nline 2"}
+{"id":"openrouter.clean_response.fence_body_in_quotes","ok":"quoted"}
+{"id":"openrouter.clean_response.fence_body_in_corner_brackets","ok":"你好"}
+{"id":"openrouter.clean_response.fence_not_at_the_start","ok":"intro\n```\nbody\n```"}
+{"id":"openrouter.clean_response.fence_with_text_after_the_closing_fence","ok":"body"}
+{"id":"openrouter.clean_response.fence_with_empty_body","ok":""}
+{"id":"openrouter.clean_response.fence_with_only_the_tag_line","ok":"text"}
+{"id":"openrouter.clean_response.inline_backticks_are_kept","ok":"a `b` c"}
+{"id":"openrouter.clean_response.several_double_quotes","ok":"hi"}
+{"id":"openrouter.clean_response.only_double_quotes","ok":""}
+{"id":"openrouter.clean_response.single_double_quote","ok":""}
+{"id":"openrouter.clean_response.unbalanced_leading_quote","ok":"hi"}
+{"id":"openrouter.clean_response.unbalanced_trailing_quote","ok":"hi"}
+{"id":"openrouter.clean_response.inner_quotes_are_kept","ok":"say \"hi\" now"}
+{"id":"openrouter.clean_response.inner_trailing_space_survives","ok":"say "}
+{"id":"openrouter.clean_response.white_space_inside_the_quotes","ok":" hi "}
+{"id":"openrouter.clean_response.corner_brackets_in_any_order","ok":"你好"}
+{"id":"openrouter.clean_response.several_corner_brackets","ok":"你好"}
+{"id":"openrouter.clean_response.only_corner_brackets","ok":""}
+{"id":"openrouter.clean_response.lone_corner_bracket","ok":""}
+{"id":"openrouter.clean_response.double_quotes_around_corner_brackets","ok":"double wrapped"}
+{"id":"openrouter.clean_response.corner_brackets_around_double_quotes","ok":"\"x\""}
+{"id":"openrouter.clean_response.quote_then_corner_bracket_then_quote","ok":"\"x\""}
+{"id":"openrouter.clean_response.quote_run_before_a_trailing_corner_bracket","ok":"quote run\""}
+{"id":"openrouter.clean_response.white_space_between_quote_and_bracket","ok":" 「x」 "}
+{"id":"openrouter.clean_response.trailing_ideographic_space","ok":"trailing ideographic space"}
+{"id":"openrouter.clean_response.cjk_and_emoji","ok":"你好😀"}
+{"id":"openrouter.clean_response.single_quotes_are_kept","ok":"'hi'"}
+{"id":"openrouter.clean_response.fullwidth_quotes_are_kept","ok":"“hi”『hi』"}

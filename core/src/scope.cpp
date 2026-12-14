@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 #include "eros/core/scope.hpp"
 
-#include "text_internal.hpp"
-
 #include "eros/core/affinity.hpp"
 #include "eros/core/numeric.hpp"
+#include "eros/core/text.hpp"
 
 #include <algorithm>
 #include <array>
@@ -24,7 +23,6 @@ namespace {
 
 using detail::Fields;
 using detail::read_struct;
-using detail::trim;
 
 constexpr auto MEMORY_SCOPE_WIRE = std::to_array<Wire<MemoryScope>>({
     {MemoryScope::Full, "full"},
