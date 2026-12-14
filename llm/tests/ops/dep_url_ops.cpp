@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MIT
 // `dep.url.*`: URL parsing as the `url` crate (2.5.8) does it, which llm inherits through
-// `reqwest::Url`, over ada. ada follows the WHATWG URL standard and reports only that a parse
-// failed; the `url` crate names the step that failed, so the error text is worked out here.
+// `reqwest::Url` (`detail::CrateUrl`, over ada). ada reports only that a parse failed; the `url`
+// crate names the step that failed, so the error text is worked out here.
+
+#include "eros/core/text.hpp"
 
 #include "support/golden_runner.hpp"
+#include "url.hpp"
 
 #include <ada.h>
 
@@ -42,13 +45,6 @@ bool is_special_scheme(std::string_view scheme) {
          scheme == "ftp";
 }
 
-std::string replace_all(std::string text, std::string_view from, std::string_view to) {
-  for (auto at = text.find(from); at != std::string::npos; at = text.find(from, at + to.size())) {
-    text.replace(at, from.size(), to);
-  }
-  return text;
-}
-
 // The input as the URL parser sees it: leading and trailing C0 controls and spaces removed, tabs
 // and newlines removed everywhere.
 std::string cleaned(std::string_view raw) {
@@ -68,80 +64,9 @@ std::string cleaned(std::string_view raw) {
   return out;
 }
 
-// Whether `label` is an `xn--` label that is not what an IDNA conversion makes of the label it
-// decodes to: ada passes such labels through unchecked, the `url` crate refuses them (UTS #46:
-// the decoded label must be valid, and convert back to the same `xn--` label).
-bool is_invalid_punycode_label(std::string_view label) {
-  std::string lower{label};
-  std::ranges::transform(lower, lower.begin(), ascii_lower);
-  if (!lower.starts_with("xn--")) {
-    return false;
-  }
-  std::u32string decoded;
-  if (!ada::idna::punycode_to_utf32(std::string_view{lower}.substr(4), decoded) ||
-      decoded.empty()) {
-    return true;
-  }
-  std::string utf8(ada::idna::utf8_length_from_utf32(decoded.data(), decoded.size()), '\0');
-  ada::idna::utf32_to_utf8(decoded.data(), decoded.size(), utf8.data());
-  return ada::idna::to_ascii(utf8) != lower;
-}
-
-// `ada::parse`, refusing the hosts of special schemes that hold an invalid `xn--` label.
-std::optional<ada::url_aggregator> parse_url(std::string_view input) {
-  auto url = ada::parse<ada::url_aggregator>(input);
-  if (!url) {
-    return std::nullopt;
-  }
-  if (url->is_special()) {
-    std::string_view host = url->get_hostname();
-    for (auto dot = host.find('.');; dot = host.find('.')) {
-      if (is_invalid_punycode_label(host.substr(0, dot))) {
-        return std::nullopt;
-      }
-      if (dot == std::string_view::npos) {
-        break;
-      }
-      host.remove_prefix(dot + 1);
-    }
-  }
-  return std::move(*url);
-}
-
 // Whether `host` is a host the parser accepts under `scheme`.
 bool host_parses(std::string_view scheme, std::string_view host) {
-  return parse_url(std::string{scheme} + "://" + std::string{host} + "/").has_value();
-}
-
-// The serialisation of `url`, parsed from `input`, as `Url::as_str` writes it. ada also
-// percent-encodes `^` in a path (the WHATWG path set gained it after url 2.5.8); the `url` crate
-// leaves it. The URL is parsed again with each `^` of the input replaced by a marker that no
-// encoding touches, and the marker is put back as `^` from the path on and as `%5E` before it
-// (a user name or password, where both encode it).
-std::string href_as_url_crate(std::string_view input, const ada::url_aggregator& url) {
-  if (!input.contains('^')) {
-    return std::string{url.get_href()};
-  }
-  std::string marker = "ErosCaret";
-  while (input.contains(marker)) {
-    marker += 'X';
-  }
-  std::string marked;
-  for (const char c : input) {
-    if (c == '^') {
-      marked += marker;
-    } else {
-      marked.push_back(c);
-    }
-  }
-  const auto again = ada::parse<ada::url_aggregator>(marked);
-  if (!again) {
-    return std::string{url.get_href()};
-  }
-  const std::string href{again->get_href()};
-  const std::size_t path_at = again->get_components().pathname_start;
-  return replace_all(href.substr(0, path_at), marker, "%5E") +
-         replace_all(href.substr(path_at), marker, "^");
+  return detail::parse_url(std::string{scheme} + "://" + std::string{host} + "/").has_value();
 }
 
 // Whether the last label of `domain` (not counting one empty label after a final dot) is all
@@ -244,51 +169,6 @@ std::string parse_error_text(std::string_view raw) {
   return std::string{UNEXPLAINED};
 }
 
-// Rust's `String::from_utf8_lossy`: each maximal invalid subpart becomes one U+FFFD.
-std::string lossy_utf8(std::string_view bytes) {
-  constexpr std::string_view REPLACEMENT = "\xEF\xBF\xBD";
-  std::string out;
-  std::size_t i = 0;
-  while (i < bytes.size()) {
-    const auto lead = static_cast<unsigned char>(bytes[i]);
-    if (lead < 0x80) {
-      out.push_back(bytes[i++]);
-      continue;
-    }
-    std::size_t need = 0;
-    unsigned char low = 0x80;
-    unsigned char high = 0xBF;
-    if (lead >= 0xC2 && lead <= 0xDF) {
-      need = 1;
-    } else if (lead >= 0xE0 && lead <= 0xEF) {
-      need = 2;
-      low = lead == 0xE0 ? 0xA0 : 0x80;
-      high = lead == 0xED ? 0x9F : 0xBF;
-    } else if (lead >= 0xF0 && lead <= 0xF4) {
-      need = 3;
-      low = lead == 0xF0 ? 0x90 : 0x80;
-      high = lead == 0xF4 ? 0x8F : 0xBF;
-    }
-    std::size_t length = 1;
-    while (length <= need && i + length < bytes.size()) {
-      const auto next = static_cast<unsigned char>(bytes[i + length]);
-      if (next < low || next > high) {
-        break;
-      }
-      low = 0x80;
-      high = 0xBF;
-      ++length;
-    }
-    if (need != 0 && length == need + 1) {
-      out.append(bytes.substr(i, length));
-    } else {
-      out.append(REPLACEMENT);
-    }
-    i += length;
-  }
-  return out;
-}
-
 int hex_value(char c) {
   if (is_ascii_digit(c)) {
     return c - '0';
@@ -312,7 +192,7 @@ std::string form_decode(std::string_view text) {
       bytes.push_back(text[i]);
     }
   }
-  return lossy_utf8(bytes);
+  return core::from_utf8_lossy(bytes);
 }
 
 // `Url::query_pairs`: the `&`-separated segments of the query, empty ones skipped, each split at
@@ -337,23 +217,21 @@ core::Value query_pairs(std::string_view query) {
 // `show` of the URL `input` parses to, or the parse error.
 template <class Show> OpResult parsed(const core::Value& input, const Show& show) {
   const auto& text = input.get_ref<const std::string&>();
-  const auto url = parse_url(text);
+  const auto url = detail::CrateUrl::parse(text);
   if (!url) {
     return error("ParseError", parse_error_text(text));
   }
-  return ok(show(text, *url));
+  return ok(show(*url));
 }
 
 OpTable dep_url_ops() {
   OpTable ops;
   ops["dep.url.parse"] = [](const core::Value& input, CaseContext&) {
-    return parsed(input, [](std::string_view text, const ada::url_aggregator& url) {
-      return core::Value(href_as_url_crate(text, url));
-    });
+    return parsed(input, [](const detail::CrateUrl& url) { return core::Value(url.as_str()); });
   };
   ops["dep.url.query_pairs"] = [](const core::Value& input, CaseContext&) {
-    return parsed(input, [](std::string_view, const ada::url_aggregator& url) {
-      std::string_view query = url.get_search();
+    return parsed(input, [](const detail::CrateUrl& url) {
+      std::string_view query = url.components().get_search();
       query.remove_prefix(query.empty() ? 0 : 1);
       return query_pairs(query);
     });

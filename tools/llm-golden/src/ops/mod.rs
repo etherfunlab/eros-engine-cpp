@@ -7,6 +7,7 @@ mod byte_bpe;
 mod dep_http;
 mod dep_regex;
 mod dep_regex_syntax;
+mod dep_reqwest;
 mod dep_serde_json;
 mod dep_sse;
 mod dep_toml;
@@ -66,6 +67,7 @@ pub fn dispatch(op: &str, case: &Case, ctx: &mut Ctx) -> Option<Outcome> {
         .or_else(|| model_config_boot::run(op, case, ctx))
         .or_else(|| stream_scrub::run(op, case, ctx))
         .or_else(|| dep_sse::run(op, case, ctx))
+        .or_else(|| dep_reqwest::run(op, case, ctx))
 }
 
 /// The input of `case` as the string an op takes.

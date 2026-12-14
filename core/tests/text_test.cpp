@@ -201,3 +201,23 @@ TEST_CASE("text::is_valid_utf8 accepts well-formed UTF-8 only") {
   REQUIRE(!is_valid_utf8("a\xC3"));
   REQUIRE(!is_valid_utf8("\xC3("));
 }
+
+TEST_CASE("text::from_utf8_lossy replaces each maximal invalid subpart with one U+FFFD") {
+  using eros::core::from_utf8_lossy;
+  REQUIRE(from_utf8_lossy("") == "");
+  REQUIRE(from_utf8_lossy("ascii é 中 😀 \xEF\xBB\xBF") == "ascii é 中 😀 \xEF\xBB\xBF");
+  REQUIRE(from_utf8_lossy("\xFF\xFE") == "��");
+  REQUIRE(from_utf8_lossy("\xC3(") == "�(");
+  REQUIRE(from_utf8_lossy("\xE2\x82"
+                          "A") == "�A");
+  REQUIRE(from_utf8_lossy("\xF0\x9F\x98") == "�");
+  REQUIRE(from_utf8_lossy("\xC0\xAF") == "��");
+  REQUIRE(from_utf8_lossy("\xED\xA0\x80") == "���");
+  REQUIRE(from_utf8_lossy("\xE0\x80\x80") == "���");
+  REQUIRE(from_utf8_lossy("\xF0\x8F\xBF\xBF") == "����");
+  REQUIRE(from_utf8_lossy("\xF4\x90\x80\x80") == "����");
+  REQUIRE(from_utf8_lossy("\xF5\x80") == "��");
+  REQUIRE(from_utf8_lossy("\xE4\xBD\xA0\xE5\xA5") == "你�");
+  REQUIRE(from_utf8_lossy("a\x80"
+                          "b") == "a�b");
+}

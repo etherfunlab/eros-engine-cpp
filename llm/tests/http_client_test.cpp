@@ -1,0 +1,448 @@
+// SPDX-License-Identifier: MIT
+#include "eros/llm/http_client.hpp"
+
+#include "eros/core/json.hpp"
+#include "eros/llm/http_error.hpp"
+#include "eros/llm/http_types.hpp"
+
+#include "support/fake_provider.hpp"
+
+#include <boost/asio/as_tuple.hpp>
+#include <boost/asio/awaitable.hpp>
+#include <boost/asio/cancel_after.hpp>
+#include <boost/asio/co_spawn.hpp>
+#include <boost/asio/io_context.hpp>
+#include <boost/asio/ip/address.hpp>
+#include <boost/asio/ip/tcp.hpp>
+#include <boost/asio/steady_timer.hpp>
+#include <boost/asio/this_coro.hpp>
+#include <boost/asio/thread_pool.hpp>
+#include <boost/asio/use_awaitable.hpp>
+#include <boost/asio/use_future.hpp>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <atomic>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <filesystem>
+#include <future>
+#include <memory>
+#include <optional>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+namespace {
+
+namespace asio = boost::asio;
+namespace http = eros::llm::http;
+using asio::ip::tcp;
+using eros::core::Value;
+using eros::llm::testing::FakeProvider;
+using namespace std::chrono_literals;
+
+std::filesystem::path test_ca() {
+  return std::filesystem::path{EROS_REPO_ROOT} / "tools" / "fake-provider" / "testdata" / "ca.pem";
+}
+
+template <class T> T run(asio::io_context& io, asio::awaitable<T> task) {
+  auto result = asio::co_spawn(io, std::move(task), asio::use_future);
+  io.restart();
+  io.run();
+  return result.get();
+}
+
+http::Request post(std::string url, std::string body = "{}") {
+  return http::Request{
+      .method = "POST",
+      .url = std::move(url),
+      .headers = {},
+      .body = std::move(body),
+  };
+}
+
+// The status and text of one exchange, or the error of its send or its text.
+struct Exchange {
+  std::uint16_t status = 0;
+  std::string text;
+};
+
+asio::awaitable<std::expected<Exchange, http::HttpError>> exchange(http::Client client,
+                                                                   http::Request request) {
+  auto response = co_await client.send(std::move(request));
+  if (!response) {
+    co_return std::unexpected(response.error());
+  }
+  const auto status = response->status();
+  auto text = co_await response->text();
+  if (!text) {
+    co_return std::unexpected(text.error());
+  }
+  co_return Exchange{.status = status, .text = std::move(*text)};
+}
+
+template <class T> const T& value_of(const std::expected<T, http::HttpError>& result) {
+  if (!result) {
+    throw std::logic_error("expected a value, got: " + http::to_string(result.error()));
+  }
+  return *result;
+}
+
+const http::HttpError& error_of(const std::expected<Exchange, http::HttpError>& result) {
+  if (result) {
+    throw std::logic_error("expected an error, got status " + std::to_string(result->status));
+  }
+  return result.error();
+}
+
+// The fake provider's `conn` of each request, oldest first.
+std::vector<std::string> connections(const FakeProvider& fake) {
+  std::vector<std::string> conns;
+  for (const Value& entry : fake.requests()) {
+    conns.push_back(entry.at("conn").get<std::string>());
+  }
+  return conns;
+}
+
+Value respond_text(const std::string& path, const std::string& text, int times) {
+  return Value::object({
+      {"match", Value::object({{"path", path}})},
+      {"times", times},
+      {"respond", Value::object({{"body_text", text}})},
+  });
+}
+
+asio::awaitable<std::vector<std::expected<Exchange, http::HttpError>>>
+exchanges(http::Client client, std::vector<http::Request> requests) {
+  std::vector<std::expected<Exchange, http::HttpError>> results;
+  results.reserve(requests.size());
+  for (auto& request : requests) {
+    results.push_back(co_await exchange(client, std::move(request)));
+  }
+  co_return results;
+}
+
+// A resolver that answers every name with 127.0.0.1 and counts the names it was asked for.
+class LoopbackResolver final : public http::Resolver {
+public:
+  asio::awaitable<std::expected<std::vector<tcp::endpoint>, std::string>>
+  resolve(std::string host, std::uint16_t port) override {
+    names.push_back(host + ":" + std::to_string(port));
+    if (host == "nowhere.test") {
+      co_return std::unexpected("no such host");
+    }
+    co_return std::vector<tcp::endpoint>{tcp::endpoint{asio::ip::make_address("127.0.0.1"), 0}};
+  }
+
+  std::vector<std::string> names;
+};
+
+asio::awaitable<std::expected<std::vector<tcp::endpoint>, std::string>>
+slow_lookup(asio::any_io_executor executor) {
+  asio::steady_timer timer{executor, 10s};
+  co_await timer.async_wait(asio::use_awaitable);
+  co_return std::vector<tcp::endpoint>{tcp::endpoint{asio::ip::make_address("127.0.0.1"), 9}};
+}
+
+// A resolver that takes ten seconds to answer.
+class SlowResolver final : public http::Resolver {
+public:
+  explicit SlowResolver(asio::any_io_executor executor) : executor_(std::move(executor)) {}
+
+  asio::awaitable<std::expected<std::vector<tcp::endpoint>, std::string>>
+  resolve(std::string /*host*/, std::uint16_t /*port*/) override {
+    return slow_lookup(executor_);
+  }
+
+private:
+  asio::any_io_executor executor_;
+};
+
+} // namespace
+
+TEST_CASE("http::keep-alive reuses one connection") {
+  const FakeProvider fake{
+      Value::object({{"rules", Value::array({respond_text("/v1/x", "ok", 3)})}})};
+  asio::io_context io;
+  const http::Client client;
+  const auto results = run(io, exchanges(client, {
+                                                     post(fake.base_url() + "/v1/x"),
+                                                     post(fake.base_url() + "/v1/x"),
+                                                     post(fake.base_url() + "/v1/x"),
+                                                 }));
+  for (const auto& result : results) {
+    REQUIRE(value_of(result).text == "ok");
+  }
+  const auto conns = connections(fake);
+  REQUIRE(conns.size() == 3);
+  REQUIRE(conns[1] == conns[0]);
+  REQUIRE(conns[2] == conns[0]);
+}
+
+TEST_CASE("http::idle pooled connections expire") {
+  const FakeProvider fake{
+      Value::object({{"rules", Value::array({respond_text("/v1/x", "ok", 2)})}})};
+  asio::io_context io;
+  http::ClientOptions options;
+  options.pool_idle_timeout = 100ms;
+  const http::Client client{options};
+  const auto first = run(io, exchange(client, post(fake.base_url() + "/v1/x")));
+  std::this_thread::sleep_for(500ms);
+  const auto second = run(io, exchange(client, post(fake.base_url() + "/v1/x")));
+  REQUIRE(value_of(first).text == "ok");
+  REQUIRE(value_of(second).text == "ok");
+  const auto conns = connections(fake);
+  REQUIRE(conns.size() == 2);
+  REQUIRE(conns[1] != conns[0]);
+}
+
+TEST_CASE("http::connect timeout covers the TLS handshake") {
+  asio::io_context io;
+  // Listening but never accepting: the kernel completes TCP, nothing ever answers the TLS hello.
+  tcp::acceptor silent{io, tcp::endpoint{asio::ip::make_address("127.0.0.1"), 0}};
+  const auto port = silent.local_endpoint().port();
+  http::ClientOptions options;
+  options.connect_timeout = 200ms;
+  const http::Client client{options};
+  const auto url = "https://127.0.0.1:" + std::to_string(port) + "/v1/x";
+  const auto started = std::chrono::steady_clock::now();
+  const auto result = run(io, exchange(client, post(url)));
+  const auto elapsed = std::chrono::steady_clock::now() - started;
+  const http::HttpError& error = error_of(result);
+  REQUIRE(error.kind == http::HttpError::Kind::Request);
+  REQUIRE(error.connect);
+  REQUIRE(error.timeout);
+  REQUIRE(http::to_string(error) == "error sending request for url (" + url + ")");
+  REQUIRE(elapsed < 4s);
+}
+
+TEST_CASE("http::connect timeout covers name resolution") {
+  asio::io_context io;
+  http::ClientOptions options;
+  options.connect_timeout = 200ms;
+  options.resolver = std::make_shared<SlowResolver>(io.get_executor());
+  const http::Client client{options};
+  const auto started = std::chrono::steady_clock::now();
+  const auto result = run(io, exchange(client, post("http://slow.test/v1/x")));
+  const auto elapsed = std::chrono::steady_clock::now() - started;
+  const http::HttpError& error = error_of(result);
+  REQUIRE(error.kind == http::HttpError::Kind::Request);
+  REQUIRE(error.connect);
+  REQUIRE(error.timeout);
+  REQUIRE(elapsed < 4s);
+}
+
+TEST_CASE("http::a resolver is asked for host names only") {
+  const FakeProvider fake{
+      Value::object({{"rules", Value::array({respond_text("/v1/x", "ok", 2)})}})};
+  const auto port = std::to_string(fake.port());
+  auto resolver = std::make_shared<LoopbackResolver>();
+  asio::io_context io;
+  http::ClientOptions options;
+  options.resolver = resolver;
+  const http::Client client{options};
+  const auto by_name = run(io, exchange(client, post("http://fake.test:" + port + "/v1/x")));
+  REQUIRE(value_of(by_name).text == "ok");
+  const auto by_address = run(io, exchange(client, post("http://127.0.0.1:" + port + "/v1/x")));
+  REQUIRE(value_of(by_address).text == "ok");
+  REQUIRE(resolver->names == std::vector<std::string>{"fake.test:" + port});
+
+  const auto unknown = run(io, exchange(client, post("http://nowhere.test:" + port + "/")));
+  const http::HttpError& error = error_of(unknown);
+  REQUIRE(error.kind == http::HttpError::Kind::Request);
+  REQUIRE(error.connect);
+  REQUIRE(!error.timeout);
+  REQUIRE(http::to_string(error) ==
+          "error sending request for url (http://nowhere.test:" + port + "/)");
+}
+
+TEST_CASE("http::TLS to the fake provider with the test CA") {
+  const FakeProvider fake{
+      Value::object({{"rules", Value::array({respond_text("/v1/x", "secure", 4)})}}), true};
+  const auto port = std::to_string(fake.port());
+  asio::io_context io;
+  http::ClientOptions options;
+  options.extra_ca_file = test_ca();
+  const http::Client client{options};
+
+  // By address (the certificate names 127.0.0.1), twice on one connection, then by name.
+  const auto results = run(io, exchanges(client, {
+                                                     post(fake.base_url() + "/v1/x"),
+                                                     post(fake.base_url() + "/v1/x"),
+                                                     post("https://localhost:" + port + "/v1/x"),
+                                                 }));
+  for (const auto& result : results) {
+    REQUIRE(value_of(result).status == 200);
+    REQUIRE(value_of(result).text == "secure");
+  }
+  const auto conns = connections(fake);
+  REQUIRE(conns.size() == 3);
+  REQUIRE(conns[1] == conns[0]);
+  REQUIRE(conns[2] != conns[0]);
+
+  // A name the certificate does not hold.
+  options.resolver = std::make_shared<LoopbackResolver>();
+  const http::Client wrong_name{options};
+  const auto mismatch = run(io, exchange(wrong_name, post("https://other.test:" + port + "/v1/x")));
+  REQUIRE(error_of(mismatch).kind == http::HttpError::Kind::Request);
+  REQUIRE(error_of(mismatch).connect);
+
+  // Without the test CA the certificate is not trusted.
+  const http::Client untrusting;
+  const auto refused = run(io, exchange(untrusting, post(fake.base_url() + "/v1/x")));
+  REQUIRE(error_of(refused).kind == http::HttpError::Kind::Request);
+  REQUIRE(error_of(refused).connect);
+  REQUIRE(!error_of(refused).timeout);
+  REQUIRE(fake.requests().size() == 3);
+}
+
+namespace {
+
+// The embeddings of a text of `n` bytes, as `total_tokens` (the fake counts characters).
+asio::awaitable<std::expected<std::size_t, std::string>> embed(http::Client client, std::string url,
+                                                               std::size_t n) {
+  const std::string body =
+      Value::object({{"model", "m"}, {"input", Value::array({std::string(n, 'x')})}}).dump();
+  auto result = co_await exchange(client, post(std::move(url), body));
+  if (!result) {
+    co_return std::unexpected(http::to_string(result.error()));
+  }
+  const Value reply = Value::parse(result->text);
+  if (reply.at("data").at(0).at("embedding").size() != 512) {
+    co_return std::unexpected("wrong embedding size");
+  }
+  co_return reply.at("usage").at("total_tokens").get<std::size_t>();
+}
+
+} // namespace
+
+TEST_CASE("http::32 concurrent requests on four threads") {
+  constexpr std::size_t REQUESTS = 32;
+  const FakeProvider fake{Value::object({{"rules", Value::array()}})};
+  const std::string url = fake.base_url() + "/v1/embeddings";
+  asio::thread_pool threads{4};
+  {
+    const http::Client client;
+    for (int round = 0; round < 2; ++round) {
+      std::vector<std::future<std::expected<std::size_t, std::string>>> answers;
+      answers.reserve(REQUESTS);
+      for (std::size_t i = 1; i <= REQUESTS; ++i) {
+        answers.push_back(asio::co_spawn(threads, embed(client, url, i), asio::use_future));
+      }
+      for (std::size_t i = 1; i <= REQUESTS; ++i) {
+        const auto answer = answers[i - 1].get();
+        INFO(answer.error_or(""));
+        REQUIRE(answer.has_value());
+        REQUIRE(answer.value_or(0) == i);
+      }
+    }
+  }
+  threads.join();
+  const auto conns = connections(fake);
+  REQUIRE(conns.size() == 2 * REQUESTS);
+  REQUIRE(std::set<std::string>(conns.begin(), conns.end()).size() <= 2 * REQUESTS);
+}
+
+namespace {
+
+// Reads the first chunk of the stream, then a chunk under a 100 ms cancellation, then once more;
+// answers the three results.
+asio::awaitable<std::vector<std::expected<std::optional<std::string>, http::HttpError>>>
+cancelled_read(http::Client client, std::string url) {
+  std::vector<std::expected<std::optional<std::string>, http::HttpError>> reads;
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto response = co_await client.send(post(std::move(url)));
+  if (!response) {
+    co_return reads;
+  }
+  reads.push_back(co_await response->chunk());
+  const auto executor = co_await asio::this_coro::executor;
+  auto [thrown, cancelled] = co_await asio::co_spawn(
+      executor, response->chunk(), asio::cancel_after(100ms, asio::as_tuple(asio::use_awaitable)));
+  if (thrown) {
+    std::rethrow_exception(thrown);
+  }
+  reads.push_back(std::move(cancelled));
+  reads.push_back(co_await response->chunk());
+  co_return reads;
+}
+
+} // namespace
+
+TEST_CASE("http::a cancelled chunk read discards the connection") {
+  const Value stream_rule = Value::object({
+      {"match", Value::object({{"path", "/v1/stream"}})},
+      {
+          "respond",
+          Value::object({
+              {
+                  "chunks",
+                  Value::array({
+                      Value::object({{"data", "first"}}),
+                      Value::object({{"data", "late"}, {"delay_ms", 3000}}),
+                  }),
+              },
+          }),
+      },
+  });
+  const FakeProvider fake{
+      Value::object({{"rules", Value::array({stream_rule, respond_text("/v1/x", "ok", 1)})}})};
+  asio::io_context io;
+  const http::Client client;
+  const auto reads = run(io, cancelled_read(client, fake.base_url() + "/v1/stream"));
+  REQUIRE(reads.size() == 3);
+  REQUIRE(value_of(reads[0]) == std::optional<std::string>{"first"});
+  for (std::size_t i = 1; i < 3; ++i) {
+    REQUIRE(!reads[i].has_value());
+    REQUIRE(reads[i].error().kind == http::HttpError::Kind::Decode);
+    REQUIRE(http::to_string(reads[i].error()) == "error decoding response body");
+  }
+  const auto next = run(io, exchange(client, post(fake.base_url() + "/v1/x")));
+  REQUIRE(value_of(next).text == "ok");
+  const auto conns = connections(fake);
+  REQUIRE(conns.size() == 2);
+  REQUIRE(conns[1] != conns[0]);
+}
+
+TEST_CASE("http::default headers fill in what the request leaves out") {
+  const FakeProvider fake{
+      Value::object({{"rules", Value::array({respond_text("/v1/x", "ok", 2)})}})};
+  http::HeaderMap defaults;
+  defaults.append("x-default", "one");
+  defaults.append("x-default", "two");
+  defaults.insert("accept", "application/json");
+  asio::io_context io;
+  http::ClientOptions options;
+  options.default_headers = defaults;
+  const http::Client client{options};
+  http::Request mine = post(fake.base_url() + "/v1/x");
+  mine.headers.insert("X-Default", "mine");
+  const auto results =
+      run(io, exchanges(client, {post(fake.base_url() + "/v1/x"), std::move(mine)}));
+  REQUIRE(value_of(results.at(0)).text == "ok");
+  REQUIRE(value_of(results.at(1)).text == "ok");
+  const auto requests = fake.requests();
+  // `default_headers` inserts each pair: the last value of a name wins.
+  REQUIRE(requests.at(0).at("headers") ==
+          Value::object({{"accept", "application/json"}, {"x-default", "two"}}));
+  REQUIRE(requests.at(1).at("headers") ==
+          Value::object({{"accept", "application/json"}, {"x-default", "mine"}}));
+}
+
+TEST_CASE("http::https_only refuses an http URL") {
+  asio::io_context io;
+  http::ClientOptions options;
+  options.https_only = true;
+  const http::Client client{options};
+  const auto result = run(io, exchange(client, post("http://127.0.0.1:9/x")));
+  const http::HttpError& error = error_of(result);
+  REQUIRE(error.kind == http::HttpError::Kind::Builder);
+  REQUIRE(http::to_string(error) == "builder error for url (http://127.0.0.1:9/x)");
+}

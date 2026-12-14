@@ -11,7 +11,9 @@ add_library(eros_llm STATIC
   src/byte_bpe.cpp
   src/error.cpp
   src/failure.cpp
+  src/http_client.cpp
   src/http_error.cpp
+  src/http_pool.cpp
   src/http_types.cpp
   src/model_config_boot.cpp
   src/model_config_load.cpp
@@ -35,7 +37,8 @@ add_library(eros_llm STATIC
   src/stream_clean.cpp
   src/stream_scrub.cpp
   src/toml_bridge.cpp
-  src/toml_display.cpp)
+  src/toml_display.cpp
+  src/url.cpp)
 target_include_directories(eros_llm PUBLIC include)
 target_link_libraries(eros_llm
   PUBLIC
@@ -54,6 +57,7 @@ add_executable(eros_llm_tests
   tests/fake_provider_test.cpp
   tests/golden_json_test.cpp
   tests/golden_runner_test.cpp
+  tests/http_client_test.cpp
   tests/http_types_test.cpp
   tests/model_config_test.cpp
   tests/openrouter_errors_test.cpp
@@ -71,6 +75,7 @@ add_executable(eros_llm_tests
   tests/ops/byok_compile_ops.cpp
   tests/ops/byte_bpe_ops.cpp
   tests/ops/dep_http_ops.cpp
+  tests/ops/dep_reqwest_ops.cpp
   tests/ops/dep_regex_ops.cpp
   tests/ops/dep_regex_syntax_ops.cpp
   tests/ops/dep_serde_json_ops.cpp

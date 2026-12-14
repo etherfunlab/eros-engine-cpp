@@ -114,6 +114,50 @@ inline bool is_valid_utf8(std::string_view bytes) {
   return true;
 }
 
+// `String::from_utf8_lossy(bytes)`: `bytes` with each maximal invalid subpart (a byte that cannot
+// start a sequence, or the longest prefix of a sequence that is cut off or broken) replaced by one
+// U+FFFD. A BOM is kept.
+inline std::string from_utf8_lossy(std::string_view bytes) {
+  constexpr std::string_view REPLACEMENT = "\xEF\xBF\xBD";
+  const auto in = [](unsigned b, unsigned low, unsigned high) { return b >= low && b <= high; };
+  std::string out;
+  out.reserve(bytes.size());
+  for (std::size_t i = 0; i < bytes.size();) {
+    const auto lead = static_cast<unsigned char>(bytes[i]);
+    std::size_t width = 0;
+    unsigned low = 0x80U;
+    unsigned high = 0xBFU;
+    if (lead < 0x80U) {
+      width = 1;
+    } else if (in(lead, 0xC2U, 0xDFU)) {
+      width = 2;
+    } else if (in(lead, 0xE0U, 0xEFU)) {
+      width = 3;
+      low = lead == 0xE0U ? 0xA0U : 0x80U;
+      high = lead == 0xEDU ? 0x9FU : 0xBFU;
+    } else if (in(lead, 0xF0U, 0xF4U)) {
+      width = 4;
+      low = lead == 0xF0U ? 0x90U : 0x80U;
+      high = lead == 0xF4U ? 0x8FU : 0xBFU;
+    }
+    // How many bytes from `i` on belong to a well-formed prefix of the sequence.
+    std::size_t length = 1;
+    while (length < width && i + length < bytes.size() &&
+           in(static_cast<unsigned char>(bytes[i + length]), low, high)) {
+      low = 0x80U;
+      high = 0xBFU;
+      ++length;
+    }
+    if (width != 0 && length == width) {
+      out.append(bytes.substr(i, length));
+    } else {
+      out.append(REPLACEMENT);
+    }
+    i += length;
+  }
+  return out;
+}
+
 // `str::chars().count()`: the number of code points in `text`.
 inline std::size_t char_count(std::string_view text) {
   std::size_t count = 0;
