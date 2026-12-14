@@ -425,6 +425,21 @@ private:
   // state a patch makes bigger.
   using EndsInUnion = bool;
 
+  // `c_concat`: `compile_item(i)` compiles item `i`; a reverse NFA compiles them last to first.
+  template <class Item> EndsInUnion c_concat(std::size_t count, Item&& compile_item) {
+    if (count == 0) {
+      add();
+      return false;
+    }
+    EndsInUnion end = compile_item(reverse_ ? count - 1 : 0);
+    for (std::size_t k = 1; k < count; ++k) {
+      const EndsInUnion next = compile_item(reverse_ ? count - 1 - k : k);
+      patch(end);
+      end = next;
+    }
+    return end;
+  }
+
   void compile(const Hir& hir) {
     const Properties& props = hir.properties();
     const bool all_anchored = reverse_ ? props.look_set_suffix.contains(Look::End)
@@ -483,21 +498,6 @@ private:
       add();
       return false;
     });
-  }
-
-  // `c_concat`: `compile_item(i)` compiles item `i`; a reverse NFA compiles them last to first.
-  template <class Item> EndsInUnion c_concat(std::size_t count, Item&& compile_item) {
-    if (count == 0) {
-      add();
-      return false;
-    }
-    EndsInUnion end = compile_item(reverse_ ? count - 1 : 0);
-    for (std::size_t k = 1; k < count; ++k) {
-      const EndsInUnion next = compile_item(reverse_ ? count - 1 - k : k);
-      patch(end);
-      end = next;
-    }
-    return end;
   }
 
   EndsInUnion c_exactly(const Hir& sub, std::uint32_t n) {
