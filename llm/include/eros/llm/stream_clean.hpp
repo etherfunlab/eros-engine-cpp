@@ -14,6 +14,7 @@ namespace eros::llm::stream_clean {
 
 class StreamCleaner {
 public:
+  // `chunk` is valid UTF-8, as upstream's `&str`.
   void push(std::string_view chunk);
 
   // `clean_response(trim(everything pushed so far))`. Authoritative only at the end of the stream;
