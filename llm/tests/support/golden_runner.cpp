@@ -37,6 +37,30 @@ OpResult error(std::string kind, std::optional<std::string> text) {
 
 OpResult refused() { return error("Refused"); }
 
+std::string decode_base64(std::string_view text) {
+  constexpr std::string_view ALPHABET =
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::string out;
+  std::uint32_t buffer = 0;
+  int bits = 0;
+  for (const char c : text) {
+    if (c == '=') {
+      break;
+    }
+    const auto value = ALPHABET.find(c);
+    if (value == std::string_view::npos) {
+      throw std::invalid_argument("bad base64: " + std::string{text});
+    }
+    buffer = (buffer << 6U) | static_cast<std::uint32_t>(value);
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out.push_back(static_cast<char>((buffer >> static_cast<unsigned>(bits)) & 0xFFU));
+    }
+  }
+  return out;
+}
+
 namespace {
 
 constexpr std::string_view LOOPBACK = "http://127.0.0.1:";
@@ -188,30 +212,6 @@ template <class F> Value map_strings(const Value& value, const F& f) {
     return out;
   }
   return value;
-}
-
-std::string decode_base64(const std::string& text) {
-  constexpr std::string_view ALPHABET =
-      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  std::string out;
-  std::uint32_t buffer = 0;
-  int bits = 0;
-  for (const char c : text) {
-    if (c == '=') {
-      break;
-    }
-    const auto value = ALPHABET.find(c);
-    if (value == std::string_view::npos) {
-      throw CaseError("bad base64 in a file: " + text);
-    }
-    buffer = (buffer << 6U) | static_cast<std::uint32_t>(value);
-    bits += 6;
-    if (bits >= 8) {
-      bits -= 8;
-      out.push_back(static_cast<char>((buffer >> static_cast<unsigned>(bits)) & 0xFFU));
-    }
-  }
-  return out;
 }
 
 // Writes the case's `files` under `dir`: a text string, or `{"b64": ...}` for bytes.

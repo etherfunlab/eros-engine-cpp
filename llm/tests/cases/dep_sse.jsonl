@@ -1,0 +1,548 @@
+{"id":"dep.sse.parse.valid_data_fields.one_chunk","op":"dep.sse.parse","input":{"chunks":["data: Hello, world!\n\n"]}}
+{"id":"dep.sse.parse.valid_data_fields.split_in_two","op":"dep.sse.parse","input":{"chunks":["data: Hello,"," world!\n\n"]}}
+{"id":"dep.sse.parse.valid_data_fields.empty_chunk_between","op":"dep.sse.parse","input":{"chunks":["data: Hello,",""," world!\n\n"]}}
+{"id":"dep.sse.parse.valid_data_fields.no_blank_line","op":"dep.sse.parse","input":{"chunks":["data: Hello, world!\n"]}}
+{"id":"dep.sse.parse.valid_data_fields.two_data_lines","op":"dep.sse.parse","input":{"chunks":["data: Hello,\ndata: world!\n\n"]}}
+{"id":"dep.sse.parse.valid_data_fields.two_events","op":"dep.sse.parse","input":{"chunks":["data: Hello,\n\ndata: world!\n\n"]}}
+{"id":"dep.sse.parse.spec_examples.three_messages","op":"dep.sse.parse","input":{"chunks":["data: This is the first message.\n\ndata: This is the second message, it\ndata: has two lines.\n\ndata: This is the third message.\n\n"]}}
+{"id":"dep.sse.parse.spec_examples.event_names","op":"dep.sse.parse","input":{"chunks":["event: add\ndata: 73857293\n\nevent: remove\ndata: 2153\n\nevent: add\ndata: 113411\n\n"]}}
+{"id":"dep.sse.parse.spec_examples.three_data_lines","op":"dep.sse.parse","input":{"chunks":["data: YHOO\ndata: +2\ndata: 10\n\n"]}}
+{"id":"dep.sse.parse.spec_examples.comment_and_ids","op":"dep.sse.parse","input":{"chunks":[": test stream\n\ndata: first event\nid: 1\n\ndata:second event\nid\n\ndata:  third event\n\n"]}}
+{"id":"dep.sse.parse.spec_examples.empty_data_lines","op":"dep.sse.parse","input":{"chunks":["data\n\ndata\ndata\n\ndata:\n"]}}
+{"id":"dep.sse.parse.spec_examples.data_with_and_without_a_space","op":"dep.sse.parse","input":{"chunks":["data:test\n\ndata: test\n\n"]}}
+{"id":"dep.sse.parse.utf8_stream.valid.hello_world","op":"dep.sse.parse","input":{"chunks":["Hello, world!"]}}
+{"id":"dep.sse.parse.utf8_stream.valid.empty_chunk","op":"dep.sse.parse","input":{"chunks":[""]}}
+{"id":"dep.sse.parse.utf8_stream.valid.two_chunks","op":"dep.sse.parse","input":{"chunks":["Hello",", world!"]}}
+{"id":"dep.sse.parse.utf8_stream.valid.thumbs_up_in_one_chunk","op":"dep.sse.parse","input":{"chunks":["👍"]}}
+{"id":"dep.sse.parse.utf8_stream.valid.thumbs_up_split_in_two","op":"dep.sse.parse","input":{"chunks":[{"b64":"8J8="},{"b64":"kY0="}]}}
+{"id":"dep.sse.parse.utf8_stream.valid.thumbs_up_split_then_another","op":"dep.sse.parse","input":{"chunks":[{"b64":"8J8="},{"b64":"kY3wn5GN"}]}}
+{"id":"dep.sse.parse.utf8_stream.valid.framed_thumbs_up_split_in_two","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTog8J8="},{"b64":"kY0KCg=="}]}}
+{"id":"dep.sse.parse.utf8_stream.invalid.cut_off_at_the_end","op":"dep.sse.parse","input":{"chunks":[{"b64":"8J8="}]}}
+{"id":"dep.sse.parse.utf8_stream.invalid.complete_then_cut_off","op":"dep.sse.parse","input":{"chunks":[{"b64":"8J8="},{"b64":"kY3wn5E="}]}}
+{"id":"dep.sse.parse.framing.lf","op":"dep.sse.parse","input":{"chunks":["data: a\n\ndata: b\n\n"]}}
+{"id":"dep.sse.parse.framing.crlf","op":"dep.sse.parse","input":{"chunks":["data: a\r\n\r\ndata: b\r\n\r\n"]}}
+{"id":"dep.sse.parse.framing.crlf_split_between_cr_and_lf","op":"dep.sse.parse","input":{"chunks":["data: a\r","\n\r","\ndata: b\r\n\r\n"]}}
+{"id":"dep.sse.parse.framing.crlf_split_before_the_blank_line","op":"dep.sse.parse","input":{"chunks":["data: a\r\n","\r\n","data: b\r\n\r\n"]}}
+{"id":"dep.sse.parse.framing.cr_between_frames_then_more","op":"dep.sse.parse","input":{"chunks":["data: a\r\rdata: b\r\r","data: c\n\n"]}}
+{"id":"dep.sse.parse.framing.cr_only_loses_the_last_event","op":"dep.sse.parse","input":{"chunks":["data: a\r\rdata: b\r\r"]}}
+{"id":"dep.sse.parse.framing.cr_only_single_event","op":"dep.sse.parse","input":{"chunks":["data: a\r\r"]}}
+{"id":"dep.sse.parse.framing.cr_only_single_event_then_a_line","op":"dep.sse.parse","input":{"chunks":["data: a\r\rx"]}}
+{"id":"dep.sse.parse.framing.cr_only_with_a_final_lf","op":"dep.sse.parse","input":{"chunks":["data: a\r\r\n"]}}
+{"id":"dep.sse.parse.framing.cr_line_end_at_the_end_of_input","op":"dep.sse.parse","input":{"chunks":["data: a\r"]}}
+{"id":"dep.sse.parse.framing.cr_line_end_completed_by_the_next_chunk","op":"dep.sse.parse","input":{"chunks":["data: a\r","\r"]}}
+{"id":"dep.sse.parse.framing.cr_line_end_completed_by_a_lf_chunk","op":"dep.sse.parse","input":{"chunks":["data: a\r","\n\n"]}}
+{"id":"dep.sse.parse.framing.mixed_endings","op":"dep.sse.parse","input":{"chunks":["data: a\r\n\ndata: b\n\r\ndata: c\r\n\r\n"]}}
+{"id":"dep.sse.parse.framing.cr_then_lf_is_one_ending","op":"dep.sse.parse","input":{"chunks":["data: a\r\n\n"]}}
+{"id":"dep.sse.parse.framing.cr_cr_lf_is_two_endings","op":"dep.sse.parse","input":{"chunks":["data: a\r\r\n"]}}
+{"id":"dep.sse.parse.framing.lf_then_cr_lf","op":"dep.sse.parse","input":{"chunks":["data: a\n\r\n"]}}
+{"id":"dep.sse.parse.framing.many_blank_lines","op":"dep.sse.parse","input":{"chunks":["\n\n\ndata: a\n\n\n\n\ndata: b\n\n"]}}
+{"id":"dep.sse.parse.framing.only_blank_lines","op":"dep.sse.parse","input":{"chunks":["\n\n\r\n\r\r\n"]}}
+{"id":"dep.sse.parse.framing.one_chunk_per_line","op":"dep.sse.parse","input":{"chunks":["data: a\n","\n","data: b\n","\n"]}}
+{"id":"dep.sse.parse.framing.one_chunk_per_char","op":"dep.sse.parse","input":{"chunks":["d","a","t","a",":"," ","a","\n","\n","d","a","t","a",":"," ","b","\n","\n"]}}
+{"id":"dep.sse.parse.framing.field_name_split_across_chunks","op":"dep.sse.parse","input":{"chunks":["da","ta",": x\n\n"]}}
+{"id":"dep.sse.parse.framing.colon_at_a_chunk_edge","op":"dep.sse.parse","input":{"chunks":["data:"," x\n\n"]}}
+{"id":"dep.sse.parse.framing.colon_then_space_at_a_chunk_edge","op":"dep.sse.parse","input":{"chunks":["data: ","x\n\n"]}}
+{"id":"dep.sse.parse.framing.value_split_across_chunks","op":"dep.sse.parse","input":{"chunks":["data: hel","lo wor","ld\n","\n"]}}
+{"id":"dep.sse.parse.framing.two_events_in_one_chunk_then_a_third","op":"dep.sse.parse","input":{"chunks":["data: a\n\ndata: b\n\ndata: c","\n\n"]}}
+{"id":"dep.sse.parse.framing.no_chunks","op":"dep.sse.parse","input":{"chunks":[]}}
+{"id":"dep.sse.parse.framing.one_empty_chunk","op":"dep.sse.parse","input":{"chunks":[""]}}
+{"id":"dep.sse.parse.framing.empty_chunks_only","op":"dep.sse.parse","input":{"chunks":["","",""]}}
+{"id":"dep.sse.parse.framing.a_lone_lf","op":"dep.sse.parse","input":{"chunks":["\n"]}}
+{"id":"dep.sse.parse.framing.a_lone_cr","op":"dep.sse.parse","input":{"chunks":["\r"]}}
+{"id":"dep.sse.parse.framing.a_lone_crlf","op":"dep.sse.parse","input":{"chunks":["\r\n"]}}
+{"id":"dep.sse.parse.framing.a_lone_colon","op":"dep.sse.parse","input":{"chunks":[":"]}}
+{"id":"dep.sse.parse.framing.a_lone_colon_line","op":"dep.sse.parse","input":{"chunks":[":\n"]}}
+{"id":"dep.sse.parse.comments.keepalive_between_frames","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\n\n","data: {\"x\":1}\n\n",": OPENROUTER PROCESSING\n\n","data: [DONE]\n\n"]}}
+{"id":"dep.sse.parse.comments.keepalive_crlf","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\n","data: {\"x\":1}\r\n\r\n",": OPENROUTER PROCESSING\r\n\r\n","data: [DONE]\r\n\r\n"]}}
+{"id":"dep.sse.parse.comments.keepalive_cr","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\r","data: {\"x\":1}\r\r","data: [DONE]\r\r","x"]}}
+{"id":"dep.sse.parse.comments.keepalive_split","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PRO","CESSING\n","\n","data: a\n\n"]}}
+{"id":"dep.sse.parse.comments.in_the_middle_of_an_event","op":"dep.sse.parse","input":{"chunks":["data: a\n: note\ndata: b\n\n"]}}
+{"id":"dep.sse.parse.comments.alone_do_not_dispatch","op":"dep.sse.parse","input":{"chunks":[": a\n: b\n\n: c\n\n"]}}
+{"id":"dep.sse.parse.comments.empty_comment","op":"dep.sse.parse","input":{"chunks":[":\n\ndata: a\n\n"]}}
+{"id":"dep.sse.parse.comments.comment_without_a_line_end","op":"dep.sse.parse","input":{"chunks":["data: a\n\n",": tail"]}}
+{"id":"dep.sse.parse.comments.a_comment_that_looks_like_a_field","op":"dep.sse.parse","input":{"chunks":[": data: x\n\n"]}}
+{"id":"dep.sse.parse.comments.without_a_leading_space","op":"dep.sse.parse","input":{"chunks":[":nospace\n\ndata: a\n\n"]}}
+{"id":"dep.sse.parse.comments.cjk","op":"dep.sse.parse","input":{"chunks":[": 处理中 🙂\n\ndata: a\n\n"]}}
+{"id":"dep.sse.parse.data.multi_line","op":"dep.sse.parse","input":{"chunks":["data: line1\ndata: line2\ndata: line3\n\n"]}}
+{"id":"dep.sse.parse.data.multi_line_with_an_empty_line_between","op":"dep.sse.parse","input":{"chunks":["data: a\ndata:\ndata: b\n\n"]}}
+{"id":"dep.sse.parse.data.multi_line_with_a_bare_name_between","op":"dep.sse.parse","input":{"chunks":["data: a\ndata\ndata: b\n\n"]}}
+{"id":"dep.sse.parse.data.no_space","op":"dep.sse.parse","input":{"chunks":["data:x\n\n"]}}
+{"id":"dep.sse.parse.data.no_space_empty","op":"dep.sse.parse","input":{"chunks":["data:\n\n"]}}
+{"id":"dep.sse.parse.data.bare_name","op":"dep.sse.parse","input":{"chunks":["data\n\n"]}}
+{"id":"dep.sse.parse.data.one_space_is_dropped_two_are_not","op":"dep.sse.parse","input":{"chunks":["data:  two\n\n"]}}
+{"id":"dep.sse.parse.data.tab_is_kept","op":"dep.sse.parse","input":{"chunks":["data:\tx\n\n"]}}
+{"id":"dep.sse.parse.data.only_the_first_space_goes","op":"dep.sse.parse","input":{"chunks":["data: \n\n"]}}
+{"id":"dep.sse.parse.data.value_with_a_colon","op":"dep.sse.parse","input":{"chunks":["data: a:b:c\n\n"]}}
+{"id":"dep.sse.parse.data.json_payload","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"hi\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.data.upper_case_name_is_unknown","op":"dep.sse.parse","input":{"chunks":["DATA: x\n\n"]}}
+{"id":"dep.sse.parse.data.name_with_a_trailing_space_is_unknown","op":"dep.sse.parse","input":{"chunks":["data : x\n\n"]}}
+{"id":"dep.sse.parse.data.name_with_a_leading_space_is_unknown","op":"dep.sse.parse","input":{"chunks":[" data: x\n\n"]}}
+{"id":"dep.sse.parse.data.nul_in_the_value","op":"dep.sse.parse","input":{"chunks":["data: a\u0000b\n\n"]}}
+{"id":"dep.sse.parse.data.unicode_line_separators_stay_in_the_line","op":"dep.sse.parse","input":{"chunks":["data: a\u2028b\u2029c\u0085d\u000be\ff\n\n"]}}
+{"id":"dep.sse.parse.data.trailing_spaces_are_kept","op":"dep.sse.parse","input":{"chunks":["data: a  \n\n"]}}
+{"id":"dep.sse.parse.data.no_data_no_event","op":"dep.sse.parse","input":{"chunks":["event: x\n\n"]}}
+{"id":"dep.sse.parse.data.after_an_event_without_data","op":"dep.sse.parse","input":{"chunks":["event: x\n\ndata: y\n\n"]}}
+{"id":"dep.sse.parse.data.id_and_retry_without_data_are_lost","op":"dep.sse.parse","input":{"chunks":["retry: 5\nid: 9\n\ndata: y\n\n"]}}
+{"id":"dep.sse.parse.data.long_line","op":"dep.sse.parse","input":{"chunks":["data: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n"]}}
+{"id":"dep.sse.parse.data.long_line_one_byte_chunks","op":"dep.sse.parse","input":{"chunks":["d","a","t","a",":"," ","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","y","\n","\n"]}}
+{"id":"dep.sse.parse.fields.event_name","op":"dep.sse.parse","input":{"chunks":["event: custom\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.event_name_resets_for_the_next_event","op":"dep.sse.parse","input":{"chunks":["event: custom\ndata: x\n\ndata: y\n\n"]}}
+{"id":"dep.sse.parse.fields.empty_event_name_is_message","op":"dep.sse.parse","input":{"chunks":["event:\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.event_bare_name_is_message","op":"dep.sse.parse","input":{"chunks":["event\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.event_last_one_wins","op":"dep.sse.parse","input":{"chunks":["event: a\nevent: b\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.event_after_the_data","op":"dep.sse.parse","input":{"chunks":["data: x\nevent: late\n\n"]}}
+{"id":"dep.sse.parse.fields.id","op":"dep.sse.parse","input":{"chunks":["id: 7\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.id_is_kept_for_the_next_event","op":"dep.sse.parse","input":{"chunks":["id: 7\ndata: x\n\ndata: y\n\n"]}}
+{"id":"dep.sse.parse.fields.id_is_reset_by_an_empty_id","op":"dep.sse.parse","input":{"chunks":["id: 7\ndata: x\n\nid\ndata: y\n\ndata: z\n\n"]}}
+{"id":"dep.sse.parse.fields.id_with_a_nul_is_ignored","op":"dep.sse.parse","input":{"chunks":["id: 7\ndata: x\n\nid: a\u0000b\ndata: y\n\n"]}}
+{"id":"dep.sse.parse.fields.id_with_a_nul_first_is_ignored","op":"dep.sse.parse","input":{"chunks":["id: a\u0000b\ndata: y\n\n"]}}
+{"id":"dep.sse.parse.fields.id_survives_an_event_without_data","op":"dep.sse.parse","input":{"chunks":["id: 5\n\ndata: y\n\n"]}}
+{"id":"dep.sse.parse.fields.id_set_twice","op":"dep.sse.parse","input":{"chunks":["id: 1\nid: 2\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.id_cjk","op":"dep.sse.parse","input":{"chunks":["id: 标识\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.retry","op":"dep.sse.parse","input":{"chunks":["retry: 3000\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.retry_zero","op":"dep.sse.parse","input":{"chunks":["retry: 0\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.retry_leading_zeros","op":"dep.sse.parse","input":{"chunks":["retry: 007\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.retry_plus_sign","op":"dep.sse.parse","input":{"chunks":["retry: +5\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.retry_minus_sign","op":"dep.sse.parse","input":{"chunks":["retry: -5\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.retry_minus_zero","op":"dep.sse.parse","input":{"chunks":["retry: -0\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.retry_lone_plus","op":"dep.sse.parse","input":{"chunks":["retry: +\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.retry_letters","op":"dep.sse.parse","input":{"chunks":["retry: abc\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.retry_trailing_letters","op":"dep.sse.parse","input":{"chunks":["retry: 12x\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.retry_empty","op":"dep.sse.parse","input":{"chunks":["retry:\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.retry_bare_name","op":"dep.sse.parse","input":{"chunks":["retry\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.retry_leading_space_after_the_one","op":"dep.sse.parse","input":{"chunks":["retry:  5\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.retry_trailing_space","op":"dep.sse.parse","input":{"chunks":["retry: 5 \ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.retry_decimal","op":"dep.sse.parse","input":{"chunks":["retry: 1.5\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.retry_exponent","op":"dep.sse.parse","input":{"chunks":["retry: 1e3\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.retry_hex","op":"dep.sse.parse","input":{"chunks":["retry: 0x10\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.retry_i64_max","op":"dep.sse.parse","input":{"chunks":["retry: 9223372036854775807\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.retry_over_u64","op":"dep.sse.parse","input":{"chunks":["retry: 18446744073709551616\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.retry_a_bad_value_keeps_the_earlier_one","op":"dep.sse.parse","input":{"chunks":["retry: 5\nretry: abc\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.retry_last_valid_wins","op":"dep.sse.parse","input":{"chunks":["retry: 5\nretry: 6\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.retry_does_not_carry_over","op":"dep.sse.parse","input":{"chunks":["retry: 5\ndata: x\n\ndata: y\n\n"]}}
+{"id":"dep.sse.parse.fields.retry_whole_seconds","op":"dep.sse.parse","input":{"chunks":["retry: 2000\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.retry_fraction_of_a_second","op":"dep.sse.parse","input":{"chunks":["retry: 1234\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.retry_fullwidth_digits","op":"dep.sse.parse","input":{"chunks":["retry: ５\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.unknown_field_is_ignored","op":"dep.sse.parse","input":{"chunks":["foo: bar\ndata: x\n\n"]}}
+{"id":"dep.sse.parse.fields.unknown_field_alone","op":"dep.sse.parse","input":{"chunks":["foo: bar\n\n"]}}
+{"id":"dep.sse.parse.fields.all_fields_together","op":"dep.sse.parse","input":{"chunks":["event: tick\nid: 42\nretry: 1500\ndata: a\ndata: b\n\n"]}}
+{"id":"dep.sse.parse.fields.all_fields_then_a_bare_event","op":"dep.sse.parse","input":{"chunks":["event: tick\nid: 42\nretry: 1500\ndata: a\n\ndata: b\n\n"]}}
+{"id":"dep.sse.parse.eof.final_blank_line_missing","op":"dep.sse.parse","input":{"chunks":["data: a\n\ndata: b\n"]}}
+{"id":"dep.sse.parse.eof.final_line_end_missing","op":"dep.sse.parse","input":{"chunks":["data: a\n\ndata: b"]}}
+{"id":"dep.sse.parse.eof.final_event_complete","op":"dep.sse.parse","input":{"chunks":["data: a\n\ndata: b\n\n"]}}
+{"id":"dep.sse.parse.eof.only_one_unterminated_line","op":"dep.sse.parse","input":{"chunks":["data: a"]}}
+{"id":"dep.sse.parse.eof.one_line_no_blank_line","op":"dep.sse.parse","input":{"chunks":["data: a\n"]}}
+{"id":"dep.sse.parse.eof.a_field_name_only","op":"dep.sse.parse","input":{"chunks":["data"]}}
+{"id":"dep.sse.parse.eof.a_field_name_and_colon","op":"dep.sse.parse","input":{"chunks":["data:"]}}
+{"id":"dep.sse.parse.eof.a_colon_and_a_space","op":"dep.sse.parse","input":{"chunks":["data: "]}}
+{"id":"dep.sse.parse.eof.crlf_final_blank_line_missing","op":"dep.sse.parse","input":{"chunks":["data: a\r\n"]}}
+{"id":"dep.sse.parse.eof.crlf_complete","op":"dep.sse.parse","input":{"chunks":["data: a\r\n\r\n"]}}
+{"id":"dep.sse.parse.eof.crlf_cut_after_the_cr","op":"dep.sse.parse","input":{"chunks":["data: a\r\n\r"]}}
+{"id":"dep.sse.parse.eof.done_marker","op":"dep.sse.parse","input":{"chunks":["data: {\"x\":1}\n\n","data: [DONE]\n\n"]}}
+{"id":"dep.sse.parse.eof.done_marker_without_the_blank_line","op":"dep.sse.parse","input":{"chunks":["data: {\"x\":1}\n\n","data: [DONE]\n"]}}
+{"id":"dep.sse.parse.bom.first_chunk","op":"dep.sse.parse","input":{"chunks":["\ufeffdata: a\n\n"]}}
+{"id":"dep.sse.parse.bom.first_chunk_crlf","op":"dep.sse.parse","input":{"chunks":["\ufeffdata: a\r\n\r\n"]}}
+{"id":"dep.sse.parse.bom.alone","op":"dep.sse.parse","input":{"chunks":["\ufeff"]}}
+{"id":"dep.sse.parse.bom.split_after_one_byte","op":"dep.sse.parse","input":{"chunks":[{"b64":"7w=="},{"b64":"u79kYXRhOiBhCgo="}]}}
+{"id":"dep.sse.parse.bom.split_after_two_bytes","op":"dep.sse.parse","input":{"chunks":[{"b64":"77s="},{"b64":"v2RhdGE6IGEKCg=="}]}}
+{"id":"dep.sse.parse.bom.after_an_empty_chunk","op":"dep.sse.parse","input":{"chunks":["","\ufeffdata: a\n\n"]}}
+{"id":"dep.sse.parse.bom.after_a_cut_off_prefix_that_completes","op":"dep.sse.parse","input":{"chunks":[{"b64":"77s="},{"b64":"vw=="},"data: a\n\n"]}}
+{"id":"dep.sse.parse.bom.on_the_second_chunk_is_data","op":"dep.sse.parse","input":{"chunks":["data: a\n\n","\ufeffdata: b\n\n"]}}
+{"id":"dep.sse.parse.bom.in_the_middle_of_a_value","op":"dep.sse.parse","input":{"chunks":["data: a\ufeffb\n\n"]}}
+{"id":"dep.sse.parse.bom.second_event_name","op":"dep.sse.parse","input":{"chunks":["data: a\n\n\ufeffdata: b\n\n"]}}
+{"id":"dep.sse.parse.bom.after_a_transport_error","op":"dep.sse.parse","input":{"chunks":["\ufeffdata: a\n\n"],"transport_error_after":0}}
+{"id":"dep.sse.parse.bom.after_a_chunk_and_an_error","op":"dep.sse.parse","input":{"chunks":["","\ufeffdata: a\n\n"],"transport_error_after":1}}
+{"id":"dep.sse.parse.bom.then_events_never_arrive","op":"dep.sse.parse","input":{"chunks":["\ufeffdata: a\n\n","data: b\n\n"]}}
+{"id":"dep.sse.parse.bom.message_keeps_a_cjk_text","op":"dep.sse.parse","input":{"chunks":["\ufeffdata: 你好，世界\n\n"]}}
+{"id":"dep.sse.parse.bom.message_is_cut_at_256_bytes_on_a_boundary","op":"dep.sse.parse","input":{"chunks":["\ufeffdata: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\n"]}}
+{"id":"dep.sse.parse.bom.message_is_cut_inside_a_char","op":"dep.sse.parse","input":{"chunks":["\ufeffdata: 你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你你\n\n"]}}
+{"id":"dep.sse.parse.bom.in_a_later_chunk_of_the_first_string","op":"dep.sse.parse","input":{"chunks":["\ufeffA","data: a\n\n"]}}
+{"id":"dep.sse.parse.utf8.stray_ff_after_an_event","op":"dep.sse.parse","input":{"chunks":["data: a\n\n",{"b64":"/w=="},"data: b\n\n"]}}
+{"id":"dep.sse.parse.utf8.stray_ff_inside_a_line","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogeP95Cgo="}]}}
+{"id":"dep.sse.parse.utf8.stray_ff_inside_a_line_then_more_chunks","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogeP95Cgo="},"data: z\n\n"]}}
+{"id":"dep.sse.parse.utf8.valid_events_then_a_stray_byte_in_the_same_chunk","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogYQoKZGF0YTogYgoK/2RhdGE6IGMKCg=="}]}}
+{"id":"dep.sse.parse.utf8.overlong_c0","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogwIAKCg=="}]}}
+{"id":"dep.sse.parse.utf8.overlong_c1","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogwb8KCg=="}]}}
+{"id":"dep.sse.parse.utf8.overlong_three_bytes","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTog4ICACgo="}]}}
+{"id":"dep.sse.parse.utf8.overlong_four_bytes","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTog8ICAgAoK"}]}}
+{"id":"dep.sse.parse.utf8.surrogate","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTog7aCACgo="}]}}
+{"id":"dep.sse.parse.utf8.above_the_last_code_point","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTog9JCAgAoK"}]}}
+{"id":"dep.sse.parse.utf8.lead_byte_f5","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTog9YCAgAoK"}]}}
+{"id":"dep.sse.parse.utf8.lone_continuation","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YToggAoK"}]}}
+{"id":"dep.sse.parse.utf8.lone_continuation_bf","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogvwoK"}]}}
+{"id":"dep.sse.parse.utf8.two_byte_lead_then_ascii","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogw3gKCg=="}]}}
+{"id":"dep.sse.parse.utf8.three_byte_lead_then_ascii","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTog5HgKCg=="}]}}
+{"id":"dep.sse.parse.utf8.three_byte_cut_by_ascii_after_two","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTog5L14Cgo="}]}}
+{"id":"dep.sse.parse.utf8.four_byte_cut_by_ascii_after_three","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTog8J+YeAoK"}]}}
+{"id":"dep.sse.parse.utf8.four_byte_cut_by_ascii_after_two","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTog8J94Cgo="}]}}
+{"id":"dep.sse.parse.utf8.four_byte_cut_by_ascii_after_one","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTog8HgKCg=="}]}}
+{"id":"dep.sse.parse.utf8.cut_off_two_byte_at_the_end","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogYQoKww=="}]}}
+{"id":"dep.sse.parse.utf8.cut_off_three_byte_after_one","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogYQoK5A=="}]}}
+{"id":"dep.sse.parse.utf8.cut_off_three_byte_after_two","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogYQoK5L0="}]}}
+{"id":"dep.sse.parse.utf8.cut_off_four_byte_after_one","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogYQoK8A=="}]}}
+{"id":"dep.sse.parse.utf8.cut_off_four_byte_after_two","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogYQoK8J8="}]}}
+{"id":"dep.sse.parse.utf8.cut_off_four_byte_after_three","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogYQoK8J+Y"}]}}
+{"id":"dep.sse.parse.utf8.cut_off_prefix_completed_by_the_next_chunk","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTog5L0="},{"b64":"oAoK"}]}}
+{"id":"dep.sse.parse.utf8.cut_off_prefix_continued_by_a_bad_byte","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTog5L0="},"x\n\n"]}}
+{"id":"dep.sse.parse.utf8.cut_off_prefix_continued_by_a_bad_byte_then_more","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTog5L0="},"x\n\n","data: b\n\n"]}}
+{"id":"dep.sse.parse.utf8.cut_off_prefix_then_a_valid_char_then_a_stray_byte","op":"dep.sse.parse","input":{"chunks":[{"b64":"5L0="},{"b64":"oP8="}]}}
+{"id":"dep.sse.parse.utf8.cut_off_in_three_pieces","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTog8A=="},{"b64":"nw=="},{"b64":"mIAKCg=="}]}}
+{"id":"dep.sse.parse.utf8.cut_off_in_three_pieces_one_byte_each_then_bad","op":"dep.sse.parse","input":{"chunks":[{"b64":"8A=="},{"b64":"nw=="},"x"]}}
+{"id":"dep.sse.parse.utf8.empty_chunk_after_a_cut_off_prefix","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTog5L0="},"",{"b64":"oAoK"}]}}
+{"id":"dep.sse.parse.utf8.stray_byte_then_a_transport_error","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogYQoK/w=="}],"transport_error_after":1}}
+{"id":"dep.sse.parse.utf8.stray_byte_between_two_chunks_and_an_error","op":"dep.sse.parse","input":{"chunks":["data: a\n\n",{"b64":"/w=="},"data: b\n\n"],"transport_error_after":2}}
+{"id":"dep.sse.parse.utf8.nul_bytes_are_valid","op":"dep.sse.parse","input":{"chunks":["data: a\u0000b\n\n"]}}
+{"id":"dep.sse.parse.utf8.valid_four_byte_char_in_a_frame","op":"dep.sse.parse","input":{"chunks":["data: 🙂\n\n"]}}
+{"id":"dep.sse.parse.utf8.noncharacters_are_valid","op":"dep.sse.parse","input":{"chunks":["data: \ufffe\uffff\n\n"]}}
+{"id":"dep.sse.parse.utf8.last_code_point","op":"dep.sse.parse","input":{"chunks":["data: \u10ffff\n\n"]}}
+{"id":"dep.sse.parse.utf8.first_three_byte_code_point_e0_a0_80","op":"dep.sse.parse","input":{"chunks":["data: ࠀ\n\n"]}}
+{"id":"dep.sse.parse.utf8.last_before_the_surrogates_ed_9f_bf","op":"dep.sse.parse","input":{"chunks":["data: \ud7ff\n\n"]}}
+{"id":"dep.sse.parse.utf8.first_after_the_surrogates_ee_80_80","op":"dep.sse.parse","input":{"chunks":["data: \ue000\n\n"]}}
+{"id":"dep.sse.parse.utf8.four_byte_f0_90_80_80","op":"dep.sse.parse","input":{"chunks":["data: 𐀀\n\n"]}}
+{"id":"dep.sse.parse.utf8.four_byte_f0_8f_bf_bf_is_overlong","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTog8I+/vwoK"}]}}
+{"id":"dep.sse.parse.utf8.four_byte_f4_8f_bf_bf","op":"dep.sse.parse","input":{"chunks":["data: \u10ffff\n\n"]}}
+{"id":"dep.sse.parse.utf8.garbage_only","op":"dep.sse.parse","input":{"chunks":[{"b64":"//79"}]}}
+{"id":"dep.sse.parse.utf8.latin1_text","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogY2Fm6QoK"}]}}
+{"id":"dep.sse.parse.transport.before_the_first_chunk","op":"dep.sse.parse","input":{"chunks":["data: a\n\n"],"transport_error_after":0}}
+{"id":"dep.sse.parse.transport.after_the_first_of_two","op":"dep.sse.parse","input":{"chunks":["data: a\n\n","data: b\n\n"],"transport_error_after":1}}
+{"id":"dep.sse.parse.transport.after_the_last_chunk","op":"dep.sse.parse","input":{"chunks":["data: a\n\n","data: b\n\n"],"transport_error_after":2}}
+{"id":"dep.sse.parse.transport.no_chunks","op":"dep.sse.parse","input":{"chunks":[],"transport_error_after":0}}
+{"id":"dep.sse.parse.transport.in_the_middle_of_a_line","op":"dep.sse.parse","input":{"chunks":["data: a","\n\n"],"transport_error_after":1}}
+{"id":"dep.sse.parse.transport.in_the_middle_of_an_event","op":"dep.sse.parse","input":{"chunks":["data: a\n","data: b\n\n"],"transport_error_after":1}}
+{"id":"dep.sse.parse.transport.between_cr_and_lf","op":"dep.sse.parse","input":{"chunks":["data: a\r","\n\r\n"],"transport_error_after":1}}
+{"id":"dep.sse.parse.transport.in_the_middle_of_a_code_point","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTog5L0="},{"b64":"oAoK"}],"transport_error_after":1}}
+{"id":"dep.sse.parse.transport.before_a_cut_off_prefix_completes_in_a_frame_of_events","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogYQoKZGF0YTog5L0="},{"b64":"oAoKZGF0YTogYgoK"}],"transport_error_after":1}}
+{"id":"dep.sse.parse.transport.with_a_cut_off_prefix_at_the_end","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogYQoK5L0="}],"transport_error_after":1}}
+{"id":"dep.sse.parse.transport.after_an_empty_chunk","op":"dep.sse.parse","input":{"chunks":["","data: a\n\n"],"transport_error_after":1}}
+{"id":"dep.sse.parse.transport.after_a_keepalive","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\n\n","data: a\n\n"],"transport_error_after":1}}
+{"id":"dep.sse.parse.transport.at_the_very_end_of_an_unfinished_event","op":"dep.sse.parse","input":{"chunks":["data: a\n"],"transport_error_after":1}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_000","op":"dep.sse.parse","input":{"chunks":["","data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_001","op":"dep.sse.parse","input":{"chunks":["d","ata: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_002","op":"dep.sse.parse","input":{"chunks":["da","ta: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_003","op":"dep.sse.parse","input":{"chunks":["dat","a: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_004","op":"dep.sse.parse","input":{"chunks":["data",": {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_005","op":"dep.sse.parse","input":{"chunks":["data:"," {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_006","op":"dep.sse.parse","input":{"chunks":["data: ","{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_007","op":"dep.sse.parse","input":{"chunks":["data: {","\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_008","op":"dep.sse.parse","input":{"chunks":["data: {\"","id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_009","op":"dep.sse.parse","input":{"chunks":["data: {\"i","d\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_010","op":"dep.sse.parse","input":{"chunks":["data: {\"id","\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_011","op":"dep.sse.parse","input":{"chunks":["data: {\"id\"",":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_012","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":","\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_013","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"","gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_014","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"g","en-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_015","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"ge","n-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_016","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen","-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_017","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-","1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_018","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1","\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_019","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\"",",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_020","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",","\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_021","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"","choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_022","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"c","hoices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_023","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"ch","oices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_024","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"cho","ices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_025","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choi","ces\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_026","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choic","es\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_027","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choice","s\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_028","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices","\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_029","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\"",":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_030","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":","[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_031","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[","{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_032","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{","\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_033","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"","delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_034","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"d","elta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_035","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"de","lta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_036","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"del","ta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_037","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delt","a\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_038","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta","\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_039","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\"",":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_040","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":","{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_041","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{","\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_042","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"","content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_043","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"c","ontent\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_044","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"co","ntent\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_045","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"con","tent\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_046","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"cont","ent\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_047","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"conte","nt\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_048","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"conten","t\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_049","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content","\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_050","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\"",":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_051","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":","\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_052","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"","你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_053","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogeyJpZCI6Imdlbi0xIiwiY2hvaWNlcyI6W3siZGVsdGEiOnsiY29udGVudCI6IuQ="},{"b64":"vaDlpb3vvIzkuJbnlYzwn5mCIn0sImZpbmlzaF9yZWFzb24iOm51bGx9XX0KCg=="}]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_054","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogeyJpZCI6Imdlbi0xIiwiY2hvaWNlcyI6W3siZGVsdGEiOnsiY29udGVudCI6IuS9"},{"b64":"oOWlve+8jOS4lueVjPCfmYIifSwiZmluaXNoX3JlYXNvbiI6bnVsbH1dfQoK"}]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_055","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你","好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_056","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogeyJpZCI6Imdlbi0xIiwiY2hvaWNlcyI6W3siZGVsdGEiOnsiY29udGVudCI6IuS9oOU="},{"b64":"pb3vvIzkuJbnlYzwn5mCIn0sImZpbmlzaF9yZWFzb24iOm51bGx9XX0KCg=="}]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_057","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogeyJpZCI6Imdlbi0xIiwiY2hvaWNlcyI6W3siZGVsdGEiOnsiY29udGVudCI6IuS9oOWl"},{"b64":"ve+8jOS4lueVjPCfmYIifSwiZmluaXNoX3JlYXNvbiI6bnVsbH1dfQoK"}]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_058","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好","，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_059","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogeyJpZCI6Imdlbi0xIiwiY2hvaWNlcyI6W3siZGVsdGEiOnsiY29udGVudCI6IuS9oOWlve8="},{"b64":"vIzkuJbnlYzwn5mCIn0sImZpbmlzaF9yZWFzb24iOm51bGx9XX0KCg=="}]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_060","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogeyJpZCI6Imdlbi0xIiwiY2hvaWNlcyI6W3siZGVsdGEiOnsiY29udGVudCI6IuS9oOWlve+8"},{"b64":"jOS4lueVjPCfmYIifSwiZmluaXNoX3JlYXNvbiI6bnVsbH1dfQoK"}]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_061","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，","世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_062","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogeyJpZCI6Imdlbi0xIiwiY2hvaWNlcyI6W3siZGVsdGEiOnsiY29udGVudCI6IuS9oOWlve+8jOQ="},{"b64":"uJbnlYzwn5mCIn0sImZpbmlzaF9yZWFzb24iOm51bGx9XX0KCg=="}]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_063","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogeyJpZCI6Imdlbi0xIiwiY2hvaWNlcyI6W3siZGVsdGEiOnsiY29udGVudCI6IuS9oOWlve+8jOS4"},{"b64":"lueVjPCfmYIifSwiZmluaXNoX3JlYXNvbiI6bnVsbH1dfQoK"}]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_064","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世","界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_065","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogeyJpZCI6Imdlbi0xIiwiY2hvaWNlcyI6W3siZGVsdGEiOnsiY29udGVudCI6IuS9oOWlve+8jOS4luc="},{"b64":"lYzwn5mCIn0sImZpbmlzaF9yZWFzb24iOm51bGx9XX0KCg=="}]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_066","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogeyJpZCI6Imdlbi0xIiwiY2hvaWNlcyI6W3siZGVsdGEiOnsiY29udGVudCI6IuS9oOWlve+8jOS4lueV"},{"b64":"jPCfmYIifSwiZmluaXNoX3JlYXNvbiI6bnVsbH1dfQoK"}]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_067","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界","🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_068","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogeyJpZCI6Imdlbi0xIiwiY2hvaWNlcyI6W3siZGVsdGEiOnsiY29udGVudCI6IuS9oOWlve+8jOS4lueVjPA="},{"b64":"n5mCIn0sImZpbmlzaF9yZWFzb24iOm51bGx9XX0KCg=="}]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_069","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogeyJpZCI6Imdlbi0xIiwiY2hvaWNlcyI6W3siZGVsdGEiOnsiY29udGVudCI6IuS9oOWlve+8jOS4lueVjPCf"},{"b64":"mYIifSwiZmluaXNoX3JlYXNvbiI6bnVsbH1dfQoK"}]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_070","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogeyJpZCI6Imdlbi0xIiwiY2hvaWNlcyI6W3siZGVsdGEiOnsiY29udGVudCI6IuS9oOWlve+8jOS4lueVjPCfmQ=="},{"b64":"giJ9LCJmaW5pc2hfcmVhc29uIjpudWxsfV19Cgo="}]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_071","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂","\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_072","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"","},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_073","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"}",",\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_074","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},","\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_075","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"","finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_076","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"f","inish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_077","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"fi","nish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_078","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"fin","ish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_079","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"fini","sh_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_080","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finis","h_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_081","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish","_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_082","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_","reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_083","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_r","eason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_084","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_re","ason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_085","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_rea","son\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_086","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reas","on\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_087","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reaso","n\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_088","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason","\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_089","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\"",":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_090","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":","null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_091","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":n","ull}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_092","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":nu","ll}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_093","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":nul","l}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_094","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null","}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_095","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}","]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_096","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]","}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_097","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_098","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n","\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_099","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n",""]}}
+{"id":"dep.sse.parse.cjk.lf_frame.one_chunk","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n"]}}
+{"id":"dep.sse.parse.cjk.lf_frame.one_byte_per_chunk","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZA=="},{"b64":"YQ=="},{"b64":"dA=="},{"b64":"YQ=="},{"b64":"Og=="},{"b64":"IA=="},{"b64":"ew=="},{"b64":"Ig=="},{"b64":"aQ=="},{"b64":"ZA=="},{"b64":"Ig=="},{"b64":"Og=="},{"b64":"Ig=="},{"b64":"Zw=="},{"b64":"ZQ=="},{"b64":"bg=="},{"b64":"LQ=="},{"b64":"MQ=="},{"b64":"Ig=="},{"b64":"LA=="},{"b64":"Ig=="},{"b64":"Yw=="},{"b64":"aA=="},{"b64":"bw=="},{"b64":"aQ=="},{"b64":"Yw=="},{"b64":"ZQ=="},{"b64":"cw=="},{"b64":"Ig=="},{"b64":"Og=="},{"b64":"Ww=="},{"b64":"ew=="},{"b64":"Ig=="},{"b64":"ZA=="},{"b64":"ZQ=="},{"b64":"bA=="},{"b64":"dA=="},{"b64":"YQ=="},{"b64":"Ig=="},{"b64":"Og=="},{"b64":"ew=="},{"b64":"Ig=="},{"b64":"Yw=="},{"b64":"bw=="},{"b64":"bg=="},{"b64":"dA=="},{"b64":"ZQ=="},{"b64":"bg=="},{"b64":"dA=="},{"b64":"Ig=="},{"b64":"Og=="},{"b64":"Ig=="},{"b64":"5A=="},{"b64":"vQ=="},{"b64":"oA=="},{"b64":"5Q=="},{"b64":"pQ=="},{"b64":"vQ=="},{"b64":"7w=="},{"b64":"vA=="},{"b64":"jA=="},{"b64":"5A=="},{"b64":"uA=="},{"b64":"lg=="},{"b64":"5w=="},{"b64":"lQ=="},{"b64":"jA=="},{"b64":"8A=="},{"b64":"nw=="},{"b64":"mQ=="},{"b64":"gg=="},{"b64":"Ig=="},{"b64":"fQ=="},{"b64":"LA=="},{"b64":"Ig=="},{"b64":"Zg=="},{"b64":"aQ=="},{"b64":"bg=="},{"b64":"aQ=="},{"b64":"cw=="},{"b64":"aA=="},{"b64":"Xw=="},{"b64":"cg=="},{"b64":"ZQ=="},{"b64":"YQ=="},{"b64":"cw=="},{"b64":"bw=="},{"b64":"bg=="},{"b64":"Ig=="},{"b64":"Og=="},{"b64":"bg=="},{"b64":"dQ=="},{"b64":"bA=="},{"b64":"bA=="},{"b64":"fQ=="},{"b64":"XQ=="},{"b64":"fQ=="},{"b64":"Cg=="},{"b64":"Cg=="}]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_000","op":"dep.sse.parse","input":{"chunks":["",": OPENROUTER PROCESSING\r\n\r\ndata: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_001","op":"dep.sse.parse","input":{"chunks":[":"," OPENROUTER PROCESSING\r\n\r\ndata: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_002","op":"dep.sse.parse","input":{"chunks":[": ","OPENROUTER PROCESSING\r\n\r\ndata: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_003","op":"dep.sse.parse","input":{"chunks":[": O","PENROUTER PROCESSING\r\n\r\ndata: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_004","op":"dep.sse.parse","input":{"chunks":[": OP","ENROUTER PROCESSING\r\n\r\ndata: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_005","op":"dep.sse.parse","input":{"chunks":[": OPE","NROUTER PROCESSING\r\n\r\ndata: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_006","op":"dep.sse.parse","input":{"chunks":[": OPEN","ROUTER PROCESSING\r\n\r\ndata: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_007","op":"dep.sse.parse","input":{"chunks":[": OPENR","OUTER PROCESSING\r\n\r\ndata: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_008","op":"dep.sse.parse","input":{"chunks":[": OPENRO","UTER PROCESSING\r\n\r\ndata: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_009","op":"dep.sse.parse","input":{"chunks":[": OPENROU","TER PROCESSING\r\n\r\ndata: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_010","op":"dep.sse.parse","input":{"chunks":[": OPENROUT","ER PROCESSING\r\n\r\ndata: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_011","op":"dep.sse.parse","input":{"chunks":[": OPENROUTE","R PROCESSING\r\n\r\ndata: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_012","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER"," PROCESSING\r\n\r\ndata: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_013","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER ","PROCESSING\r\n\r\ndata: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_014","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER P","ROCESSING\r\n\r\ndata: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_015","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PR","OCESSING\r\n\r\ndata: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_016","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PRO","CESSING\r\n\r\ndata: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_017","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROC","ESSING\r\n\r\ndata: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_018","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCE","SSING\r\n\r\ndata: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_019","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCES","SING\r\n\r\ndata: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_020","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESS","ING\r\n\r\ndata: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_021","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSI","NG\r\n\r\ndata: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_022","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSIN","G\r\n\r\ndata: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_023","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING","\r\n\r\ndata: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_024","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r","\n\r\ndata: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_025","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n","\r\ndata: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_026","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r","\ndata: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_027","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\n","data: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_028","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\nd","ata: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_029","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\nda","ta: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_030","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\ndat","a: {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_031","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\ndata",": {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_032","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\ndata:"," {\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_033","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\ndata: ","{\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_034","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\ndata: {","\"content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_035","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\ndata: {\"","content\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_036","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\ndata: {\"c","ontent\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_037","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\ndata: {\"co","ntent\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_038","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\ndata: {\"con","tent\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_039","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\ndata: {\"cont","ent\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_040","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\ndata: {\"conte","nt\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_041","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\ndata: {\"conten","t\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_042","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\ndata: {\"content","\":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_043","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\ndata: {\"content\"",":\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_044","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\ndata: {\"content\":","\"你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_045","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\ndata: {\"content\":\"","你好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_046","op":"dep.sse.parse","input":{"chunks":[{"b64":"OiBPUEVOUk9VVEVSIFBST0NFU1NJTkcNCg0KZGF0YTogeyJjb250ZW50Ijoi5A=="},{"b64":"vaDlpb3wn5mCIn0NCg0K"}]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_047","op":"dep.sse.parse","input":{"chunks":[{"b64":"OiBPUEVOUk9VVEVSIFBST0NFU1NJTkcNCg0KZGF0YTogeyJjb250ZW50Ijoi5L0="},{"b64":"oOWlvfCfmYIifQ0KDQo="}]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_048","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\ndata: {\"content\":\"你","好🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_049","op":"dep.sse.parse","input":{"chunks":[{"b64":"OiBPUEVOUk9VVEVSIFBST0NFU1NJTkcNCg0KZGF0YTogeyJjb250ZW50Ijoi5L2g5Q=="},{"b64":"pb3wn5mCIn0NCg0K"}]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_050","op":"dep.sse.parse","input":{"chunks":[{"b64":"OiBPUEVOUk9VVEVSIFBST0NFU1NJTkcNCg0KZGF0YTogeyJjb250ZW50Ijoi5L2g5aU="},{"b64":"vfCfmYIifQ0KDQo="}]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_051","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\ndata: {\"content\":\"你好","🙂\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_052","op":"dep.sse.parse","input":{"chunks":[{"b64":"OiBPUEVOUk9VVEVSIFBST0NFU1NJTkcNCg0KZGF0YTogeyJjb250ZW50Ijoi5L2g5aW98A=="},{"b64":"n5mCIn0NCg0K"}]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_053","op":"dep.sse.parse","input":{"chunks":[{"b64":"OiBPUEVOUk9VVEVSIFBST0NFU1NJTkcNCg0KZGF0YTogeyJjb250ZW50Ijoi5L2g5aW98J8="},{"b64":"mYIifQ0KDQo="}]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_054","op":"dep.sse.parse","input":{"chunks":[{"b64":"OiBPUEVOUk9VVEVSIFBST0NFU1NJTkcNCg0KZGF0YTogeyJjb250ZW50Ijoi5L2g5aW98J+Z"},{"b64":"giJ9DQoNCg=="}]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_055","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\ndata: {\"content\":\"你好🙂","\"}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_056","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\ndata: {\"content\":\"你好🙂\"","}\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_057","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\ndata: {\"content\":\"你好🙂\"}","\r\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_058","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\ndata: {\"content\":\"你好🙂\"}\r","\n\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_059","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\ndata: {\"content\":\"你好🙂\"}\r\n","\r\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_060","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\ndata: {\"content\":\"你好🙂\"}\r\n\r","\n"]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_061","op":"dep.sse.parse","input":{"chunks":[": OPENROUTER PROCESSING\r\n\r\ndata: {\"content\":\"你好🙂\"}\r\n\r\n",""]}}
+{"id":"dep.sse.parse.cjk.crlf_frame.one_byte_per_chunk","op":"dep.sse.parse","input":{"chunks":[{"b64":"Og=="},{"b64":"IA=="},{"b64":"Tw=="},{"b64":"UA=="},{"b64":"RQ=="},{"b64":"Tg=="},{"b64":"Ug=="},{"b64":"Tw=="},{"b64":"VQ=="},{"b64":"VA=="},{"b64":"RQ=="},{"b64":"Ug=="},{"b64":"IA=="},{"b64":"UA=="},{"b64":"Ug=="},{"b64":"Tw=="},{"b64":"Qw=="},{"b64":"RQ=="},{"b64":"Uw=="},{"b64":"Uw=="},{"b64":"SQ=="},{"b64":"Tg=="},{"b64":"Rw=="},{"b64":"DQ=="},{"b64":"Cg=="},{"b64":"DQ=="},{"b64":"Cg=="},{"b64":"ZA=="},{"b64":"YQ=="},{"b64":"dA=="},{"b64":"YQ=="},{"b64":"Og=="},{"b64":"IA=="},{"b64":"ew=="},{"b64":"Ig=="},{"b64":"Yw=="},{"b64":"bw=="},{"b64":"bg=="},{"b64":"dA=="},{"b64":"ZQ=="},{"b64":"bg=="},{"b64":"dA=="},{"b64":"Ig=="},{"b64":"Og=="},{"b64":"Ig=="},{"b64":"5A=="},{"b64":"vQ=="},{"b64":"oA=="},{"b64":"5Q=="},{"b64":"pQ=="},{"b64":"vQ=="},{"b64":"8A=="},{"b64":"nw=="},{"b64":"mQ=="},{"b64":"gg=="},{"b64":"Ig=="},{"b64":"fQ=="},{"b64":"DQ=="},{"b64":"Cg=="},{"b64":"DQ=="},{"b64":"Cg=="}]}}
+{"id":"dep.sse.parse.cjk.cr_frame.one_chunk","op":"dep.sse.parse","input":{"chunks":["data: {\"content\":\"你好🙂\"}\r\rdata: [DONE]\r\r"]}}
+{"id":"dep.sse.parse.cjk.cr_frame.one_byte_per_chunk","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZA=="},{"b64":"YQ=="},{"b64":"dA=="},{"b64":"YQ=="},{"b64":"Og=="},{"b64":"IA=="},{"b64":"ew=="},{"b64":"Ig=="},{"b64":"Yw=="},{"b64":"bw=="},{"b64":"bg=="},{"b64":"dA=="},{"b64":"ZQ=="},{"b64":"bg=="},{"b64":"dA=="},{"b64":"Ig=="},{"b64":"Og=="},{"b64":"Ig=="},{"b64":"5A=="},{"b64":"vQ=="},{"b64":"oA=="},{"b64":"5Q=="},{"b64":"pQ=="},{"b64":"vQ=="},{"b64":"8A=="},{"b64":"nw=="},{"b64":"mQ=="},{"b64":"gg=="},{"b64":"Ig=="},{"b64":"fQ=="},{"b64":"DQ=="},{"b64":"DQ=="},{"b64":"ZA=="},{"b64":"YQ=="},{"b64":"dA=="},{"b64":"YQ=="},{"b64":"Og=="},{"b64":"IA=="},{"b64":"Ww=="},{"b64":"RA=="},{"b64":"Tw=="},{"b64":"Tg=="},{"b64":"RQ=="},{"b64":"XQ=="},{"b64":"DQ=="},{"b64":"DQ=="}]}}
+{"id":"dep.sse.parse.cjk.two_frames.one_chunk","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"再见👋\"}}]}\n\ndata: [DONE]\n\n"]}}
+{"id":"dep.sse.parse.cjk.two_frames.three_chunks_001","op":"dep.sse.parse","input":{"chunks":["d","ata: ","{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"再见👋\"}}]}\n\ndata: [DONE]\n\n"]}}
+{"id":"dep.sse.parse.cjk.two_frames.three_chunks_007","op":"dep.sse.parse","input":{"chunks":["data: {","\"id\":","\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"再见👋\"}}]}\n\ndata: [DONE]\n\n"]}}
+{"id":"dep.sse.parse.cjk.two_frames.three_chunks_040","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":","{\"con","tent\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"再见👋\"}}]}\n\ndata: [DONE]\n\n"]}}
+{"id":"dep.sse.parse.cjk.two_frames.three_chunks_041","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{","\"cont","ent\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"再见👋\"}}]}\n\ndata: [DONE]\n\n"]}}
+{"id":"dep.sse.parse.cjk.two_frames.three_chunks_050","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\"",":\"你","好，世界🙂\"},\"finish_reason\":null}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"再见👋\"}}]}\n\ndata: [DONE]\n\n"]}}
+{"id":"dep.sse.parse.cjk.two_frames.three_chunks_060","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogeyJpZCI6Imdlbi0xIiwiY2hvaWNlcyI6W3siZGVsdGEiOnsiY29udGVudCI6IuS9oOWlve+8"},{"b64":"jOS4luc="},{"b64":"lYzwn5mCIn0sImZpbmlzaF9yZWFzb24iOm51bGx9XX0KCmRhdGE6IHsiY2hvaWNlcyI6W3siZGVsdGEiOnsiY29udGVudCI6IuWGjeingfCfkYsifX1dfQoKZGF0YTogW0RPTkVdCgo="}]}}
+{"id":"dep.sse.parse.cjk.two_frames.three_chunks_090","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":","null}","]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"再见👋\"}}]}\n\ndata: [DONE]\n\n"]}}
+{"id":"dep.sse.parse.cjk.two_frames.three_chunks_098","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n","\ndata",": {\"choices\":[{\"delta\":{\"content\":\"再见👋\"}}]}\n\ndata: [DONE]\n\n"]}}
+{"id":"dep.sse.parse.cjk.two_frames.three_chunks_099","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\n","data:"," {\"choices\":[{\"delta\":{\"content\":\"再见👋\"}}]}\n\ndata: [DONE]\n\n"]}}
+{"id":"dep.sse.parse.cjk.two_frames.three_chunks_109","op":"dep.sse.parse","input":{"chunks":["data: {\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}\n\ndata: {\"ch","oices","\":[{\"delta\":{\"content\":\"再见👋\"}}]}\n\ndata: [DONE]\n\n"]}}
+{"id":"dep.sse.parse.cjk.two_frames.transport_error_between_the_halves_of_a_char","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogeyJpZCI6Imdlbi0xIiwiY2hvaWNlcyI6W3siZGVsdGEiOnsiY29udGVudCI6IuS9oOWlve+8"},{"b64":"jOS4lueVjPCfmYIifSwiZmluaXNoX3JlYXNvbiI6bnVsbH1dfQoK"}],"transport_error_after":1}}
+{"id":"dep.sse.parse.cjk.mid_character_error","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTog5L0="},{"b64":"oOWl"},{"b64":"vQoK"}],"transport_error_after":2}}
+{"id":"dep.sse.parse.random_text.000","op":"dep.sse.parse","input":{"chunks":["++ 🙂\r\u0000data🙂event: e\nretry: 7\n\r\n\rid: 3\n\rdata  xevent: e\n: : ka\n\ndata: a\n","data: b\n\n data"],"transport_error_after":0}}
+{"id":"dep.sse.parse.random_text.001","op":"dep.sse.parse","input":{"chunks":["event: e\nid: 3\nd","ata\u0000\u0000data: a\ndata: b\n\nid: ","3\nretry: 7\n \rdata: 你\n\n 5\r\n🙂data: 你\n\nid5+🙂\n\nid: 3\n:data: x\n\n data",": x\n\nevent iddata: 你\n\ndata\n\n5\r+:   x"]}}
+{"id":"dep.sse.parse.random_text.002","op":"dep.sse.parse","input":{"chunks":["","","\u0000",""]}}
+{"id":"dep.sse.parse.random_text.003","op":"dep.sse.parse","input":{"chunks":["+","id: 3\ndata",": retr","y: 7\n\r"],"transport_error_after":3}}
+{"id":"dep.sse.parse.random_text.004","op":"dep.sse.parse","input":{"chunks":["x+\n\nevent: e\ndata: 你\n\nevent: e\nid: 3\nid\rxretryretry: 7\nid\r\n\r\nretry","\rdata你id: 3\neventretry: ka\n\nevent: e\neventdata:y\r\n\r\n你: id: 3\nretry: 7\n\r\n\r:data: x\n\ndata\r\n\n\rretryretry"]}}
+{"id":"dep.sse.parse.random_text.005","op":"dep.sse.parse","input":{"chunks":["","你\u0000",": k","a\n\n"],"transport_error_after":1}}
+{"id":"dep.sse.parse.random_text.006","op":"dep.sse.parse","input":{"chunks":["event: e\n\r\n\n\n你retryd","ata:"," 你\n\n\nretry🙂id: 3\nretr","y retry\u0000🙂: 你\r: : 你🙂\n\n\r你:5event: e\n"]}}
+{"id":"dep.sse.parse.random_text.007","op":"dep.sse.parse","input":{"chunks":["","","+",""," "]}}
+{"id":"dep.sse.parse.random_text.008","op":"dep.sse.parse","input":{"chunks":["\r\n\r\nid:"," 3\n+\ndata: x\n\n\u0000\n\n: +\r\n\r\niddata:y\r\n\r\nid: 3\nevent: e\nr","etry: ka\n\n"],"transport_error_after":3}}
+{"id":"dep.sse.parse.random_text.009","op":"dep.sse.parse","input":{"chunks":["\n\nx\r\n\r\n:"]}}
+{"id":"dep.sse.parse.random_text.010","op":"dep.sse.parse","input":{"chunks":[" 你id\r\n\u0000\nretry: 7\ndataid:"," 3","\ndata\rx你data: a\ndata: b\n\ndata: a\nd","ata: b\n\n\nevent\r\nid: 3\nda","ta你id: 3\nevent: event: e\n"]}}
+{"id":"dep.sse.parse.random_text.011","op":"dep.sse.parse","input":{"chunks":["event: e\nid: 3\n: ka\n\n: ka\n\n\r\n\n\ndatadata: a\ndata: b\n\ndata: a\ndata: b\n\ndata: 你\n\ndata: 你\n\n\n\n\n+data: x\n\n+5: retry: 7\n\u0000: ka\n\nretry: 7\n:retry\ndataid5: ka\n\n id",": 3\nid: 3\nretry: event"]}}
+{"id":"dep.sse.parse.random_text.012","op":"dep.sse.parse","input":{"chunks":[": ka\n","\ndata:y\r\n\r\n\r5\ndata: x\n\n🙂id"]}}
+{"id":"dep.sse.parse.random_text.013","op":"dep.sse.parse","input":{"chunks":["data: x\n\n: :"," "],"transport_error_after":0}}
+{"id":"dep.sse.parse.random_text.014","op":"dep.sse.parse","input":{"chunks":["retryevent: e\n你🙂\r\nretrydata: a\ndata: b\n\n你data: a\ndata: b\n\n\n5: ka\n\n\u00005🙂data5\nid\n你🙂data: 你\n\n"]}}
+{"id":"dep.sse.parse.random_text.015","op":"dep.sse.parse","input":{"chunks":["data:y\r\n\r\n: ka\n\nevent: e\n\r\n\r\nxevent\n\n你5dataid: 3\n: 🙂\rx:你event你event你id: 3\n: ka\n\n\u0000id: 3\nevent: "],"transport_error_after":0}}
+{"id":"dep.sse.parse.random_text.016","op":"dep.sse.parse","input":{"chunks":[" data: a\ndata: b\n\nevent: e\ndata: x\n\n🙂dataeventretry\n\n\r\n\r\ndata: xdata: a\ndata:"," b\n\ndata: a\ndata: b\n\niddata: x\n\n\r\n\r\n \u0000: data: a\ndata: b\n\n🙂 data: x\n\ndata: a\ndata: b\n\ndata: 你\n\n🙂\r\n","\r\nidretry: 7\ndata:y\r\n\r\n: data: a\ndata: b\n\nevent \r\n"," "],"transport_error_after":2}}
+{"id":"dep.sse.parse.random_text.017","op":"dep.sse.parse","input":{"chunks":[" id: 3\ndata: x\n\ndata: 你\n\n+dataretryretryx你\r\n\u0000 data: 你\n\n\n\r\ndata+retry:"," 7\ndata: ka\n\n\niddata: 你\n\n🙂"]}}
+{"id":"dep.sse.parse.random_text.018","op":"dep.sse.parse","input":{"chunks":["🙂d","ata: ","x\n\ndata:y\r\n\r\nretry: ka\n\n\r","\ndata: 你\n\ndata:y\r\n\r\ndatax:5🙂","data: x\n\n 5data:y\r\n\r\n\n:id: 3\n\ndata: 你\n\n"],"transport_error_after":0}}
+{"id":"dep.sse.parse.random_text.019","op":"dep.sse.parse","input":{"chunks":["retry: ka\n\n\r\n\nretryretry++5datadataidretry: 7\n\r\nevent: e\n🙂retryx🙂data: a\ndata: b\n\n+你\rdata: a\ndata: b\n\n\n :\revent: e\n::你: ka\n\n5id: "]}}
+{"id":"dep.sse.parse.random_text.020","op":"dep.sse.parse","input":{"chunks":["data:y\r\n\r\ndata: 你\n\nid: ","3\n🙂idretry: 7\n\r\n 🙂x",""],"transport_error_after":1}}
+{"id":"dep.sse.parse.random_text.021","op":"dep.sse.parse","input":{"chunks":["data\r\n\r\ndata5data\u0000\r\n\r\n🙂\n\n🙂data: x\n\nid\n\n: retry:"," 7\n\r\r\n\r","\n\rdata:event:\r\n\r5+event+: \r"]}}
+{"id":"dep.sse.parse.random_text.022","op":"dep.sse.parse","input":{"chunks":[{"b64":"OiBrYQoKeA0g8J+ZgmlkOiAzCmRhdGHwnw=="},{"b64":"mYJkYXQ="},"a\nid: 3\nid: 3\n🙂id: 3\n: data\ndata: a\ndata: b\n\n","data: a\ndata: b\n\nevent: e\n: datadata: x\n\nre","try"]}}
+{"id":"dep.sse.parse.random_text.023","op":"dep.sse.parse","input":{"chunks":["data\u0000eventx: ka\n\n xret","ry: 7\nxdata:y\r\n\r\n\r\revent\n\n : r","etry: 7\n\r\n"],"transport_error_after":0}}
+{"id":"dep.sse.parse.random_text.024","op":"dep.sse.parse","input":{"chunks":["event id: 3","\n\r\r\n你\n\n: : ka\n\n \n\nevent5你data\n5idevent: e\nxx5🙂\n\n \rdata: a","\ndata: ","b\n\ndata: 你\n\nretry\ndata: a\nda","ta: b\n\n: ka\n\n"],"transport_error_after":3}}
+{"id":"dep.sse.parse.random_text.025","op":"dep.sse.parse","input":{"chunks":[":: ka\n\n\r\n\r\ndata: a\ndata: b\n\n: \ndata: a\ndata: b\n\n:data: 你\n\n\nretry: 7\n: ka\n\ndata:y\r\n\r\ndata: a\ndata: b\n\n\u0000\n\n\r\n: 🙂data: a\ndata: b\n\n eventretry\rdata: 你\n\ndata: 你\n\nretry: 7\ndata: 你\n\nid: 3\n5\r\n\r\ndata: 你\n\n \rid: 3\n"]}}
+{"id":"dep.sse.parse.random_text.026","op":"dep.sse.parse","input":{"chunks":["id"],"transport_error_after":0}}
+{"id":"dep.sse.parse.random_text.027","op":"dep.sse.parse","input":{"chunks":["你","🙂5",""],"transport_error_after":2}}
+{"id":"dep.sse.parse.random_text.028","op":"dep.sse.parse","input":{"chunks":[{"b64":"aWQ6IDMKZGF0YTogYQpkYXRhOiBiCgrkvaBkYXRhOnkNCg0KOiBrYQoKZGF0YTogeAoK8J+Z"},{"b64":"gg0KDQoNDQoNCiDwn5mCcmV0cnk6IDcKOiA1cmV0cnk6IDcKcmV0cnnwn5mC5L2gKzU6IOS9oA=="}]}}
+{"id":"dep.sse.parse.random_text.029","op":"dep.sse.parse","input":{"chunks":["data: x\n\ndata:y\r\n\r\nd","ata:"," 你\n\nid: 3\n:\n🙂\r\n\r\n","iddata:y\r\n\r\ndata: a\ndata: ","b\n\n你\r\n\r\n🙂retrydata\n\ndata: a\ndata: b\n\n\r\u0000event: e\nx5data: 你\n\n\u0000iddata: a\ndata: b\n\ndata:y\r\n\r\n"]}}
+{"id":"dep.sse.parse.random_text.030","op":"dep.sse.parse","input":{"chunks":["data: a\ndata: b\n\n\n\n\r\ndata: a\ndata: b\n\nev",{"b64":"ZW50ZGF0YTp5DQoNCgrwn5mCcmV0cnkNCvA="},{"b64":"n5mCDWV2ZW50OiBlCg0KDQp4aWTwn5mCAA0KCjUNCg=="}]}}
+{"id":"dep.sse.parse.random_text.031","op":"dep.sse.parse","input":{"chunks":["\rdata: 你\n\nx: ka\n\ndata\r"]}}
+{"id":"dep.sse.parse.random_text.032","op":"dep.sse.parse","input":{"chunks":[" \n\n5:event: e\n5event: e\ndata: a\ndata: b\n\nid: 3\ndata:y\r\n\r\niddata:y\r\n\r\n你xi","d: 3\ndata: a\ndata: b\n\n+: : event: e\nretry5event: e\n\n\n你 data: a\ndata: b","\n\n\nevent"]}}
+{"id":"dep.sse.parse.random_text.033","op":"dep.sse.parse","input":{"chunks":[":5\r\n\r\ndata:y\r\n\r\n id: 3\n id: 3\ndata: ","你","\n\n: 🙂","🙂你dat","a: 你\n\ndata\r\nretry: 7\n"]}}
+{"id":"dep.sse.parse.random_text.034","op":"dep.sse.parse","input":{"chunks":["\r\n\r\nxxdata: 你\n\ndata: x\n\n eventdata:y\r\n\r\ndata:y\r\n\r\n\u0000:+\r\n\r\n5🙂\ndataidx+"],"transport_error_after":1}}
+{"id":"dep.sse.parse.random_text.035","op":"dep.sse.parse","input":{"chunks":["id: 3\n5你\rdata: x\n\n id: ","3\n你data:y\r\n\r\nx你\r\nretry: 7\nx\r\n\nid\n5 :retry\n\ndatadata:y\r\n\r\n🙂 : ka\n\ndata:y\r\n\r\n+55"]}}
+{"id":"dep.sse.parse.random_text.036","op":"dep.sse.parse","input":{"chunks":["你 retry: 7\nid +data:y\r\n\r\n\nid: 3\n\u0000data: x\n\n"]}}
+{"id":"dep.sse.parse.random_text.037","op":"dep.sse.parse","input":{"chunks":["\r\u0000event\r\n\r\n你data:y\r\n\r\n: ka\n\neventdata: x\n\nretry\n\nxid\n\n你data:y\r\n\r\ndata: a\ndata: b\n\n\u0000data:y\r\n\r\n\u0000retrydata: a\ndata: b\n\nevent: e\n\u0000retrydatadata:y\r\n\r\ndata:y\r\n\r\ndata: 你\n\nretry: 7\nid5dat","a: a\ndata: b\n\n","5"],"transport_error_after":2}}
+{"id":"dep.sse.parse.random_text.038","op":"dep.sse.parse","input":{"chunks":["\rdata:y\r\n\r\n🙂\n: +"],"transport_error_after":0}}
+{"id":"dep.sse.parse.random_text.039","op":"dep.sse.parse","input":{"chunks":["","data",":","\r\n\r\n","retry:你你: 5retry\r\n\r\n"],"transport_error_after":4}}
+{"id":"dep.sse.parse.random_text.040","op":"dep.sse.parse","input":{"chunks":["","data\u0000",{"b64":"5L0="},{"b64":"oGRhdGE="}],"transport_error_after":0}}
+{"id":"dep.sse.parse.random_text.041","op":"dep.sse.parse","input":{"chunks":["\r\n\r\nevent: e\n\neventdata: x\n\n你data: 你\n\n\r\n"]}}
+{"id":"dep.sse.parse.random_text.042","op":"dep.sse.parse","input":{"chunks":["data:y\r\n\r\ndatadata: a\ndata: b\n\n : ka\n\n\r\niddata: x\n\n5datadatadata: a\ndata: b\n\n: ka\n\n\n\neventdata: a\ndata: b\n\n\n\n: event: e\ndata: a\ndata: b\n\nid: 3\ndata: x\n\n\r🙂\u0000\r\n\n\nevent: e\n\u0000data:y\r\n\r\n你 \u0000 \n\nretry: 7\n"],"transport_error_after":1}}
+{"id":"dep.sse.parse.random_text.043","op":"dep.sse.parse","input":{"chunks":["event: ","e\n\r\nevent: e\n\r\nid: 3\n\r\n\r\nevent: e\n: 你\n\nretryretr","y+\u0000retry: 7\n🙂:5\n\n\r你:id\r\n: ka\n\neven","t: e\n5:: ka\n\n"]}}
+{"id":"dep.sse.parse.random_text.044","op":"dep.sse.parse","input":{"chunks":["data: x\n\n:+5\u0000\u0000eventdata:y\r\n\r\n\revent: e\ndata: 你\n\ndata \r\nevent: e\nx\r+event: e\nret","r","ydata: 你\n\n\n\n: ka\n\nretry: 7\n"]}}
+{"id":"dep.sse.parse.random_text.045","op":"dep.sse.parse","input":{"chunks":["\r\n\r\n","\u00005"]}}
+{"id":"dep.sse.parse.random_text.046","op":"dep.sse.parse","input":{"chunks":["data:y\r\n\r\ndata:y\r\n\r\nid\n\ndata: a\ndata: b\n\n\revent++: xdata: data: 你\n\n"],"transport_error_after":1}}
+{"id":"dep.sse.parse.random_text.047","op":"dep.sse.parse","input":{"chunks":["eventx+data: x\n\n \n\nretry: 7\nxretry","5\rdataretry: 7\n\r\r\n\r\n","\rdataid: 3\ndata: a\n","data:"," b\n\n"]}}
+{"id":"dep.sse.parse.random_text.048","op":"dep.sse.parse","input":{"chunks":["data: a\ndata: b\n\n\n5d","ata: x\n\nxdata:y\r\n\r\n: ka\n\n\u0000: data: a\ndata: b\n\n\r\u0000\n\n"]}}
+{"id":"dep.sse.parse.random_text.049","op":"dep.sse.parse","input":{"chunks":[":: ka\n\n: ka\n\ndata: a\ndata: b\n\n\ndata: x\n\ndata:","y\r\n\r\nretry\r\n\r\n🙂data: 你\n\nretry: 7\nx+data: 你\n\nx\r\n\r\ndata: x\n\n5🙂","5id: 3\nid: 3\n"]}}
+{"id":"dep.sse.parse.random_text.050","op":"dep.sse.parse","input":{"chunks":["+data:y\r\n\r\nev","ent: e\nid d","ata:y\r\n\r\n\n: data: a\ndata: b\n\n\r\n\r\nretry\r\n: ka\n\n\nid\u0000eve","ntretry: ka\n\n\rdata \r\n\r","\n🙂id: 3\ndata: a\ndata: b\n\n: data+"]}}
+{"id":"dep.sse.parse.random_text.051","op":"dep.sse.parse","input":{"chunks":["datad","ata: x\n\n: ka\n\n",": 5\nretry: 7\nd","ata: 你\n\n iddata: 你\n\nxretrydata: 你\n\ndata: a\ndata: b\n\ndat","a: 你\n\n🙂\r\n\r\n"]}}
+{"id":"dep.sse.parse.random_text.052","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogeAoK8J+ZggBpZDogMwrkvaDw"},{"b64":"n5mCNWRhdGE6IOS9oAoKZXZlbnQ6IGUKeGV2ZW50OiBlCvCfmYLkvaA6IGRhdGE6eQ0KDQpkYXRhOiB4CgpyZXRyeTogNwppZDogMwoNKw=="}]}}
+{"id":"dep.sse.parse.random_text.053","op":"dep.sse.parse","input":{"chunks":["\r\n\u0000: ka\n\n+retry: 7\nid你\r  : ka\n\n: k","a\n\nretry: 7\n","data: a\nda","ta: b\n\n\u0000\n\n\n\nid+\r","\n5: ka\n\n+event"]}}
+{"id":"dep.sse.parse.random_text.054","op":"dep.sse.parse","input":{"chunks":[":\r\n\r\n\u0000retryeventdata: 你\n\n5\nd","at","a: a\ndata: b\n\n\u0000\rdata:y\r\n\r\ndata: x\n\nid\n\ndata:event: e\n:: +🙂\r\n\r\ndataretryideven","tide","vent5id: 3\n: ka\n\n:"]}}
+{"id":"dep.sse.parse.random_text.055","op":"dep.sse.parse","input":{"chunks":[" iddataeventd","ata",": x\n\n你","\r\n   "]}}
+{"id":"dep.sse.parse.random_text.056","op":"dep.sse.parse","input":{"chunks":["","data你:data: a\ndata: b\n\ndata:y\r\n\r\n+retry: 7\n+dat","a你id: 3\n\u0000\n\nid: ","3\niddatadata: 你\n\nevent:even","t"]}}
+{"id":"dep.sse.parse.random_text.057","op":"dep.sse.parse","input":{"chunks":["id\u0000data5\r\n\rdatadata: 你\n\nid: 3",{"b64":"Civwnw=="},{"b64":"mYIKCjpkYXRhOiB4Cgo6IGlk"}]}}
+{"id":"dep.sse.parse.random_text.058","op":"dep.sse.parse","input":{"chunks":["retryretry: 7\neventid🙂id: 3\n\r\ndata:y\r\n\r\nid",":"," 3\ndata: a\ndata: b\n\nevent: e\n\r\n\r\nevent5retry: 7\n\r\n\neventid🙂: \n\n"],"transport_error_after":3}}
+{"id":"dep.sse.parse.random_text.059","op":"dep.sse.parse","input":{"chunks":["+data: a\ndata: b\n\n\u0000\n\nretry: 7\nevent: e\n: ka\n\nidid你data: 你\n\nid: 3\n\r\n🙂 data\r\r\n\r\ndata: 你\n\n: iddata: a\ndata: b\n\n\n\ndata: x\n\ndata: a\ndata: b\n\n: k","a\n\nid🙂\n\r\n\r\nx\n\rdata5\n\r\nevent: "]}}
+{"id":"dep.sse.parse.random_text.060","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTog5A=="},{"b64":"vaAKCg0KDQo1"}],"transport_error_after":2}}
+{"id":"dep.sse.parse.random_text.061","op":"dep.sse.parse","input":{"chunks":["data: 你\n\n\r\neventd","ata:y\r\n\r\nevent: e\n\r\n\u0000\r\n\r\n5🙂+\r\n\r\ndata: x\n\n5id: 3\n:\n\nevent: e\n5data: x\n\n++\r: \u0000+data: x\n\nevent🙂5\n\n\r\n"]}}
+{"id":"dep.sse.parse.random_text.062","op":"dep.sse.parse","input":{"chunks":[": data",": 你\n\n\r\n+event: e\n:: ka\n\n🙂retry: 7\nevent5: ","ret","ry"]}}
+{"id":"dep.sse.parse.random_text.063","op":"dep.sse.parse","input":{"chunks":[" ","","5:","",""]}}
+{"id":"dep.sse.parse.random_text.064","op":"dep.sse.parse","input":{"chunks":["\n\n\r\u0000: ka\n\n","+id: ka\n\n\n+dataeventxdata: a\ndata: b\n\n\u0000xretry: 7","\n\u0000\ri","dda","ta: 你\n\n\r\n\r\nxretry\r\n: ka\n\n\rdata: x\n\ndata: x\n\n你:\r\n\r\ndata: x\n\nidretry: 7\ndata: x\n\n\r\n\r\n\n\n "]}}
+{"id":"dep.sse.parse.random_text.065","op":"dep.sse.parse","input":{"chunks":["data: x\n\nevent: e\nid: 3\n:data: 你\n\n5event: e\n你\r: :data: x\n\nevent: e\ndata: x\n\nretrydata: 你\n\ndata: a\ndata: b\n\ndata:y\r\n\r\nid: 3\ndata:y\r\n\r\n\u0000\r\n\r\n你\n\n\r\ndata:y\r\n\r\ndataretr","y\r\n\r\n"]}}
+{"id":"dep.sse.parse.random_text.066","op":"dep.sse.parse","input":{"chunks":["\u0000 retry: 7\n\r","data:y\r\n\r\nretry: 7\ndata:"," 你\n\nid",": 3\n你 x\r\n\r\n\r event: e\nid: 3\n"]}}
+{"id":"dep.sse.parse.random_text.067","op":"dep.sse.parse","input":{"chunks":["data:y\r\n\r\ndata",": x\n\n\r:","\r\nid: 3\nretry: ka\n\n🙂data: a\ndata: b\n\ndata: a\ndata: b\n\ndata: x\n\neventdata: 你\n\n: id"],"transport_error_after":0}}
+{"id":"dep.sse.parse.random_text.068","op":"dep.sse.parse","input":{"chunks":["你eve","nt你\u0000\n\n\r\n\r\n ",""]}}
+{"id":"dep.sse.parse.random_text.069","op":"dep.sse.parse","input":{"chunks":["\r\n\r\n : ","datadata: ka\n\ndata: a\ndata: b\n\n\rx\ridid: 3\n5\u0000\r\nretryid","retry: 7\nxdata\u0000x: ","ka\n\n"],"transport_error_after":2}}
+{"id":"dep.sse.parse.random_text.070","op":"dep.sse.parse","input":{"chunks":[": \r\n\r\nevent: e\nretry: 7\ndata+🙂id: 3\n+: ka\n\n\n\ndata: 你\n\n你\u0000: ka\n\nevent: e\n5eventeventevent: e\ndata\r\n\r\n555xdata: a\ndata: b\n\nretryidretry: 7\n\r\n你data:y\r\n\r\ndata: 你\n\n+\n\ndata: a\ndata: b\n\nevent"],"transport_error_after":1}}
+{"id":"dep.sse.parse.random_text.071","op":"dep.sse.parse","input":{"chunks":["+++\rid: 3\n",{"b64":"ePCfmYINCgrwnw=="},{"b64":"mYI="},""]}}
+{"id":"dep.sse.parse.random_text.072","op":"dep.sse.parse","input":{"chunks":[{"b64":"8J+ZgmRhdGHw"},{"b64":"n5mCeAo="}]}}
+{"id":"dep.sse.parse.random_text.073","op":"dep.sse.parse","input":{"chunks":["\r\u0000retry: 7\n\r\n\nxid: 3\nretryretry: 7\nevent\r\nid: 3\ndata\u0000eve","nt: e\n dat","a: x\n\n:\u0000: "]}}
+{"id":"dep.sse.parse.random_text.074","op":"dep.sse.parse","input":{"chunks":["x\u0000+\n: 你data\rdatadata: a\ndata: b\n\nevent: ka\n\neventxdata:y\r","\n\r\n even","tevent你\r\n\r\n\r\n\r\nxdata: x\n\n"]}}
+{"id":"dep.sse.parse.random_text.075","op":"dep.sse.parse","input":{"chunks":[":\r\ndata:"," x\n\n🙂retry: 7\n\ndata: x\n\n: ka\n\ndata:y\r\n\r\n\nx\ndata: x\n\ndata: a\ndata: b\n\n\r\n\r\n你🙂data: x\n\n\n\ndata: ","a\ndata: b\n\ndata: a\ndata: b\n\n\n\nretry: 7\neventdata: 你\n\n"," ","event: e\n\r\n\r\n:\r: ka\n\n你data: 你\n\n  "]}}
+{"id":"dep.sse.parse.random_text.076","op":"dep.sse.parse","input":{"chunks":["retryid:"," ka\n\n\nidid: 3\ndata: x\n\nretry: 7\n: ka\n\ndata: x\n\n\r\nr","etr","y eventevent: e\ndatada","ta: x\n\nretrydata:y\r\n\r\n\n🙂event: e\n"]}}
+{"id":"dep.sse.parse.random_text.077","op":"dep.sse.parse","input":{"chunks":["event🙂iddata: a\ndata",": b\n\nx\n\n\r\ndata🙂data:y\r\n\r","\nretry5data: x\n\n🙂data: 你\n\n\n: 5d","ata:y\r\n\r\n\rretry: 7\n5retry: 7\n: \r\n\r\nid: 3\ndata: 你\n\ndatadata: 你\n\ndata: x\n\nx+: ka\n\n"]}}
+{"id":"dep.sse.parse.random_text.078","op":"dep.sse.parse","input":{"chunks":["eventdata: a\nd","ata: b\n\n\nevent: e\nretry: 7\nretry\u0000retryid: 3\niddataiddata: x\n\n\n\n\n\n\u0000id: 3\niddata: 你\n\nretry: 7\n\r\n\rid: ka\n\nxdata: a\ndata: b\n\nevent: e\nevent: e\n+id\r\n\r\nretry: 7\ndata: 你\n\n: ka\n\ndataevent: e\nevent\u0000"]}}
+{"id":"dep.sse.parse.random_text.079","op":"dep.sse.parse","input":{"chunks":["event5eve","ntda","ta: 你\n\n:\u0000","id\r\n\r\n"]}}
+{"id":"dep.sse.parse.random_text.080","op":"dep.sse.parse","input":{"chunks":["",":id: 3\nid你data:y\r\n\r\n\n\ndata:y\r\n\r\n: \r\ndata: x\n\nxevent: e\n"]}}
+{"id":"dep.sse.parse.random_text.081","op":"dep.sse.parse","input":{"chunks":["data: ","x\n\n🙂5","event\r\u0000retrydata:"," 5data\r\n\r\nretry: 7\nevent🙂data: 你\n\nid\r\n\r\n\n\n5even","t: e\n:\r\n\n你"]}}
+{"id":"dep.sse.parse.random_text.082","op":"dep.sse.parse","input":{"chunks":["\r\n\r\n5data: x\n\n你: \nretr","y: 7\n\r\nretry:\u0000\u0000"]}}
+{"id":"dep.sse.parse.random_text.083","op":"dep.sse.parse","input":{"chunks":["5:\u0000","data",{"b64":"OiDk"},{"b64":"vaAKCnJldHJ5IA=="}],"transport_error_after":3}}
+{"id":"dep.sse.parse.random_text.084","op":"dep.sse.parse","input":{"chunks":["\r\n","retrydata: a\ndata: b\n\n:data event: e\n\r\r\n\r\n\r\n你\rretry: 7\ndata:y\r\n\r\n: ka\n\n你: ka\n\ndataevent+\u0000id\n🙂i","d: 3\n\rdata:y\r\n\r\n\r: id",": 3","\nevent: e\n\rid: 3\n"],"transport_error_after":3}}
+{"id":"dep.sse.parse.random_text.085","op":"dep.sse.parse","input":{"chunks":[": \u0000event: e\n你🙂:\r+","你:x\u0000eventidretry: 7\n: id: 3\nretry: 7\nx\u0000x\r\n\r\n你event\n\n\r\n\r\nid",": 3\ndata: 你\n\n\n\ndata:y\r\n\r\n\u0000data: 你\n\n你data: x\n\nid: 3\n5"]}}
+{"id":"dep.sse.parse.random_text.086","op":"dep.sse.parse","input":{"chunks":[": ka\n\ndata: a\ndata: b\n\ndata: x\n\niddata: x\n\n+data: x\n\n: x\r\n\r\nid: 3\n\rxxeventdata:\u0000data",": x\n\n\r\nid: 3\n+: id\r\neventretry: 7\ndata: a\ndata: b\n\nretryretry:event"]}}
+{"id":"dep.sse.parse.random_text.087","op":"dep.sse.parse","input":{"chunks":["data: a\ndata: b\n\nid: 3\n\r\n\r\ndata: a\ndata: b\n\ndata: a\ndata: b\n\n你retry: 7\n\ndataid: 3\n5你\r\n\r\n\r\n:\revent: e\nevent: e\nevent: e\ndata: a\ndata: b\n\n\n5data: a\ndata: b\n\neventxevent: id: 3\n\r\n:: ka\n\n: ka\n\ndata: x\n\n\n\ndata: 你\n\nretrydata:y\r\n\r\ndata: x\n\n:"]}}
+{"id":"dep.sse.parse.random_text.088","op":"dep.sse.parse","input":{"chunks":["你\n\niddata: x\n\n\rxretry: 7\ndata: a\ndata: b\n\n5:: + \nid: +retryevent\u0000event\r\nid\ndata\r\n\r\nevent: e\n🙂\r\n\r\n\n"]}}
+{"id":"dep.sse.parse.random_text.089","op":"dep.sse.parse","input":{"chunks":[" id: 3\ndata: x","\n\nretry: 7\n\r\n🙂retry: 7\n5data: a\ndata: b\n\n\r\n\r\n"]}}
+{"id":"dep.sse.parse.random_text.090","op":"dep.sse.parse","input":{"chunks":["\r\n","event: e\nretry: 7\ndat","aretry: 7\n: ka\n\n\r\ndata: 你\n\ndata:y\r\n\r\n\r\n\r\n\n\n"],"transport_error_after":2}}
+{"id":"dep.sse.parse.random_text.091","op":"dep.sse.parse","input":{"chunks":["data: x\n\n\neventid\n\ndata: a\ndata: b\n\ndata\r\n:eventiddata:y\r\n\r\nretryid\n\n"]}}
+{"id":"dep.sse.parse.random_text.092","op":"dep.sse.parse","input":{"chunks":[": ka\n\ndata: 你\n\n5\n\u0000data: ","你\n\n+re","try: 7\n\r\n\rdataretry: 7\nevent\u0000id:data\n\n\ndata: 你\n\nevent: e\n你"]}}
+{"id":"dep.sse.parse.random_text.093","op":"dep.sse.parse","input":{"chunks":["id5xdata: 你\n\n",": event: e\n","\ndata: 你\n\n: ka\n\n:: ka\n\n\u0000\ndata:","y\r\n\r\n"]}}
+{"id":"dep.sse.parse.random_text.094","op":"dep.sse.parse","input":{"chunks":["event data: a\ndata: ",{"b64":"YgoKNWRhdGE6eQ0KDQrwn5k="},{"b64":"gjVkYXRhOiDkvaAKCg0KZGF0YTogeAoKCgp4cmV0cnk6IDcKDQoNCg0KDQpyZXRyeTogNwppZDogMwoNCg0KcmV0cnkr8J+ZgjVyZXRyeXJldHJ5OiA3CgpkYXRhOnkNCg0KDQoNCjrwn5mCZGF0YTp5DQoNCmV2ZW50OiBlCgpkYXRhOiBhCmRhdGE6IGIKCisNKw=="}],"transport_error_after":3}}
+{"id":"dep.sse.parse.random_text.095","op":"dep.sse.parse","input":{"chunks":["xdata","",":y\r\n\r\nretry: 7\n\n你event+data: 你\n\nx"]}}
+{"id":"dep.sse.parse.random_text.096","op":"dep.sse.parse","input":{"chunks":[" iddata: a\ndata: b\n\ndata: a\ndata: b\n\ndata +data: x\n\n\n\nid: 3\n: ka\n\n \n\n5data: x\n\n:id: 3\ndata: a\ndata: b\n\neventdata: a\ndata: b\n\nevent: e\n"],"transport_error_after":0}}
+{"id":"dep.sse.parse.random_text.097","op":"dep.sse.parse","input":{"chunks":["retrydata\u0000retryevent: e\n\r","\nevent🙂:",": retry: 7\ndata: a\nd","ata: b\n\n5event"]}}
+{"id":"dep.sse.parse.random_text.098","op":"dep.sse.parse","input":{"chunks":["id: 3\ndata: a\ndata",": b\n\ndataretry5retryid\r\n\r\n\r\n\r\n🙂🙂:你:retry: 7\n:+r","etry: 7\n+retry: 7\ndata: 你\n\n\r retr","y: 7\n","id\n\n:data"]}}
+{"id":"dep.sse.parse.random_text.099","op":"dep.sse.parse","input":{"chunks":["data:y","\r","\n\r","\nret","ry\r\n\r\n\r\n"],"transport_error_after":0}}
+{"id":"dep.sse.parse.random_text.100","op":"dep.sse.parse","input":{"chunks":["data: x\n\nretry: 7","\n🙂:\r\n\r\ndataid: 3\n\r\nretry: 7\nda","ta: x\n\n\r\nevent: e\ndata"]}}
+{"id":"dep.sse.parse.random_text.101","op":"dep.sse.parse","input":{"chunks":["\r\n\r\n\u0000: ka\n\nretrye","vent: e\ndata\rid: 3\n+\r\nid 🙂5\r\ndata:y\r\n\r\n\r\ndata:y\r\n\r\n\n\ndata:y\r\n\r\nretryevent:","retrydata: a\ndata: b\n\nretry\rdata: 你\n\nevent: e\n\n\n\n\nevent: e\ndata: a\ndata: b\n\n\n\n5xid: 3\n"]}}
+{"id":"dep.sse.parse.random_text.102","op":"dep.sse.parse","input":{"chunks":["\nretryretry: 7\n: iddata: 你\n\n\u0000data: 你\n\n:\r\n\r\ndata:y\r\n\r\n\r5+\rretrydata:y\r\n\r\n\n+你+data: 你\n\n\nretr","y\n\nevent: e\n: ka\n\nevent: e\ndata: x\n\ndata: 你\n\ndata: a\ndata: b\n\nre","try: 7\n你"]}}
+{"id":"dep.sse.parse.random_text.103","op":"dep.sse.parse","input":{"chunks":["\rid5🙂\r\ndata: a\ndata: b\n\nevent: e\ndata: x\n\n+idretry: 7\n🙂: datadata: x\n\n\rdata: x\n\n"]}}
+{"id":"dep.sse.parse.random_text.104","op":"dep.sse.parse","input":{"chunks":[":\r\ndata你5🙂event","",": e\n"]}}
+{"id":"dep.sse.parse.random_text.105","op":"dep.sse.parse","input":{"chunks":["\r\n\u0000retry: 7\ndata: ","a\ndata: b\n\nd","ata: 你\n\nxx+x x🙂 :\r\ndata: x\n\ndata: 你\n\n"]}}
+{"id":"dep.sse.parse.random_text.106","op":"dep.sse.parse","input":{"chunks":["retryretry: 7\nid:retry5data: a\ndata: b\n\ndata:y\r\n\r\ndata:y\r\n\r\n+"]}}
+{"id":"dep.sse.parse.random_text.107","op":"dep.sse.parse","input":{"chunks":["dat","a: x\n\n\r\n","\r\n: retr","y\r\n\r\n"]}}
+{"id":"dep.sse.parse.random_text.108","op":"dep.sse.parse","input":{"chunks":["event: e\nx+retryid: "],"transport_error_after":0}}
+{"id":"dep.sse.parse.random_text.109","op":"dep.sse.parse","input":{"chunks":["retry: 7\neventx\r"],"transport_error_after":1}}
+{"id":"dep.sse.parse.random_text.110","op":"dep.sse.parse","input":{"chunks":["id::+ 5retry: 7\nevent: e\n\nid: 3\nretry\r\neve","nt: e\ndata: x\n\nididda","ta: 你\n\nevent:\r\n\r\nretry: 7\nevent+x:data\revent: e\ndata: a\ndata: b\n\n\r\ndata:y\r\n\r\n",""]}}
+{"id":"dep.sse.parse.random_text.111","op":"dep.sse.parse","input":{"chunks":["","你: x: retrydata:y\r\n\r\nevent: e\n da","ta:y\r\n\r\n\r\n\r\ndata: a\ndata: b\n\n:data:","y","\r\n\r\n"]}}
+{"id":"dep.sse.parse.random_text.112","op":"dep.sse.parse","input":{"chunks":[" id: ka\n\neventretry: 7\n\r\n\r\n\n\ndata:y\r\n\r\n你\n你dataeventid: 3\nid\n\n🙂+data:","y\r","\n\r\n\r\n\r\n+\n\n\u0000event\n+xdata: a\ndata: b\n\n"]}}
+{"id":"dep.sse.parse.random_text.113","op":"dep.sse.parse","input":{"chunks":["+d","ata: a\ndata",": b\n\n retry: 7\n\r\n\r\nevent: e\n\n\r\n\r\nx5id: 3\n\r","\n\r\n"]}}
+{"id":"dep.sse.parse.random_text.114","op":"dep.sse.parse","input":{"chunks":[":data:y\r\n\r","\nx\r\r\n",""]}}
+{"id":"dep.sse.parse.random_text.115","op":"dep.sse.parse","input":{"chunks":["\u0000xid: 3\n "]}}
+{"id":"dep.sse.parse.random_text.116","op":"dep.sse.parse","input":{"chunks":["id",{"b64":"OiAzCg06IDogIGRhdGE6IGEKZGF0YTogYgoKCgrwnw=="},{"b64":"mYJkYXRhOiBhCmRhdGE6IGIKCis6IDV4NXJldHJ5DQorZGF0YTogYQpkYXRhOiBiCgrwn5mCOiBldmVudDogZQpldmVudPCfmYINCg1kYXRhOnkNCg0KaWQ6IDMK5L2gDQoKeGV2ZQ=="},"","nt: e\nevent: e\n\r\n\r\n\u0000+"]}}
+{"id":"dep.sse.parse.random_text.117","op":"dep.sse.parse","input":{"chunks":["\u0000event: e\n+event: e\n\reve","nt你id"]}}
+{"id":"dep.sse.parse.random_text.118","op":"dep.sse.parse","input":{"chunks":["data:y\r\n\r\ndata:y\r\n\r\nid: 3\n: ka\n\n: ka\n\n:  data: a\ndata: b\n\ndata:y\r\n\r\n\n\nidx\rdata: x\n\ndata: x\n\n:\u0000idid\r\n\n\neve","nt: e\n你 data: ","a\ndata: b\n\nretry: 7\ndata:","y\r","\n\r\nretry: 7\n你\r\n\r\n: +🙂data:y\r\n\r\n"]}}
+{"id":"dep.sse.parse.random_text.119","op":"dep.sse.parse","input":{"chunks":[": : ka\n\n: ka\n\nidretry: 7\ndata:"," ",{"b64":"5A=="},{"b64":"vaAKCgoKcmV0cnlldmVudDoga2EKCis="},": data:y\r\n\r\n"]}}
+{"id":"dep.sse.parse.random_bytes.000","op":"dep.sse.parse","input":{"chunks":[{"b64":"DQp4DQrwn5mCDQr//2RhdGErCg3wnw=="}]}}
+{"id":"dep.sse.parse.random_bytes.001","op":"dep.sse.parse","input":{"chunks":["\n++","",":retry",": 7\n: ka\n\n"]}}
+{"id":"dep.sse.parse.random_bytes.002","op":"dep.sse.parse","input":{"chunks":[{"b64":"DWV2ZW505L1kYXRhOiDkvaAKCiBkYXRhOiBhCmRhdGE6IGIKCmRhdGFkYXRhOiDkvaAKCg0KDQrkvaANCg0KOmRhdGE6eQ0KDQpyZXRyeTogNwoNCg0K/zXwn5mCOiBrYQoKZGF0YTp5DQoNCmV2ZW50OiBlCmV2ZW50OiBlCgorDQpkYXRh8J+ZgjVyZXRyeTogNwoA/wpldmVudAoK/w3kvQ=="}]}}
+{"id":"dep.sse.parse.random_bytes.003","op":"dep.sse.parse","input":{"chunks":[{"b64":"DQoNCvCf"},"data: a\ndata: b","\n\nid\ufeff: ka\n\n","event: e\n"]}}
+{"id":"dep.sse.parse.random_bytes.004","op":"dep.sse.parse","input":{"chunks":[{"b64":"aWR4IGV2ZW50Og0KZXZlbnQ6IGUK5L2gaWRpZGRhdGHkvaAACgr/5L2gaWQ6IDMKZGF0YTogeAoKNTo1OiBrYQoKDQoKCnJldHJ58J+ZgmRhdGE6IOS9oAoKZXZlbnQ6IGUKZXZlbnQ6IGUKZXZlbnR4"}],"transport_error_after":1}}
+{"id":"dep.sse.parse.random_bytes.005","op":"dep.sse.parse","input":{"chunks":["retry: 7\n🙂:\r\n\r\n"]}}
+{"id":"dep.sse.parse.random_bytes.006","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTogeAoKOiBrYQoKCv9yZXRyeTog"},"7\n你","\n\neventdataeventdata: ",{"b64":"5L2gCgoNNSs6IGthCgo6IGthCgr/ZGF0YTogeA=="},{"b64":"CgoNOiANZGF0YTog5L2gCgp45L2gaWQ6OmV2ZW50OiBlCuS9eAB4CgoNCg0KZGF0YTogYQpkYXRhOiBiCgrwn5mC5L0A"}]}}
+{"id":"dep.sse.parse.random_bytes.007","op":"dep.sse.parse","input":{"chunks":["data: a\ndata: b\n\n: ",{"b64":"a2EKCnJldHJ5OiA3CvCf77u/ZXZlbnTvu7/wn2RhdGE6IGEKZGF0YTogYgoKaWQ6IDMKaWRkYXRhOiBhCmRhdGE6IGIKCuS9oHJldHJ5CmRhdGE6IOS9oAoKAP/vu79kYXRhOiDkvaAKCnJldA=="},"ry: 7\n\r\n\r\n data:y",{"b64":"DQoNCv9kYXRhOiDkvaAKCgoK/w=="}],"transport_error_after":3}}
+{"id":"dep.sse.parse.random_bytes.008","op":"dep.sse.parse","input":{"chunks":[{"b64":"ICv/5L06IGthCgrkvaAAcmV0cnk6IDcKZGF0YTp5DQoNCnhyZXRyefCfmYJpZDogMwpyZXRyeQA="},{"b64":"5L2g5L0KCgoKNWlkOiAzCmRhdGENCnhkYXRhOiBhCmRhdGE6IGIKCjogCgo="}]}}
+{"id":"dep.sse.parse.random_bytes.009","op":"dep.sse.parse","input":{"chunks":[{"b64":"8J8="},"+\u0000\r\n\r\n"]}}
+{"id":"dep.sse.parse.random_bytes.010","op":"dep.sse.parse","input":{"chunks":[{"b64":"NWRhdGE6IOS9oAoKZGF0YWRhdGE6IHgKCjp4ZXZlbnQ6IGUKDQ0A77u/77u/DToga2EKCjo1OiDwn5mCZGF0YTogeAoKCu+7v2lkDQoNCmRhdGE6IGEKZGF0YTogYgoKaWRyZXRyeTogNwpkYXRhOiB4CgoNeGRhdGE6IOS9oAoKDQoNCmRhdGE6eQ0KDQpldmVudDogZQpldmVudDogZQoNCg0KZGF0YTog5L2gCgpyZXRyeTogNwo6IPCf"}]}}
+{"id":"dep.sse.parse.random_bytes.011","op":"dep.sse.parse","input":{"chunks":["retry:"," 7\n\n\ndata:y\r\n","\r\ndata:y\r","\n\r\ndata: a\ndata:"," b\n\n\r\n"]}}
+{"id":"dep.sse.parse.random_bytes.012","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTp5DQoNCiANaWQ6IDMK5L2gaWQ6IDMKZGF0YTogYQpkYXRhOiBiCgpldmVudDogZQoNCg0KOiBrYQoKKw0KDQp4/+S9/w0KDQpyZXRyeXJldHJ5ZGF0YTp5DQoNCuS9ZXZlbnRkYXRhOiA="}]}}
+{"id":"dep.sse.parse.random_bytes.013","op":"dep.sse.parse","input":{"chunks":[{"b64":"CgpkYXRhOiB4CgpkYXRheGlkcmV0cnnkvfCf8J8K5L2g5L2gK2lkOiAzCmU="},{"b64":"dmVudDogZQrwn2RhdGE6IOS9oAo="},"\ndata: 你\n\n \u0000id: ka\n\n5: ka\n\nx"],"transport_error_after":2}}
+{"id":"dep.sse.parse.random_bytes.014","op":"dep.sse.parse","input":{"chunks":["\ufeff:data","",": x\n\nevent"],"transport_error_after":1}}
+{"id":"dep.sse.parse.random_bytes.015","op":"dep.sse.parse","input":{"chunks":[{"b64":"CnJldHJ5OiA3Cg0KDQppZDogMwr/"},"你id data: event: event: e\n\r\n: ka",{"b64":"Cgo6IO+7vzoga2EKCjUKCvCfmYLkvWV2ZW505L2gCgoNKzpkYXRhZGF0YTog5L2gCgppZGRhdGE6eQ0KDQoKCmlkOiAzCg=="}]}}
+{"id":"dep.sse.parse.random_bytes.016","op":"dep.sse.parse","input":{"chunks":["",": eve","n",{"b64":"dDog5L06ZGF0YTog5L2gCgo="},""]}}
+{"id":"dep.sse.parse.random_bytes.017","op":"dep.sse.parse","input":{"chunks":["retry",{"b64":"5L1yZXRyeWRhdA=="},{"b64":"YTogeAoK5L0gZGF0YTp5DQoNCmRhdGE6IOS9oAoK//Cf5L2gOiBrYQoKeA=="}," event: e\ndata: 你\n\ndata\n\n data: x\n\nid\r\n\n\n\n \u0000\n\nretry: 7\nretryretrydata:y\r\n\r\nevent: e\n"],"transport_error_after":1}}
+{"id":"dep.sse.parse.random_bytes.018","op":"dep.sse.parse","input":{"chunks":[{"b64":"DQoNCnJldHJ5/yAg5L2g5L1kYXRhOiBhCmRhdGE6IGIKCgrvu786IGthCgp4DQoNCvCfCnJldHJ5ZGF0YTog5L2gCgpyZXRyeWRhdGE6IGEKZGF0YTogYgoKAP//OiBpZDogMwrkvaDkvaBkYXRhOiB4Cgo="}]}}
+{"id":"dep.sse.parse.random_bytes.019","op":"dep.sse.parse","input":{"chunks":[{"b64":"5L3wn5mC/w=="},{"b64":"ZGF0YQANCg0KIPCfK2RhdGE6IHgKCg0KDQoNZGF0YTogYQpkYXRhOiBiCgo6IGthCgpyZXRyeQoKDQppZGlkOiAzCnJldHJ5OiA3Cg0NCiA6IGthCgrkvWlk77u/8J+Zgmk="},{"b64":"ZP8NCvCfmYINCgo6"}," ka\n\ndata: x\n\n"],"transport_error_after":1}}
+{"id":"dep.sse.parse.random_bytes.020","op":"dep.sse.parse","input":{"chunks":[{"b64":"77u/5L0K5L3kvWRhdGE6eQ0KDQp4ZGF0YTp5DQoNCg=="},": ka\n\neven","t🙂\rid: 3\nretry: \r"],"transport_error_after":1}}
+{"id":"dep.sse.parse.random_bytes.021","op":"dep.sse.parse","input":{"chunks":[{"b64":"8J+ZguS9OiBrYQoKOg=="},{"b64":"IGthCgrw"},{"b64":"n5mCcmV0cnk1ZXZlbnQ6IGUK8J/kvaBkYXRhOiB4CgppZDogMwoNZGF0YWRhdGE6IGEKZGF0YTogYgoK8J+ZguS9oGlkOiAzCnJldHJ5OiA3Cv9kYXRhOg=="},"y\r\n\r\n\r\u0000🙂ev","ent\n\nretry "]}}
+{"id":"dep.sse.parse.random_bytes.022","op":"dep.sse.parse","input":{"chunks":["\r \revent: e\nda","ta:y\r\n\r\n5\ufeffiddata:y\r\n\r\nretry: 7\n\r\nevent\u0000retry\ndata\ufeff: ka\n\n ",": ka\n","\n: ka\n\ndata: 你","\n\n\ufeffidid\ufeff"],"transport_error_after":3}}
+{"id":"dep.sse.parse.random_bytes.023","op":"dep.sse.parse","input":{"chunks":["data:y\r\n\r\ndata: a\nda","ta: b\n\n:i","d: 3\nret","ry: ","7\neventretry"]}}
+{"id":"dep.sse.parse.random_bytes.024","op":"dep.sse.parse","input":{"chunks":[{"b64":"AOS9OiBrYQoK"},{"b64":"/w0="},"+id",{"b64":"cmV0cnlpZA3wn2RhdGE6eQ0KDQppZDogMwoNCg0K77u/8J+Zgv9ldmVudDogZQppZA=="},{"b64":"OiAzCgD/8J+ZgjogNf///w0KDQp4"}]}}
+{"id":"dep.sse.parse.random_bytes.025","op":"dep.sse.parse","input":{"chunks":["+x \n\ufeffevent: e\nid"]}}
+{"id":"dep.sse.parse.random_bytes.026","op":"dep.sse.parse","input":{"chunks":[{"b64":"ZGF0YTp5DQoNCnJldHJ5OiA3CuS9oP81cmV0cnn/ZGF0YTp5DQoNCv9yZXRyeXJldHJ5OiA3CitkYXRhOiB4CgpyZXRyeTogNwoK77u/ADU="},""]}}
+{"id":"dep.sse.parse.random_bytes.027","op":"dep.sse.parse","input":{"chunks":[{"b64":"cmV0cnk6IGthCgrwn+S9ZGF0YTogYQpkYXRhOiBiCgrkvaByZXRyee+7v2RhdGE6IGEKZGF0YTogYgoK//CfmYI6"},{"b64":"IGthCgoKCmV2ZW50/2RhdGFkYXRhOiDwn5mCDQrvu78NCgAr/zoAOiBrYQoK"}],"transport_error_after":0}}
+{"id":"dep.sse.parse.random_bytes.028","op":"dep.sse.parse","input":{"chunks":[{"b64":"8J+ZgnJldHJ5OiA3Cg1ldmVudA1ldmVudDogDQpldmVudDogZQrkvTog"}]}}
+{"id":"dep.sse.parse.random_bytes.029","op":"dep.sse.parse","input":{"chunks":["id: 3\n\n\ndat","a: 你\n\n你\u0000id: 3\nretry: 7\nretry \r\n\r\n\rretryid: 3\nevent: e\nretryididdatadata: 你\n\n: "],"transport_error_after":1}}

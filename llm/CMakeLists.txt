@@ -31,6 +31,7 @@ add_library(eros_llm STATIC
   src/rust_format.cpp
   src/serde_json_reader.cpp
   src/serde_json_writer.cpp
+  src/sse.cpp
   src/stream_clean.cpp
   src/stream_scrub.cpp
   src/toml_bridge.cpp
@@ -62,6 +63,7 @@ add_executable(eros_llm_tests
   tests/regex_size_test.cpp
   tests/rust_format_test.cpp
   tests/serde_json_reader_test.cpp
+  tests/sse_test.cpp
   tests/stream_clean_test.cpp
   tests/stream_scrub_test.cpp
   tests/toml_bridge_test.cpp
@@ -72,6 +74,7 @@ add_executable(eros_llm_tests
   tests/ops/dep_regex_ops.cpp
   tests/ops/dep_regex_syntax_ops.cpp
   tests/ops/dep_serde_json_ops.cpp
+  tests/ops/dep_sse_ops.cpp
   tests/ops/dep_toml_ops.cpp
   tests/ops/dep_url_ops.cpp
   tests/ops/error_ops.cpp

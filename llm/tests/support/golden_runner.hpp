@@ -41,6 +41,9 @@ OpResult error(std::string kind, std::optional<std::string> text = std::nullopt)
 // The answer of a `cpp: "refused"` case: error kind `Refused`.
 OpResult refused();
 
+// The bytes of standard base64 text, as a case holds raw bytes in `{"b64": ...}`.
+std::string decode_base64(std::string_view text);
+
 using OpFn = std::function<OpResult(const core::Value& input, CaseContext&)>;
 using OpTable = std::map<std::string, OpFn, std::less<>>;
 

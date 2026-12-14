@@ -1,0 +1,548 @@
+{"id":"dep.sse.parse.valid_data_fields.one_chunk","ok":[{"event":{"data":"Hello, world!","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.valid_data_fields.split_in_two","ok":[{"event":{"data":"Hello, world!","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.valid_data_fields.empty_chunk_between","ok":[{"event":{"data":"Hello, world!","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.valid_data_fields.no_blank_line","ok":[]}
+{"id":"dep.sse.parse.valid_data_fields.two_data_lines","ok":[{"event":{"data":"Hello,\nworld!","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.valid_data_fields.two_events","ok":[{"event":{"data":"Hello,","event":"message","id":"","retry":null}},{"event":{"data":"world!","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.spec_examples.three_messages","ok":[{"event":{"data":"This is the first message.","event":"message","id":"","retry":null}},{"event":{"data":"This is the second message, it\nhas two lines.","event":"message","id":"","retry":null}},{"event":{"data":"This is the third message.","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.spec_examples.event_names","ok":[{"event":{"data":"73857293","event":"add","id":"","retry":null}},{"event":{"data":"2153","event":"remove","id":"","retry":null}},{"event":{"data":"113411","event":"add","id":"","retry":null}}]}
+{"id":"dep.sse.parse.spec_examples.three_data_lines","ok":[{"event":{"data":"YHOO\n+2\n10","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.spec_examples.comment_and_ids","ok":[{"event":{"data":"first event","event":"message","id":"1","retry":null}},{"event":{"data":"second event","event":"message","id":"","retry":null}},{"event":{"data":" third event","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.spec_examples.empty_data_lines","ok":[{"event":{"data":"","event":"message","id":"","retry":null}},{"event":{"data":"\n","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.spec_examples.data_with_and_without_a_space","ok":[{"event":{"data":"test","event":"message","id":"","retry":null}},{"event":{"data":"test","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.utf8_stream.valid.hello_world","ok":[]}
+{"id":"dep.sse.parse.utf8_stream.valid.empty_chunk","ok":[]}
+{"id":"dep.sse.parse.utf8_stream.valid.two_chunks","ok":[]}
+{"id":"dep.sse.parse.utf8_stream.valid.thumbs_up_in_one_chunk","ok":[]}
+{"id":"dep.sse.parse.utf8_stream.valid.thumbs_up_split_in_two","ok":[]}
+{"id":"dep.sse.parse.utf8_stream.valid.thumbs_up_split_then_another","ok":[]}
+{"id":"dep.sse.parse.utf8_stream.valid.framed_thumbs_up_split_in_two","ok":[{"event":{"data":"👍","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.utf8_stream.invalid.cut_off_at_the_end","ok":[{"error":"UTF8 error: incomplete utf-8 byte sequence from index 0"}]}
+{"id":"dep.sse.parse.utf8_stream.invalid.complete_then_cut_off","ok":[{"error":"UTF8 error: incomplete utf-8 byte sequence from index 0"}]}
+{"id":"dep.sse.parse.framing.lf","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.framing.crlf","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.framing.crlf_split_between_cr_and_lf","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.framing.crlf_split_before_the_blank_line","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.framing.cr_between_frames_then_more","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"","retry":null}},{"event":{"data":"c","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.framing.cr_only_loses_the_last_event","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.framing.cr_only_single_event","ok":[]}
+{"id":"dep.sse.parse.framing.cr_only_single_event_then_a_line","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.framing.cr_only_with_a_final_lf","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.framing.cr_line_end_at_the_end_of_input","ok":[]}
+{"id":"dep.sse.parse.framing.cr_line_end_completed_by_the_next_chunk","ok":[]}
+{"id":"dep.sse.parse.framing.cr_line_end_completed_by_a_lf_chunk","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.framing.mixed_endings","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"","retry":null}},{"event":{"data":"c","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.framing.cr_then_lf_is_one_ending","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.framing.cr_cr_lf_is_two_endings","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.framing.lf_then_cr_lf","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.framing.many_blank_lines","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.framing.only_blank_lines","ok":[]}
+{"id":"dep.sse.parse.framing.one_chunk_per_line","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.framing.one_chunk_per_char","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.framing.field_name_split_across_chunks","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.framing.colon_at_a_chunk_edge","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.framing.colon_then_space_at_a_chunk_edge","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.framing.value_split_across_chunks","ok":[{"event":{"data":"hello world","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.framing.two_events_in_one_chunk_then_a_third","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"","retry":null}},{"event":{"data":"c","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.framing.no_chunks","ok":[]}
+{"id":"dep.sse.parse.framing.one_empty_chunk","ok":[]}
+{"id":"dep.sse.parse.framing.empty_chunks_only","ok":[]}
+{"id":"dep.sse.parse.framing.a_lone_lf","ok":[]}
+{"id":"dep.sse.parse.framing.a_lone_cr","ok":[]}
+{"id":"dep.sse.parse.framing.a_lone_crlf","ok":[]}
+{"id":"dep.sse.parse.framing.a_lone_colon","ok":[]}
+{"id":"dep.sse.parse.framing.a_lone_colon_line","ok":[]}
+{"id":"dep.sse.parse.comments.keepalive_between_frames","ok":[{"event":{"data":"{\"x\":1}","event":"message","id":"","retry":null}},{"event":{"data":"[DONE]","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.comments.keepalive_crlf","ok":[{"event":{"data":"{\"x\":1}","event":"message","id":"","retry":null}},{"event":{"data":"[DONE]","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.comments.keepalive_cr","ok":[{"event":{"data":"{\"x\":1}","event":"message","id":"","retry":null}},{"event":{"data":"[DONE]","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.comments.keepalive_split","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.comments.in_the_middle_of_an_event","ok":[{"event":{"data":"a\nb","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.comments.alone_do_not_dispatch","ok":[]}
+{"id":"dep.sse.parse.comments.empty_comment","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.comments.comment_without_a_line_end","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.comments.a_comment_that_looks_like_a_field","ok":[]}
+{"id":"dep.sse.parse.comments.without_a_leading_space","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.comments.cjk","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.data.multi_line","ok":[{"event":{"data":"line1\nline2\nline3","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.data.multi_line_with_an_empty_line_between","ok":[{"event":{"data":"a\n\nb","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.data.multi_line_with_a_bare_name_between","ok":[{"event":{"data":"a\n\nb","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.data.no_space","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.data.no_space_empty","ok":[{"event":{"data":"","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.data.bare_name","ok":[{"event":{"data":"","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.data.one_space_is_dropped_two_are_not","ok":[{"event":{"data":" two","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.data.tab_is_kept","ok":[{"event":{"data":"\tx","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.data.only_the_first_space_goes","ok":[{"event":{"data":"","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.data.value_with_a_colon","ok":[{"event":{"data":"a:b:c","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.data.json_payload","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"hi\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.data.upper_case_name_is_unknown","ok":[]}
+{"id":"dep.sse.parse.data.name_with_a_trailing_space_is_unknown","ok":[]}
+{"id":"dep.sse.parse.data.name_with_a_leading_space_is_unknown","ok":[]}
+{"id":"dep.sse.parse.data.nul_in_the_value","ok":[{"event":{"data":"a\u0000b","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.data.unicode_line_separators_stay_in_the_line","ok":[{"event":{"data":"a b cd\u000be\ff","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.data.trailing_spaces_are_kept","ok":[{"event":{"data":"a  ","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.data.no_data_no_event","ok":[]}
+{"id":"dep.sse.parse.data.after_an_event_without_data","ok":[{"event":{"data":"y","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.data.id_and_retry_without_data_are_lost","ok":[{"event":{"data":"y","event":"message","id":"9","retry":null}}]}
+{"id":"dep.sse.parse.data.long_line","ok":[{"event":{"data":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.data.long_line_one_byte_chunks","ok":[{"event":{"data":"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.fields.event_name","ok":[{"event":{"data":"x","event":"custom","id":"","retry":null}}]}
+{"id":"dep.sse.parse.fields.event_name_resets_for_the_next_event","ok":[{"event":{"data":"x","event":"custom","id":"","retry":null}},{"event":{"data":"y","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.fields.empty_event_name_is_message","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.fields.event_bare_name_is_message","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.fields.event_last_one_wins","ok":[{"event":{"data":"x","event":"b","id":"","retry":null}}]}
+{"id":"dep.sse.parse.fields.event_after_the_data","ok":[{"event":{"data":"x","event":"late","id":"","retry":null}}]}
+{"id":"dep.sse.parse.fields.id","ok":[{"event":{"data":"x","event":"message","id":"7","retry":null}}]}
+{"id":"dep.sse.parse.fields.id_is_kept_for_the_next_event","ok":[{"event":{"data":"x","event":"message","id":"7","retry":null}},{"event":{"data":"y","event":"message","id":"7","retry":null}}]}
+{"id":"dep.sse.parse.fields.id_is_reset_by_an_empty_id","ok":[{"event":{"data":"x","event":"message","id":"7","retry":null}},{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"z","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.fields.id_with_a_nul_is_ignored","ok":[{"event":{"data":"x","event":"message","id":"7","retry":null}},{"event":{"data":"y","event":"message","id":"7","retry":null}}]}
+{"id":"dep.sse.parse.fields.id_with_a_nul_first_is_ignored","ok":[{"event":{"data":"y","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.fields.id_survives_an_event_without_data","ok":[{"event":{"data":"y","event":"message","id":"5","retry":null}}]}
+{"id":"dep.sse.parse.fields.id_set_twice","ok":[{"event":{"data":"x","event":"message","id":"2","retry":null}}]}
+{"id":"dep.sse.parse.fields.id_cjk","ok":[{"event":{"data":"x","event":"message","id":"标识","retry":null}}]}
+{"id":"dep.sse.parse.fields.retry","ok":[{"event":{"data":"x","event":"message","id":"","retry":{"nanos":0,"secs":3}}}]}
+{"id":"dep.sse.parse.fields.retry_zero","ok":[{"event":{"data":"x","event":"message","id":"","retry":{"nanos":0,"secs":0}}}]}
+{"id":"dep.sse.parse.fields.retry_leading_zeros","ok":[{"event":{"data":"x","event":"message","id":"","retry":{"nanos":7000000,"secs":0}}}]}
+{"id":"dep.sse.parse.fields.retry_plus_sign","ok":[{"event":{"data":"x","event":"message","id":"","retry":{"nanos":5000000,"secs":0}}}]}
+{"id":"dep.sse.parse.fields.retry_minus_sign","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.fields.retry_minus_zero","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.fields.retry_lone_plus","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.fields.retry_letters","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.fields.retry_trailing_letters","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.fields.retry_empty","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.fields.retry_bare_name","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.fields.retry_leading_space_after_the_one","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.fields.retry_trailing_space","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.fields.retry_decimal","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.fields.retry_exponent","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.fields.retry_hex","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.fields.retry_i64_max","ok":[{"event":{"data":"x","event":"message","id":"","retry":{"nanos":807000000,"secs":9223372036854775}}}]}
+{"id":"dep.sse.parse.fields.retry_over_u64","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.fields.retry_a_bad_value_keeps_the_earlier_one","ok":[{"event":{"data":"x","event":"message","id":"","retry":{"nanos":5000000,"secs":0}}}]}
+{"id":"dep.sse.parse.fields.retry_last_valid_wins","ok":[{"event":{"data":"x","event":"message","id":"","retry":{"nanos":6000000,"secs":0}}}]}
+{"id":"dep.sse.parse.fields.retry_does_not_carry_over","ok":[{"event":{"data":"x","event":"message","id":"","retry":{"nanos":5000000,"secs":0}}},{"event":{"data":"y","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.fields.retry_whole_seconds","ok":[{"event":{"data":"x","event":"message","id":"","retry":{"nanos":0,"secs":2}}}]}
+{"id":"dep.sse.parse.fields.retry_fraction_of_a_second","ok":[{"event":{"data":"x","event":"message","id":"","retry":{"nanos":234000000,"secs":1}}}]}
+{"id":"dep.sse.parse.fields.retry_fullwidth_digits","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.fields.unknown_field_is_ignored","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.fields.unknown_field_alone","ok":[]}
+{"id":"dep.sse.parse.fields.all_fields_together","ok":[{"event":{"data":"a\nb","event":"tick","id":"42","retry":{"nanos":500000000,"secs":1}}}]}
+{"id":"dep.sse.parse.fields.all_fields_then_a_bare_event","ok":[{"event":{"data":"a","event":"tick","id":"42","retry":{"nanos":500000000,"secs":1}}},{"event":{"data":"b","event":"message","id":"42","retry":null}}]}
+{"id":"dep.sse.parse.eof.final_blank_line_missing","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.eof.final_line_end_missing","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.eof.final_event_complete","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.eof.only_one_unterminated_line","ok":[]}
+{"id":"dep.sse.parse.eof.one_line_no_blank_line","ok":[]}
+{"id":"dep.sse.parse.eof.a_field_name_only","ok":[]}
+{"id":"dep.sse.parse.eof.a_field_name_and_colon","ok":[]}
+{"id":"dep.sse.parse.eof.a_colon_and_a_space","ok":[]}
+{"id":"dep.sse.parse.eof.crlf_final_blank_line_missing","ok":[]}
+{"id":"dep.sse.parse.eof.crlf_complete","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.eof.crlf_cut_after_the_cr","ok":[]}
+{"id":"dep.sse.parse.eof.done_marker","ok":[{"event":{"data":"{\"x\":1}","event":"message","id":"","retry":null}},{"event":{"data":"[DONE]","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.eof.done_marker_without_the_blank_line","ok":[{"event":{"data":"{\"x\":1}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.bom.first_chunk","ok":[{"panic":"start byte index 1 is not a char boundary; it is inside '\\u{feff}' (bytes 0..3 of string)"}]}
+{"id":"dep.sse.parse.bom.first_chunk_crlf","ok":[{"panic":"start byte index 1 is not a char boundary; it is inside '\\u{feff}' (bytes 0..3 of string)"}]}
+{"id":"dep.sse.parse.bom.alone","ok":[{"panic":"start byte index 1 is not a char boundary; it is inside '\\u{feff}' (bytes 0..3 of string)"}]}
+{"id":"dep.sse.parse.bom.split_after_one_byte","ok":[{"panic":"start byte index 1 is not a char boundary; it is inside '\\u{feff}' (bytes 0..3 of string)"}]}
+{"id":"dep.sse.parse.bom.split_after_two_bytes","ok":[{"panic":"start byte index 1 is not a char boundary; it is inside '\\u{feff}' (bytes 0..3 of string)"}]}
+{"id":"dep.sse.parse.bom.after_an_empty_chunk","ok":[{"panic":"start byte index 1 is not a char boundary; it is inside '\\u{feff}' (bytes 0..3 of string)"}]}
+{"id":"dep.sse.parse.bom.after_a_cut_off_prefix_that_completes","ok":[{"panic":"start byte index 1 is not a char boundary; it is inside '\\u{feff}' (bytes 0..3 of string)"}]}
+{"id":"dep.sse.parse.bom.on_the_second_chunk_is_data","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.bom.in_the_middle_of_a_value","ok":[{"event":{"data":"a﻿b","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.bom.second_event_name","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.bom.after_a_transport_error","ok":[{"error":"Transport error: connection reset by peer"},{"panic":"start byte index 1 is not a char boundary; it is inside '\\u{feff}' (bytes 0..3 of string)"}]}
+{"id":"dep.sse.parse.bom.after_a_chunk_and_an_error","ok":[{"error":"Transport error: connection reset by peer"},{"panic":"start byte index 1 is not a char boundary; it is inside '\\u{feff}' (bytes 0..3 of string)"}]}
+{"id":"dep.sse.parse.bom.then_events_never_arrive","ok":[{"panic":"start byte index 1 is not a char boundary; it is inside '\\u{feff}' (bytes 0..3 of string)"}]}
+{"id":"dep.sse.parse.bom.message_keeps_a_cjk_text","ok":[{"panic":"start byte index 1 is not a char boundary; it is inside '\\u{feff}' (bytes 0..3 of string)"}]}
+{"id":"dep.sse.parse.bom.message_is_cut_at_256_bytes_on_a_boundary","ok":[{"panic":"start byte index 1 is not a char boundary; it is inside '\\u{feff}' (bytes 0..3 of string)"}]}
+{"id":"dep.sse.parse.bom.message_is_cut_inside_a_char","ok":[{"panic":"start byte index 1 is not a char boundary; it is inside '\\u{feff}' (bytes 0..3 of string)"}]}
+{"id":"dep.sse.parse.bom.in_a_later_chunk_of_the_first_string","ok":[{"panic":"start byte index 1 is not a char boundary; it is inside '\\u{feff}' (bytes 0..3 of string)"}]}
+{"id":"dep.sse.parse.utf8.stray_ff_after_an_event","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}},{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.utf8.stray_ff_inside_a_line","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.utf8.stray_ff_inside_a_line_then_more_chunks","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.utf8.valid_events_then_a_stray_byte_in_the_same_chunk","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"","retry":null}},{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.utf8.overlong_c0","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.utf8.overlong_c1","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.utf8.overlong_three_bytes","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.utf8.overlong_four_bytes","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.utf8.surrogate","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.utf8.above_the_last_code_point","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.utf8.lead_byte_f5","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.utf8.lone_continuation","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.utf8.lone_continuation_bf","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.utf8.two_byte_lead_then_ascii","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.utf8.three_byte_lead_then_ascii","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.utf8.three_byte_cut_by_ascii_after_two","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 2 bytes from index 0"}]}
+{"id":"dep.sse.parse.utf8.four_byte_cut_by_ascii_after_three","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 3 bytes from index 0"}]}
+{"id":"dep.sse.parse.utf8.four_byte_cut_by_ascii_after_two","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 2 bytes from index 0"}]}
+{"id":"dep.sse.parse.utf8.four_byte_cut_by_ascii_after_one","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.utf8.cut_off_two_byte_at_the_end","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}},{"error":"UTF8 error: incomplete utf-8 byte sequence from index 0"}]}
+{"id":"dep.sse.parse.utf8.cut_off_three_byte_after_one","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}},{"error":"UTF8 error: incomplete utf-8 byte sequence from index 0"}]}
+{"id":"dep.sse.parse.utf8.cut_off_three_byte_after_two","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}},{"error":"UTF8 error: incomplete utf-8 byte sequence from index 0"}]}
+{"id":"dep.sse.parse.utf8.cut_off_four_byte_after_one","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}},{"error":"UTF8 error: incomplete utf-8 byte sequence from index 0"}]}
+{"id":"dep.sse.parse.utf8.cut_off_four_byte_after_two","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}},{"error":"UTF8 error: incomplete utf-8 byte sequence from index 0"}]}
+{"id":"dep.sse.parse.utf8.cut_off_four_byte_after_three","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}},{"error":"UTF8 error: incomplete utf-8 byte sequence from index 0"}]}
+{"id":"dep.sse.parse.utf8.cut_off_prefix_completed_by_the_next_chunk","ok":[{"event":{"data":"你","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.utf8.cut_off_prefix_continued_by_a_bad_byte","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 2 bytes from index 0"}]}
+{"id":"dep.sse.parse.utf8.cut_off_prefix_continued_by_a_bad_byte_then_more","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 2 bytes from index 0"}]}
+{"id":"dep.sse.parse.utf8.cut_off_prefix_then_a_valid_char_then_a_stray_byte","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.utf8.cut_off_in_three_pieces","ok":[{"event":{"data":"😀","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.utf8.cut_off_in_three_pieces_one_byte_each_then_bad","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 2 bytes from index 0"}]}
+{"id":"dep.sse.parse.utf8.empty_chunk_after_a_cut_off_prefix","ok":[{"event":{"data":"你","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.utf8.stray_byte_then_a_transport_error","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}},{"error":"Transport error: connection reset by peer"},{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.utf8.stray_byte_between_two_chunks_and_an_error","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}},{"error":"Transport error: connection reset by peer"},{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.utf8.nul_bytes_are_valid","ok":[{"event":{"data":"a\u0000b","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.utf8.valid_four_byte_char_in_a_frame","ok":[{"event":{"data":"🙂","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.utf8.noncharacters_are_valid","ok":[{"event":{"data":"￾￿","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.utf8.last_code_point","ok":[{"event":{"data":"ჿff","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.utf8.first_three_byte_code_point_e0_a0_80","ok":[{"event":{"data":"ࠀ","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.utf8.last_before_the_surrogates_ed_9f_bf","ok":[{"event":{"data":"퟿","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.utf8.first_after_the_surrogates_ee_80_80","ok":[{"event":{"data":"","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.utf8.four_byte_f0_90_80_80","ok":[{"event":{"data":"𐀀","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.utf8.four_byte_f0_8f_bf_bf_is_overlong","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.utf8.four_byte_f4_8f_bf_bf","ok":[{"event":{"data":"ჿff","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.utf8.garbage_only","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.utf8.latin1_text","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.transport.before_the_first_chunk","ok":[{"error":"Transport error: connection reset by peer"},{"event":{"data":"a","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.transport.after_the_first_of_two","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}},{"error":"Transport error: connection reset by peer"},{"event":{"data":"b","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.transport.after_the_last_chunk","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"","retry":null}},{"error":"Transport error: connection reset by peer"}]}
+{"id":"dep.sse.parse.transport.no_chunks","ok":[{"error":"Transport error: connection reset by peer"}]}
+{"id":"dep.sse.parse.transport.in_the_middle_of_a_line","ok":[{"error":"Transport error: connection reset by peer"},{"event":{"data":"a","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.transport.in_the_middle_of_an_event","ok":[{"error":"Transport error: connection reset by peer"},{"event":{"data":"a\nb","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.transport.between_cr_and_lf","ok":[{"error":"Transport error: connection reset by peer"},{"event":{"data":"a","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.transport.in_the_middle_of_a_code_point","ok":[{"error":"Transport error: connection reset by peer"},{"event":{"data":"你","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.transport.before_a_cut_off_prefix_completes_in_a_frame_of_events","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}},{"error":"Transport error: connection reset by peer"},{"event":{"data":"你","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.transport.with_a_cut_off_prefix_at_the_end","ok":[{"event":{"data":"a","event":"message","id":"","retry":null}},{"error":"Transport error: connection reset by peer"},{"error":"UTF8 error: incomplete utf-8 byte sequence from index 0"}]}
+{"id":"dep.sse.parse.transport.after_an_empty_chunk","ok":[{"error":"Transport error: connection reset by peer"},{"event":{"data":"a","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.transport.after_a_keepalive","ok":[{"error":"Transport error: connection reset by peer"},{"event":{"data":"a","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.transport.at_the_very_end_of_an_unfinished_event","ok":[{"error":"Transport error: connection reset by peer"}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_000","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_001","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_002","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_003","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_004","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_005","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_006","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_007","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_008","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_009","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_010","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_011","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_012","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_013","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_014","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_015","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_016","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_017","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_018","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_019","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_020","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_021","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_022","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_023","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_024","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_025","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_026","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_027","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_028","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_029","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_030","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_031","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_032","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_033","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_034","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_035","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_036","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_037","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_038","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_039","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_040","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_041","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_042","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_043","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_044","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_045","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_046","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_047","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_048","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_049","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_050","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_051","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_052","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_053","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_054","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_055","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_056","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_057","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_058","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_059","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_060","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_061","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_062","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_063","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_064","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_065","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_066","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_067","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_068","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_069","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_070","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_071","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_072","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_073","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_074","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_075","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_076","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_077","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_078","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_079","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_080","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_081","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_082","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_083","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_084","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_085","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_086","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_087","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_088","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_089","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_090","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_091","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_092","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_093","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_094","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_095","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_096","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_097","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_098","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.split_at_099","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.one_chunk","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.lf_frame.one_byte_per_chunk","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_000","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_001","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_002","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_003","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_004","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_005","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_006","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_007","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_008","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_009","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_010","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_011","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_012","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_013","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_014","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_015","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_016","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_017","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_018","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_019","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_020","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_021","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_022","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_023","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_024","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_025","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_026","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_027","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_028","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_029","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_030","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_031","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_032","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_033","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_034","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_035","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_036","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_037","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_038","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_039","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_040","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_041","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_042","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_043","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_044","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_045","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_046","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_047","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_048","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_049","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_050","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_051","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_052","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_053","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_054","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_055","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_056","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_057","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_058","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_059","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_060","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.split_at_061","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.crlf_frame.one_byte_per_chunk","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.cr_frame.one_chunk","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.cr_frame.one_byte_per_chunk","ok":[{"event":{"data":"{\"content\":\"你好🙂\"}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.two_frames.one_chunk","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}},{"event":{"data":"{\"choices\":[{\"delta\":{\"content\":\"再见👋\"}}]}","event":"message","id":"","retry":null}},{"event":{"data":"[DONE]","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.two_frames.three_chunks_001","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}},{"event":{"data":"{\"choices\":[{\"delta\":{\"content\":\"再见👋\"}}]}","event":"message","id":"","retry":null}},{"event":{"data":"[DONE]","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.two_frames.three_chunks_007","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}},{"event":{"data":"{\"choices\":[{\"delta\":{\"content\":\"再见👋\"}}]}","event":"message","id":"","retry":null}},{"event":{"data":"[DONE]","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.two_frames.three_chunks_040","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}},{"event":{"data":"{\"choices\":[{\"delta\":{\"content\":\"再见👋\"}}]}","event":"message","id":"","retry":null}},{"event":{"data":"[DONE]","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.two_frames.three_chunks_041","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}},{"event":{"data":"{\"choices\":[{\"delta\":{\"content\":\"再见👋\"}}]}","event":"message","id":"","retry":null}},{"event":{"data":"[DONE]","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.two_frames.three_chunks_050","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}},{"event":{"data":"{\"choices\":[{\"delta\":{\"content\":\"再见👋\"}}]}","event":"message","id":"","retry":null}},{"event":{"data":"[DONE]","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.two_frames.three_chunks_060","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}},{"event":{"data":"{\"choices\":[{\"delta\":{\"content\":\"再见👋\"}}]}","event":"message","id":"","retry":null}},{"event":{"data":"[DONE]","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.two_frames.three_chunks_090","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}},{"event":{"data":"{\"choices\":[{\"delta\":{\"content\":\"再见👋\"}}]}","event":"message","id":"","retry":null}},{"event":{"data":"[DONE]","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.two_frames.three_chunks_098","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}},{"event":{"data":"{\"choices\":[{\"delta\":{\"content\":\"再见👋\"}}]}","event":"message","id":"","retry":null}},{"event":{"data":"[DONE]","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.two_frames.three_chunks_099","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}},{"event":{"data":"{\"choices\":[{\"delta\":{\"content\":\"再见👋\"}}]}","event":"message","id":"","retry":null}},{"event":{"data":"[DONE]","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.two_frames.three_chunks_109","ok":[{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}},{"event":{"data":"{\"choices\":[{\"delta\":{\"content\":\"再见👋\"}}]}","event":"message","id":"","retry":null}},{"event":{"data":"[DONE]","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.two_frames.transport_error_between_the_halves_of_a_char","ok":[{"error":"Transport error: connection reset by peer"},{"event":{"data":"{\"id\":\"gen-1\",\"choices\":[{\"delta\":{\"content\":\"你好，世界🙂\"},\"finish_reason\":null}]}","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.cjk.mid_character_error","ok":[{"error":"Transport error: connection reset by peer"},{"event":{"data":"你好","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.000","ok":[{"error":"Transport error: connection reset by peer"},{"event":{"data":"a\nb","event":"message","id":"3","retry":null}}]}
+{"id":"dep.sse.parse.random_text.001","ok":[{"event":{"data":"b","event":"e","id":"3","retry":null}},{"event":{"data":"你","event":"message","id":"3","retry":{"nanos":7000000,"secs":0}}},{"event":{"data":"","event":"message","id":"3","retry":null}}]}
+{"id":"dep.sse.parse.random_text.002","ok":[]}
+{"id":"dep.sse.parse.random_text.003","ok":[{"error":"Transport error: connection reset by peer"}]}
+{"id":"dep.sse.parse.random_text.004","ok":[{"event":{"data":"你","event":"e","id":"","retry":null}},{"event":{"data":"","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.005","ok":[{"error":"Transport error: connection reset by peer"}]}
+{"id":"dep.sse.parse.random_text.006","ok":[]}
+{"id":"dep.sse.parse.random_text.007","ok":[]}
+{"id":"dep.sse.parse.random_text.008","ok":[{"event":{"data":"x","event":"message","id":"3","retry":null}},{"error":"Transport error: connection reset by peer"}]}
+{"id":"dep.sse.parse.random_text.009","ok":[]}
+{"id":"dep.sse.parse.random_text.010","ok":[{"event":{"data":"\nb","event":"message","id":"","retry":{"nanos":7000000,"secs":0}}},{"event":{"data":"a\nb","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.011","ok":[{"event":{"data":"b","event":"message","id":"3","retry":null}},{"event":{"data":"a\nb","event":"message","id":"3","retry":null}},{"event":{"data":"你","event":"message","id":"3","retry":null}},{"event":{"data":"你","event":"message","id":"3","retry":null}}]}
+{"id":"dep.sse.parse.random_text.012","ok":[{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.013","ok":[{"error":"Transport error: connection reset by peer"},{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.014","ok":[{"event":{"data":"b","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.015","ok":[{"error":"Transport error: connection reset by peer"},{"event":{"data":"y","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.016","ok":[{"event":{"data":"b","event":"message","id":"","retry":null}},{"event":{"data":"x","event":"e","id":"","retry":null}},{"event":{"data":"xdata: a\nb","event":"message","id":"","retry":null}},{"event":{"data":"a\nb","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"","retry":null}},{"event":{"data":"a\nb","event":"message","id":"","retry":null}},{"event":{"data":"你","event":"message","id":"","retry":null}},{"error":"Transport error: connection reset by peer"},{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.017","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}},{"event":{"data":"你","event":"message","id":"","retry":null}},{"event":{"data":"ka","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.018","ok":[{"error":"Transport error: connection reset by peer"},{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"你","event":"message","id":"","retry":null}},{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"你","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.019","ok":[{"event":{"data":"b","event":"e","id":"","retry":null}},{"event":{"data":"a\nb","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.020","ok":[{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"你","event":"message","id":"","retry":null}},{"error":"Transport error: connection reset by peer"}]}
+{"id":"dep.sse.parse.random_text.021","ok":[{"event":{"data":"","event":"message","id":"","retry":null}},{"event":{"data":"event:","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.022","ok":[{"event":{"data":"a\nb","event":"message","id":"3","retry":null}},{"event":{"data":"a\nb","event":"message","id":"3","retry":null}}]}
+{"id":"dep.sse.parse.random_text.023","ok":[{"error":"Transport error: connection reset by peer"}]}
+{"id":"dep.sse.parse.random_text.024","ok":[{"error":"Transport error: connection reset by peer"},{"event":{"data":"a\nb","event":"message","id":"","retry":null}},{"event":{"data":"你","event":"message","id":"","retry":null}},{"event":{"data":"a\nb","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.025","ok":[{"event":{"data":"a\nb","event":"message","id":"","retry":null}},{"event":{"data":"a\nb","event":"message","id":"","retry":null}},{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"a\nb","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"","retry":null}},{"event":{"data":"你","event":"message","id":"","retry":null}},{"event":{"data":"你","event":"message","id":"","retry":null}},{"event":{"data":"你","event":"message","id":"","retry":{"nanos":7000000,"secs":0}}},{"event":{"data":"你","event":"message","id":"3","retry":null}}]}
+{"id":"dep.sse.parse.random_text.026","ok":[{"error":"Transport error: connection reset by peer"}]}
+{"id":"dep.sse.parse.random_text.027","ok":[{"error":"Transport error: connection reset by peer"}]}
+{"id":"dep.sse.parse.random_text.028","ok":[{"event":{"data":"a\nb","event":"message","id":"3","retry":null}},{"event":{"data":"x","event":"message","id":"3","retry":null}}]}
+{"id":"dep.sse.parse.random_text.029","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}},{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"你","event":"message","id":"","retry":null}},{"event":{"data":"a\nb","event":"message","id":"3","retry":null}},{"event":{"data":"a\nb","event":"message","id":"3","retry":null}},{"event":{"data":"b","event":"message","id":"3","retry":null}},{"event":{"data":"y","event":"message","id":"3","retry":null}}]}
+{"id":"dep.sse.parse.random_text.030","ok":[{"event":{"data":"a\nb","event":"message","id":"","retry":null}},{"event":{"data":"a\nb","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.031","ok":[{"event":{"data":"你","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.032","ok":[{"event":{"data":"a\nb","event":"message","id":"","retry":null}},{"event":{"data":"y","event":"message","id":"3","retry":null}},{"event":{"data":"a\nb","event":"message","id":"3","retry":null}},{"event":{"data":"b","event":"message","id":"3","retry":null}}]}
+{"id":"dep.sse.parse.random_text.033","ok":[{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"你","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.034","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}},{"event":{"data":"y","event":"message","id":"","retry":null}},{"error":"Transport error: connection reset by peer"}]}
+{"id":"dep.sse.parse.random_text.035","ok":[{"event":{"data":"x","event":"message","id":"3","retry":null}},{"event":{"data":"y","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.036","ok":[]}
+{"id":"dep.sse.parse.random_text.037","ok":[{"event":{"data":"a\nb","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"","retry":null}},{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"你","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"","retry":{"nanos":7000000,"secs":0}}},{"error":"Transport error: connection reset by peer"}]}
+{"id":"dep.sse.parse.random_text.038","ok":[{"error":"Transport error: connection reset by peer"},{"event":{"data":"y","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.039","ok":[{"event":{"data":"","event":"message","id":"","retry":null}},{"error":"Transport error: connection reset by peer"}]}
+{"id":"dep.sse.parse.random_text.040","ok":[{"error":"Transport error: connection reset by peer"}]}
+{"id":"dep.sse.parse.random_text.041","ok":[]}
+{"id":"dep.sse.parse.random_text.042","ok":[{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"","retry":null}},{"event":{"data":"a\nb","event":"message","id":"","retry":null}},{"event":{"data":"x","event":"message","id":"3","retry":null}},{"error":"Transport error: connection reset by peer"}]}
+{"id":"dep.sse.parse.random_text.043","ok":[]}
+{"id":"dep.sse.parse.random_text.044","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}},{"event":{"data":"你","event":"e","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.045","ok":[]}
+{"id":"dep.sse.parse.random_text.046","ok":[{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"a\nb","event":"message","id":"","retry":null}},{"error":"Transport error: connection reset by peer"}]}
+{"id":"dep.sse.parse.random_text.047","ok":[{"event":{"data":"a\nb","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.048","ok":[{"event":{"data":"a\nb","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.049","ok":[{"event":{"data":"a\nb","event":"message","id":"","retry":null}},{"event":{"data":"x","event":"message","id":"","retry":null}},{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.050","ok":[{"event":{"data":"b","event":"message","id":"","retry":null}},{"event":{"data":"a\nb","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.051","ok":[{"event":{"data":"你","event":"message","id":"","retry":{"nanos":7000000,"secs":0}}},{"event":{"data":"a\nb","event":"message","id":"","retry":null}},{"event":{"data":"你","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.052","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}},{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.053","ok":[{"event":{"data":"a\nb","event":"message","id":"","retry":{"nanos":7000000,"secs":0}}}]}
+{"id":"dep.sse.parse.random_text.054","ok":[{"event":{"data":"a\nb","event":"message","id":"","retry":null}},{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"x","event":"message","id":"","retry":null}},{"event":{"data":"event: e","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.055","ok":[]}
+{"id":"dep.sse.parse.random_text.056","ok":[{"event":{"data":"b","event":"message","id":"","retry":null}},{"event":{"data":"y","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.057","ok":[]}
+{"id":"dep.sse.parse.random_text.058","ok":[{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"a\nb","event":"message","id":"3","retry":null}},{"error":"Transport error: connection reset by peer"}]}
+{"id":"dep.sse.parse.random_text.059","ok":[{"event":{"data":"b","event":"message","id":"","retry":null}},{"event":{"data":"你","event":"message","id":"3","retry":null}},{"event":{"data":"b","event":"message","id":"3","retry":null}},{"event":{"data":"x","event":"message","id":"3","retry":null}},{"event":{"data":"a\nb","event":"message","id":"3","retry":null}}]}
+{"id":"dep.sse.parse.random_text.060","ok":[{"event":{"data":"你","event":"message","id":"","retry":null}},{"error":"Transport error: connection reset by peer"}]}
+{"id":"dep.sse.parse.random_text.061","ok":[{"event":{"data":"你","event":"message","id":"","retry":null}},{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.062","ok":[]}
+{"id":"dep.sse.parse.random_text.063","ok":[]}
+{"id":"dep.sse.parse.random_text.064","ok":[{"event":{"data":"b","event":"message","id":"","retry":null}},{"event":{"data":"x","event":"message","id":"","retry":null}},{"event":{"data":"x","event":"message","id":"","retry":null}},{"event":{"data":"x","event":"message","id":"","retry":null}},{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.065","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}},{"event":{"data":"x","event":"e","id":"3","retry":null}},{"event":{"data":"a\nb","event":"message","id":"3","retry":null}},{"event":{"data":"y","event":"message","id":"3","retry":null}},{"event":{"data":"y","event":"message","id":"3","retry":null}},{"event":{"data":"y","event":"message","id":"3","retry":null}}]}
+{"id":"dep.sse.parse.random_text.066","ok":[{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"你","event":"message","id":"","retry":{"nanos":7000000,"secs":0}}}]}
+{"id":"dep.sse.parse.random_text.067","ok":[{"error":"Transport error: connection reset by peer"},{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"x","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"3","retry":null}},{"event":{"data":"a\nb","event":"message","id":"3","retry":null}},{"event":{"data":"x","event":"message","id":"3","retry":null}}]}
+{"id":"dep.sse.parse.random_text.068","ok":[]}
+{"id":"dep.sse.parse.random_text.069","ok":[{"event":{"data":"a\nb","event":"message","id":"","retry":null}},{"error":"Transport error: connection reset by peer"}]}
+{"id":"dep.sse.parse.random_text.070","ok":[{"event":{"data":"你","event":"message","id":"","retry":null}},{"event":{"data":"","event":"e","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"","retry":null}},{"event":{"data":"你","event":"message","id":"","retry":null}},{"event":{"data":"a\nb","event":"message","id":"","retry":null}},{"error":"Transport error: connection reset by peer"}]}
+{"id":"dep.sse.parse.random_text.071","ok":[]}
+{"id":"dep.sse.parse.random_text.072","ok":[]}
+{"id":"dep.sse.parse.random_text.073","ok":[]}
+{"id":"dep.sse.parse.random_text.074","ok":[{"event":{"data":"b","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.075","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}},{"event":{"data":"x","event":"message","id":"","retry":null}},{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"x","event":"message","id":"","retry":null}},{"event":{"data":"a\nb","event":"message","id":"","retry":null}},{"event":{"data":"a\nb","event":"message","id":"","retry":null}},{"event":{"data":"a\nb","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.076","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}},{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.077","ok":[{"event":{"data":"b","event":"message","id":"","retry":null}},{"event":{"data":"你","event":"message","id":"3","retry":null}},{"event":{"data":"x","event":"message","id":"3","retry":null}}]}
+{"id":"dep.sse.parse.random_text.078","ok":[{"event":{"data":"b","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"ka","retry":null}},{"event":{"data":"你","event":"message","id":"ka","retry":{"nanos":7000000,"secs":0}}}]}
+{"id":"dep.sse.parse.random_text.079","ok":[]}
+{"id":"dep.sse.parse.random_text.080","ok":[{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.081","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.082","ok":[]}
+{"id":"dep.sse.parse.random_text.083","ok":[{"error":"Transport error: connection reset by peer"}]}
+{"id":"dep.sse.parse.random_text.084","ok":[{"event":{"data":"b","event":"message","id":"","retry":null}},{"event":{"data":"y","event":"message","id":"","retry":{"nanos":7000000,"secs":0}}},{"event":{"data":"y","event":"message","id":"","retry":null}},{"error":"Transport error: connection reset by peer"}]}
+{"id":"dep.sse.parse.random_text.085","ok":[{"event":{"data":"你","event":"message","id":"3","retry":null}},{"event":{"data":"y","event":"message","id":"3","retry":null}}]}
+{"id":"dep.sse.parse.random_text.086","ok":[{"event":{"data":"a\nb","event":"message","id":"","retry":null}},{"event":{"data":"x","event":"message","id":"","retry":null}},{"event":{"data":"a\nb","event":"message","id":"3","retry":null}}]}
+{"id":"dep.sse.parse.random_text.087","ok":[{"event":{"data":"a\nb","event":"message","id":"","retry":null}},{"event":{"data":"a\nb","event":"message","id":"3","retry":null}},{"event":{"data":"a\nb","event":"message","id":"3","retry":null}},{"event":{"data":"a\nb","event":"e","id":"3","retry":null}},{"event":{"data":"b","event":"message","id":"3","retry":null}},{"event":{"data":"x","event":"message","id":"3","retry":null}},{"event":{"data":"你","event":"message","id":"3","retry":null}},{"event":{"data":"x","event":"message","id":"3","retry":null}}]}
+{"id":"dep.sse.parse.random_text.088","ok":[{"event":{"data":"a\nb","event":"message","id":"","retry":null}},{"event":{"data":"","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.089","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.090","ok":[{"error":"Transport error: connection reset by peer"},{"event":{"data":"你","event":"message","id":"","retry":null}},{"event":{"data":"y","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.091","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}},{"event":{"data":"a\nb","event":"message","id":"","retry":null}},{"event":{"data":"","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.092","ok":[{"event":{"data":"你","event":"message","id":"","retry":null}},{"event":{"data":"你","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.093","ok":[{"event":{"data":"你","event":"message","id":"","retry":null}},{"event":{"data":"y","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.094","ok":[{"event":{"data":"b","event":"message","id":"","retry":null}},{"event":{"data":"x","event":"message","id":"","retry":null}},{"event":{"data":"y","event":"message","id":"3","retry":null}},{"event":{"data":"a\nb","event":"message","id":"3","retry":null}},{"error":"Transport error: connection reset by peer"}]}
+{"id":"dep.sse.parse.random_text.095","ok":[]}
+{"id":"dep.sse.parse.random_text.096","ok":[{"error":"Transport error: connection reset by peer"},{"event":{"data":"b","event":"message","id":"","retry":null}},{"event":{"data":"a\nb","event":"message","id":"","retry":null}},{"event":{"data":"a\nb","event":"message","id":"3","retry":null}},{"event":{"data":"b","event":"message","id":"3","retry":null}}]}
+{"id":"dep.sse.parse.random_text.097","ok":[{"event":{"data":"a\nb","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.098","ok":[{"event":{"data":"a\nb","event":"message","id":"3","retry":null}},{"event":{"data":"你","event":"message","id":"3","retry":null}}]}
+{"id":"dep.sse.parse.random_text.099","ok":[{"error":"Transport error: connection reset by peer"},{"event":{"data":"y","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.100","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}},{"event":{"data":"x","event":"message","id":"","retry":{"nanos":7000000,"secs":0}}}]}
+{"id":"dep.sse.parse.random_text.101","ok":[{"event":{"data":"\ny","event":"message","id":"3","retry":null}},{"event":{"data":"y","event":"message","id":"3","retry":null}},{"event":{"data":"y","event":"message","id":"3","retry":null}},{"event":{"data":"b","event":"message","id":"3","retry":null}},{"event":{"data":"你","event":"message","id":"3","retry":null}},{"event":{"data":"a\nb","event":"e","id":"3","retry":null}}]}
+{"id":"dep.sse.parse.random_text.102","ok":[{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"x","event":"e","id":"","retry":null}},{"event":{"data":"你","event":"message","id":"","retry":null}},{"event":{"data":"a\nb","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.103","ok":[{"event":{"data":"a\nb","event":"message","id":"","retry":null}},{"event":{"data":"x","event":"e","id":"","retry":null}},{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.104","ok":[]}
+{"id":"dep.sse.parse.random_text.105","ok":[{"event":{"data":"a\nb","event":"message","id":"","retry":null}},{"event":{"data":"你","event":"message","id":"","retry":null}},{"event":{"data":"x","event":"message","id":"","retry":null}},{"event":{"data":"你","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.106","ok":[{"event":{"data":"b","event":"message","id":"retry5data: a","retry":null}},{"event":{"data":"y","event":"message","id":"retry5data: a","retry":null}},{"event":{"data":"y","event":"message","id":"retry5data: a","retry":null}}]}
+{"id":"dep.sse.parse.random_text.107","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.108","ok":[{"error":"Transport error: connection reset by peer"}]}
+{"id":"dep.sse.parse.random_text.109","ok":[{"error":"Transport error: connection reset by peer"}]}
+{"id":"dep.sse.parse.random_text.110","ok":[{"event":{"data":"x","event":"e","id":"3","retry":null}},{"event":{"data":"a\nb","event":"e","id":"3","retry":{"nanos":7000000,"secs":0}}},{"event":{"data":"y","event":"message","id":"3","retry":null}}]}
+{"id":"dep.sse.parse.random_text.111","ok":[{"event":{"data":"a\nb","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.112","ok":[{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.113","ok":[{"event":{"data":"b","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_text.114","ok":[]}
+{"id":"dep.sse.parse.random_text.115","ok":[]}
+{"id":"dep.sse.parse.random_text.116","ok":[{"event":{"data":"b","event":"message","id":"3","retry":null}},{"event":{"data":"b","event":"message","id":"3","retry":null}},{"event":{"data":"b","event":"message","id":"3","retry":null}},{"event":{"data":"y","event":"message","id":"3","retry":null}}]}
+{"id":"dep.sse.parse.random_text.117","ok":[]}
+{"id":"dep.sse.parse.random_text.118","ok":[{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"b","event":"message","id":"3","retry":null}},{"event":{"data":"y","event":"message","id":"3","retry":null}},{"event":{"data":"x","event":"message","id":"3","retry":null}},{"event":{"data":"x","event":"message","id":"3","retry":null}},{"event":{"data":"b","event":"e","id":"3","retry":null}},{"event":{"data":"y","event":"message","id":"3","retry":{"nanos":7000000,"secs":0}}}]}
+{"id":"dep.sse.parse.random_text.119","ok":[{"event":{"data":"你","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_bytes.000","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.random_bytes.001","ok":[]}
+{"id":"dep.sse.parse.random_bytes.002","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 2 bytes from index 0"}]}
+{"id":"dep.sse.parse.random_bytes.003","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 2 bytes from index 0"}]}
+{"id":"dep.sse.parse.random_bytes.004","ok":[{"error":"Transport error: connection reset by peer"},{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.random_bytes.005","ok":[]}
+{"id":"dep.sse.parse.random_bytes.006","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}},{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.random_bytes.007","ok":[{"event":{"data":"a\nb","event":"message","id":"","retry":null}},{"error":"Transport error: connection reset by peer"},{"error":"UTF8 error: invalid utf-8 sequence of 2 bytes from index 0"}]}
+{"id":"dep.sse.parse.random_bytes.008","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.random_bytes.009","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 2 bytes from index 0"}]}
+{"id":"dep.sse.parse.random_bytes.010","ok":[{"event":{"data":"a\nb","event":"message","id":"","retry":null}},{"event":{"data":"x","event":"message","id":"","retry":null}},{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"你","event":"message","id":"","retry":null}},{"error":"UTF8 error: incomplete utf-8 byte sequence from index 0"}]}
+{"id":"dep.sse.parse.random_bytes.011","ok":[{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"a\nb","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_bytes.012","ok":[{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"a\nb","event":"message","id":"3","retry":null}},{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.random_bytes.013","ok":[{"event":{"data":"x","event":"message","id":"","retry":null}},{"error":"Transport error: connection reset by peer"},{"error":"UTF8 error: invalid utf-8 sequence of 2 bytes from index 0"}]}
+{"id":"dep.sse.parse.random_bytes.014","ok":[{"panic":"start byte index 1 is not a char boundary; it is inside '\\u{feff}' (bytes 0..3 of string)"}]}
+{"id":"dep.sse.parse.random_bytes.015","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.random_bytes.016","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 2 bytes from index 0"}]}
+{"id":"dep.sse.parse.random_bytes.017","ok":[{"error":"Transport error: connection reset by peer"},{"error":"UTF8 error: invalid utf-8 sequence of 2 bytes from index 0"}]}
+{"id":"dep.sse.parse.random_bytes.018","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.random_bytes.019","ok":[{"error":"Transport error: connection reset by peer"},{"error":"UTF8 error: invalid utf-8 sequence of 2 bytes from index 0"}]}
+{"id":"dep.sse.parse.random_bytes.020","ok":[{"panic":"start byte index 1 is not a char boundary; it is inside '\\u{feff}' (bytes 0..3 of string)"}]}
+{"id":"dep.sse.parse.random_bytes.021","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 2 bytes from index 0"}]}
+{"id":"dep.sse.parse.random_bytes.022","ok":[{"event":{"data":"y","event":"e","id":"","retry":null}},{"error":"Transport error: connection reset by peer"},{"event":{"data":"你","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_bytes.023","ok":[{"event":{"data":"y","event":"message","id":"","retry":null}},{"event":{"data":"a\nb","event":"message","id":"","retry":null}}]}
+{"id":"dep.sse.parse.random_bytes.024","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 2 bytes from index 0"}]}
+{"id":"dep.sse.parse.random_bytes.025","ok":[]}
+{"id":"dep.sse.parse.random_bytes.026","ok":[{"event":{"data":"y","event":"message","id":"","retry":null}},{"error":"UTF8 error: invalid utf-8 sequence of 1 bytes from index 0"}]}
+{"id":"dep.sse.parse.random_bytes.027","ok":[{"error":"Transport error: connection reset by peer"},{"error":"UTF8 error: invalid utf-8 sequence of 2 bytes from index 0"}]}
+{"id":"dep.sse.parse.random_bytes.028","ok":[{"error":"UTF8 error: invalid utf-8 sequence of 2 bytes from index 0"}]}
+{"id":"dep.sse.parse.random_bytes.029","ok":[{"error":"Transport error: connection reset by peer"},{"event":{"data":"你","event":"message","id":"3","retry":null}}]}
