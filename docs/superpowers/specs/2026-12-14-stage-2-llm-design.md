@@ -194,6 +194,20 @@ These were the builder's to make; each can be revisited:
 - **Proxies.** The non-BYOK client honours `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY` as reqwest does by default, using CONNECT for HTTPS. The BYOK client ignores proxies, as upstream's does.
 - **Recorded headers.** The comparison covers the headers upstream sets explicitly and the body. Examples of explicit headers: `authorization`, `content-type`, `accept` on streaming calls, the OpenRouter attribution headers, and custom providers' configured headers. Headers the HTTP library adds by itself (`host`, `content-length`, reqwest's `accept: */*`) are excluded.
 
+## What the server must do with this library
+
+The library reproduces upstream's crate, which leaves these duties to upstream's server. The server port takes them on.
+
+- **BYOK URLs.** `byok::build_http(false)` connects to an IP-literal URL directly, as hyper-util does. Upstream's server refuses such URLs in its own URL check before any request is made. The server port carries that check; without it, a BYOK request can reach a private address.
+- **BYOK headers.** `http::HeaderMap` does not refuse CR or LF in a value, and `http::Client::send` throws on a header value of 64 KiB or more. The server validates BYOK keys and headers with upstream's limits before it builds a map.
+- **BYOK requests stream.** Only `execute_stream_as` drops the URL from error text and redacts BYOK secrets, as upstream does. The error text of `execute` and `execute_vision` keeps the URL, query included. BYOK requests take the streamed path, as upstream's server sends them.
+- **Exceptions stay with their request.** `DeltaStream::next()` throws `std::logic_error` where upstream's code panics: for example, on a stream body that starts with a byte-order mark, which a BYOK endpoint controls. Every coroutine the server spawns catches it and turns it into that request's error. An exception escaping a detached coroutine ends the process; upstream's panic ends only its own task.
+- **Lifetimes.** An `io_context` outlives every `http::Client`, `Response` and `DeltaStream` made on it.
+- **Cancellation.** When an outer deadline cancels `send` during the connect step, the error reads as a connect timeout to the provider.
+- **JSON features.** Upstream's server enables serde_json's `raw_value` feature, which changes how an object key `$serde_json::private::RawValue` parses. The library's reader follows the crate's feature set. The server's reader follows the server's.
+- **Locale.** The process keeps the C locale. TOML floats are read with `strtod`, which follows `LC_NUMERIC`.
+- **Threads.** The server runs the client on a multi-threaded executor, and its tests do too, including under sanitisers.
+
 ## Left to the builder
 
 - Internal layout of `llm/`, and the error-handling convention (`std::expected` or exceptions) inside it.

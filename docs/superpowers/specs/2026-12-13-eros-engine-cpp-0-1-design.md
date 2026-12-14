@@ -198,6 +198,7 @@ A `v*` tag on `main` triggers the release workflow. The tag must be reachable fr
 - The darwin executable is published in the same package under `<version>-darwin-arm64`.
 - No emulation: each platform builds on its native runner.
 - The image keeps upstream's entrypoint contract: default command `serve`, the same default bind address, the same in-image paths for configuration, personas and migrations.
+- Before publishing, the workflow makes one HTTPS request from inside the built image. Upstream's binary carries its trust roots; the C++ build reads OpenSSL's default verify paths, so the image's CA bundle has to be there.
 
 ## Repository and workflow
 
