@@ -1,8 +1,12 @@
 {"id":"byok_compile.note_strip","op":"byok.compile_pattern","input":"\\s*\\[note:[^\\]]*\\]\\s*$","from_test":"byok::compile_pattern_refuses_an_oversized_program"}
 {"id":"byok_compile.oversized_nested","op":"byok.compile_pattern","input":"(?:\\w{1000}){1000}","from_test":"byok::compile_pattern_refuses_an_oversized_program","cpp":"refused"}
-{"id":"byok_compile.oversized_word_1000","op":"byok.compile_pattern","input":"\\w{1000}"}
-{"id":"byok_compile.oversized_letter_1000","op":"byok.compile_pattern","input":"\\p{L}{1000}"}
-{"id":"byok_compile.oversized_words","op":"byok.compile_pattern","input":"(?:\\w+\\s){1000}"}
+{"id":"byok_compile.oversized_word_1000","op":"byok.compile_pattern","input":"\\w{1000}","cpp":"refused"}
+{"id":"byok_compile.oversized_letter_1000","op":"byok.compile_pattern","input":"\\p{L}{1000}","cpp":"refused"}
+{"id":"byok_compile.oversized_words","op":"byok.compile_pattern","input":"(?:\\w+\\s){1000}","cpp":"refused"}
+{"id":"byok_compile.between_word_30","op":"byok.compile_pattern","input":"\\w{30}","cpp":"refused"}
+{"id":"byok_compile.between_letter_digit_counts","op":"byok.compile_pattern","input":"\\p{L}{40}\\d{100}","cpp":"refused"}
+{"id":"byok_compile.under_word_20","op":"byok.compile_pattern","input":"\\w{20}"}
+{"id":"byok_compile.under_email","op":"byok.compile_pattern","input":"\\w+@\\w+\\.\\w+"}
 {"id":"byok_compile.under_word_10","op":"byok.compile_pattern","input":"\\w{10}"}
 {"id":"byok_compile.under_a_z_1000","op":"byok.compile_pattern","input":"[a-z]{1000}"}
 {"id":"byok_compile.under_han","op":"byok.compile_pattern","input":"\\p{Han}+"}

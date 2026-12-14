@@ -8,6 +8,7 @@
 #include "eros/llm/regex.hpp"
 
 #include "eros/core/text.hpp"
+#include "regex_size_internal.hpp"
 
 #include <re2/re2.h>
 
@@ -407,6 +408,20 @@ std::expected<Regex, Error> Regex::compile(std::string_view pattern, std::size_t
   if (!hir) {
     return std::unexpected{std::move(hir.error())};
   }
+  // The crate turns a pattern away when its NFA, counted as `nfa_memory_usage` counts it, passes
+  // the limit. RE2 counts programs otherwise and takes bigger ones, so its own limit would let
+  // through patterns the crate refuses. Refuse those here, and the patterns within a thirty-second
+  // below the limit, in case the count falls a little short.
+  const std::size_t gate = size_limit - (size_limit / 32);
+  if (nfa_memory_usage(*hir, gate) > gate) {
+    Error::Refused refused{
+        .construct =
+            "a compiled size that may exceed the limit of " + std::to_string(size_limit) + " bytes",
+        .offset = 0,
+    };
+    return std::unexpected{Error{std::move(refused)}};
+  }
+
   Translation translation;
   write_node(*hir, Place::Top, translation);
 
@@ -416,9 +431,8 @@ std::expected<Regex, Error> Regex::compile(std::string_view pattern, std::size_t
   options.set_max_mem(static_cast<std::int64_t>(size_limit));
   auto re2 = std::make_unique<const RE2>(translation.text, options);
   if (!re2->ok()) {
-    if (re2->error_code() == RE2::ErrorPatternTooLarge) {
-      return std::unexpected{Error{Error::CompiledTooBig{size_limit}}};
-    }
+    // The crate accepts the pattern (the count above is under the limit), so this is a pattern
+    // the port cannot run, not one the crate refuses.
     Error::Refused refused{
         .construct = "a construct RE2 cannot compile (" + re2->error() + ")",
         .offset = 0,

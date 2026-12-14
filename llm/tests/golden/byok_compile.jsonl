@@ -3,6 +3,10 @@
 {"error":{"kind":"CompiledTooBig","text":"Compiled regex exceeds size limit of 1048576 bytes."},"id":"byok_compile.oversized_word_1000"}
 {"error":{"kind":"CompiledTooBig","text":"Compiled regex exceeds size limit of 1048576 bytes."},"id":"byok_compile.oversized_letter_1000"}
 {"error":{"kind":"CompiledTooBig","text":"Compiled regex exceeds size limit of 1048576 bytes."},"id":"byok_compile.oversized_words"}
+{"error":{"kind":"CompiledTooBig","text":"Compiled regex exceeds size limit of 1048576 bytes."},"id":"byok_compile.between_word_30"}
+{"error":{"kind":"CompiledTooBig","text":"Compiled regex exceeds size limit of 1048576 bytes."},"id":"byok_compile.between_letter_digit_counts"}
+{"id":"byok_compile.under_word_20","ok":"\\w{20}"}
+{"id":"byok_compile.under_email","ok":"\\w+@\\w+\\.\\w+"}
 {"id":"byok_compile.under_word_10","ok":"\\w{10}"}
 {"id":"byok_compile.under_a_z_1000","ok":"[a-z]{1000}"}
 {"id":"byok_compile.under_han","ok":"\\p{Han}+"}

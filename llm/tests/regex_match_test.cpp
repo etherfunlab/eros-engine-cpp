@@ -44,16 +44,29 @@ TEST_CASE("regex::compile gives a syntax error or a refusal as parse does") {
   CHECK(std::holds_alternative<regex::Error::Refused>(refused.error().value));
 }
 
-TEST_CASE("regex::compile tells a size failure from a construct RE2 cannot compile") {
-  const auto too_big = regex::Regex::compile("\\w{100}", std::size_t{1} << 20U);
-  REQUIRE(!too_big.has_value());
-  CHECK(too_big.error() == regex::Error{regex::Error::CompiledTooBig{std::size_t{1} << 20U}});
-  // The same pattern fits the default limit.
+TEST_CASE("regex::compile refuses a pattern the crate might turn away as too big") {
+  constexpr std::size_t mib = std::size_t{1} << 20U;
+  // `\w{20}` takes the crate's NFA 998,976 bytes; `\w{21}` more than a MiB.
+  CHECK(regex::Regex::compile("\\w{20}", mib).has_value());
+  for (const std::string_view pattern :
+       {"\\w{21}", "\\w{30}", "\\w{47}", "\\w{100}", "\\w{1000}"}) {
+    const auto re = regex::Regex::compile(pattern, mib);
+    REQUIRE(!re.has_value());
+    CHECK(std::holds_alternative<regex::Error::Refused>(re.error().value));
+  }
+  // A pattern under the limit by less than a thirty-second is refused too.
+  CHECK(!regex::Regex::compile("\\w{20}", 1'000'000).has_value());
+  CHECK(regex::Regex::compile("\\w{20}", 1'100'000).has_value());
+  // The default limit takes `\w{100}`.
   CHECK(regex::Regex::compile("\\w{100}").has_value());
-  // RE2 refuses nested counts whose product passes 1000, however small the program is.
+}
+
+TEST_CASE("regex::compile refuses nested counts RE2 cannot compile") {
+  // The product of the counts passes 1000, however small the program is.
   const auto nested = regex::Regex::compile("(?:a{50}){50}");
   REQUIRE(!nested.has_value());
   CHECK(std::holds_alternative<regex::Error::Refused>(nested.error().value));
+  CHECK(regex::Regex::compile("(?:a{10}){100}").has_value());
 }
 
 TEST_CASE("regex::the default size limit is the regex crate's") {

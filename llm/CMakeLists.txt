@@ -21,6 +21,7 @@ add_library(eros_llm STATIC
   src/regex_hir.cpp
   src/regex_match.cpp
   src/regex_parse.cpp
+  src/regex_size.cpp
   src/serde_json_reader.cpp
   src/serde_json_writer.cpp
   src/stream_clean.cpp
@@ -49,6 +50,7 @@ add_executable(eros_llm_tests
   tests/provider_test.cpp
   tests/regex_match_test.cpp
   tests/regex_parse_test.cpp
+  tests/regex_size_test.cpp
   tests/serde_json_reader_test.cpp
   tests/stream_clean_test.cpp
   tests/ops/byok_analysis_ops.cpp

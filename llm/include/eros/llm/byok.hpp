@@ -21,7 +21,7 @@ inline constexpr std::size_t REGEX_SIZE_LIMIT = std::size_t{1} << 20U;
 
 // Compiles an end user's `output_regex` pattern under `REGEX_SIZE_LIMIT`. A syntax error and a
 // construct outside the regular-expression subset come back as `regex::parse` gives them; a
-// pattern whose program exceeds the limit is `CompiledTooBig`.
+// pattern the regex crate might refuse as too big is `Refused` (see `Regex::compile`).
 std::expected<regex::Regex, regex::Error> compile_pattern(std::string_view pattern);
 
 // True when a strip rule `pattern` → `replacement` can never lengthen the text it rewrites (spec

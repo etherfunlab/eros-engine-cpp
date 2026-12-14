@@ -27,7 +27,8 @@ struct Error {
     std::string text;
     bool operator==(const Syntax&) const = default;
   };
-  // The compiled program exceeds the size limit (`regex::Error::CompiledTooBig`).
+  // The compiled program exceeds the size limit (`regex::Error::CompiledTooBig`), as the crate
+  // reports it; `Regex::compile` refuses such a pattern with `Refused` instead.
   struct CompiledTooBig {
     std::size_t limit;
     bool operator==(const CompiledTooBig&) const = default;
@@ -188,8 +189,11 @@ struct Match {
 class Regex {
 public:
   // `Regex::new` under `size_limit`. The pattern is parsed first, so a syntax error or a construct
-  // outside the subset comes back as `parse` gives it. A pattern RE2 cannot compile is `Refused`;
-  // one whose program exceeds `size_limit` (RE2's `max_mem`) is `CompiledTooBig{size_limit}`.
+  // outside the subset comes back as `parse` gives it. A pattern the crate might turn away as too
+  // big is `Refused`: its NFA, counted as the crate counts it, passes `size_limit` less a
+  // thirty-second. So is a pattern RE2 cannot compile, such as nested counts whose product passes
+  // 1000. No pattern the crate refuses as too big compiles here; `CompiledTooBig` is never
+  // returned, as the port cannot prove the crate's verdict on a pattern RE2 turns away.
   static std::expected<Regex, Error> compile(std::string_view pattern,
                                              std::size_t size_limit = DEFAULT_SIZE_LIMIT);
 
