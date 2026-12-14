@@ -182,7 +182,7 @@ A pattern outside the subset is refused, never run differently:
 ## Calls made in this design
 
 These were the builder's to make; each can be revisited:
-- **TOML library:** toml++ (MIT). Acceptance and rejection of TOML input are checked against `toml` 0.8.23 through the goldens.
+- **TOML parsing:** a port of `toml_edit` 0.22.27's parser and table rules (the parser behind `toml` 0.8.23), not a C++ TOML library. The available libraries follow TOML 1.1, which accepts documents `toml` 0.8.23 refuses. Acceptance, rejection and values are checked against `toml` 0.8.23 through the goldens.
 - **Fake provider:** Python with the standard library only, so the rig in stage 4 can use it without a build.
 - **Unicode class data:** generated from `regex-syntax` (MIT/Apache-2.0), not taken from RE2.
 - **Library layout:** an `llm/` directory beside `core/` and `server/`. The library target is `eros_llm`. The test runner is a separate executable, `eros_llm_tests`.
