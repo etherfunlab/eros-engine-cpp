@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: MIT
+find_package(OpenSSL REQUIRED)
+
+# The migrations are carried from eros-engine and embedded into the library as byte arrays.
+set(migrations_dir "${PROJECT_SOURCE_DIR}/carried/crates/eros-engine-store/migrations")
+file(GLOB migration_files CONFIGURE_DEPENDS "${migrations_dir}/*.sql")
+set(embedded_migrations_cpp "${CMAKE_CURRENT_BINARY_DIR}/embedded_migrations.cpp")
+add_custom_command(
+  OUTPUT "${embedded_migrations_cpp}"
+  COMMAND "${CMAKE_COMMAND}" "-DMIGRATIONS_DIR=${migrations_dir}" "-DOUTPUT=${embedded_migrations_cpp}"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_migrations.cmake"
+  DEPENDS ${migration_files} cmake/embed_migrations.cmake
+  VERBATIM)
+
+add_library(eros_store STATIC
+  src/migrations.cpp
+  "${embedded_migrations_cpp}")
+target_include_directories(eros_store PUBLIC include PRIVATE src)
+target_link_libraries(eros_store
+  PUBLIC
+    eros_core
+  PRIVATE
+    OpenSSL::Crypto
+    eros_warnings)
+
+add_executable(eros_store_tests
+  tests/migrations_test.cpp)
+target_include_directories(eros_store_tests PRIVATE src tests)
+target_compile_definitions(eros_store_tests PRIVATE EROS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+target_link_libraries(eros_store_tests PRIVATE eros_store eros_warnings Catch2::Catch2WithMain)
+catch_discover_tests(eros_store_tests)

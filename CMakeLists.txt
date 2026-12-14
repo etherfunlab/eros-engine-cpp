@@ -26,4 +26,5 @@ enable_testing()
 
 add_subdirectory(core)
 add_subdirectory(llm)
+add_subdirectory(store)
 add_subdirectory(server)
