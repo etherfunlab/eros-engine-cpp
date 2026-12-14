@@ -12,12 +12,16 @@
 
 #include <algorithm>
 #include <array>
+#include <cerrno>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <map>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -408,6 +412,76 @@ std::optional<std::string> load_password(const EnvLookup& env, std::string_view 
   return load_password_from_file(*home / ".pgpass", host, port, username, database);
 }
 
+// `CertificateInput::from(String)` takes a value as PEM text when, trimmed, it starts with
+// `-----BEGIN` and ends with `-----`; anything else is a file name.
+bool is_inline_pem(std::string_view value) {
+  const std::string_view trimmed = core::trim_end_matches(
+      core::trim_start_matches(value, core::is_whitespace), core::is_whitespace);
+  return trimmed.starts_with("-----BEGIN") && trimmed.ends_with("-----");
+}
+
+// libpq reads certificates and keys from files only. The PEM text of an environment variable is
+// written to a private file, one per distinct text; the files are removed when the process ends.
+class PemFiles {
+public:
+  static PemFiles& instance() {
+    static PemFiles files;
+    return files;
+  }
+  PemFiles(const PemFiles&) = delete;
+  PemFiles& operator=(const PemFiles&) = delete;
+  ~PemFiles() {
+    for (const auto& [text, path] : paths_) {
+      unlink(path.c_str());
+    }
+  }
+
+  // The path of a file that holds exactly `text`; the reason it cannot be made, when it cannot.
+  std::expected<std::string, std::string> path_for(const std::string& text) {
+    const std::scoped_lock lock(mutex_);
+    if (const auto found = paths_.find(text); found != paths_.end()) {
+      return found->second;
+    }
+    std::error_code ec;
+    const std::filesystem::path directory = std::filesystem::temp_directory_path(ec);
+    if (ec) {
+      return std::unexpected(ec.message());
+    }
+    std::string path = (directory / "eros-pg-XXXXXX").string();
+    const int fd = mkstemp(path.data());
+    if (fd < 0) {
+      return std::unexpected(std::strerror(errno));
+    }
+    // mkstemp already makes the file readable by its owner only; say so.
+    bool written = fchmod(fd, S_IRUSR | S_IWUSR) == 0;
+    for (std::size_t done = 0; written && done < text.size();) {
+      const ssize_t count = write(fd, text.data() + done, text.size() - done);
+      written = count > 0;
+      done += written ? static_cast<std::size_t>(count) : 0;
+    }
+    const int reason = errno;
+    close(fd);
+    if (!written) {
+      unlink(path.c_str());
+      return std::unexpected(std::strerror(reason));
+    }
+    return paths_.emplace(text, std::move(path)).first->second;
+  }
+
+private:
+  PemFiles() = default;
+
+  std::mutex mutex_;
+  std::map<std::string, std::string> paths_;
+};
+
+// A certificate or key of the options, and whether the URL set it.
+struct CertificateSlot {
+  std::optional<std::string>& field;
+  bool from_url;
+  std::string_view variable;
+};
+
 // `PgConnectOptions::new_without_pgpass`.
 ConnectOptions options_from_environment(const EnvLookup& env) {
   ConnectOptions options;
@@ -655,6 +729,10 @@ std::expected<ConnectOptions, Error> parse_url(std::string_view url, const EnvLo
     return config_failure(url_failure_text(url));
   }
   ConnectOptions options = options_from_environment(env);
+  // A URL value is always a file name; only the environment's can be PEM text.
+  bool root_from_url = false;
+  bool cert_from_url = false;
+  bool key_from_url = false;
 
   if (const std::string_view host = parsed->get_hostname(); !host.empty()) {
     const std::string decoded = percent_decode(host);
@@ -709,10 +787,13 @@ std::expected<ConnectOptions, Error> parse_url(std::string_view url, const EnvLo
       options.ssl_mode = *mode;
     } else if (key == "sslrootcert" || key == "ssl-root-cert" || key == "ssl-ca") {
       options.ssl_root_cert = value;
+      root_from_url = true;
     } else if (key == "sslcert" || key == "ssl-cert") {
       options.ssl_client_cert = value;
+      cert_from_url = true;
     } else if (key == "sslkey" || key == "ssl-key") {
       options.ssl_client_key = value;
+      key_from_url = true;
     } else if (key == "statement-cache-capacity") {
       // sqlx keeps this as the capacity of its statement cache; the port has none, but still
       // refuses what sqlx refuses.
@@ -759,6 +840,25 @@ std::expected<ConnectOptions, Error> parse_url(std::string_view url, const EnvLo
         append_option(options, name, value);
       }
     }
+  }
+
+  const std::array<CertificateSlot, 3> certificates{
+      {
+          {.field = options.ssl_root_cert, .from_url = root_from_url, .variable = "PGSSLROOTCERT"},
+          {.field = options.ssl_client_cert, .from_url = cert_from_url, .variable = "PGSSLCERT"},
+          {.field = options.ssl_client_key, .from_url = key_from_url, .variable = "PGSSLKEY"},
+      },
+  };
+  for (const auto& [field, from_url, variable] : certificates) {
+    if (from_url || !field || !is_inline_pem(*field)) {
+      continue;
+    }
+    auto path = PemFiles::instance().path_for(*field);
+    if (!path) {
+      return config_failure("could not write the PEM text of " + std::string(variable) +
+                            " to a file: " + path.error());
+    }
+    field = std::move(*path);
   }
 
   if (!options.password) {
@@ -838,16 +938,30 @@ std::vector<std::pair<std::string, std::string>> libpq_params(const ConnectOptio
 
   // sqlx sends these settings as startup parameters, which the server applies after the `-c`
   // switches of `options`. The user's switches come first so that they cannot override them.
+  //
+  // The server reads a backslash as escaping the character after it. One the user's text leaves at
+  // its end escapes nothing there, but it would escape the space that follows it here, and join
+  // the user's last argument to the first of ours. A run of backslashes pairs off from its start,
+  // so an odd run leaves one over: drop it.
   std::string session;
-  if (options.options && !options.options->empty()) {
-    session = *options.options + " ";
+  if (options.options) {
+    std::string_view user = *options.options;
+    const auto last_other = user.find_last_not_of('\\');
+    const std::size_t run =
+        last_other == std::string_view::npos ? user.size() : user.size() - last_other - 1;
+    user.remove_suffix(run % 2);
+    if (!user.empty()) {
+      session = std::string(user) + " ";
+    }
   }
   session += R"(-c DateStyle=ISO,\ MDY -c TimeZone=UTC -c extra_float_digits=2)";
   add("options", std::move(session));
   add("client_encoding", "UTF8");
 
-  // sqlx reads the password file itself, in `parse_url`; libpq must not read it again.
-  add("passfile", "/dev/null");
+  // sqlx reads the password file itself, in `parse_url`; libpq must not read it again. Nothing can
+  // be below `/dev/null`, so the lookup fails quietly: libpq warns about a file that is not a
+  // regular one, `/dev/null` itself included.
+  add("passfile", "/dev/null/pgpass");
   // An empty value is "not given", and libpq then reads `PGSERVICE`; there is no neutral name.
   add("service", "");
 
@@ -869,6 +983,44 @@ std::vector<std::pair<std::string, std::string>> libpq_params(const ConnectOptio
   add("target_session_attrs", "any");
   add("load_balance_hosts", "disable");
   return params;
+}
+
+void clear_libpq_environment() {
+  // Every variable libpq 18 reads that sqlx 0.8.6 does not.
+  static constexpr std::array<const char*, 29> kLibpqOnly = {
+      "PGSERVICE",
+      "PGSERVICEFILE",
+      "PGSYSCONFDIR",
+      "PGLOCALEDIR",
+      "PGCONNECT_TIMEOUT",
+      "PGCLIENTENCODING",
+      "PGREQUIREAUTH",
+      "PGCHANNELBINDING",
+      "PGSSLNEGOTIATION",
+      "PGREQUIRESSL",
+      "PGSSLCOMPRESSION",
+      "PGSSLCERTMODE",
+      "PGSSLCRL",
+      "PGSSLCRLDIR",
+      "PGSSLSNI",
+      "PGSSLMINPROTOCOLVERSION",
+      "PGSSLMAXPROTOCOLVERSION",
+      "PGREQUIREPEER",
+      "PGGSSENCMODE",
+      "PGKRBSRVNAME",
+      "PGGSSLIB",
+      "PGGSSDELEGATION",
+      "PGTARGETSESSIONATTRS",
+      "PGLOADBALANCEHOSTS",
+      "PGMINPROTOCOLVERSION",
+      "PGMAXPROTOCOLVERSION",
+      "PGDATESTYLE",
+      "PGTZ",
+      "PGGEQO",
+  };
+  for (const char* name : kLibpqOnly) {
+    unsetenv(name);
+  }
 }
 
 } // namespace eros::store

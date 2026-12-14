@@ -5,6 +5,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <fcntl.h>
 #include <libpq-fe.h>
 #include <pwd.h>
 #include <sys/stat.h>
@@ -12,14 +13,20 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iterator>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -119,6 +126,14 @@ std::optional<std::string> param(const std::vector<std::pair<std::string, std::s
     }
   }
   return std::nullopt;
+}
+
+// The value, which the test cannot go on without; a missing one fails the test.
+std::string required(const std::optional<std::string>& value) {
+  if (!value) {
+    throw std::runtime_error("a value the test needs is missing");
+  }
+  return *value;
 }
 
 // `-c` settings sqlx sends as startup parameters.
@@ -757,7 +772,9 @@ TEST_CASE("options::libpq_params_explicit") {
 
   SECTION("what libpq must not look up itself") {
     const auto params = params_of("postgres://u@h/db");
-    CHECK(param(params, "passfile") == "/dev/null");
+    // libpq prints a warning for a password file that is not a regular file, such as /dev/null;
+    // nothing can be below /dev/null.
+    CHECK(param(params, "passfile") == "/dev/null/pgpass");
     CHECK(param(params, "service") == "");
     CHECK(param(params, "client_encoding") == "UTF8");
   }
@@ -948,4 +965,273 @@ TEST_CASE("options::libpq_env_keywords") {
       break;
     }
   }
+}
+
+namespace {
+
+// A process environment variable set for the life of the guard; the value it had comes back.
+class EnvGuard {
+public:
+  explicit EnvGuard(std::string name) : name_(std::move(name)) {
+    if (const char* value = std::getenv(name_.c_str())) {
+      saved_ = value;
+    }
+  }
+  EnvGuard(const EnvGuard&) = delete;
+  EnvGuard& operator=(const EnvGuard&) = delete;
+  ~EnvGuard() {
+    if (saved_) {
+      setenv(name_.c_str(), saved_->c_str(), 1);
+    } else {
+      unsetenv(name_.c_str());
+    }
+  }
+  void set(const std::string& value) const { setenv(name_.c_str(), value.c_str(), 1); }
+  void unset() const { unsetenv(name_.c_str()); }
+
+private:
+  std::string name_;
+  std::optional<std::string> saved_;
+};
+
+std::optional<std::string> process_env(const std::string& name) {
+  const char* value = std::getenv(name.c_str());
+  return value == nullptr ? std::nullopt : std::optional<std::string>(value);
+}
+
+// What `body` writes to file descriptor 2.
+template <class Body> std::string captured_stderr(Body body) {
+  std::fflush(stderr);
+  std::FILE* file = std::tmpfile();
+  REQUIRE(file != nullptr);
+  const int saved = dup(2);
+  REQUIRE(saved >= 0);
+  dup2(fileno(file), 2);
+  body();
+  std::fflush(stderr);
+  dup2(saved, 2);
+  close(saved);
+  std::fseek(file, 0, SEEK_SET);
+  std::string text;
+  std::array<char, 256> buffer{};
+  while (const std::size_t count = std::fread(buffer.data(), 1, buffer.size(), file)) {
+    text.append(buffer.data(), count);
+  }
+  std::fclose(file);
+  return text;
+}
+
+std::string read_whole_file(const std::string& path) {
+  std::ifstream in(path, std::ios::binary);
+  return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+// `pg_split_opts` of the server: the arguments an `options` startup parameter becomes. A backslash
+// makes the next character part of the argument, a space included.
+std::vector<std::string> split_like_server(std::string_view text) {
+  std::vector<std::string> arguments;
+  for (std::size_t i = 0; i < text.size();) {
+    while (i < text.size() && std::isspace(static_cast<unsigned char>(text[i])) != 0) {
+      ++i;
+    }
+    if (i == text.size()) {
+      break;
+    }
+    std::string argument;
+    bool last_was_escape = false;
+    for (; i < text.size(); ++i) {
+      if (std::isspace(static_cast<unsigned char>(text[i])) != 0 && !last_was_escape) {
+        break;
+      }
+      if (!last_was_escape && text[i] == '\\') {
+        last_was_escape = true;
+      } else {
+        last_was_escape = false;
+        argument.push_back(text[i]);
+      }
+    }
+    arguments.push_back(std::move(argument));
+  }
+  return arguments;
+}
+
+} // namespace
+
+// libpq looks the password file up while it processes its options, before it connects: a
+// connection to a socket that is not there shows whether it complained about the file.
+TEST_CASE("options::passfile_is_silent") {
+  const EnvGuard password("PGPASSWORD");
+  const EnvGuard service("PGSERVICE");
+  password.unset();
+  service.unset();
+  const auto attempt = [](const std::string& passfile) {
+    auto params = libpq_params(parsed("postgres://u@h/db"));
+    for (auto& [key, value] : params) {
+      if (key == "host") {
+        value = "/nonexistent-eros-socket-dir";
+      } else if (key == "passfile") {
+        value = passfile;
+      }
+    }
+    std::vector<const char*> keys;
+    std::vector<const char*> values;
+    for (const auto& [key, value] : params) {
+      keys.push_back(key.c_str());
+      values.push_back(value.c_str());
+    }
+    keys.push_back(nullptr);
+    values.push_back(nullptr);
+    return captured_stderr([&] {
+      PGconn* connection = PQconnectdbParams(keys.data(), values.data(), 0);
+      CHECK(PQstatus(connection) == CONNECTION_BAD);
+      PQfinish(connection);
+    });
+  };
+  // The control: this is the warning the value in `libpq_params` avoids.
+  CHECK(attempt("/dev/null").contains("password file"));
+  CHECK(attempt(required(param(libpq_params(parsed("postgres://u@h/db")), "passfile"))) == "");
+}
+
+// sqlx's `CertificateInput::from` takes an environment value that starts with `-----BEGIN` and
+// ends with `-----`, white space aside, as the PEM text itself; libpq takes only file names.
+TEST_CASE("options::inline_pem") {
+  const std::string root = "-----BEGIN CERTIFICATE-----\nMIIBroot\n-----END CERTIFICATE-----\n";
+  const std::string cert = "  -----BEGIN CERTIFICATE-----\nMIIBcert\n-----END CERTIFICATE-----  ";
+  const std::string key = "-----BEGIN PRIVATE KEY-----\nMIIBkey\n-----END PRIVATE KEY-----";
+  Vars vars = plain_vars();
+  vars["PGSSLROOTCERT"] = root;
+  vars["PGSSLCERT"] = cert;
+  vars["PGSSLKEY"] = key;
+
+  SECTION("each becomes a private file that holds exactly those bytes") {
+    const auto opts = parsed("postgres://h/db", vars);
+    REQUIRE(opts.ssl_root_cert.has_value());
+    REQUIRE(opts.ssl_client_cert.has_value());
+    REQUIRE(opts.ssl_client_key.has_value());
+    CHECK(read_whole_file(required(opts.ssl_root_cert)) == root);
+    CHECK(read_whole_file(required(opts.ssl_client_cert)) == cert);
+    CHECK(read_whole_file(required(opts.ssl_client_key)) == key);
+    const std::filesystem::path temp = std::filesystem::temp_directory_path();
+    for (const std::string& path : {
+             required(opts.ssl_root_cert),
+             required(opts.ssl_client_cert),
+             required(opts.ssl_client_key),
+         }) {
+      struct stat info{};
+      REQUIRE(stat(path.c_str(), &info) == 0);
+      CHECK((info.st_mode & 0777U) == 0600U);
+      CHECK(std::filesystem::equivalent(std::filesystem::path(path).parent_path(), temp));
+    }
+    // libpq is given the file names.
+    const auto params = libpq_params(opts);
+    CHECK(param(params, "sslrootcert") == opts.ssl_root_cert);
+    CHECK(param(params, "sslcert") == opts.ssl_client_cert);
+    CHECK(param(params, "sslkey") == opts.ssl_client_key);
+    CHECK(param(params, "sslcertmode") == "allow");
+  }
+  SECTION("one file per distinct content, for the life of the process") {
+    const auto first = parsed("postgres://h/db", vars);
+    const auto second = parsed("postgres://h/other", vars);
+    CHECK(first.ssl_root_cert == second.ssl_root_cert);
+    CHECK(first.ssl_client_cert == second.ssl_client_cert);
+    CHECK(first.ssl_root_cert != first.ssl_client_cert);
+    CHECK(first.ssl_client_cert != first.ssl_client_key);
+    Vars other = vars;
+    other["PGSSLROOTCERT"] = "-----BEGIN CERTIFICATE-----\nOTHER\n-----END CERTIFICATE-----";
+    CHECK(parsed("postgres://h/db", other).ssl_root_cert != first.ssl_root_cert);
+  }
+  SECTION("a value that is not PEM stays a file name") {
+    Vars names = plain_vars();
+    names["PGSSLROOTCERT"] = "/etc/root.crt";
+    // It starts like PEM but does not end like it.
+    names["PGSSLKEY"] = "-----BEGIN PRIVATE KEY-----x-----END PRIVATE KEY----- trailing";
+    const auto opts = parsed("postgres://h/db", names);
+    CHECK(opts.ssl_root_cert == "/etc/root.crt");
+    CHECK(opts.ssl_client_key == "-----BEGIN PRIVATE KEY-----x-----END PRIVATE KEY----- trailing");
+  }
+  SECTION("a URL value is always a file name, as sqlx's `ssl_root_cert(path)` makes it") {
+    const auto opts = parsed(
+        "postgres://h/db?sslrootcert=-----BEGIN%20CERTIFICATE-----x-----END%20CERTIFICATE-----");
+    CHECK(opts.ssl_root_cert == "-----BEGIN CERTIFICATE-----x-----END CERTIFICATE-----");
+  }
+  SECTION("a URL value beats the environment, and no file is written for the one it beats") {
+    const auto opts = parsed("postgres://h/db?sslrootcert=/url/root.crt", vars);
+    CHECK(opts.ssl_root_cert == "/url/root.crt");
+    CHECK(read_whole_file(required(opts.ssl_client_cert)) == cert);
+  }
+}
+
+TEST_CASE("options::clear_libpq_environment") {
+  // The variables sqlx 0.8.6 reads, which `parse_url` still needs.
+  const std::set<std::string> sqlx_reads = {
+      "PGHOST",     "PGHOSTADDR", "PGPORT",        "PGDATABASE", "PGUSER",
+      "PGPASSWORD", "PGPASSFILE", "PGOPTIONS",     "PGAPPNAME",  "PGSSLMODE",
+      "PGSSLCERT",  "PGSSLKEY",   "PGSSLROOTCERT",
+  };
+  // Every variable libpq 18 reads: the ones tied to a keyword, and the ones that are not.
+  std::set<std::string> libpq_reads = {
+      "PGDATESTYLE",  "PGTZ",        "PGGEQO",       "PGSERVICEFILE",
+      "PGSYSCONFDIR", "PGLOCALEDIR", "PGREQUIRESSL",
+  };
+  PQconninfoOption* defaults = PQconndefaults();
+  REQUIRE(defaults != nullptr);
+  for (const PQconninfoOption* option = defaults; option->keyword != nullptr; ++option) {
+    if (option->envvar != nullptr) {
+      libpq_reads.insert(option->envvar);
+    }
+  }
+  PQconninfoFree(defaults);
+  for (const std::string& name : sqlx_reads) {
+    CHECK(libpq_reads.contains(name));
+  }
+
+  std::vector<std::unique_ptr<EnvGuard>> guards;
+  for (const std::string& name : libpq_reads) {
+    guards.push_back(std::make_unique<EnvGuard>(name));
+    guards.back()->set("value");
+  }
+  clear_libpq_environment();
+  for (const std::string& name : libpq_reads) {
+    INFO(name);
+    if (sqlx_reads.contains(name)) {
+      CHECK(process_env(name) == "value");
+    } else {
+      CHECK(process_env(name) == std::nullopt);
+    }
+  }
+  CHECK(process_env("PGTZ") == std::nullopt);
+  CHECK(process_env("PGHOST") == "value");
+}
+
+// The server applies the `options` startup parameter as arguments, a backslash escaping the next
+// character. A backslash that the user's text leaves at its end escapes nothing there; with the
+// settings of `libpq_params` after it, it would escape their separator.
+TEST_CASE("options::libpq_options_trailing_backslash") {
+  const std::vector<std::string> fixed = {
+      "-c", "DateStyle=ISO, MDY", "-c", "TimeZone=UTC", "-c", "extra_float_digits=2",
+  };
+  for (const std::string user : {
+           "",
+           "-c a=b",
+           R"(-c a=b\)",
+           R"(-c a=b\\)",
+           R"(-c a=b\\\)",
+           R"(-c a=b\ )",
+           R"(-c x=y -c a=b\)",
+           R"(-c a=b\ \)",
+       }) {
+    INFO(user);
+    ConnectOptions opts = parsed("postgres://u@h/db");
+    opts.options = user;
+    const auto composed = param(libpq_params(opts), "options");
+    REQUIRE(composed.has_value());
+    // What the server makes of the user's text alone, then the fixed settings.
+    std::vector<std::string> want = split_like_server(user);
+    want.insert(want.end(), fixed.begin(), fixed.end());
+    CHECK(split_like_server(required(composed)) == want);
+  }
+  // Alone, a backslash is an empty argument, which the server refuses; the settings stay.
+  ConnectOptions opts = parsed("postgres://u@h/db");
+  opts.options = "\\";
+  CHECK(split_like_server(required(param(libpq_params(opts), "options"))) == fixed);
 }

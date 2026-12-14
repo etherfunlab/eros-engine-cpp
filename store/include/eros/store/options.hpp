@@ -46,22 +46,42 @@ struct ConnectOptions {
 // `std::env::var(name).ok()`: the value of an environment variable that is set.
 using EnvLookup = std::function<std::optional<std::string>(std::string_view)>;
 
-// The process environment, for `parse_url`.
+// The process environment, for `parse_url`. It reads with `getenv`, so it must not run while
+// another thread calls `setenv` or `unsetenv`, `clear_libpq_environment` included.
 EnvLookup process_environment();
 
 // `PgConnectOptions::from_str(url)`: the URL over the defaults the `PG*` variables give, then the
 // password from `PGPASSFILE` or `~/.pgpass` when there is none. A URL sqlx refuses gives
 // `ErrorKind::Configuration` with sqlx's text. A query parameter sqlx does not know is ignored.
+//
+// libpq reads certificates and keys from files only. sqlx takes an environment value
+// (`PGSSLROOTCERT`, `PGSSLCERT`, `PGSSLKEY`) that starts with `-----BEGIN` and ends with `-----`,
+// white space aside, as PEM text; here that text is written to a file, readable by its owner only,
+// in the directory `std::filesystem::temp_directory_path()` gives, and the field holds the file's
+// name. There is one file per distinct text; the files are removed when the process ends normally.
+// A URL value
+// (`sslrootcert`, `sslcert`, `sslkey` and their aliases) is always a file name, as in sqlx. When
+// the file cannot be written the result is a `Configuration` error.
 std::expected<ConnectOptions, Error> parse_url(std::string_view url, const EnvLookup& env);
 
 // The libpq keyword and value pairs for `PQconnectStartParams` with `expand_dbname` 0, in the order
 // they should be passed. They start the session sqlx starts, and leave libpq nothing to look up in
-// its own environment, service file or password file.
+// its own environment, service file or password file, once `clear_libpq_environment` has run. The
+// keywords `min_protocol_version` and `max_protocol_version` need libpq 18.
 //
-// Left to the process environment, because no non-empty value is neutral for them: `PGSERVICE`
-// (an empty `service` is "not given"), `PGHOSTADDR`, `PGSSLCRL`, `PGSSLCRLDIR`, `PGREQUIREPEER`,
-// `PGREQUIREAUTH`; and libpq's session variables `PGTZ`, `PGDATESTYLE` and `PGGEQO`, which it sends
-// as startup parameters that override the `options` below.
+// Where a value is empty libpq reads its environment variable, so `service` (passed empty: no
+// non-empty value is neutral) and the other keywords that have no neutral value are covered by
+// `clear_libpq_environment` alone.
 std::vector<std::pair<std::string, std::string>> libpq_params(const ConnectOptions& options);
+
+// Removes from the process environment every variable libpq reads that sqlx 0.8.6 does not
+// (`PGTZ`, `PGDATESTYLE`, `PGGEQO`, `PGSERVICE`, `PGSERVICEFILE`, `PGSSLCRL`, `PGREQUIREAUTH` and
+// the rest), so that libpq applies nothing on top of `libpq_params`: its session variables are sent
+// as startup parameters that override the `options` of `libpq_params`. The variables sqlx reads
+// stay, for `parse_url`. `PGHOSTADDR` is one of them: when it is set and the URL names another
+// host, libpq connects to the address; a caller that sets it should unset it after `parse_url`.
+//
+// It calls `unsetenv`: call it once, before any thread starts.
+void clear_libpq_environment();
 
 } // namespace eros::store
