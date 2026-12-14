@@ -9,21 +9,29 @@
 #include "eros/store/options.hpp"
 
 #include <boost/asio/as_tuple.hpp>
+#include <boost/asio/cancel_after.hpp>
+#include <boost/asio/cancellation_type.hpp>
 #include <boost/asio/co_spawn.hpp>
 #include <boost/asio/detached.hpp>
 #include <boost/asio/error.hpp>
+#include <boost/asio/ip/address.hpp>
+#include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/posix/descriptor_base.hpp>
 #include <boost/asio/posix/stream_descriptor.hpp>
+#include <boost/asio/strand.hpp>
 #include <boost/asio/this_coro.hpp>
 #include <boost/asio/use_awaitable.hpp>
 #include <boost/system/error_code.hpp>
 
 #include <fcntl.h>
 #include <libpq-fe.h>
+#include <netdb.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
+#include <chrono>
 #include <expected>
 #include <memory>
 #include <new>
@@ -31,6 +39,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -110,8 +119,12 @@ struct CancelRequest {
   PGcancelConn* cancel;
 };
 
+// How long a cancel request may take, from its connect to the server closing it.
+constexpr std::chrono::seconds CANCEL_BOUND{5};
+
 // `PQcancelStart`, then `PQcancelPoll` as the socket becomes ready, until the server has the
-// request. Nothing waits for it: whatever the outcome, the connection is not used again.
+// request. Nothing waits for it: whatever the outcome, the connection is not used again. libpq
+// enforces `connect_timeout` only when it blocks, so the bound is the caller's `cancel_after`.
 asio::awaitable<void> send_cancel(std::unique_ptr<CancelRequest> request) {
   if (PQcancelStart(request->cancel) == 0) {
     co_return;
@@ -135,9 +148,13 @@ Error abandon(detail::ConnectionState* state) {
   state->dirty = true;
   PGcancelConn* cancel = PQcancelCreate(state->conn);
   if (cancel != nullptr) {
-    auto request = std::make_unique<CancelRequest>(state->socket.get_executor(), cancel);
+    // On a strand of its own: `cancel_after` is safe only when its timer and the operation it
+    // bounds complete on one strand.
+    const auto strand = asio::make_strand(state->socket.get_executor());
+    auto request = std::make_unique<CancelRequest>(strand, cancel);
     if (PQcancelStatus(cancel) != CONNECTION_BAD) {
-      asio::co_spawn(state->socket.get_executor(), send_cancel(std::move(request)), asio::detached);
+      asio::co_spawn(strand, send_cancel(std::move(request)),
+                     asio::cancel_after(CANCEL_BOUND, asio::detached));
     }
   }
   return cancelled_error();
@@ -146,10 +163,13 @@ Error abandon(detail::ConnectionState* state) {
 // Waits until the socket is ready for `type`. A cancelled wait abandons the operation.
 asio::awaitable<std::optional<Error>> wait(detail::ConnectionState* state, WaitType type) {
   auto [error] = co_await state->socket.async_wait(type, token());
-  if (!error) {
+  // A cancellation that arrived after the wait completed is recorded only in the coroutine's
+  // state; Asio would throw it at the next `co_await`.
+  const auto cancellation = co_await asio::this_coro::cancellation_state;
+  if (!error && cancellation.cancelled() == asio::cancellation_type::none) {
     co_return std::nullopt;
   }
-  if (error == asio::error::operation_aborted) {
+  if (!error || error == asio::error::operation_aborted) {
     co_return abandon(state);
   }
   state->dirty = true;
@@ -174,15 +194,6 @@ Error classify(std::string_view message, bool connecting) {
   // `UnexpectedEof`.
   if (line == "server closed the connection unexpectedly") {
     return io_error("expected to read 5 bytes, got 0 bytes at EOF");
-  }
-  // std's `LookupHost`, with `gai_strerror`'s text.
-  constexpr std::string_view LOOKUP = "could not translate host name \"";
-  constexpr std::string_view LOOKUP_DETAIL = "\" to address: ";
-  if (line.starts_with(LOOKUP)) {
-    if (const auto at = line.find(LOOKUP_DETAIL); at != std::string_view::npos) {
-      return io_error("failed to lookup address information: " +
-                      std::string(line.substr(at + LOOKUP_DETAIL.size())));
-    }
   }
   if (line == "server does not support SSL, but SSL was required") {
     return Error{.kind = ErrorKind::Tls, .message = "server does not support TLS"};
@@ -291,6 +302,46 @@ std::string_view copy_message(ExecStatusType status) {
   }
 }
 
+using Params = std::vector<std::pair<std::string, std::string>>;
+
+// tokio's `TcpStream::connect((host, port))`: a host name is resolved on the event loop, and libpq
+// gets every address in the resolver's order as `hostaddr`, with the name repeated as `host` for
+// TLS, which tries each in turn as tokio does. A socket path or an IP literal is left as it is.
+asio::awaitable<std::expected<Params, Error>> with_addresses(Params params) {
+  const auto host = std::ranges::find(params, "host", &Params::value_type::first);
+  boost::system::error_code not_ip;
+  std::ignore = asio::ip::make_address(host->second, not_ip);
+  if (host->second.starts_with('/') || !not_ip) {
+    co_return params;
+  }
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto executor = co_await asio::this_coro::executor;
+  asio::ip::tcp::resolver resolver{executor};
+  // As std's lookup, and Asio's by default: any family, stream sockets, no flags.
+  auto [error, results] = co_await resolver.async_resolve(host->second, "", token());
+  const auto cancellation = co_await asio::this_coro::cancellation_state;
+  if (error == asio::error::operation_aborted ||
+      cancellation.cancelled() != asio::cancellation_type::none) {
+    co_return std::unexpected(cancelled_error());
+  }
+  if (error) {
+    co_return std::unexpected(detail::lookup_error(error));
+  }
+  if (results.empty()) {
+    co_return std::unexpected(io_error("could not resolve to any address"));
+  }
+  std::string names;
+  std::string addresses;
+  for (const auto& entry : results) {
+    names += (names.empty() ? "" : ",") + host->second;
+    addresses += (addresses.empty() ? "" : ",") + entry.endpoint().address().to_string();
+  }
+  host->second = std::move(names);
+  params.emplace_back("hostaddr", std::move(addresses));
+  co_return params;
+}
+
 // sqlx sends the server's notices to its log; there is no log here yet.
 void ignore_notice(void* /*argument*/, const char* /*message*/) {}
 
@@ -363,16 +414,41 @@ Error result_error(const PGresult* result) {
 
 Error libpq_error(std::string_view message) { return classify(message, false); }
 
+Error lookup_error(const boost::system::error_code& error) {
+  // Asio's `translate_addrinfo_error`, undone. It folds `EAI_NODATA` and `EAI_ADDRFAMILY` into
+  // `EAI_NONAME`, and gives `EAI_SYSTEM` as the system error itself.
+  int code = 0;
+  if (error == asio::error::host_not_found) {
+    code = EAI_NONAME;
+  } else if (error == asio::error::host_not_found_try_again) {
+    code = EAI_AGAIN;
+  } else if (error == asio::error::no_recovery) {
+    code = EAI_FAIL;
+  } else if (error == asio::error::service_not_found) {
+    code = EAI_SERVICE;
+  } else if (error == asio::error::socket_type_not_supported) {
+    code = EAI_SOCKTYPE;
+  } else if (error == asio::error::address_family_not_supported) {
+    code = EAI_FAMILY;
+  } else if (error == asio::error::no_memory) {
+    code = EAI_MEMORY;
+  } else if (error == asio::error::invalid_argument) {
+    code = EAI_BADFLAGS;
+  } else {
+    return io_error(os_error_text(error.value()));
+  }
+  return io_error(std::string("failed to lookup address information: ") + gai_strerror(code));
+}
+
 Error connect_error(std::string_view message) {
   // libpq reports every address it tried, each from the start of a line; tokio's connect returns
   // the last address's error.
   constexpr std::string_view ATTEMPT = "connection to server ";
-  constexpr std::string_view LOOKUP = "could not translate host name ";
   std::size_t last = 0;
   std::size_t at = 0;
   while (at < message.size()) {
     const std::string_view from = message.substr(at);
-    if (from.starts_with(ATTEMPT) || from.starts_with(LOOKUP)) {
+    if (from.starts_with(ATTEMPT)) {
       last = at;
     }
     const std::size_t newline = message.find('\n', at);
@@ -410,13 +486,15 @@ bool Connection::is_clean() const {
 
 void Connection::close() { state_.reset(); }
 
-pg_conn* Connection::native_handle() const { return state_ ? state_->conn : nullptr; }
-
 asio::awaitable<std::expected<Connection, Error>> Connection::connect(ConnectOptions options) {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   const auto executor = co_await asio::this_coro::executor;
-  const auto params = libpq_params(options);
+  auto resolved = co_await with_addresses(libpq_params(options));
+  if (!resolved) {
+    co_return std::unexpected(std::move(resolved.error()));
+  }
+  const auto params = std::move(*resolved);
   std::vector<const char*> keywords;
   std::vector<const char*> values;
   for (const auto& [keyword, value] : params) {
@@ -444,7 +522,9 @@ asio::awaitable<std::expected<Connection, Error>> Connection::connect(ConnectOpt
       co_return std::unexpected(std::move(*failed));
     }
     auto [error] = co_await state->socket.async_wait(wait_type_for(status), token());
-    if (error == asio::error::operation_aborted) {
+    const auto cancellation = co_await asio::this_coro::cancellation_state;
+    if (error == asio::error::operation_aborted ||
+        cancellation.cancelled() != asio::cancellation_type::none) {
       co_return std::unexpected(cancelled_error());
     }
     if (error) {

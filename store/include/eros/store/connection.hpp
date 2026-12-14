@@ -2,7 +2,7 @@
 #pragma once
 
 // One Postgres connection, as sqlx-postgres 0.8.6's `PgConnection`: libpq in non-blocking mode, its
-// socket watched on the Asio event loop of the coroutine that uses it.
+// socket watched on the Asio event loop it connected on.
 
 #include "eros/store/error.hpp"
 #include "eros/store/options.hpp"
@@ -13,9 +13,6 @@
 #include <memory>
 #include <string>
 
-// libpq's `PGconn`.
-struct pg_conn;
-
 namespace eros::store {
 
 namespace detail {
@@ -23,14 +20,15 @@ struct ConnectionState;
 struct ConnectionAccess;
 } // namespace detail
 
-// A connection is used by one coroutine at a time; the coroutine may run on any thread. A
+// A connection is used by one coroutine at a time; the coroutine may run on any thread of the
+// execution context the connection was made on. That context must outlive the connection. A
 // coroutine cancelled in the middle of an operation sends the server a cancel request and leaves
 // the connection dirty: `is_clean()` is false from then on, and the connection is only good for
 // closing.
 class Connection {
 public:
   // `PgConnection::connect_with`: the session `libpq_params(options)` starts, its socket watched on
-  // the calling coroutine's executor.
+  // the calling coroutine's executor. A host name is resolved first, on that executor.
   static boost::asio::awaitable<std::expected<Connection, Error>> connect(ConnectOptions options);
 
   // No connection, as a closed one. Asio's `co_spawn` needs a result it can default-construct.
@@ -47,9 +45,6 @@ public:
   // Sends the server `Terminate` and closes the socket. Nothing else may be called on a closed
   // connection but `is_clean`, which is false, and the destructor.
   void close();
-
-  // The libpq connection, null once closed. For this library's modules and its tests.
-  [[nodiscard]] pg_conn* native_handle() const;
 
 private:
   friend struct detail::ConnectionAccess;

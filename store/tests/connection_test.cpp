@@ -8,24 +8,43 @@
 
 #include <boost/asio/as_tuple.hpp>
 #include <boost/asio/awaitable.hpp>
+#include <boost/asio/bind_cancellation_slot.hpp>
+#include <boost/asio/buffer.hpp>
 #include <boost/asio/cancel_after.hpp>
+#include <boost/asio/cancellation_signal.hpp>
+#include <boost/asio/cancellation_type.hpp>
 #include <boost/asio/co_spawn.hpp>
+#include <boost/asio/detached.hpp>
+#include <boost/asio/error.hpp>
 #include <boost/asio/io_context.hpp>
+#include <boost/asio/ip/address.hpp>
+#include <boost/asio/ip/tcp.hpp>
+#include <boost/asio/post.hpp>
+#include <boost/asio/steady_timer.hpp>
 #include <boost/asio/this_coro.hpp>
 #include <boost/asio/use_awaitable.hpp>
+#include <boost/asio/write.hpp>
+#include <boost/system/error_code.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <libpq-fe.h>
+#include <netdb.h>
 
+#include <algorithm>
+#include <array>
 #include <cerrno>
 #include <chrono>
+#include <cstddef>
 #include <exception>
 #include <expected>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
 #include <thread>
+#include <tuple>
 #include <utility>
+#include <vector>
 
 namespace asio = boost::asio;
 using namespace eros::store;
@@ -36,8 +55,12 @@ using namespace std::chrono_literals;
 namespace {
 
 // The one value of a statement, read with libpq's blocking `PQexec`.
-std::optional<std::string> value_of(const Connection& connection, const std::string& sql) {
-  PGresult* result = PQexec(connection.native_handle(), sql.c_str());
+PGconn* pg(Connection& connection) {
+  return eros::store::detail::ConnectionAccess::state(connection)->conn;
+}
+
+std::optional<std::string> value_of(Connection& connection, const std::string& sql) {
+  PGresult* result = PQexec(pg(connection), sql.c_str());
   std::optional<std::string> value;
   if (PQresultStatus(result) == PGRES_TUPLES_OK && PQntuples(result) == 1) {
     value = PQgetvalue(result, 0, 0);
@@ -157,7 +180,7 @@ TEST_CASE("connection::cancel_discards", "[db]") {
   Loop loop;
   auto connection = loop.connect(database.options());
   REQUIRE(connection.has_value());
-  const int pid = PQbackendPID(connection->native_handle());
+  const int pid = PQbackendPID(pg(*connection));
 
   const auto started = std::chrono::steady_clock::now();
   const auto cancelled = run(loop.io, cancelled_script(&*connection, "SELECT pg_sleep(30)", 200ms));
@@ -190,7 +213,7 @@ TEST_CASE("connection::ping", "[db]") {
   CHECK(connection->is_clean());
 
   // A backend that is gone: its last words are the error.
-  const int pid = PQbackendPID(connection->native_handle());
+  const int pid = PQbackendPID(pg(*connection));
   auto other = loop.connect(database.options());
   REQUIRE(other.has_value());
   REQUIRE(value_of(*other, "SELECT pg_terminate_backend(" + std::to_string(pid) + ")") == "t");
@@ -233,14 +256,6 @@ TEST_CASE("connection::connect_refused") {
 
 TEST_CASE("connection::connect_error_text") {
   using eros::store::detail::connect_error;
-  SECTION("a name that does not resolve: std's lookup error") {
-    const Error error = connect_error(
-        "could not translate host name \"db.invalid\" to address: nodename nor servname provided, "
-        "or not known\n");
-    CHECK(error.kind == ErrorKind::Io);
-    CHECK(error.message ==
-          "failed to lookup address information: nodename nor servname provided, or not known");
-  }
   SECTION("every address refused: the last one's error") {
     const std::string refused = std::generic_category().message(ECONNREFUSED);
     const Error error =
@@ -281,6 +296,23 @@ TEST_CASE("connection::connect_error_text") {
   }
 }
 
+TEST_CASE("connection::lookup_error_text") {
+  using eros::store::detail::lookup_error;
+  namespace error = boost::asio::error;
+  // std's `cvt_gai`: `gai_strerror` of the code, or the system error for `EAI_SYSTEM`.
+  const auto gai = [](int code) {
+    return "failed to lookup address information: " + std::string(gai_strerror(code));
+  };
+  CHECK(lookup_error(error::host_not_found).kind == ErrorKind::Io);
+  CHECK(lookup_error(error::host_not_found).message == gai(EAI_NONAME));
+  CHECK(lookup_error(error::host_not_found_try_again).message == gai(EAI_AGAIN));
+  CHECK(lookup_error(error::no_recovery).message == gai(EAI_FAIL));
+  CHECK(lookup_error(error::service_not_found).message == gai(EAI_SERVICE));
+  const boost::system::error_code system{EMFILE, boost::system::system_category()};
+  CHECK(lookup_error(system).message ==
+        std::generic_category().message(EMFILE) + " (os error " + std::to_string(EMFILE) + ")");
+}
+
 TEST_CASE("connection::libpq_error_text") {
   using eros::store::detail::libpq_error;
   const Error reset = libpq_error(
@@ -299,5 +331,211 @@ TEST_CASE("connection::close", "[db]") {
   CHECK(moved.is_clean());
   moved.close();
   CHECK(!moved.is_clean());
-  CHECK(moved.native_handle() == nullptr);
+}
+
+TEST_CASE("connection::resolves_host_names", "[db]") {
+  const TestDatabase database;
+  ConnectOptions options = database.options();
+  if (options.socket || options.host.starts_with('/')) {
+    SKIP("DATABASE_URL names a socket");
+  }
+  options.host = "localhost";
+  Loop loop;
+  auto connection = loop.connect(options);
+  REQUIRE(connection.has_value());
+
+  // libpq gets the addresses tokio would try, in resolver order, and the name for everything else.
+  asio::ip::tcp::resolver resolver{loop.io};
+  std::vector<std::string> names;
+  std::string addresses;
+  for (const auto& entry : resolver.resolve("localhost", "")) {
+    const std::string address = entry.endpoint().address().to_string();
+    addresses += (addresses.empty() ? "" : ",") + address;
+    names.push_back(address);
+  }
+  std::optional<std::string> hostaddr;
+  PQconninfoOption* info = PQconninfo(pg(*connection));
+  for (const PQconninfoOption* option = info; option->keyword != nullptr; ++option) {
+    if (std::string_view{option->keyword} == "hostaddr" && option->val != nullptr) {
+      hostaddr = option->val;
+    }
+  }
+  PQconninfoFree(info);
+  CHECK(hostaddr == addresses);
+  CHECK(std::string_view{PQhost(pg(*connection))} == "localhost");
+  CHECK(std::ranges::contains(names, std::string{PQhostaddr(pg(*connection))}));
+}
+
+namespace {
+
+using asio::ip::tcp;
+
+auto tuple_token() { return asio::as_tuple(asio::use_awaitable); }
+
+// Copies `from` to `to` until either ends, then closes both.
+asio::awaitable<void> relay(std::shared_ptr<tcp::socket> from, std::shared_ptr<tcp::socket> to) {
+  std::array<char, 8192> buffer{};
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.NullDereference)
+  while (true) {
+    auto [read_error, read] = co_await from->async_read_some(asio::buffer(buffer), tuple_token());
+    if (read_error) {
+      break;
+    }
+    auto [write_error, written] =
+        co_await asio::async_write(*to, asio::buffer(buffer.data(), read), tuple_token());
+    if (write_error) {
+      break;
+    }
+  }
+  boost::system::error_code ignored;
+  std::ignore = from->close(ignored);
+  std::ignore = to->close(ignored);
+}
+
+// The first connection `acceptor` takes is relayed to `upstream`. The second is read until it
+// ends and never answered; `received` counts its bytes.
+asio::awaitable<void> relay_then_ignore(tcp::acceptor acceptor, tcp::endpoint upstream,
+                                        std::shared_ptr<std::size_t> received) {
+  const auto executor = co_await asio::this_coro::executor;
+  auto [accept_error, client] = co_await acceptor.async_accept(tuple_token());
+  if (accept_error) {
+    co_return;
+  }
+  auto server = std::make_shared<tcp::socket>(executor);
+  auto [connect_error] = co_await server->async_connect(upstream, tuple_token());
+  if (connect_error) {
+    co_return;
+  }
+  auto relayed = std::make_shared<tcp::socket>(std::move(client));
+  asio::co_spawn(executor, relay(relayed, server), asio::detached);
+  asio::co_spawn(executor, relay(server, relayed), asio::detached);
+
+  auto [silent_error, silent] = co_await acceptor.async_accept(tuple_token());
+  acceptor.close();
+  if (silent_error) {
+    co_return;
+  }
+  std::array<char, 256> buffer{};
+  while (true) {
+    auto [read_error, read] = co_await silent.async_read_some(asio::buffer(buffer), tuple_token());
+    if (read_error) {
+      break;
+    }
+    *received += read;
+  }
+}
+
+struct Timeline {
+  std::optional<std::chrono::steady_clock::time_point> cancelled_at;
+  bool connected = false;
+  std::optional<Error> error;
+};
+
+// Connects through the relay, cancels a long statement, and closes the connection.
+asio::awaitable<void> cancel_through(ConnectOptions options, std::shared_ptr<Timeline> timeline) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await Connection::connect(std::move(options));
+  if (!connection) {
+    timeline->error = connection.error();
+    co_return;
+  }
+  timeline->connected = true;
+  auto cancelled = co_await cancelled_script(&*connection, "SELECT pg_sleep(30)", 200ms);
+  timeline->cancelled_at = std::chrono::steady_clock::now();
+  if (!cancelled) {
+    timeline->error = cancelled.error();
+  }
+  connection->close();
+}
+
+} // namespace
+
+TEST_CASE("connection::cancel_request_is_bounded", "[db]") {
+  // A cancel request to a peer that takes it and never answers is given up after 5 s.
+  const TestDatabase database;
+  ConnectOptions options = database.options();
+  if (options.socket || options.host.starts_with('/')) {
+    SKIP("DATABASE_URL names a socket");
+  }
+  asio::io_context io;
+  tcp::resolver resolver{io};
+  const tcp::endpoint upstream =
+      *resolver.resolve(options.host, std::to_string(options.port)).begin();
+  tcp::acceptor acceptor{io, tcp::endpoint{asio::ip::make_address("127.0.0.1"), 0}};
+  options.host = "127.0.0.1";
+  options.port = acceptor.local_endpoint().port();
+  options.ssl_mode = SslMode::Disable;
+
+  auto received = std::make_shared<std::size_t>(0);
+  auto timeline = std::make_shared<Timeline>();
+  asio::co_spawn(io, relay_then_ignore(std::move(acceptor), upstream, received), asio::detached);
+  asio::co_spawn(io, cancel_through(options, timeline), asio::detached);
+  io.run_for(12s);
+  const auto finished = std::chrono::steady_clock::now();
+
+  REQUIRE(timeline->connected);
+  const auto cancelled_at = timeline->cancelled_at.value_or(finished);
+  CHECK(timeline->error.value_or(Error{.kind = ErrorKind::Protocol, .message = ""}).kind ==
+        ErrorKind::Io);
+  // The silent peer got the 16-byte `CancelRequest`.
+  CHECK(*received == 16);
+  // Every operation ended: the cancel request was given up, and nothing was left behind.
+  CHECK(io.stopped());
+  CHECK(finished - cancelled_at < 6500ms);
+  CHECK(finished - cancelled_at > 4500ms);
+}
+
+TEST_CASE("connection::copy_in_a_script", "[db]") {
+  const TestDatabase database;
+  Loop loop;
+  auto connection = loop.connect(database.options());
+  REQUIRE(connection.has_value());
+  REQUIRE(loop.script(*connection, "CREATE TABLE t(x int)").has_value());
+  const auto failed = loop.script(*connection, "COPY t FROM STDIN");
+  REQUIRE(!failed.has_value());
+  CHECK(failed.error().kind == ErrorKind::Protocol);
+  CHECK(to_string(failed.error()) ==
+        "encountered unexpected or invalid data: execute: unexpected message: CopyInResponse");
+  CHECK(!connection->is_clean());
+}
+
+namespace {
+
+// Runs `sql` and emits a cancellation after the answer has arrived and its wait has completed, but
+// before the coroutine resumes: the cancellation is then recorded only in the coroutine's state.
+asio::awaitable<std::expected<void, Error>> cancel_while_resuming(Connection* connection,
+                                                                  std::string sql) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto executor = co_await asio::this_coro::executor;
+  auto signal = std::make_shared<asio::cancellation_signal>();
+  auto timer = std::make_shared<asio::steady_timer>(executor, 50ms);
+  timer->async_wait([signal, timer, executor](boost::system::error_code) {
+    // The statement answers meanwhile; the event loop has not yet seen it.
+    std::this_thread::sleep_for(500ms);
+    // Queued ahead of the read completion the event loop is about to find.
+    asio::post(executor, [signal] { signal->emit(asio::cancellation_type::terminal); });
+  });
+  auto [thrown, done] = co_await asio::co_spawn(
+      executor, execute_script(*connection, std::move(sql)),
+      asio::bind_cancellation_slot(signal->slot(), asio::as_tuple(asio::use_awaitable)));
+  if (thrown) {
+    std::rethrow_exception(thrown);
+  }
+  co_return done;
+}
+
+} // namespace
+
+TEST_CASE("connection::cancel_while_resuming", "[db]") {
+  const TestDatabase database;
+  Loop loop;
+  auto connection = loop.connect(database.options());
+  REQUIRE(connection.has_value());
+  const auto cancelled = run(loop.io, cancel_while_resuming(&*connection, "SELECT pg_sleep(0.3)"));
+  REQUIRE(!cancelled.has_value());
+  CHECK(cancelled.error().kind == ErrorKind::Io);
+  CHECK(!connection->is_clean());
 }
