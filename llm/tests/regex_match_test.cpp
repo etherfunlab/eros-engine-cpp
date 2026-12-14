@@ -54,11 +54,22 @@ TEST_CASE("regex::compile refuses a pattern the crate might turn away as too big
     REQUIRE(!re.has_value());
     CHECK(std::holds_alternative<regex::Error::Refused>(re.error().value));
   }
-  // A pattern under the limit by less than a thirty-second is refused too.
+  // A pattern under the limit by less than 4 KiB is refused too: `\w{20}` counts 998,976 bytes.
   CHECK(!regex::Regex::compile("\\w{20}", 1'000'000).has_value());
-  CHECK(regex::Regex::compile("\\w{20}", 1'100'000).has_value());
+  CHECK(!regex::Regex::compile("\\w{20}", 1'003'071).has_value());
+  CHECK(regex::Regex::compile("\\w{20}", 1'003'072).has_value());
   // The default limit takes `\w{100}`.
   CHECK(regex::Regex::compile("\\w{100}").has_value());
+}
+
+TEST_CASE("regex::compile takes the patterns a BYOK rule is likely to hold at the BYOK limit") {
+  // Each counts about 0.992 of a MiB.
+  constexpr std::size_t mib = std::size_t{1} << 20U;
+  for (const std::string_view pattern :
+       {R"(\[[^\]]{0,1000}\])", ".{0,1000}", R"([^\n]{0,1000})", R"(\s*\[[^\]]{1,1000}\]\s*$)"}) {
+    CAPTURE(pattern);
+    CHECK(regex::Regex::compile(pattern, mib).has_value());
+  }
 }
 
 TEST_CASE("regex::compile refuses nested counts RE2 cannot compile") {

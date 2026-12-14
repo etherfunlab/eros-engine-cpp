@@ -32,6 +32,9 @@ namespace eros::llm::regex {
 
 namespace {
 
+// How far under `size_limit` a pattern must count for `compile` to take it.
+constexpr std::size_t SIZE_MARGIN = 4096;
+
 constexpr std::string_view HEX_DIGITS = "0123456789abcdef";
 
 // A code point as RE2 reads it: an ASCII letter or digit as it is, anything else as `\x{…}`.
@@ -410,9 +413,9 @@ std::expected<Regex, Error> Regex::compile(std::string_view pattern, std::size_t
   }
   // The crate turns a pattern away when its NFA, counted as `nfa_memory_usage` counts it, passes
   // the limit. RE2 counts programs otherwise and takes bigger ones, so its own limit would let
-  // through patterns the crate refuses. Refuse those here, and the patterns within a thirty-second
-  // below the limit, in case the count falls a little short.
-  const std::size_t gate = size_limit - (size_limit / 32);
+  // through patterns the crate refuses. Refuse those here, and the patterns within the last 4 KiB
+  // below the limit, in case the count falls a few states short.
+  const std::size_t gate = size_limit > SIZE_MARGIN ? size_limit - SIZE_MARGIN : 0;
   if (nfa_memory_usage(*hir, gate) > gate) {
     Error::Refused refused{
         .construct =
