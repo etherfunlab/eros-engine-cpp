@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: MIT
 find_package(OpenSSL REQUIRED)
+find_package(ada CONFIG REQUIRED)
+find_package(PostgreSQL REQUIRED)
 
 # The migrations are carried from eros-engine and embedded into the library as byte arrays.
 set(migrations_dir "${PROJECT_SOURCE_DIR}/carried/crates/eros-engine-store/migrations")
@@ -13,19 +15,25 @@ add_custom_command(
   VERBATIM)
 
 add_library(eros_store STATIC
+  src/error.cpp
   src/migrations.cpp
+  src/options.cpp
   "${embedded_migrations_cpp}")
 target_include_directories(eros_store PUBLIC include PRIVATE src)
 target_link_libraries(eros_store
   PUBLIC
     eros_core
   PRIVATE
+    ada::ada
     OpenSSL::Crypto
     eros_warnings)
 
 add_executable(eros_store_tests
-  tests/migrations_test.cpp)
+  tests/error_test.cpp
+  tests/migrations_test.cpp
+  tests/options_test.cpp)
 target_include_directories(eros_store_tests PRIVATE src tests)
 target_compile_definitions(eros_store_tests PRIVATE EROS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-target_link_libraries(eros_store_tests PRIVATE eros_store eros_warnings Catch2::Catch2WithMain)
+target_link_libraries(eros_store_tests PRIVATE eros_store eros_warnings PostgreSQL::PostgreSQL
+  Catch2::Catch2WithMain)
 catch_discover_tests(eros_store_tests)

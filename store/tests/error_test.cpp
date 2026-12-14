@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: MIT
+#include "eros/store/error.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <string>
+#include <utility>
+#include <vector>
+
+using namespace eros::store;
+
+TEST_CASE("error::display_text") {
+  // Each variant of `sqlx::Error` in sqlx-core 0.8.6 `error.rs`, with the text its `#[error(...)]`
+  // gives for the interpolated text `m`.
+  const std::vector<std::pair<ErrorKind, std::string>> cases = {
+      {ErrorKind::Configuration, "error with configuration: m"},
+      {ErrorKind::InvalidArgument, "m"},
+      {ErrorKind::Database, "error returned from database: m"},
+      {ErrorKind::Io, "error communicating with database: m"},
+      {ErrorKind::Tls, "error occurred while attempting to establish a TLS connection: m"},
+      {ErrorKind::Protocol, "encountered unexpected or invalid data: m"},
+      {
+          ErrorKind::RowNotFound,
+          "no rows returned by a query that expected to return at least one row",
+      },
+      {ErrorKind::TypeNotFound, "type named m not found"},
+      {ErrorKind::ColumnIndexOutOfBounds, "column index out of bounds: m"},
+      {ErrorKind::ColumnNotFound, "no column found for name: m"},
+      {ErrorKind::ColumnDecode, "error occurred while decoding column m"},
+      {ErrorKind::Encode, "error occurred while encoding a value: m"},
+      {ErrorKind::Decode, "error occurred while decoding: m"},
+      {ErrorKind::AnyDriverError, "error in Any driver mapping: m"},
+      {ErrorKind::PoolTimedOut, "pool timed out while waiting for an open connection"},
+      {ErrorKind::PoolClosed, "attempted to acquire a connection on a closed pool"},
+      {ErrorKind::WorkerCrashed, "attempted to communicate with a crashed background worker"},
+      {ErrorKind::Migrate, "m"},
+      {
+          ErrorKind::InvalidSavePointStatement,
+          "attempted to call begin_with at non-zero transaction depth",
+      },
+      {
+          ErrorKind::BeginFailed,
+          "got unexpected connection status after attempting to begin transaction",
+      },
+  };
+  REQUIRE(cases.size() == 20);
+  for (const auto& [kind, text] : cases) {
+    INFO(static_cast<int>(kind));
+    CHECK(to_string(Error{.kind = kind, .message = "m"}) == text);
+  }
+}
+
+TEST_CASE("error::database_error_carries_server_fields") {
+  const Error error{
+      .kind = ErrorKind::Database,
+      .message = "duplicate key value violates unique constraint \"t_pkey\"",
+      .database =
+          DatabaseError{
+              .code = "23505",
+              .message = "duplicate key value violates unique constraint \"t_pkey\"",
+              .detail = "Key (id)=(1) already exists.",
+              .hint = std::nullopt,
+              .constraint = "t_pkey",
+              .table = "t",
+              .column = std::nullopt,
+              .severity = "ERROR",
+          },
+  };
+  CHECK(to_string(error) == "error returned from database: duplicate key value violates unique "
+                            "constraint \"t_pkey\"");
+  REQUIRE(error.database.has_value());
+  CHECK(error.database->code == "23505");
+  CHECK(error.database->constraint == "t_pkey");
+}
