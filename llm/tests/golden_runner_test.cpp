@@ -286,6 +286,27 @@ TEST_CASE("golden_runner::the environment is the case's own and comes back") {
   unsetenv("HTTP_PROXY");
 }
 
+TEST_CASE("golden_runner::a null value unsets a variable and the machine's value comes back") {
+  setenv("LLM_GOLDEN_PROBE", "machine", 1);
+  setenv("LLM_GOLDEN_PROBE_EMPTY", "machine", 1);
+  unsetenv("LLM_GOLDEN_PROBE_ABSENT");
+  const auto failures = run(
+      R"({"id":"a","op":"probe.env",
+          "input":["LLM_GOLDEN_PROBE","LLM_GOLDEN_PROBE_EMPTY","LLM_GOLDEN_PROBE_ABSENT"],
+          "env":{"LLM_GOLDEN_PROBE":null,"LLM_GOLDEN_PROBE_EMPTY":"","LLM_GOLDEN_PROBE_ABSENT":null}})",
+      R"({"id":"a","ok":[null,"",null]})");
+  REQUIRE(failures.empty());
+  const char* restored = std::getenv("LLM_GOLDEN_PROBE");
+  REQUIRE(restored != nullptr);
+  REQUIRE(std::string_view{restored} == "machine");
+  const char* restored_empty = std::getenv("LLM_GOLDEN_PROBE_EMPTY");
+  REQUIRE(restored_empty != nullptr);
+  REQUIRE(std::string_view{restored_empty} == "machine");
+  REQUIRE(std::getenv("LLM_GOLDEN_PROBE_ABSENT") == nullptr);
+  unsetenv("LLM_GOLDEN_PROBE");
+  unsetenv("LLM_GOLDEN_PROBE_EMPTY");
+}
+
 TEST_CASE("golden_runner::files are written with their placeholders filled") {
   const auto failures = run(
       R"({"id":"a","op":"probe.read_text","input":"{{dir}}/a/b.toml","script":{"rules":[]},

@@ -13,6 +13,9 @@
 //! scratch directory that holds `files`. They are substituted into every string of the case's
 //! `input`, the values of `env` and the text of `files`; in a result, every string and object key
 //! has them put back.
+//!
+//! `env` sets the variables it names for the case, and a `null` value unsets one (the machine's
+//! value comes back afterwards, as every other); the proxy variables are cleared whatever it says.
 
 use std::collections::BTreeMap;
 use std::env;
@@ -95,7 +98,7 @@ pub struct Case {
     pub from_test: Option<Value>,
     pub script: Option<Value>,
     pub script2: Option<Value>,
-    pub env: Option<BTreeMap<String, String>>,
+    pub env: Option<BTreeMap<String, Option<String>>>,
     pub files: Option<BTreeMap<String, FileBody>>,
     pub cwd: Option<String>,
     #[allow(dead_code, reason = "read by the C++ runner, not by the generator")]
@@ -300,13 +303,14 @@ const PROXY_VARS: [&str; 9] = [
     "REQUEST_METHOD",
 ];
 
-/// Clears every proxy variable and sets the case's own; puts the environment back when dropped.
+/// Clears every proxy variable, then sets the case's own variables and unsets the ones it gives no
+/// value (`null`); puts the environment back when dropped.
 struct EnvGuard {
     saved: Vec<(String, Option<OsString>)>,
 }
 
 impl EnvGuard {
-    fn apply(set: &BTreeMap<String, String>) -> EnvGuard {
+    fn apply(set: &BTreeMap<String, Option<String>>) -> EnvGuard {
         let names = PROXY_VARS
             .iter()
             .copied()
@@ -321,7 +325,10 @@ impl EnvGuard {
                 env::remove_var(name);
             }
             for (name, value) in set {
-                env::set_var(name, value);
+                match value {
+                    Some(value) => env::set_var(name, value),
+                    None => env::remove_var(name),
+                }
             }
         }
         EnvGuard { saved }
@@ -430,11 +437,11 @@ impl Runner {
             out
         };
         let input = map_strings(case.input.clone(), &mut sub);
-        let env: BTreeMap<String, String> = case
+        let env: BTreeMap<String, Option<String>> = case
             .env
             .iter()
             .flatten()
-            .map(|(name, value)| (name.clone(), sub(value)))
+            .map(|(name, value)| (name.clone(), value.as_deref().map(&mut sub)))
             .collect();
         write_files(
             &dir,
@@ -702,6 +709,35 @@ mod tests {
         assert!(env::var_os("LLM_GOLDEN_PROBE").is_none());
         // SAFETY: as above.
         unsafe { env::remove_var("HTTP_PROXY") };
+    }
+
+    #[test]
+    fn a_null_value_unsets_a_variable_and_the_machines_value_comes_back() {
+        let _one_at_a_time = serial();
+        // SAFETY: every test that changes the environment holds `serial()`, and this one does.
+        unsafe {
+            env::set_var("LLM_GOLDEN_PROBE", "machine");
+            env::set_var("LLM_GOLDEN_PROBE_EMPTY", "machine");
+            env::remove_var("LLM_GOLDEN_PROBE_ABSENT");
+        }
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let runner = Runner::new(repo.canonicalize().unwrap()).unwrap();
+        let case = parse(
+            r#"{"id":"t","op":"probe.env",
+                "input":["LLM_GOLDEN_PROBE","LLM_GOLDEN_PROBE_EMPTY","LLM_GOLDEN_PROBE_ABSENT"],
+                "env":{"LLM_GOLDEN_PROBE":null,"LLM_GOLDEN_PROBE_EMPTY":"","LLM_GOLDEN_PROBE_ABSENT":null}}"#,
+        )
+        .unwrap();
+        let line = runner.run(&case).unwrap();
+        assert_eq!(line["ok"], json!([null, "", null]));
+        assert_eq!(env::var("LLM_GOLDEN_PROBE").as_deref(), Ok("machine"));
+        assert_eq!(env::var("LLM_GOLDEN_PROBE_EMPTY").as_deref(), Ok("machine"));
+        assert!(env::var_os("LLM_GOLDEN_PROBE_ABSENT").is_none());
+        // SAFETY: as above.
+        unsafe {
+            env::remove_var("LLM_GOLDEN_PROBE");
+            env::remove_var("LLM_GOLDEN_PROBE_EMPTY");
+        }
     }
 
     #[test]

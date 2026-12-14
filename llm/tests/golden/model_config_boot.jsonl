@@ -87,6 +87,12 @@
 {"id":"mc.validate_providers.embedding_fallback_to_a_chat_only_entry","ok":{"verdict":{"Err":"[tasks.embedding].fallback: `m@venice` routes embedding traffic to `venice`, but [providers].venice declares no `embeddings` URL"},"warnings":[]}}
 {"id":"mc.validate_providers.embedding_ref_with_the_key_is_green","ok":{"verdict":{"Ok":null},"warnings":[]}}
 {"id":"mc.validate_providers.embedding_ref_without_the_key","ok":{"verdict":{"Err":"[tasks.embedding].model: `bge-m3@local` routes to provider `local` but $LOCAL_API_KEY is unset or empty — eros-engine refuses to boot rather than fail at request time"},"warnings":[]}}
+{"id":"mc.validate_providers.referenced_provider_key_unset","ok":{"verdict":{"Err":"[tasks.chat_companion].model: `m@venice` routes to provider `venice` but $VENICE_API_KEY is unset or empty — eros-engine refuses to boot rather than fail at request time"},"warnings":[]}}
+{"id":"mc.validate_providers.embedding_ref_key_unset","ok":{"verdict":{"Err":"[tasks.embedding].model: `bge-m3@local` routes to provider `local` but $LOCAL_API_KEY is unset or empty — eros-engine refuses to boot rather than fail at request time"},"warnings":[]}}
+{"id":"mc.validate_providers.voyage_key_unset_on_the_default_route","ok":{"verdict":{"Err":"VOYAGE_API_KEY is unset or empty but the embedding config resolves to the built-in Voyage client — eros-engine refuses to boot rather than silently disable embeddings"},"warnings":[]}}
+{"id":"mc.validate_providers.voyage_key_unset_for_a_pair","ok":{"verdict":{"Err":"VOYAGE_API_KEY is unset or empty but the embedding config resolves to the built-in Voyage client — eros-engine refuses to boot rather than silently disable embeddings"},"warnings":[]}}
+{"id":"mc.validate_providers.voyage_key_unset_is_fine_off_the_voyage_route","ok":{"verdict":{"Ok":null},"warnings":[]}}
+{"id":"mc.validate_providers.committed_example_with_the_voyage_key_unset","ok":{"verdict":{"Err":"VOYAGE_API_KEY is unset or empty but the embedding config resolves to the built-in Voyage client — eros-engine refuses to boot rather than silently disable embeddings"},"warnings":[]}}
 {"id":"mc.validate_providers.embedding_bare_model_needs_the_voyage_key","ok":{"verdict":{"Err":"VOYAGE_API_KEY is unset or empty but the embedding config resolves to the built-in Voyage client — eros-engine refuses to boot rather than silently disable embeddings"},"warnings":[]}}
 {"id":"mc.validate_providers.embedding_bare_model_with_the_voyage_key","ok":{"verdict":{"Ok":null},"warnings":[]}}
 {"id":"mc.validate_providers.voyage_key_of_spaces","ok":{"verdict":{"Err":"VOYAGE_API_KEY is unset or empty but the embedding config resolves to the built-in Voyage client — eros-engine refuses to boot rather than silently disable embeddings"},"warnings":[]}}
@@ -158,6 +164,7 @@
 {"id":"mc.build_providers.an_empty_body_array_is_no_rules","ok":{"venice":{"api_key":"k","base_url":"https://x/c","body_rules":[],"headers":[]}}}
 {"id":"mc.build_providers.the_key_is_read_whole","ok":{"my_prov2":{"api_key":" sk with spaces é ","base_url":"https://x/c","body_rules":[],"headers":[]}}}
 {"id":"mc.build_providers.a_name_that_is_not_checked","ok":{"abc":{"api_key":"k","base_url":"https://x/c","body_rules":[],"headers":[]}}}
+{"id":"mc.build_providers.a_key_that_is_unset_is_an_empty_key","ok":{"other":{"api_key":"","base_url":"https://y/c","body_rules":[],"headers":[]},"venice":{"api_key":"sk-v","base_url":"https://x/c","body_rules":[],"headers":[]}}}
 {"id":"mc.openrouter_chat_url.absent_entry","ok":[null,[],[]]}
 {"id":"mc.openrouter_chat_url.entry_without_a_chat_url","ok":[null,[],[]]}
 {"id":"mc.openrouter_chat_url.entry_with_everything","ok":["https://proxy/chat",[["http-referer","https://eros.example"],["x-title","Eros"]],[{"params":{"transforms":["middle-out"]},"tasks":null},{"params":{"reasoning":{"enabled":false}},"tasks":["chat_companion"]}]]}
@@ -223,6 +230,11 @@
 {"id":"mc.compile_output_regex.an_empty_pattern","ok":{"Ok":[{"models":["x"],"regex":"","replacement":""}]}}
 {"id":"mc.boot_checks.committed_example","ok":"ok"}
 {"id":"mc.boot_checks.committed_example_directory","ok":"ok"}
+{"id":"mc.boot_checks.committed_example_without_the_openrouter_key","ok":{"check":"OPENROUTER_API_KEY","text":"OPENROUTER_API_KEY is required"}}
+{"id":"mc.boot_checks.a_small_config_without_the_openrouter_key","ok":{"check":"OPENROUTER_API_KEY","text":"OPENROUTER_API_KEY is required"}}
+{"id":"mc.boot_checks.the_key_is_read_before_the_config_loads","ok":{"check":"OPENROUTER_API_KEY","text":"OPENROUTER_API_KEY is required"}}
+{"id":"mc.boot_checks.a_broken_config_without_the_openrouter_key","ok":{"check":"OPENROUTER_API_KEY","text":"OPENROUTER_API_KEY is required"}}
+{"id":"mc.boot_checks.committed_example_with_the_voyage_key_unset","ok":{"check":"validate_providers","text":"VOYAGE_API_KEY is unset or empty but the embedding config resolves to the built-in Voyage client — eros-engine refuses to boot rather than silently disable embeddings"}}
 {"id":"mc.boot_checks.an_empty_openrouter_key_is_present","ok":"ok"}
 {"id":"mc.boot_checks.committed_example_without_the_voyage_key","ok":{"check":"validate_providers","text":"VOYAGE_API_KEY is unset or empty but the embedding config resolves to the built-in Voyage client — eros-engine refuses to boot rather than silently disable embeddings"}}
 {"id":"mc.boot_checks.a_missing_file","ok":{"check":"load"}}

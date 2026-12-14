@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
+#include <optional>
 #include <ranges>
 #include <set>
 #include <stdexcept>
@@ -235,10 +236,11 @@ template <class Sub> void write_files(const fs::path& dir, const Value* files, c
   }
 }
 
-// Clears every proxy variable and sets the case's own; puts the environment back when destroyed.
+// Clears every proxy variable, then sets the case's own variables and unsets the ones it gives no
+// value (`null`); puts the environment back when destroyed.
 class EnvGuard {
 public:
-  explicit EnvGuard(const std::map<std::string, std::string>& set) {
+  explicit EnvGuard(const std::map<std::string, std::optional<std::string>>& set) {
     std::vector<std::string> names;
     names.reserve(PROXY_VARS.size() + set.size());
     for (const auto name : PROXY_VARS) {
@@ -256,7 +258,11 @@ public:
       unsetenv(std::string{name}.c_str());
     }
     for (const auto& [name, value] : set) {
-      setenv(name.c_str(), value.c_str(), 1);
+      if (value) {
+        setenv(name.c_str(), value->c_str(), 1);
+      } else {
+        unsetenv(name.c_str());
+      }
     }
   }
   ~EnvGuard() {
@@ -350,10 +356,10 @@ Value run_one(const Value& the_case, const Value& golden, const OpTable& ops) {
     return out;
   };
   const Value input = map_strings(the_case.at("input"), sub);
-  std::map<std::string, std::string> env;
+  std::map<std::string, std::optional<std::string>> env;
   if (const Value* set = field(the_case, "env"); set != nullptr) {
     for (const auto& [name, value] : set->items()) {
-      env[name] = sub(text_of(value));
+      env[name] = value.is_null() ? std::nullopt : std::optional{sub(text_of(value))};
     }
   }
   write_files(dir, field(the_case, "files"), sub);
