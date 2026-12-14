@@ -81,7 +81,6 @@ public:
   ClassUnicode() = default;
   explicit ClassUnicode(std::vector<ClassUnicodeRange> ranges);
 
-  void push(ClassUnicodeRange range);
   void union_(const ClassUnicode& other);
   void negate();
 

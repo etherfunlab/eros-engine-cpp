@@ -116,16 +116,25 @@ asio::awaitable<Lookup> lookup_on_thread(asio::any_io_executor executor,
   using Channel = asio::experimental::concurrent_channel<void(boost::system::error_code, Lookup)>;
   auto channel = std::make_shared<Channel>(executor, 1);
   auto& threads = asio::use_service<LookupThreads>(asio::query(executor, asio::execution::context));
+  // Counted before the thread exists, so that no shutdown misses it; uncounted if it never does.
   threads.started();
-  std::thread([channel, work = asio::prefer(executor, asio::execution::outstanding_work_t::tracked),
-               lookup = std::move(lookup), &threads] mutable {
-    std::ignore = channel->try_send(boost::system::error_code{}, lookup());
-    // The channel and the executor belong to the context: let go of them before the context may
-    // stop. Releasing the tracked executor releases the work too, after a strand's own state.
-    channel = nullptr;
-    work = asio::any_io_executor{};
+  try {
+    std::thread([channel,
+                 work = asio::prefer(executor, asio::execution::outstanding_work_t::tracked),
+                 lookup = std::move(lookup), &threads] mutable {
+      std::ignore = channel->try_send(boost::system::error_code{}, lookup());
+      // The lookup may hold what belongs to the context, as the channel and the executor do: let
+      // go of all three before the context may stop. Releasing the tracked executor releases the
+      // work too, after a strand's own state.
+      lookup = nullptr;
+      channel = nullptr;
+      work = asio::any_io_executor{};
+      threads.finished();
+    }).detach();
+  } catch (...) {
     threads.finished();
-  }).detach();
+    throw;
+  }
   auto [error, found] = co_await channel->async_receive(asio::as_tuple(asio::use_awaitable));
   if (error) {
     co_return std::unexpected(error.message());

@@ -15,6 +15,8 @@
 #include <boost/asio/cancel_after.hpp>
 #include <boost/asio/co_spawn.hpp>
 #include <boost/asio/detached.hpp>
+#include <boost/asio/error.hpp>
+#include <boost/asio/experimental/concurrent_channel.hpp>
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/ip/address.hpp>
 #include <boost/asio/ip/tcp.hpp>
@@ -41,6 +43,7 @@
 #include <filesystem>
 #include <functional>
 #include <future>
+#include <latch>
 #include <memory>
 #include <optional>
 #include <set>
@@ -773,14 +776,62 @@ TEST_CASE("http::a context destroyed with a lookup in flight waits for it") {
   std::atomic<bool> answered = false;
   {
     asio::io_context io;
-    asio::co_spawn(io, give_up_on([&answered] { return slow_answer(answered); }), asio::detached);
-    // The caller gives up after 20 ms; the lookup still holds work, so the run goes on until it
-    // is stopped.
-    io.run_for(100ms);
+    std::latch started{1};
+    asio::co_spawn(io, give_up_on([&answered, &started] {
+                     started.count_down();
+                     return slow_answer(answered);
+                   }),
+                   asio::detached);
+    // The caller gives up after 20 ms; the lookup still holds work, so the context runs until the
+    // lookup has started and is then stopped.
+    while (!started.try_wait()) {
+      io.run_for(10ms);
+    }
     io.stop();
   }
   // The context's destructor waited for the lookup to deliver its answer through it.
   REQUIRE(answered);
+}
+
+namespace {
+
+// Held by a lookup: lets go 300 ms after it is released, then records that it has.
+struct SlowRelease {
+  SlowRelease(const SlowRelease&) = delete;
+  SlowRelease& operator=(const SlowRelease&) = delete;
+  SlowRelease(SlowRelease&&) = delete;
+  SlowRelease& operator=(SlowRelease&&) = delete;
+  explicit SlowRelease(std::atomic<bool>& released) : released_(released) {}
+  ~SlowRelease() {
+    std::this_thread::sleep_for(300ms);
+    released_ = true;
+  }
+
+private:
+  std::atomic<bool>& released_;
+};
+
+} // namespace
+
+TEST_CASE("http::a context destroyed with a lookup in flight waits for the lookup to be released") {
+  std::atomic<bool> answered = false;
+  std::atomic<bool> released = false;
+  {
+    asio::io_context io;
+    std::latch started{1};
+    auto held = std::make_shared<SlowRelease>(released);
+    asio::co_spawn(io, give_up_on([&answered, &started, held = std::move(held)] {
+                     started.count_down();
+                     return slow_answer(answered);
+                   }),
+                   asio::detached);
+    while (!started.try_wait()) {
+      io.run_for(10ms);
+    }
+    io.stop();
+  }
+  // What the lookup held, which may belong to the context, went before the context did.
+  REQUIRE(released);
 }
 
 namespace {
@@ -831,18 +882,22 @@ read_past_its_response(http::Client client, std::string url) {
   }
   // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): as above.
   const auto executor = co_await asio::this_coro::executor;
-  auto read = std::make_shared<std::optional<Read>>();
-  asio::co_spawn(executor, response->chunk(), [read](const std::exception_ptr& thrown, Read got) {
-    if (!thrown) {
-      *read = std::move(got);
-    }
+  using Done = asio::experimental::concurrent_channel<void(boost::system::error_code, Read)>;
+  auto done = std::make_shared<Done>(executor, 1);
+  asio::co_spawn(executor, response->chunk(), [done](const std::exception_ptr& thrown, Read got) {
+    std::ignore = done->try_send(
+        thrown ? asio::error::operation_aborted : boost::system::error_code{}, std::move(got));
   });
+  // The second chunk comes a second later: the read waits on the socket when the response goes.
   asio::steady_timer wait{executor, 50ms};
   co_await wait.async_wait(asio::use_awaitable);
   response = std::unexpected(http::HttpError{.kind = http::HttpError::Kind::Builder});
-  wait.expires_after(500ms);
-  co_await wait.async_wait(asio::use_awaitable);
-  co_return *read;
+  auto [error, read] =
+      co_await done->async_receive(asio::cancel_after(10s, asio::as_tuple(asio::use_awaitable)));
+  if (error) {
+    co_return std::nullopt;
+  }
+  co_return std::move(read);
 }
 
 } // namespace
@@ -858,7 +913,7 @@ TEST_CASE("http::a read in flight outlives its response") {
                   "chunks",
                   Value::array({
                       Value::object({{"data", "first"}}),
-                      Value::object({{"data", "second"}, {"delay_ms", 200}}),
+                      Value::object({{"data", "second"}, {"delay_ms", 1000}}),
                   }),
               },
           }),
@@ -987,11 +1042,14 @@ TEST_CASE("http::the pool closes an expired connection while it is not used") {
   auto pool = std::make_shared<http::detail::Pool>(100ms);
   pool->put(std::move(connection));
   // No checkout or put after this one: only the idle sweep can close it.
-  std::this_thread::sleep_for(500ms);
   std::array<char, 1> byte{};
   boost::system::error_code error;
   peer.non_blocking(true);
-  std::ignore = peer.read_some(asio::buffer(byte), error);
+  const auto deadline = std::chrono::steady_clock::now() + 10s;
+  do {
+    std::this_thread::sleep_for(10ms);
+    std::ignore = peer.read_some(asio::buffer(byte), error);
+  } while (error == asio::error::would_block && std::chrono::steady_clock::now() < deadline);
   REQUIRE(error == asio::error::eof);
 }
 

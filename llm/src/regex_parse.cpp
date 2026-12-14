@@ -12,7 +12,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <limits>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -352,11 +354,13 @@ struct Primitive {
   ClassUnicode cls;
 };
 
-// A union of class items being built, with its span.
+// A union of class items being built, with its span. The ranges are gathered as they come and
+// made a class once, sorted and merged, at the closing bracket: the set regex-syntax's
+// `IntervalSet::push` builds one range at a time.
 struct ClassUnion {
   Span span;
   std::size_t items = 0;
-  ClassUnicode cls;
+  std::vector<ClassUnicodeRange> ranges;
 
   void push(const Span& item_span) {
     if (items == 0) {
@@ -540,8 +544,8 @@ private:
   Position pos_;
   std::uint32_t capture_index_ = 0;
   std::vector<GroupState> stack_group_;
-  // Capture names and their spans, sorted by name (regex-syntax's `capture_names`).
-  std::vector<std::pair<std::string, Span>> capture_names_;
+  // Capture names and their spans, by name (regex-syntax's `capture_names`, a sorted `Vec`).
+  std::map<std::string, Span, std::less<>> capture_names_;
   std::vector<Node> nodes_;
 };
 
@@ -800,12 +804,10 @@ Result<std::string> Parser::parse_capture_name(Span& name_span) {
     return error(splat(start), ErrorKind::GroupNameEmpty);
   }
   name_span = Span{start, end};
-  const auto at =
-      std::ranges::lower_bound(capture_names_, name, {}, &std::pair<std::string, Span>::first);
-  if (at != capture_names_.end() && at->first == name) {
-    return error(name_span, ErrorKind::GroupNameDuplicate, at->second);
+  if (const auto found = capture_names_.find(name); found != capture_names_.end()) {
+    return error(name_span, ErrorKind::GroupNameDuplicate, found->second);
   }
-  capture_names_.emplace(at, name, name_span);
+  capture_names_.emplace(name, name_span);
   return name;
 }
 
@@ -1116,17 +1118,17 @@ Result<std::size_t> Parser::parse_set_class() {
       return error(Span{start, pos_}, ErrorKind::ClassUnclosed);
     }
   }
-  ClassUnion items{.span = span(), .items = 0, .cls = {}};
+  ClassUnion items{.span = span(), .items = 0, .ranges = {}};
   while (ch() == U'-') {
     items.push(span_char());
-    items.cls.push({U'-', U'-'});
+    items.ranges.emplace_back(U'-', U'-');
     if (!bump()) {
       return error(splat(start), ErrorKind::ClassUnclosed);
     }
   }
   if (items.items == 0 && ch() == U']') {
     items.push(span_char());
-    items.cls.push({U']', U']'});
+    items.ranges.emplace_back(U']', U']');
     if (!bump()) {
       return error(Span{start, pos_}, ErrorKind::ClassUnclosed);
     }
@@ -1139,7 +1141,7 @@ Result<std::size_t> Parser::parse_set_class() {
     const char32_t c = ch();
     if (c == U']') {
       bump();
-      ClassNode node{.cls = std::move(items.cls), .bracketed = true};
+      ClassNode node{.cls = ClassUnicode{std::move(items.ranges)}, .bracketed = true};
       if (negated) {
         node.cls.negate();
       }
@@ -1180,10 +1182,11 @@ Result<void> Parser::parse_set_class_range(ClassUnion& items, const Span& set_sp
   if (ch() != U'-' || peek() == U']' || peek() == U'-') {
     switch (prim1->kind) {
     case Primitive::Kind::Literal:
-      items.cls.push({prim1->c, prim1->c});
+      items.ranges.emplace_back(prim1->c, prim1->c);
       break;
     case Primitive::Kind::Class:
-      items.cls.union_(prim1->cls);
+      items.ranges.insert(items.ranges.end(), prim1->cls.ranges().begin(),
+                          prim1->cls.ranges().end());
       break;
     default:
       return error(prim1->span, ErrorKind::ClassEscapeInvalid);
@@ -1208,7 +1211,7 @@ Result<void> Parser::parse_set_class_range(ClassUnion& items, const Span& set_sp
   if (prim1->c > prim2->c) {
     return error(range_span, ErrorKind::ClassRangeInvalid);
   }
-  items.cls.push({prim1->c, prim2->c});
+  items.ranges.emplace_back(prim1->c, prim2->c);
   items.push(range_span);
   return {};
 }
