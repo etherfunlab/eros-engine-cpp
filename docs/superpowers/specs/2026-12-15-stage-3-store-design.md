@@ -58,6 +58,7 @@ The rule: the same `DATABASE_URL` and the same `PG*` environment give the same s
   - text, integers, floats, booleans, UUID, timestamptz, JSON and jsonb, byte strings, arrays, `vector`;
   - each bound with the OID sqlx binds it with, so overload resolution and implicit casts in the carried SQL pick the same function on both sides;
   - SQL text is carried verbatim from upstream.
+- **Statements are unnamed.** sqlx prepares each query as a named, cached statement (`sqlx_s_1`, …). `PQsendQueryParams` uses the unnamed one. Two known differences follow, and upstream's queries reach neither. A server error that names the statement, such as a bind count mismatch, says `prepared statement ""` where sqlx's says `"sqlx_s_1"`. And sqlx can fail with `cached plan must not change result type` after DDL alters a table it has cached a statement for; the port never does.
 - **Results:** read in a format chosen by the builder, provided every value reads exactly as sqlx reads it. Binary format for floats and timestamps avoids text-format rounding.
 - **Errors** keep the server's SQLSTATE, message, detail, constraint and table. Upstream branches on SQLSTATE (unique violations, foreign keys) and on constraint names.
 - **Cancellation:** a query whose coroutine is cancelled sends a cancel request. The connection is then discarded, not returned to the pool.
