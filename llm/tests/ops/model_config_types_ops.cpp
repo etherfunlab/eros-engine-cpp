@@ -20,6 +20,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 namespace eros::llm::testing {
@@ -70,6 +71,18 @@ OpTable model_config_types_ops() {
       return llm_error_outcome(config.error());
     }
     return ok(golden(*config));
+  };
+  // The last line of a `TomlDecode` text: the message itself, after any position layout.
+  ops["model_config.toml_decode_message"] = [](const Value& input, CaseContext&) {
+    const auto config = ModelConfig::from_toml_str(input.get_ref<const std::string&>());
+    if (config || !std::holds_alternative<LlmError::TomlDecode>(config.error().value)) {
+      throw std::invalid_argument("expected a TomlDecode error");
+    }
+    std::string_view text = std::get<LlmError::TomlDecode>(config.error().value)._0;
+    if (text.ends_with('\n')) {
+      text.remove_suffix(1);
+    }
+    return ok(std::string{text.substr(text.rfind('\n') + 1)});
   };
   ops["model_config.ModelConfig::expand_presets"] = [](const Value& input, CaseContext&) {
     const auto document = detail::parse_toml(text_field(input, "toml"));

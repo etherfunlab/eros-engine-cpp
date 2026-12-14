@@ -9,7 +9,9 @@
 //! cursor is left out, a `toml::Value` as `dep_toml::value_json`.
 //!
 //! Ops: `ModelConfig::from_toml_str` (the TOML text; the whole config, or the error as `TomlDecode`
-//! with the prefix `toml parse error: ` or `Config` with its whole text), `ModelConfig::expand_presets`
+//! with the prefix `toml parse error: ` or `Config` with its whole text), `toml_decode_message`
+//! (the TOML text of a config that upstream refuses with a message of its own: that message, the
+//! last line of the `TomlDecode` text), `ModelConfig::expand_presets`
 //! (`{"toml", "times"}`: the config as read without expanding, then `expand_presets` called
 //! `times` times; `{"results": ["Ok" | {"Err": text}, …], "config"}`), and over one block of a task
 //! (`{"task": <TOML of a `[tasks.x]` body>, …}`) `ModelSpec::select` (`calls`: the results in a
@@ -52,6 +54,16 @@ pub fn run(op: &str, case: &Case, _ctx: &mut Ctx) -> Option<Outcome> {
                 Ok(config) => Outcome::ok(config_json(&config)),
                 Err(error) => error_outcome(&error),
             })
+        }
+        "model_config.toml_decode_message" => {
+            let text = super::input_text(op, case);
+            match ModelConfig::from_toml_str(text) {
+                Err(LlmError::TomlDecode(error)) => Some(Outcome::ok(json!(error.message()))),
+                other => panic!(
+                    "case {}: expected a TomlDecode error, got {other:?}",
+                    case.id
+                ),
+            }
         }
         "model_config.ModelConfig::expand_presets" => {
             let text = field_str(case, "toml");

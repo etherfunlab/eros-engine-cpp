@@ -517,6 +517,26 @@ TEST_CASE(
   }
 }
 
+TEST_CASE("model_config::a shape or value error reads without the JSON library's tag") {
+  const std::string shape = "[tasks.t]\nmodel = \"m\"\ntemperature = \"0.7\"\n";
+  const std::string value = "[tasks.t]\nmodel = \"m\"\ninput_filter = 1.5\n";
+  for (const auto& text : {shape, value}) {
+    const std::string from_str = refusal_text(text);
+    CHECK(from_str.starts_with("toml parse error: "));
+    CHECK(!from_str.contains("[json.exception"));
+
+    const ScratchDirectory scratch;
+    write_file("a.toml", text);
+    const auto merged = ModelConfig::from_toml_dir(".");
+    REQUIRE(!merged.has_value());
+    const std::string from_dir = to_string(merged.error());
+    CHECK(from_dir.starts_with("config error: model_config deserialize failed after merge: "));
+    CHECK(!from_dir.contains("[json.exception"));
+  }
+  CHECK(refusal_text(value) ==
+        "toml parse error: input_filter probability must be between 0.0 and 1.0, got 1.5\n");
+}
+
 TEST_CASE("model_config::example_config_dir_matches_the_single_file_example") {
   const std::filesystem::path examples = std::filesystem::path{EROS_REPO_ROOT} / "carried/examples";
   const std::filesystem::path dir = examples / "model_config.d";

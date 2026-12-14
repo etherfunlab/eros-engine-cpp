@@ -32,6 +32,17 @@ namespace eros::llm::model_config {
 
 namespace {
 
+// The message of an error from reading the config's types, without the `[json.exception.…] ` tag
+// the JSON library puts in front of it.
+std::string read_error_message(const core::Json::exception& e) {
+  constexpr std::string_view TAG = "[json.exception.";
+  std::string_view text = e.what();
+  if (const auto end = text.find("] "); text.starts_with(TAG) && end != std::string_view::npos) {
+    text.remove_prefix(end + 2);
+  }
+  return std::string{text};
+}
+
 // Rust's `{:?}` of a list of strings: `["a", "b"]`.
 std::string debug_names(const std::vector<std::string>& names) {
   std::string text = "[";
@@ -212,7 +223,7 @@ std::expected<ModelConfig, LlmError> ModelConfig::from_toml_str(std::string_view
   try {
     config = document->get<ModelConfig>();
   } catch (const core::Json::exception& e) {
-    return std::unexpected{LlmError{LlmError::TomlDecode{std::string{e.what()} + "\n"}}};
+    return std::unexpected{LlmError{LlmError::TomlDecode{read_error_message(e) + "\n"}}};
   }
   if (auto expanded = config.expand_presets(); !expanded) {
     return std::unexpected{LlmError{LlmError::Config{std::move(expanded.error())}}};
@@ -320,7 +331,7 @@ std::expected<ModelConfig, LlmError> ModelConfig::from_toml_dir(const std::files
     config = merged.get<ModelConfig>();
   } catch (const core::Json::exception& e) {
     return std::unexpected{
-        config_error("model_config deserialize failed after merge: " + std::string{e.what()})};
+        config_error("model_config deserialize failed after merge: " + read_error_message(e))};
   }
   if (auto expanded = config.expand_presets(); !expanded) {
     return std::unexpected{config_error(std::move(expanded.error()))};
