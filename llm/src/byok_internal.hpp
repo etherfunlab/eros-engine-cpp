@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -29,6 +30,24 @@ inline constexpr std::size_t ERROR_BODY_MAX = std::size_t{64} * 1024;
 // held text, the persisted row. Past it the stream ends with one error,
 // `byok: response exceeded <limit> bytes`, naming the bound only.
 std::uint64_t stream_byte_limit(std::uint32_t max_tokens);
+
+// The byte bound of a BYOK hop's streamed body, a step per item of the body: its bytes, or the
+// text of a failed read. Passes the items through until more than `limit` bytes have arrived;
+// then the item is the error `byok: response exceeded <limit> bytes`, and the item after it ends
+// the stream (nothing). Only bytes count; an error passes through as it is. The error names the
+// bound only, never the URL or the key.
+class ByteCapped {
+public:
+  explicit ByteCapped(std::uint64_t limit) : limit_(limit) {}
+
+  [[nodiscard]] std::optional<std::expected<std::string, std::string>>
+  step(std::expected<std::string, std::string> item);
+
+private:
+  std::uint64_t limit_;
+  std::uint64_t total_ = 0;
+  bool tripped_ = false;
+};
 
 // At most `cap` bytes of `response`'s body, decoded as lossy UTF-8; a failed read ends it.
 boost::asio::awaitable<std::string> read_capped(http::Response response, std::size_t cap);

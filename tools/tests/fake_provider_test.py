@@ -407,6 +407,10 @@ class ScriptTest(unittest.TestCase):
                 "match": {"body_contains": "finish"},
                 "respond": {"chunks": [{"data": "hé"}, {"data": "z"}]},
             },
+            {
+                "match": {"body_contains": "repeat"},
+                "respond": {"chunks": [{"data": "ab", "repeat": 3}, {"b64": "/w==", "repeat": 2}]},
+            },
         ]
         provider = Provider(self, rules)
 
@@ -443,6 +447,16 @@ class ScriptTest(unittest.TestCase):
         sock.sendall(post_bytes("/v1/chat/completions", chat_request(content="again")))
         status, _ = read_head(stream)
         self.assertEqual(status, "HTTP/1.1 200 OK")
+        stream.close()
+
+        # `repeat` writes a chunk's bytes that many times over, as one chunk.
+        sock = provider.raw()
+        stream = sock.makefile("rb")
+        sock.sendall(post_bytes("/v1/chat/completions", chat_request(content="repeat")))
+        read_head(stream)
+        self.assertEqual(read_chunk(stream), b"ababab")
+        self.assertEqual(read_chunk(stream), b"\xff\xff")
+        self.assertIsNone(read_chunk(stream))
         stream.close()
         sock.close()
 
@@ -685,6 +699,21 @@ class RecordingTest(unittest.TestCase):
         self.assertEqual(resp.status, 302)
         self.assertEqual(resp.getheader("location"), "http://127.0.0.1:9/next")
         self.assertEqual(resp.getheader("x-missing"), "[]")
+        conn.close()
+
+    def test_texts_take_the_request_url(self) -> None:
+        rules = [
+            {"match": {"path": "/t"}, "respond": {"status": 401, "body_text": "no route {{url}}"}},
+            {"match": {"path": "/c"}, "respond": {"chunks": [{"data": "at {{url}}", "repeat": 2}]}},
+        ]
+        provider = Provider(self, rules)
+        origin = f"http://127.0.0.1:{provider.port}"
+        conn = provider.connect()
+        conn.request("POST", "/t?key=Q", body=b"{}")
+        resp = conn.getresponse()
+        self.assertEqual((resp.status, resp.read()), (401, f"no route {origin}/t?key=Q".encode()))
+        conn.request("POST", "/c", body=b"{}")
+        self.assertEqual(conn.getresponse().read(), f"at {origin}/cat {origin}/c".encode())
         conn.close()
 
     def test_head_gets_the_head_alone(self) -> None:

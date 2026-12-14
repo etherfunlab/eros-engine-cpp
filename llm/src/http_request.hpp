@@ -14,6 +14,7 @@
 
 #include <cstdint>
 #include <expected>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -34,14 +35,16 @@ boost::asio::awaitable<std::expected<std::string, http::HttpError>>
 read_body(http::Response response);
 
 // `client.post(url).bearer_auth(token).headers(headers).json(&body).send()`, `body` being the JSON
-// text. The `authorization` header goes first; then every header of `headers`, a name that is
+// text; with `accept`, `.header(ACCEPT, accept)` between the token and `headers`. The
+// `authorization` header goes first, then `accept`; then every header of `headers`, a name that is
 // already set (`authorization`, say) taking the values of `headers` in place of its own, as
 // `RequestBuilder::headers` replaces them; then `content-type: application/json` unless `headers`
 // named a content type. A token that makes `Bearer <token>` an invalid header value is a `Builder`
 // error without a URL, before anything is sent.
 boost::asio::awaitable<std::expected<http::Response, http::HttpError>>
 post_json_bearer_then_headers(http::Client client, std::string url, http::HeaderMap headers,
-                              std::string token, std::string body);
+                              std::string token, std::string body,
+                              std::optional<std::string> accept = std::nullopt);
 
 // The bounded `LlmError::Status` for a non-success embeddings response. The raw body never reaches
 // the error: provider bodies are unbounded and may echo input, so they are scrubbed and capped

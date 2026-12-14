@@ -15,6 +15,7 @@
 
 #include <boost/asio/awaitable.hpp>
 
+#include <chrono>
 #include <expected>
 #include <memory>
 #include <optional>
@@ -24,7 +25,48 @@
 #include <utility>
 #include <vector>
 
+namespace eros::llm::detail {
+struct DeltaStreamState;
+struct StreamProbe;
+} // namespace eros::llm::detail
+
 namespace eros::llm::openrouter {
+
+// The items of one streamed completion, in order: a chunk per SSE data frame (the `[DONE]`
+// sentinel and frames that carry nothing left out), an error per frame that fails, and at the
+// head a chunk carrying only the generation id when the response named one. Move-only; it owns
+// the response, the SSE parser, the idle bound and, on a BYOK hop, the redaction and byte bound.
+// Destroying it closes the connection. Like the response, it belongs to the execution context of
+// the coroutine that opened it, which must outlive it.
+//
+// The body is bounded in time between its bytes: when no byte arrives for the stream idle timeout
+// (45 s) the next item is the error `Transport error: openrouter stream idle timeout: no bytes for
+// 45s`, and the read goes on; the bound starts again with the next bytes. A BYOK body is bounded
+// in bytes too (`max(1 MiB, max_tokens × 1 KiB)`): past it the next item is the error
+// `Transport error: byok: response exceeded <limit> bytes`, and the stream ends once one more read
+// has come back. After a failed read the stream ends.
+class DeltaStream {
+public:
+  DeltaStream(DeltaStream&& other) noexcept;
+  DeltaStream& operator=(DeltaStream&& other) noexcept;
+  DeltaStream(const DeltaStream&) = delete;
+  DeltaStream& operator=(const DeltaStream&) = delete;
+  ~DeltaStream();
+
+  // The next item, nothing once the stream has ended. One call at a time. A body whose first text
+  // starts with a byte order mark throws `std::logic_error`, as upstream's SSE parser panics while
+  // the stream is polled: the stream is not to be read again. A cancelled call throws
+  // `boost::system::system_error` (`operation_aborted`) and leaves the stream as it was, its read
+  // still going; a caller that bounds a call with `cancel_after` on a multi-threaded executor runs
+  // it on a strand.
+  boost::asio::awaitable<std::optional<std::expected<DeltaChunk, LlmError>>> next();
+
+private:
+  friend class OpenRouterClient;
+  explicit DeltaStream(std::shared_ptr<detail::DeltaStreamState> state);
+
+  std::shared_ptr<detail::DeltaStreamState> state_;
+};
 
 // A copy shares its connection pools, as a cloned `reqwest::Client` does.
 class OpenRouterClient {
@@ -72,7 +114,22 @@ public:
   [[nodiscard]] boost::asio::awaitable<std::expected<ChatResponse, LlmError>>
   execute_vision(VisionRequest req) const;
 
+  // Opens a streaming chat completion against the single model `req.model`. Walking a fallback
+  // chain is the caller's job.
+  [[nodiscard]] boost::asio::awaitable<std::expected<DeltaStream, LlmError>>
+  execute_stream(ChatRequest req) const;
+
+  // Like `execute_stream`, but `model` is the one sent: `req.model` and `req.fallback_model` are
+  // ignored, so that a fallback chain retries the same request against each candidate. An empty
+  // `model` is `LlmError::Config`. A response that is not a success is `LlmError::Status`, its
+  // body read whole (on a BYOK hop: its first 64 KiB, the credentials of the endpoint replaced
+  // by `<redacted>` before and after parsing).
+  [[nodiscard]] boost::asio::awaitable<std::expected<DeltaStream, LlmError>>
+  execute_stream_as(ChatRequest req, std::string model) const;
+
 private:
+  friend struct detail::StreamProbe;
+
   // A resolved posting target: where one candidate's request goes. No name: the built-in
   // OpenRouter endpoint (the `[providers].openrouter.headers` ride on `http`, the full wire).
   // A name: a `[providers]` entry (the plain client, its own declared headers per request, the
@@ -96,6 +153,10 @@ private:
   vision_chain(OpenRouterClient self, VisionRequest req);
   static boost::asio::awaitable<std::expected<ChatResponse, LlmError>>
   call_once(OpenRouterClient self, std::shared_ptr<const ChatRequest> req, std::string model);
+  // `execute_stream_as` with the idle bound `idle`: `STREAM_IDLE_TIMEOUT` but in tests.
+  static boost::asio::awaitable<std::expected<DeltaStream, LlmError>>
+  open_stream(OpenRouterClient self, ChatRequest req, std::string model,
+              std::chrono::nanoseconds idle);
 
   // Splits a candidate slug and resolves where it posts. The api-key emptiness guard lives here,
   // per endpoint, so that a mixed chain checks the key of the endpoint each candidate actually

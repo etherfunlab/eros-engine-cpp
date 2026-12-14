@@ -117,6 +117,21 @@ std::uint64_t stream_byte_limit(std::uint32_t max_tokens) {
   return std::max(std::uint64_t{max_tokens} * 1024U, STREAM_BYTES_FLOOR);
 }
 
+std::optional<std::expected<std::string, std::string>>
+ByteCapped::step(std::expected<std::string, std::string> item) {
+  if (tripped_) {
+    return std::nullopt;
+  }
+  if (item) {
+    total_ += item->size();
+  }
+  if (total_ > limit_) {
+    tripped_ = true;
+    return std::unexpected("byok: response exceeded " + std::to_string(limit_) + " bytes");
+  }
+  return item;
+}
+
 boost::asio::awaitable<std::string> read_capped(http::Response response, std::size_t cap) {
   std::string bytes;
   while (bytes.size() < cap) {

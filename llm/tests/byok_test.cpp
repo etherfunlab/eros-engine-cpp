@@ -188,3 +188,20 @@ TEST_CASE("byok::the streamed-body bound is a KiB per token, at least 1 MiB") {
   REQUIRE(byok::stream_byte_limit(1024) == 1U << 20U);
   REQUIRE(byok::stream_byte_limit(4096) == std::uint64_t{4} << 20U);
 }
+
+TEST_CASE("byok::byte_capped_ends_with_one_error_past_its_limit") {
+  byok::ByteCapped capped{250};
+  std::vector<std::expected<std::string, std::string>> out;
+  for (int i = 0; i < 10; ++i) {
+    auto item = capped.step(std::string(100, '\0'));
+    if (!item) {
+      break;
+    }
+    out.push_back(*std::move(item));
+  }
+  // Two chunks fit, the third trips the bound, and the fourth ends the stream.
+  REQUIRE(out.size() == 3);
+  REQUIRE(out[0].has_value());
+  REQUIRE(out[1].has_value());
+  REQUIRE(out[2].error() == "byok: response exceeded 250 bytes");
+}

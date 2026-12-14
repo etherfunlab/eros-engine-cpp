@@ -58,7 +58,8 @@ post_json_bearer(http::Client client, std::string url, http::HeaderMap headers, 
 
 boost::asio::awaitable<std::expected<http::Response, http::HttpError>>
 post_json_bearer_then_headers(http::Client client, std::string url, http::HeaderMap headers,
-                              std::string token, std::string body) {
+                              std::string token, std::string body,
+                              std::optional<std::string> accept) {
   http::Request request{
       .method = "POST",
       .url = std::move(url),
@@ -70,6 +71,9 @@ post_json_bearer_then_headers(http::Client client, std::string url, http::Header
     co_return std::unexpected(http::HttpError{.kind = http::HttpError::Kind::Builder});
   }
   request.headers.append("authorization", std::move(authorization));
+  if (accept) {
+    request.headers.append("accept", std::move(*accept));
+  }
   // `replace_headers`: the first value of a name replaces what the request holds under it, the
   // rest of that name's values follow it.
   const std::string* previous = nullptr;

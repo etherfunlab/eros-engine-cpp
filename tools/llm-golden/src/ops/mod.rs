@@ -27,6 +27,7 @@ mod model_config_types;
 mod model_config_validate;
 mod openrouter_errors;
 mod openrouter_execute;
+mod openrouter_stream;
 mod openrouter_text;
 #[cfg(test)]
 mod probe;
@@ -76,6 +77,7 @@ pub fn dispatch(op: &str, case: &Case, ctx: &mut Ctx) -> Option<Outcome> {
         .or_else(|| voyage::run(op, case, ctx))
         .or_else(|| embedding::run(op, case, ctx))
         .or_else(|| openrouter_execute::run(op, case, ctx))
+        .or_else(|| openrouter_stream::run(op, case, ctx))
 }
 
 /// The input of `case` as the string an op takes.

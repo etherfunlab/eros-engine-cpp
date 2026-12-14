@@ -42,9 +42,10 @@ default 1) wins and loses one use. `respond`:
     body          any JSON value, sent compact; `content-type: application/json` unless given.
     body_text     a string sent as UTF-8.
     body_b64      base64 of the body bytes.
-    chunks        [{"data": str | "b64": str, "delay_ms"?: n}]: chunked transfer-encoding,
-                  `content-type: text/event-stream` unless given; each non-empty chunk is one
-                  write, sent `delay_ms` after the previous one. An empty chunk writes nothing.
+    chunks        [{"data": str | "b64": str, "repeat"?: n, "delay_ms"?: n}]: chunked
+                  transfer-encoding, `content-type: text/event-stream` unless given; each
+                  non-empty chunk is one write of its bytes `repeat` times over (default 1), sent
+                  `delay_ms` after the previous one. An empty chunk writes nothing.
     end           after the response: "close" drops the connection (a chunked body gets no
                   terminating chunk), "stall" holds it open writing nothing until the client
                   closes, "reset" closes it with SO_LINGER 0 so the client sees a reset.
@@ -52,7 +53,10 @@ default 1) wins and loses one use. `respond`:
     openrouter_error  {"status", "code", "message", "metadata"?}: that status and the body
                   {"error": {"code", "message", "metadata"?}}; it replaces `status` and `body*`.
 
-A respond with none of `body*`, `chunks` and `openrouter_error` has an empty body.
+A respond with none of `body*`, `chunks` and `openrouter_error` has an empty body. In `body_text`
+and a chunk's `data`, `{{url}}` is the URL the request was sent to as its client wrote it
+(`http://` or `https://`, the `host` header, the request target), so that an error text can echo
+it.
 """
 
 import argparse
@@ -77,6 +81,7 @@ EMBEDDINGS_PATH = "/v1/embeddings"
 UNLOGGED_HEADERS = frozenset(("host", "content-length", "connection", "transfer-encoding"))
 ABSOLUTE_FORM = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")
 QUERY_PLACEHOLDER = re.compile(r"\{\{query:([^}]*)\}\}")
+URL_PLACEHOLDER = "{{url}}"
 STREAM_FRAME_CODE_POINTS = 8
 DEFAULT_DIMENSION = 512
 
@@ -336,6 +341,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         }
         names = {name.lower() for name in headers}
         end = spec.get("end")
+        scheme = "https" if self.server.tls_context is not None else "http"
+        url = self.path
+        if not ABSOLUTE_FORM.match(url):
+            url = f"{scheme}://{self.headers.get('Host', '')}{url}"
+
+        def text(value: str) -> bytes:
+            return value.replace(URL_PLACEHOLDER, url).encode("utf-8", "replace")
+
 
         def default(name: str, value: str) -> None:
             if name not in names:
@@ -355,10 +368,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 (
                     chunk.get("delay_ms", 0) / 1000,
                     (
-                        chunk["data"].encode("utf-8", "replace")
+                        text(chunk["data"])
                         if "data" in chunk
                         else base64.b64decode(chunk["b64"])
-                    ),
+                    )
+                    * chunk.get("repeat", 1),
                 )
                 for chunk in spec["chunks"]
             )
@@ -368,7 +382,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             default("content-type", "application/json")
             body = compact(spec["body"])
         elif "body_text" in spec:
-            body = spec["body_text"].encode("utf-8", "replace")
+            body = text(spec["body_text"])
         elif "body_b64" in spec:
             body = base64.b64decode(spec["body_b64"])
         else:

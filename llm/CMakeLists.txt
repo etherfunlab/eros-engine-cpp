@@ -28,6 +28,7 @@ add_library(eros_llm STATIC
   src/model_config_validate.cpp
   src/openrouter.cpp
   src/openrouter_errors.cpp
+  src/openrouter_stream.cpp
   src/openrouter_types.cpp
   src/output_regex.cpp
   src/provider.cpp
@@ -72,6 +73,7 @@ add_executable(eros_llm_tests
   tests/model_config_test.cpp
   tests/openrouter_errors_test.cpp
   tests/openrouter_execute_test.cpp
+  tests/openrouter_stream_test.cpp
   tests/provider_test.cpp
   tests/regex_match_test.cpp
   tests/regex_parse_test.cpp
@@ -108,6 +110,7 @@ add_executable(eros_llm_tests
   tests/ops/model_config_validate_ops.cpp
   tests/ops/openrouter_errors_ops.cpp
   tests/ops/openrouter_execute_ops.cpp
+  tests/ops/openrouter_stream_ops.cpp
   tests/ops/openrouter_text_ops.cpp
   tests/ops/provider_ops.cpp
   tests/ops/stream_clean_ops.cpp
@@ -129,4 +132,6 @@ target_compile_definitions(eros_llm_tests PRIVATE
   EROS_REPO_ROOT="${PROJECT_SOURCE_DIR}"
   EROS_PYTHON="${Python3_EXECUTABLE}")
 target_link_libraries(eros_llm_tests PRIVATE eros_llm eros_warnings Catch2::Catch2WithMain)
-catch_discover_tests(eros_llm_tests)
+# Test tags become ctest labels: `golden::openrouter_stream_slow` is labelled `slow`, which local
+# runs leave out with `ctest -LE slow`.
+catch_discover_tests(eros_llm_tests ADD_TAGS_AS_LABELS)

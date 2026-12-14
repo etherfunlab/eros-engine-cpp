@@ -9,16 +9,21 @@
 #include "eros/llm/error.hpp"
 #include "eros/llm/http_error.hpp"
 #include "eros/llm/model_config.hpp"
+#include "eros/llm/openrouter.hpp"
 #include "eros/llm/openrouter_types.hpp"
+
+#include <boost/asio/awaitable.hpp>
 
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <map>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace eros::llm::openrouter {
@@ -105,3 +110,19 @@ struct WireRequest {
 };
 
 } // namespace eros::llm::openrouter
+
+namespace eros::llm::detail {
+
+// What the tests reach of the client's private items: `execute_stream` with an idle bound of
+// their own, so that an idle timeout fires in milliseconds.
+struct StreamProbe {
+  static boost::asio::awaitable<std::expected<openrouter::DeltaStream, LlmError>>
+  execute_stream_with_idle(const openrouter::OpenRouterClient& client, openrouter::ChatRequest req,
+                           std::chrono::nanoseconds idle) {
+    std::string model = req.model;
+    return openrouter::OpenRouterClient::open_stream(client, std::move(req), std::move(model),
+                                                     idle);
+  }
+};
+
+} // namespace eros::llm::detail

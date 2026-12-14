@@ -6,6 +6,7 @@
 #include "eros/llm/failure.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -60,6 +61,27 @@ void from_json(const core::Json& j, ChatResponse& value) {
         .usage = fields.option<core::Value>("usage"),
         .finish_reason = fields.option<std::string>("finish_reason"),
         .failures = fields.defaulted<std::vector<failure::AttemptFailure>>("failures", {}),
+    };
+  });
+}
+
+void to_json(core::Json& j, const UsageBlock& value) {
+  j = core::Json::object();
+  j["prompt_tokens"] = value.prompt_tokens;
+  j["completion_tokens"] = value.completion_tokens;
+  j["total_tokens"] = value.total_tokens;
+  if (value.cost) {
+    j["cost"] = *value.cost;
+  }
+}
+
+void from_json(const core::Json& j, UsageBlock& value) {
+  value = core::detail::read_struct(j, [](core::detail::Fields& fields) {
+    return UsageBlock{
+        .prompt_tokens = fields.defaulted<std::uint64_t>("prompt_tokens", 0),
+        .completion_tokens = fields.defaulted<std::uint64_t>("completion_tokens", 0),
+        .total_tokens = fields.defaulted<std::uint64_t>("total_tokens", 0),
+        .cost = fields.defaulted_option<double>("cost"),
     };
   });
 }

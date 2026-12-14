@@ -147,4 +147,31 @@ struct ChatResponse {
 
 void from_json(const core::Json& j, ChatResponse& value);
 
+// The `usage` block of a streamed completion.
+struct UsageBlock {
+  std::uint64_t prompt_tokens = 0;
+  std::uint64_t completion_tokens = 0;
+  std::uint64_t total_tokens = 0;
+  // OpenRouter sometimes includes a `cost` field (USD), kept for callers that log it; the `done`
+  // frame's `usage` schema only requires the three token counts. Not written when absent.
+  std::optional<double> cost = std::nullopt;
+
+  bool operator==(const UsageBlock&) const = default;
+};
+
+void to_json(core::Json& j, const UsageBlock& value);
+void from_json(const core::Json& j, UsageBlock& value);
+
+// One item of a streamed completion.
+struct DeltaChunk {
+  std::optional<std::string> content = std::nullopt;
+  // Reasoning text from this frame, when the model streams it. Callers that render only `content`
+  // ignore it.
+  std::optional<std::string> reasoning = std::nullopt;
+  std::optional<std::string> finish_reason = std::nullopt;
+  std::optional<UsageBlock> usage = std::nullopt;
+  std::optional<std::string> generation_id = std::nullopt;
+  std::optional<std::string> model = std::nullopt;
+};
+
 } // namespace eros::llm::openrouter

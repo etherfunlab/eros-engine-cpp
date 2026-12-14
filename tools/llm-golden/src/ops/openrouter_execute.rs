@@ -184,7 +184,7 @@ fn providers_of(value: &Value, id: &str) -> HashMap<String, ProviderEndpoint> {
         .collect()
 }
 
-fn client_of(case: &Case) -> OpenRouterClient {
+pub(super) fn client_of(case: &Case) -> OpenRouterClient {
     let spec = &case.input["client"];
     let id = &case.id;
     let providers = providers_of(&spec["providers"], id);
@@ -222,7 +222,7 @@ fn optional_string(value: &Value, name: &str) -> Option<String> {
     value[name].as_str().map(str::to_owned)
 }
 
-fn chat_request(value: &Value) -> ChatRequest {
+pub(super) fn chat_request(value: &Value) -> ChatRequest {
     let metadata: Option<Map<String, Value>> = value["metadata"].as_object().cloned();
     ChatRequest {
         model: str_of(value, "model"),
