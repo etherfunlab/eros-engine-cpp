@@ -54,9 +54,25 @@ jobs:
       matrix:
         include:
           - runner: ubuntu-24.04
+            postgres: pgvector/pgvector:pg17
           - runner: ubuntu-24.04-arm
+            postgres: pgvector/pgvector:pg17
+          # Service containers run on Linux only; an empty image starts none.
           - runner: macos-15
+            postgres: ''
     runs-on: ${{ matrix.runner }}
+    services:
+      postgres:
+        image: ${{ matrix.postgres }}
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
     steps:
       - uses: actions/checkout@v4
       - name: Install build tools (Linux)
@@ -64,9 +80,19 @@ jobs:
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q g++-14 ninja-build pkg-config
           echo "CXX=g++-14" >> "$GITHUB_ENV"
+          echo "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres" >> "$GITHUB_ENV"
       - name: Install build tools (macOS)
         if: runner.os == 'macOS'
         run: brew install ninja pkgconf
+      # Homebrew's pgvector bottle is built for postgresql@18 and later, not for postgresql@17.
+      - name: Postgres with pgvector (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install postgresql@18 pgvector
+          pg_bin="$(brew --prefix postgresql@18)/bin"
+          "$pg_bin/initdb" -D "$RUNNER_TEMP/pgdata" --auth=trust
+          "$pg_bin/pg_ctl" -D "$RUNNER_TEMP/pgdata" -l "$RUNNER_TEMP/postgres.log" -o "-p 5432" -w start
+          echo "DATABASE_URL=postgres://$USER@localhost:5432/postgres" >> "$GITHUB_ENV"
       - uses: actions/cache@v4
         with:
           path: ~/.cache/vcpkg/archives
@@ -86,8 +112,21 @@ jobs:
 
   sanitise:
     runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
     env:
       CXX: g++-14
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v4
       - name: Install build tools
