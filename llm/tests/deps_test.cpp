@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include <ada.h>
 #include <re2/re2.h>
-#include <toml++/toml.hpp>
 
 #include <boost/asio/ssl/context.hpp>
 #include <boost/beast/core/buffers_to_string.hpp>
@@ -13,12 +12,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include <cstdint>
 #include <string>
 
 TEST_CASE("deps::every stage 2 dependency compiles and links") {
-  SECTION("toml++") { REQUIRE(toml::parse("a = 1")["a"].value<std::int64_t>() == std::int64_t{1}); }
-
   SECTION("RE2") { REQUIRE(RE2("a+b").ok()); }
 
   SECTION("ada-url") {

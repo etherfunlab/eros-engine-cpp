@@ -3,7 +3,6 @@ find_package(boost_asio CONFIG REQUIRED)
 find_package(boost_beast CONFIG REQUIRED)
 find_package(OpenSSL REQUIRED)
 find_package(re2 CONFIG REQUIRED)
-find_package(tomlplusplus CONFIG REQUIRED)
 find_package(ada CONFIG REQUIRED)
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
@@ -38,7 +37,6 @@ target_link_libraries(eros_llm
     OpenSSL::SSL
     OpenSSL::Crypto
     re2::re2
-    tomlplusplus::tomlplusplus
     ada::ada
   PRIVATE
     eros_warnings)
