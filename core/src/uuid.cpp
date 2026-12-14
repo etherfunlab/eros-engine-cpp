@@ -74,6 +74,12 @@ std::optional<Uuid> Uuid::parse(std::string_view text) {
 
 Uuid Uuid::nil() { return Uuid{}; }
 
+Uuid Uuid::from_bytes(const std::array<std::uint8_t, 16>& bytes) {
+  Uuid id;
+  id.bytes_ = bytes;
+  return id;
+}
+
 std::string Uuid::to_string() const {
   std::string text;
   text.reserve(kHyphenatedSize);

@@ -13,8 +13,10 @@
 #include <boost/asio/cancel_after.hpp>
 #include <boost/asio/cancellation_type.hpp>
 #include <boost/asio/co_spawn.hpp>
+#include <boost/asio/deferred.hpp>
 #include <boost/asio/detached.hpp>
 #include <boost/asio/error.hpp>
+#include <boost/asio/experimental/parallel_group.hpp>
 #include <boost/asio/ip/address.hpp>
 #include <boost/asio/posix/descriptor_base.hpp>
 #include <boost/asio/posix/stream_descriptor.hpp>
@@ -173,6 +175,27 @@ asio::awaitable<std::optional<Error>> wait(detail::ConnectionState* state, WaitT
   }
   state->dirty = true;
   co_return io_error(os_error_text(error.value()));
+}
+
+// Waits until the socket is readable or writable, whichever comes first: true for readable. A
+// cancelled wait abandons the operation.
+asio::awaitable<std::expected<bool, Error>> wait_either(detail::ConnectionState* state) {
+  auto [order, read_error, write_error] =
+      co_await asio::experimental::make_parallel_group(
+          state->socket.async_wait(WaitType::wait_read, asio::deferred),
+          state->socket.async_wait(WaitType::wait_write, asio::deferred))
+          .async_wait(asio::experimental::wait_for_one(), asio::use_awaitable);
+  const bool readable = order[0] == 0;
+  const boost::system::error_code error = readable ? read_error : write_error;
+  const auto cancellation = co_await asio::this_coro::cancellation_state;
+  if (!error && cancellation.cancelled() == asio::cancellation_type::none) {
+    co_return readable;
+  }
+  if (!error || error == asio::error::operation_aborted) {
+    co_return std::unexpected(abandon(state));
+  }
+  state->dirty = true;
+  co_return std::unexpected(io_error(os_error_text(error.value())));
 }
 
 std::string_view first_line(std::string_view text) { return text.substr(0, text.find('\n')); }
@@ -358,10 +381,15 @@ asio::awaitable<std::optional<Error>> flush(ConnectionState* state) {
       state->dirty = true;
       co_return libpq_error(PQerrorMessage(state->conn));
     }
-    // The server reads a whole message before it answers, so it cannot be waiting on us to read
-    // while we wait on it.
-    if (auto failed = co_await wait(state, WaitType::wait_write)) {
-      co_return failed;
+    // The server may be sending meanwhile, a notice or an early error, and stop reading until we
+    // read it; libpq asks for both directions to be watched.
+    auto readable = co_await wait_either(state);
+    if (!readable) {
+      co_return std::move(readable.error());
+    }
+    if (*readable && PQconsumeInput(state->conn) == 0) {
+      state->dirty = true;
+      co_return libpq_error(PQerrorMessage(state->conn));
     }
   }
 }

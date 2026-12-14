@@ -3,6 +3,7 @@
 
 #include "eros/core/text.hpp"
 #include "options_internal.hpp"
+#include "types_internal.hpp"
 
 #include <ada.h>
 
@@ -272,43 +273,6 @@ std::string lower_ascii(std::string_view text) {
   return out;
 }
 
-// `{text:?}` for a `str`.
-std::string debug_str(std::string_view text) {
-  std::string out = "\"";
-  for (std::size_t pos = 0; pos < text.size();) {
-    const char32_t c = core::next_char(text, pos);
-    switch (c) {
-    case U'\t':
-      out += "\\t";
-      break;
-    case U'\r':
-      out += "\\r";
-      break;
-    case U'\n':
-      out += "\\n";
-      break;
-    case U'\\':
-      out += "\\\\";
-      break;
-    case U'"':
-      out += "\\\"";
-      break;
-    case U'\0':
-      out += "\\0";
-      break;
-    default:
-      if (c < 0x20 || (c >= 0x7F && c < 0xA0)) {
-        std::ostringstream hex;
-        hex << std::hex << static_cast<std::uint32_t>(c);
-        out += "\\u{" + hex.str() + "}";
-      } else {
-        core::push_char(out, c);
-      }
-    }
-  }
-  return out + "\"";
-}
-
 // `PgSslMode::from_str`.
 std::expected<SslMode, std::string> parse_ssl_mode(std::string_view text) {
   const std::string lower = lower_ascii(text);
@@ -331,7 +295,7 @@ std::expected<SslMode, std::string> parse_ssl_mode(std::string_view text) {
     return SslMode::VerifyFull;
   }
   return std::unexpected(
-      wrapped_configuration("unknown value " + debug_str(text) + " for `ssl_mode`"));
+      wrapped_configuration("unknown value " + detail::debug_str(text) + " for `ssl_mode`"));
 }
 
 // `whoami::username()`.

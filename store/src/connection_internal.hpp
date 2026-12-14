@@ -13,12 +13,16 @@
 
 #include <libpq-fe.h>
 
+#include <cstdint>
 #include <expected>
 #include <memory>
 #include <optional>
 #include <string_view>
+#include <unordered_map>
 
 namespace eros::store::detail {
+
+struct TypeInfo;
 
 struct ConnectionState {
   explicit ConnectionState(const boost::asio::any_io_executor& executor) : socket(executor) {}
@@ -37,6 +41,9 @@ struct ConnectionState {
   // Set when an operation was abandoned or broke midway: a statement may still run, or a result
   // is left unread.
   bool dirty = false;
+  // sqlx's `cache_type_info`: the column types this connection has looked up in the catalogue,
+  // by OID.
+  std::unordered_map<std::uint32_t, std::shared_ptr<const TypeInfo>> types;
 };
 
 struct ConnectionAccess {
@@ -48,7 +55,8 @@ struct ResultDeleter {
 };
 using Result = std::unique_ptr<PGresult, ResultDeleter>;
 
-// `PQflush` until libpq has sent everything it holds, waiting for the socket to take more.
+// `PQflush` until libpq has sent everything it holds. Meanwhile the socket is watched for both
+// directions, and what the server sends is read, so that neither side waits on the other.
 boost::asio::awaitable<std::optional<Error>> flush(ConnectionState* state);
 
 // The next result of what was sent, null when there is none left: input read until libpq is no
