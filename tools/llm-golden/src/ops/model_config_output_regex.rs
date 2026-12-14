@@ -53,7 +53,8 @@ pub fn run(op: &str, case: &Case, _ctx: &mut Ctx) -> Option<Outcome> {
     }
 }
 
-fn compile(case: &Case, rule: &Value) -> CompiledRegexRule {
+/// A rule of a case as `compile_output_regex` makes it (shared with `stream_scrub`).
+pub(super) fn compile(case: &Case, rule: &Value) -> CompiledRegexRule {
     let field = |name: &str| {
         rule[name]
             .as_str()

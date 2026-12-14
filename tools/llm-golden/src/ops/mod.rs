@@ -19,6 +19,7 @@ mod openrouter_text;
 mod probe;
 mod provider;
 mod stream_clean;
+mod stream_scrub;
 mod stream_scrub_classify;
 
 use crate::case::{Case, Ctx, Outcome};
@@ -46,6 +47,7 @@ pub fn dispatch(op: &str, case: &Case, ctx: &mut Ctx) -> Option<Outcome> {
         .or_else(|| dep_regex::run(op, case, ctx))
         .or_else(|| byok_compile::run(op, case, ctx))
         .or_else(|| model_config_output_regex::run(op, case, ctx))
+        .or_else(|| stream_scrub::run(op, case, ctx))
 }
 
 /// The input of `case` as the string an op takes.

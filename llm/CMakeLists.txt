@@ -53,6 +53,7 @@ add_executable(eros_llm_tests
   tests/regex_size_test.cpp
   tests/serde_json_reader_test.cpp
   tests/stream_clean_test.cpp
+  tests/stream_scrub_test.cpp
   tests/ops/byok_analysis_ops.cpp
   tests/ops/byok_compile_ops.cpp
   tests/ops/byte_bpe_ops.cpp
@@ -69,6 +70,7 @@ add_executable(eros_llm_tests
   tests/ops/openrouter_text_ops.cpp
   tests/ops/provider_ops.cpp
   tests/ops/stream_clean_ops.cpp
+  tests/ops/stream_scrub_ops.cpp
   tests/ops/stream_scrub_classify_ops.cpp
   tests/support/fake_provider.cpp
   tests/support/golden_json.cpp

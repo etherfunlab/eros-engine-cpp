@@ -3,17 +3,14 @@
 // `tools/llm-golden/src/ops/model_config_output_regex.rs`.
 
 #include "eros/llm/output_regex.hpp"
-#include "eros/llm/regex.hpp"
 
+#include "support/case_rules.hpp"
 #include "support/golden_runner.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
-#include <optional>
-#include <stdexcept>
 #include <string>
 #include <utility>
-#include <variant>
 #include <vector>
 
 namespace eros::llm::testing {
@@ -22,25 +19,6 @@ namespace {
 
 using core::Json;
 using core::Value;
-
-// A rule of a case compiled as `compile_output_regex` does: `Regex::new`, no replacement is `""`.
-// A pattern outside the subset is `nullopt`; one that does not compile otherwise is a mistake in
-// the case.
-std::optional<model_config::CompiledRegexRule> compile(const Value& rule) {
-  auto regex = regex::Regex::compile(rule.at("pattern").get_ref<const std::string&>());
-  if (!regex) {
-    if (std::holds_alternative<regex::Error::Refused>(regex.error().value)) {
-      return std::nullopt;
-    }
-    throw std::logic_error("a case rule does not compile: " + regex::to_string(regex.error()));
-  }
-  return model_config::CompiledRegexRule{
-      .models = rule.at("models").get<std::vector<std::string>>(),
-      .regex = std::move(*regex),
-      .replacement =
-          rule.contains("replacement") ? rule.at("replacement").get<std::string>() : std::string{},
-  };
-}
 
 OpTable model_config_output_regex_ops() {
   OpTable ops;
@@ -57,7 +35,7 @@ OpTable model_config_output_regex_ops() {
     }
   };
   ops["model_config.CompiledRegexRule"] = [](const Value& input, CaseContext&) {
-    const auto rule = compile(input);
+    const auto rule = compile_rule(input);
     if (!rule) {
       return refused();
     }
@@ -70,7 +48,7 @@ OpTable model_config_output_regex_ops() {
   ops["model_config.apply_output_regex"] = [](const Value& input, CaseContext&) {
     std::vector<model_config::CompiledRegexRule> rules;
     for (const Value& rule : input.at("rules")) {
-      auto compiled = compile(rule);
+      auto compiled = compile_rule(rule);
       if (!compiled) {
         return refused();
       }
