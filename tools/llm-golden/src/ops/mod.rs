@@ -13,7 +13,9 @@ mod dep_url;
 mod error;
 mod failure;
 mod harness;
+mod model_config_load;
 mod model_config_output_regex;
+mod model_config_resolve;
 mod model_config_types;
 mod openrouter_errors;
 mod openrouter_text;
@@ -51,6 +53,8 @@ pub fn dispatch(op: &str, case: &Case, ctx: &mut Ctx) -> Option<Outcome> {
         .or_else(|| model_config_output_regex::run(op, case, ctx))
         .or_else(|| dep_toml::run(op, case, ctx))
         .or_else(|| model_config_types::run(op, case, ctx))
+        .or_else(|| model_config_load::run(op, case, ctx))
+        .or_else(|| model_config_resolve::run(op, case, ctx))
         .or_else(|| stream_scrub::run(op, case, ctx))
 }
 

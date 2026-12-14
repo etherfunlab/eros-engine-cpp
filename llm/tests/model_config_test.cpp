@@ -12,14 +12,20 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <thread>
 #include <type_traits>
+#include <unistd.h>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -336,6 +342,222 @@ TEST_CASE("model_config::from_toml_str refuses a document or a shape toml refuse
   REQUIRE(config_error != nullptr);
   CHECK(config_error->_0 ==
         "[tasks.t]: model_preset `nope` is not defined in [model_presets] (defined: [])");
+}
+
+TEST_CASE("model_config::resolve walks one round-robin cursor across threads") {
+  const ModelConfig config = loaded("[tasks.t]\nmodel = [\"a\", \"b\"]\n");
+  std::atomic<std::size_t> a_count{0};
+  std::vector<std::thread> threads;
+  threads.reserve(4);
+  for (int t = 0; t < 4; ++t) {
+    threads.emplace_back([&config, &a_count] {
+      for (int i = 0; i < 1000; ++i) {
+        if (config.resolve("t", std::nullopt).model == "a") {
+          a_count.fetch_add(1, std::memory_order_relaxed);
+        }
+      }
+    });
+  }
+  for (std::thread& thread : threads) {
+    thread.join();
+  }
+  CHECK(a_count == 2000);
+}
+
+TEST_CASE("model_config::resolve_config_source reads two optional texts") {
+  const ConfigSource file{ConfigSource::File{"examples/model_config.toml"}};
+  CHECK(resolve_config_source(std::nullopt, std::nullopt).value() == file);
+  CHECK(resolve_config_source("", "").value() == file);
+  CHECK(resolve_config_source("a.toml", std::nullopt).value() ==
+        ConfigSource{ConfigSource::File{"a.toml"}});
+  CHECK(resolve_config_source("", "d").value() == ConfigSource{ConfigSource::Dir{"d"}});
+  CHECK(resolve_config_source("a.toml", "").value() != resolve_config_source("", "d").value());
+  const auto both = resolve_config_source("a.toml", "d");
+  REQUIRE(!both.has_value());
+  CHECK(
+      to_string(both.error()) ==
+      "config error: MODEL_CONFIG_PATH and MODEL_CONFIG_DIR are mutually exclusive; set only one");
+}
+
+namespace {
+
+// Sets an environment variable for the length of a scope.
+class EnvVar {
+public:
+  EnvVar(const char* name, const char* value) : name_(name) {
+    if (const char* old = std::getenv(name); old != nullptr) {
+      old_ = old;
+    }
+    setenv(name, value, 1);
+  }
+  ~EnvVar() {
+    if (old_) {
+      setenv(name_, old_->c_str(), 1);
+    } else {
+      unsetenv(name_);
+    }
+  }
+  EnvVar(const EnvVar&) = delete;
+  EnvVar& operator=(const EnvVar&) = delete;
+  EnvVar(EnvVar&&) = delete;
+  EnvVar& operator=(EnvVar&&) = delete;
+
+private:
+  const char* name_;
+  std::optional<std::string> old_;
+};
+
+// Runs in a fresh empty working directory, which it removes and leaves again.
+class ScratchDirectory {
+public:
+  ScratchDirectory() : old_(std::filesystem::current_path()) {
+    path_ = std::filesystem::temp_directory_path() /
+            ("eros-llm-test-" + std::to_string(::getpid()) + "-" + std::to_string(++counter_));
+    std::filesystem::create_directories(path_);
+    std::filesystem::current_path(path_);
+  }
+  ~ScratchDirectory() {
+    std::error_code ignored;
+    std::filesystem::current_path(old_, ignored);
+    std::filesystem::remove_all(path_, ignored);
+  }
+  ScratchDirectory(const ScratchDirectory&) = delete;
+  ScratchDirectory& operator=(const ScratchDirectory&) = delete;
+  ScratchDirectory(ScratchDirectory&&) = delete;
+  ScratchDirectory& operator=(ScratchDirectory&&) = delete;
+
+  [[nodiscard]] const std::filesystem::path& path() const { return path_; }
+
+private:
+  static inline int counter_ = 0;
+  std::filesystem::path old_;
+  std::filesystem::path path_;
+};
+
+void write_file(const std::filesystem::path& path, std::string_view text) {
+  if (path.has_parent_path()) {
+    std::filesystem::create_directories(path.parent_path());
+  }
+  std::ofstream out{path, std::ios::binary};
+  out << text;
+  REQUIRE(out.good());
+}
+
+} // namespace
+
+TEST_CASE(
+    "model_config::load reads the two variables, a value that is not UTF-8 counting as unset") {
+  const ScratchDirectory scratch;
+  write_file("examples/model_config.toml", "[tasks.a]\nmodel = \"from/default\"\n");
+  write_file("one.toml", "[tasks.a]\nmodel = \"from/path\"\n");
+  write_file("conf.d/a.toml", "[tasks.a]\nmodel = \"from/dir\"\n");
+  const auto model_of_a = [] {
+    const auto config = ModelConfig::load();
+    REQUIRE(config.has_value());
+    return (*config)->tasks.at("a").model.select();
+  };
+  {
+    const EnvVar path{"MODEL_CONFIG_PATH", ""};
+    const EnvVar dir{"MODEL_CONFIG_DIR", ""};
+    CHECK(model_of_a() == "from/default");
+  }
+  {
+    const EnvVar path{"MODEL_CONFIG_PATH", "one.toml"};
+    const EnvVar dir{"MODEL_CONFIG_DIR", ""};
+    CHECK(model_of_a() == "from/path");
+  }
+  {
+    const EnvVar path{"MODEL_CONFIG_PATH", ""};
+    const EnvVar dir{"MODEL_CONFIG_DIR", "conf.d"};
+    CHECK(model_of_a() == "from/dir");
+  }
+  {
+    const EnvVar path{"MODEL_CONFIG_PATH", "\xff.toml"};
+    const EnvVar dir{"MODEL_CONFIG_DIR", "conf.d"};
+    CHECK(model_of_a() == "from/dir");
+  }
+  {
+    const EnvVar path{"MODEL_CONFIG_PATH", "one.toml"};
+    const EnvVar dir{"MODEL_CONFIG_DIR", "\xff"};
+    CHECK(model_of_a() == "from/path");
+  }
+}
+
+TEST_CASE(
+    "model_config::from_toml_dir reads its merge as a toml table, from_toml_str as a document") {
+  const std::string extra = "[tasks.t]\nmodel = \"m\"\ntones = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6]\n";
+  CHECK(ModelConfig::from_toml_str(extra).has_value());
+  {
+    const ScratchDirectory scratch;
+    write_file("a.toml", extra);
+    const auto merged = ModelConfig::from_toml_dir(".");
+    REQUIRE(!merged.has_value());
+    CHECK(to_string(merged.error())
+              .starts_with("config error: model_config deserialize failed after "
+                           "merge: "));
+    // The scope that made the merge read as a table is over.
+    CHECK(ModelConfig::from_toml_str(extra).has_value());
+    CHECK(!detail::TableReading::active());
+  }
+  {
+    const ScratchDirectory scratch;
+    write_file("a.toml", "[tasks.t]\nmodel = 1979-05-27\nfilter_prompt = 07:32:00\n");
+    const auto merged = ModelConfig::from_toml_dir(".");
+    REQUIRE(merged.has_value());
+    CHECK(std::get<ModelSpec::Fixed>(merged->tasks.at("t").model.value)._0 == "1979-05-27");
+    CHECK(!ModelConfig::from_toml_str("[tasks.t]\nmodel = 1979-05-27\n").has_value());
+  }
+}
+
+TEST_CASE("model_config::example_config_dir_matches_the_single_file_example") {
+  const std::filesystem::path examples = std::filesystem::path{EROS_REPO_ROOT} / "carried/examples";
+  const std::filesystem::path dir = examples / "model_config.d";
+  REQUIRE(ModelConfig::from_toml_dir(dir).has_value());
+
+  const auto parse = [](const std::filesystem::path& path) {
+    std::ifstream in{path, std::ios::binary};
+    const std::string text{std::istreambuf_iterator<char>{in}, std::istreambuf_iterator<char>{}};
+    const auto document = detail::parse_toml(text);
+    REQUIRE(document.has_value());
+    return core::Value(*document);
+  };
+  const core::Value single = parse(examples / "model_config.toml");
+  core::Value merged = core::Value::object();
+  for (const auto& entry : std::filesystem::directory_iterator{dir}) {
+    if (entry.path().extension() != ".toml") {
+      continue;
+    }
+    const core::Value parsed = parse(entry.path());
+    for (const auto& [key, value] : parsed.items()) {
+      if (key == "tasks" && value.is_object()) {
+        for (const auto& [name, task] : value.items()) {
+          merged["tasks"][name] = task;
+        }
+      } else {
+        merged[key] = value;
+      }
+    }
+  }
+
+  const auto keys_of = [](const core::Value& table) {
+    std::set<std::string> keys;
+    for (const auto& entry : table.items()) {
+      keys.insert(entry.key());
+    }
+    return keys;
+  };
+  CHECK(keys_of(merged) == keys_of(single));
+  CHECK(keys_of(merged.at("tasks")) == keys_of(single.at("tasks")));
+  for (const auto& [name, task] : single.at("tasks").items()) {
+    INFO("[tasks." << name << "] drifted");
+    CHECK(merged.at("tasks").at(name) == task);
+  }
+  for (const std::string& key : keys_of(single)) {
+    if (key != "tasks") {
+      INFO("[" << key << "] drifted");
+      CHECK(merged.at(key) == single.at(key));
+    }
+  }
 }
 
 } // namespace eros::llm

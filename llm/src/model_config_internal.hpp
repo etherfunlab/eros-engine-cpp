@@ -56,4 +56,24 @@ std::expected<void, std::string> check_variant_shape(std::string_view task,
 std::expected<void, std::string> validate_headers(const model_config::ProviderEntry& provider,
                                                   std::string_view entry);
 
+// While one lives, on its thread, the config types read as `toml`'s own `Value` deserializer reads
+// them, which a merged `toml::Table` goes through (`from_toml_dir`), and not as the document
+// deserializer does (`from_toml_str`): the elements an array has left after the last field of a
+// struct are an error. Date-times are strings there; the loader turns them into strings itself.
+class TableReading {
+public:
+  TableReading();
+  ~TableReading();
+  TableReading(const TableReading&) = delete;
+  TableReading& operator=(const TableReading&) = delete;
+  TableReading(TableReading&&) = delete;
+  TableReading& operator=(TableReading&&) = delete;
+
+  // Whether a `TableReading` lives on this thread.
+  static bool active();
+
+private:
+  bool previous_;
+};
+
 } // namespace eros::llm::detail

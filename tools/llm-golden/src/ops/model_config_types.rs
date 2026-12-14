@@ -189,17 +189,7 @@ pub fn run(op: &str, case: &Case, _ctx: &mut Ctx) -> Option<Outcome> {
                 retry_depth: u32_of(input, "retry_depth"),
                 sampling: sampling_of(&input["sampling"]),
             };
-            Some(Outcome::ok(json!({
-                "model": resolved.model,
-                "fallback_model": resolved.fallback_model,
-                "temperature": f64_json(resolved.temperature),
-                "max_tokens": resolved.max_tokens,
-                "filter_prompt": resolved.filter_prompt,
-                "trigger": trigger_json(&resolved.trigger),
-                "timing": timing_json(resolved.timing),
-                "retry_depth": resolved.retry_depth,
-                "sampling": sampling_json(&resolved.sampling),
-            })))
+            Some(Outcome::ok(resolved_output_filter_json(&resolved)))
         }
         "model_config.ResolvedInputFilter" => {
             let resolved = ResolvedInputFilter {
@@ -212,16 +202,7 @@ pub fn run(op: &str, case: &Case, _ctx: &mut Ctx) -> Option<Outcome> {
                 probability: input["probability"].as_f64().unwrap_or_default(),
                 sampling: sampling_of(&input["sampling"]),
             };
-            Some(Outcome::ok(json!({
-                "model": resolved.model,
-                "fallback_model": resolved.fallback_model,
-                "temperature": f64_json(resolved.temperature),
-                "max_tokens": resolved.max_tokens,
-                "filter_prompt": resolved.filter_prompt,
-                "retry_depth": resolved.retry_depth,
-                "probability": f64_json(resolved.probability),
-                "sampling": sampling_json(&resolved.sampling),
-            })))
+            Some(Outcome::ok(resolved_input_filter_json(&resolved)))
         }
         "model_config.ResolvedVision" => {
             let resolved = ResolvedVision {
@@ -395,7 +376,7 @@ pub fn trigger_json(trigger: &OutputFilterTrigger) -> Value {
     })
 }
 
-fn timing_json(timing: FilterTiming) -> Value {
+pub fn timing_json(timing: FilterTiming) -> Value {
     match timing {
         FilterTiming::AfterExtract => json!("after_extract"),
         FilterTiming::BeforeExtract => json!("before_extract"),
@@ -543,6 +524,33 @@ pub fn resolved_model_json(resolved: &ResolvedModel) -> Value {
         "max_tokens": resolved.max_tokens,
         "allow_traits": resolved.allow_traits,
         "retry_depth": resolved.retry_depth,
+    })
+}
+
+pub fn resolved_output_filter_json(resolved: &ResolvedOutputFilter) -> Value {
+    json!({
+        "model": resolved.model,
+        "fallback_model": resolved.fallback_model,
+        "temperature": f64_json(resolved.temperature),
+        "max_tokens": resolved.max_tokens,
+        "filter_prompt": resolved.filter_prompt,
+        "trigger": trigger_json(&resolved.trigger),
+        "timing": timing_json(resolved.timing),
+        "retry_depth": resolved.retry_depth,
+        "sampling": sampling_json(&resolved.sampling),
+    })
+}
+
+pub fn resolved_input_filter_json(resolved: &ResolvedInputFilter) -> Value {
+    json!({
+        "model": resolved.model,
+        "fallback_model": resolved.fallback_model,
+        "temperature": f64_json(resolved.temperature),
+        "max_tokens": resolved.max_tokens,
+        "filter_prompt": resolved.filter_prompt,
+        "retry_depth": resolved.retry_depth,
+        "probability": f64_json(resolved.probability),
+        "sampling": sampling_json(&resolved.sampling),
     })
 }
 

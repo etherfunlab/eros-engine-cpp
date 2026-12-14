@@ -14,6 +14,7 @@ add_library(eros_llm STATIC
   src/http_error.cpp
   src/http_types.cpp
   src/model_config_load.cpp
+  src/model_config_resolve.cpp
   src/model_config_types.cpp
   src/openrouter_errors.cpp
   src/openrouter_types.cpp
@@ -69,7 +70,9 @@ add_executable(eros_llm_tests
   tests/ops/error_ops.cpp
   tests/ops/failure_ops.cpp
   tests/ops/harness_ops.cpp
+  tests/ops/model_config_load_ops.cpp
   tests/ops/model_config_output_regex_ops.cpp
+  tests/ops/model_config_resolve_ops.cpp
   tests/ops/model_config_types_ops.cpp
   tests/ops/openrouter_errors_ops.cpp
   tests/ops/openrouter_text_ops.cpp

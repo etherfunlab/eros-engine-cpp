@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// TOML-driven model orchestration config: the schema types, `ModelConfig::from_toml_str` and the
-// model presets. Every type reads itself from the `Json` of a TOML document (`from_json`) as serde
+// TOML-driven model orchestration config: the schema types, the loaders
+// (`ModelConfig::from_toml_str`, `from_toml_file`, `from_toml_dir`, `load`), the model presets and
+// the resolvers. Every type reads itself from the `Json` of a TOML document (`from_json`) as serde
 // reads it from `toml`: the field and variant names of the Rust source, `deny_unknown_fields` where
 // it says so, untagged enums tried in order.
 
@@ -15,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <filesystem>
 #include <map>
 #include <memory>
 #include <optional>
@@ -433,27 +435,6 @@ struct TaskConfig {
 
 void from_json(const core::Json& j, TaskConfig& value);
 
-// The whole configuration: `[defaults]`, `[providers]`, `[model_presets]` and `[tasks.*]`.
-struct ModelConfig {
-  DefaultConfig defaults;
-  // Custom endpoints keyed by name; "openrouter" overrides the built-in OpenRouter endpoints.
-  std::unordered_map<std::string, ProviderEntry> providers;
-  // Named `model` + `fallback` pairs.
-  std::unordered_map<std::string, ModelPreset> model_presets;
-  std::unordered_map<std::string, TaskConfig> tasks;
-
-  // Reads the config from TOML text and expands its presets. A document `toml` refuses, or one of
-  // the wrong shape, is `TomlDecode`; a preset that does not expand is `Config`.
-  static std::expected<ModelConfig, LlmError> from_toml_str(std::string_view text);
-
-  // Copies each `[model_presets]` entry into the task and tier blocks that name it with
-  // `model_preset`, then clears the reference: afterwards the config is what it would be had
-  // `model` and `fallback` been written in each block, and expanding again changes nothing.
-  std::expected<void, std::string> expand_presets();
-};
-
-void from_json(const core::Json& j, ModelConfig& value);
-
 // Where one embedding call goes.
 struct EmbedRoute {
   // The built-in native Voyage client.
@@ -554,5 +535,105 @@ struct ResolvedVision {
   std::uint32_t retry_depth = 0;
   Sampling sampling;
 };
+
+// Where the model config comes from, resolved from the two environment variables.
+struct ConfigSource {
+  // A single TOML file (`MODEL_CONFIG_PATH`, or the built-in default `examples/model_config.toml`).
+  struct File {
+    std::string _0;
+    bool operator==(const File&) const = default;
+  };
+  // A directory of `.toml` fragments (`MODEL_CONFIG_DIR`), merged at load.
+  struct Dir {
+    std::string _0;
+    bool operator==(const Dir&) const = default;
+  };
+
+  std::variant<File, Dir> value;
+
+  bool operator==(const ConfigSource&) const = default;
+};
+
+// The pure resolution of the `MODEL_CONFIG_PATH` and `MODEL_CONFIG_DIR` values; the caller reads
+// the environment. An empty string counts as unset. Both set is a `Config` error: there is no
+// silent precedence between the two.
+std::expected<ConfigSource, LlmError> resolve_config_source(std::optional<std::string> path,
+                                                            std::optional<std::string> dir);
+
+// The whole configuration: `[defaults]`, `[providers]`, `[model_presets]` and `[tasks.*]`.
+struct ModelConfig {
+  DefaultConfig defaults;
+  // Custom endpoints keyed by name; "openrouter" overrides the built-in OpenRouter endpoints.
+  std::unordered_map<std::string, ProviderEntry> providers;
+  // Named `model` + `fallback` pairs.
+  std::unordered_map<std::string, ModelPreset> model_presets;
+  std::unordered_map<std::string, TaskConfig> tasks;
+
+  // Reads the config from TOML text and expands its presets. A document `toml` refuses, or one of
+  // the wrong shape, is `TomlDecode`; a preset that does not expand is `Config`.
+  static std::expected<ModelConfig, LlmError> from_toml_str(std::string_view text);
+
+  // Reads a single-file config. Every failure is `Config` and names `path`: the file cannot be
+  // read or is not UTF-8, `from_toml_str` refuses its text.
+  static std::expected<ModelConfig, LlmError> from_toml_file(const std::filesystem::path& path);
+
+  // Directory mode: merges every top-level `*.toml` of `dir` into one config. Selection is the
+  // regular files at the top level, dotfiles skipped, in file name byte order. Each `tasks.<name>`
+  // and every other top-level key must come from exactly one file; a duplicate fails the load
+  // naming both files. Every failure is `Config`.
+  static std::expected<ModelConfig, LlmError> from_toml_dir(const std::filesystem::path& dir);
+
+  // Resolves `MODEL_CONFIG_PATH` and `MODEL_CONFIG_DIR` (mutually exclusive; neither set is
+  // `examples/model_config.toml`) and loads that.
+  static std::expected<std::shared_ptr<const ModelConfig>, LlmError> load();
+
+  // Copies each `[model_presets]` entry into the task and tier blocks that name it with
+  // `model_preset`, then clears the reference: afterwards the config is what it would be had
+  // `model` and `fallback` been written in each block, and expanding again changes nothing.
+  std::expected<void, std::string> expand_presets();
+
+  // Resolves a task's model. Priority for `model`, `fallback` and `allow_traits`: the matched tier
+  // block, then the task's default block, then `[defaults]`, then the compiled-in values.
+  // `temperature` and `max_tokens` are task-level only. An unknown task or tier falls through. A
+  // `model` that selects nothing (an empty array or string) falls through to the next level.
+  // Selecting advances the round-robin cursor of the spec it reads.
+  [[nodiscard]] ResolvedModel resolve(std::string_view task,
+                                      std::optional<std::string_view> tier) const;
+
+  // The task-level display override, read without selecting a model, so that it advances no
+  // cursor. Tier-independent. None when the task is unknown or sets none.
+  [[nodiscard]] std::optional<DisplayOverride> display_override(std::string_view task) const;
+
+  // `output_filter` of `task`: the tier's, else the task's, else false.
+  [[nodiscard]] bool output_filter_enabled(std::string_view task,
+                                           std::optional<std::string_view> tier) const;
+
+  // The output filter of a chat request. None when `chat_companion` has `output_filter` off for
+  // the tier, `[tasks.chat_output_filter]` is absent, or its resolved `filter_prompt` is blank (a
+  // variant-shaped prompt is blank here).
+  [[nodiscard]] std::optional<ResolvedOutputFilter>
+  resolve_output_filter(std::optional<std::string_view> tier) const;
+
+  // `chat_companion`'s `input_filter`: `false` or absent is 0.0, `true` is 1.0, a number is
+  // itself. No tier override.
+  [[nodiscard]] double input_filter_probability() const;
+
+  // `chat_companion`'s `tones.<name>` probabilities; 0.0 when `tones` or the name is absent. No
+  // tier override.
+  [[nodiscard]] double tone_emotional_probability() const;
+  [[nodiscard]] double tone_focused_probability() const;
+  [[nodiscard]] double tone_erotic_probability() const;
+  [[nodiscard]] double tone_mean_probability() const;
+  [[nodiscard]] double tone_drowsy_probability() const;
+
+  // Whether the input filter can ever fire (probability above 0.0).
+  [[nodiscard]] bool input_filter_enabled() const;
+
+  // The user-input rewrite filter. None when the probability is 0.0, `[tasks.chat_input_filter]`
+  // is absent, or its resolved `filter_prompt` is blank.
+  [[nodiscard]] std::optional<ResolvedInputFilter> resolve_input_filter() const;
+};
+
+void from_json(const core::Json& j, ModelConfig& value);
 
 } // namespace eros::llm::model_config

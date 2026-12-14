@@ -81,9 +81,15 @@ void toml_enum_from_json(const Json& j, E& value, const std::array<core::Wire<E>
 
 // The fields of a struct read from `toml`, by name from a table or by position from an array.
 // Unlike serde_json, `toml` does not look at what an array has left after the last field.
+// Under `TableReading` it does look and refuses what is left, as the `Value` deserializer behind a
+// merged `toml::Table` does.
 template <class Read> auto read_toml_struct(const Json& source, Read&& read) {
   Fields fields{source};
-  return std::forward<Read>(read)(fields);
+  auto value = std::forward<Read>(read)(fields);
+  if (detail::TableReading::active()) {
+    fields.end();
+  }
+  return value;
 }
 
 // `deny_unknown_fields`: a table with a key outside `allowed` is refused. An array has no keys.
@@ -747,6 +753,18 @@ std::string_view pick_weighted(std::span<const std::pair<std::string, double>> e
   const std::pair<std::string, double>* last = entries.data() + (entries.size() - 1);
   return last->first;
 }
+
+namespace {
+
+thread_local bool table_reading_active = false;
+
+} // namespace
+
+TableReading::TableReading() : previous_(table_reading_active) { table_reading_active = true; }
+
+TableReading::~TableReading() { table_reading_active = previous_; }
+
+bool TableReading::active() { return table_reading_active; }
 
 std::string plain_or_empty(const model_config::PromptSpec* spec) {
   if (spec == nullptr) {
