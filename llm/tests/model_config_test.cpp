@@ -9,6 +9,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -16,6 +17,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -558,6 +560,17 @@ TEST_CASE("model_config::example_config_dir_matches_the_single_file_example") {
       CHECK(merged.at(key) == single.at(key));
     }
   }
+}
+
+TEST_CASE("model_config::a duration of seconds saturates where nanoseconds run out") {
+  using std::chrono::nanoseconds;
+  using std::chrono::seconds;
+  CHECK(detail::duration_from_secs(0) == nanoseconds{0});
+  CHECK(detail::duration_from_secs(15) == seconds{15});
+  CHECK(detail::duration_from_secs(9'223'372'036) == seconds{9'223'372'036});
+  CHECK(detail::duration_from_secs(9'223'372'037) == nanoseconds::max());
+  CHECK(detail::duration_from_secs(std::numeric_limits<std::uint64_t>::max()) ==
+        nanoseconds::max());
 }
 
 } // namespace eros::llm

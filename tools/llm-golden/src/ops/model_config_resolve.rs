@@ -3,7 +3,9 @@
 //! the output, input and tone settings.
 //!
 //! Every op reads a config from the input: `{"toml": text}` (`from_toml_str`), `{"file": path}`
-//! (`from_toml_file`) or `{"dir": path}` (`from_toml_dir`), which the case must make load.
+//! (`from_toml_file`) or `{"dir": path}` (`from_toml_dir`), which the case must make load, or
+//! `{"example_block": {"file": path, "marker": text}}`: the commented-out block of an example
+//! file, from the line that holds `marker` on, as long as the lines start with `#`, uncommented.
 //!
 //! Ops:
 //! - `ModelConfig::resolve`: `{"calls": [[task, tier | null], …], "times"?, "expand"?, "config"?}`.
@@ -121,11 +123,15 @@ pub fn run(op: &str, case: &Case, _ctx: &mut Ctx) -> Option<Outcome> {
     }
 }
 
-/// The config the case's input names, which has to load.
-fn config_of(case: &Case) -> ModelConfig {
+/// The config the case's input names, which has to load: `toml`, `file`, `dir`, or
+/// `example_block`, the commented-out block of an example file as the tests of the example blocks
+/// read it.
+pub(super) fn config_of(case: &Case) -> ModelConfig {
     let input = &case.input;
     let loaded = if let Some(text) = input["toml"].as_str() {
         ModelConfig::from_toml_str(text)
+    } else if let Some(block) = input.get("example_block") {
+        ModelConfig::from_toml_str(&example_block(case, block))
     } else if let Some(path) = input["file"].as_str() {
         ModelConfig::from_toml_file(Path::new(path))
     } else if let Some(dir) = input["dir"].as_str() {
@@ -134,6 +140,26 @@ fn config_of(case: &Case) -> ModelConfig {
         panic!("case {}: the input takes `toml`, `file` or `dir`", case.id)
     };
     loaded.unwrap_or_else(|e| panic!("case {}: the config does not load: {e}", case.id))
+}
+
+/// The lines of `{"file", "marker"}` from the line that holds `marker` on, as long as they start
+/// with `#`, without that `#`.
+fn example_block(case: &Case, block: &Value) -> String {
+    let text_at = |name: &str| {
+        block[name]
+            .as_str()
+            .unwrap_or_else(|| panic!("case {}: the example block takes `{name}`", case.id))
+    };
+    let text = std::fs::read_to_string(text_at("file"))
+        .unwrap_or_else(|e| panic!("case {}: the example file does not read: {e}", case.id));
+    let start = text
+        .find(text_at("marker"))
+        .unwrap_or_else(|| panic!("case {}: the example block is not there", case.id));
+    text[start..]
+        .lines()
+        .take_while(|line| line.starts_with('#'))
+        .map(|line| format!("{}\n", &line[1..]))
+        .collect()
 }
 
 /// `[[task, tier | null], …]` at `name` of the input.

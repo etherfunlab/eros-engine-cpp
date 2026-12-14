@@ -17,14 +17,25 @@
 #include <utility>
 #include <vector>
 
-namespace eros::llm::model_config {
+namespace eros::llm::detail {
 
-namespace {
-
-const TaskConfig* find_task(const ModelConfig& config, std::string_view name) {
+const model_config::TaskConfig* find_task(const model_config::ModelConfig& config,
+                                          std::string_view name) {
   const auto found = config.tasks.find(std::string{name});
   return found == config.tasks.end() ? nullptr : &found->second;
 }
+
+void truncate_list(std::vector<std::string>& list, std::uint32_t length) {
+  if (list.size() > length) {
+    list.erase(list.begin() + static_cast<std::ptrdiff_t>(length), list.end());
+  }
+}
+
+} // namespace eros::llm::detail
+
+namespace eros::llm::model_config {
+
+namespace {
 
 // The tier block `name` of `task`, when there is a task and a tier name and the task has the tier.
 const TierConfig* find_tier(const TaskConfig* task, std::optional<std::string_view> name) {
@@ -37,7 +48,7 @@ const TierConfig* find_tier(const TaskConfig* task, std::optional<std::string_vi
 
 // `chat_companion`, whose block holds the task-level switches of the filters and the tones.
 const TaskConfig* chat_companion(const ModelConfig& config) {
-  return find_task(config, "chat_companion");
+  return detail::find_task(config, "chat_companion");
 }
 
 // The plain string of a `filter_prompt`; a variant shape, or none, reads as unset.
@@ -45,17 +56,11 @@ std::optional<std::string_view> plain_prompt(const std::optional<PromptSpec>& sp
   return spec ? spec->as_plain() : std::nullopt;
 }
 
-void truncate(std::vector<std::string>& list, std::uint32_t length) {
-  if (list.size() > length) {
-    list.erase(list.begin() + static_cast<std::ptrdiff_t>(length), list.end());
-  }
-}
-
 } // namespace
 
 ResolvedModel ModelConfig::resolve(std::string_view task,
                                    std::optional<std::string_view> tier) const {
-  const TaskConfig* task_cfg = find_task(*this, task);
+  const TaskConfig* task_cfg = detail::find_task(*this, task);
   const TierConfig* tier_cfg = find_tier(task_cfg, tier);
 
   // Primary model: the winning spec by precedence (tier, task default block,
@@ -122,7 +127,7 @@ ResolvedModel ModelConfig::resolve(std::string_view task,
   } else if (task_cfg != nullptr && task_cfg->retry_depth) {
     retry_depth = *task_cfg->retry_depth;
   }
-  truncate(fallback_model, retry_depth);
+  detail::truncate_list(fallback_model, retry_depth);
 
   return ResolvedModel{
       .model = std::move(model),
@@ -136,13 +141,13 @@ ResolvedModel ModelConfig::resolve(std::string_view task,
 }
 
 std::optional<DisplayOverride> ModelConfig::display_override(std::string_view task) const {
-  const TaskConfig* task_cfg = find_task(*this, task);
+  const TaskConfig* task_cfg = detail::find_task(*this, task);
   return task_cfg != nullptr ? task_cfg->model_name_display_override : std::nullopt;
 }
 
 bool ModelConfig::output_filter_enabled(std::string_view task,
                                         std::optional<std::string_view> tier) const {
-  const TaskConfig* task_cfg = find_task(*this, task);
+  const TaskConfig* task_cfg = detail::find_task(*this, task);
   const TierConfig* tier_cfg = find_tier(task_cfg, tier);
   if (tier_cfg != nullptr && tier_cfg->output_filter) {
     return *tier_cfg->output_filter;
@@ -156,7 +161,7 @@ ModelConfig::resolve_output_filter(std::optional<std::string_view> tier) const {
   if (!output_filter_enabled("chat_companion", tier)) {
     return std::nullopt;
   }
-  const TaskConfig* task_cfg = find_task(*this, FILTER_TASK);
+  const TaskConfig* task_cfg = detail::find_task(*this, FILTER_TASK);
   if (task_cfg == nullptr) {
     return std::nullopt;
   }
@@ -197,7 +202,7 @@ ModelConfig::resolve_output_filter(std::optional<std::string_view> tier) const {
   // model, fallback, temperature and max_tokens come from `resolve`. It cut the fallback to its
   // own retry_depth; this one's may differ.
   ResolvedModel resolved = resolve(FILTER_TASK, tier);
-  truncate(resolved.fallback_model, retry_depth);
+  detail::truncate_list(resolved.fallback_model, retry_depth);
   return ResolvedOutputFilter{
       .model = std::move(resolved.model),
       .fallback_model = std::move(resolved.fallback_model),
@@ -249,7 +254,7 @@ std::optional<ResolvedInputFilter> ModelConfig::resolve_input_filter() const {
   if (probability <= 0.0) {
     return std::nullopt;
   }
-  const TaskConfig* task_cfg = find_task(*this, FILTER_TASK);
+  const TaskConfig* task_cfg = detail::find_task(*this, FILTER_TASK);
   if (task_cfg == nullptr) {
     return std::nullopt;
   }
@@ -260,7 +265,7 @@ std::optional<ResolvedInputFilter> ModelConfig::resolve_input_filter() const {
   }
   const std::uint32_t retry_depth = task_cfg->retry_depth.value_or(1);
   ResolvedModel resolved = resolve(FILTER_TASK, std::nullopt);
-  truncate(resolved.fallback_model, retry_depth);
+  detail::truncate_list(resolved.fallback_model, retry_depth);
   return ResolvedInputFilter{
       .model = std::move(resolved.model),
       .fallback_model = std::move(resolved.fallback_model),

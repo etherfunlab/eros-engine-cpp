@@ -22,17 +22,25 @@
 
 use eros_engine_llm::LlmError;
 use eros_engine_llm::model_config::{
-    BodyRule, DefaultConfig, DisplayOverride, EmbedRoute, EmbedTarget, FallbackSpec, FilterTiming,
+    AUDIO_TAGS_ADDENDUM, BodyRule, DEFAULT_PDE_TIMEOUT_SECS, DEFAULT_REACTION_PROBABILITY,
+    DEFAULT_SPEECH_BASE, DEFAULT_VIDEO_PROMPT, DEFAULT_VIDEO_TIMEOUT_SECS, DEFAULT_VOICE_DIRECTIVE,
+    DefaultConfig, DisplayOverride, EmbedRoute, EmbedTarget, FallbackSpec, FilterTiming,
     FiredPredicates, ModelConfig, ModelPreset, ModelSpec, OutputFilterTrigger, PromptSpec,
-    ProviderEntry, ResolvedEmbedding, ResolvedInputFilter, ResolvedModel, ResolvedOutputFilter,
-    ResolvedVision, STYLE_ANIME, STYLE_REALISTIC, STYLE_SEMI_REALISTIC, Sampling, StyleKey,
-    TaskConfig, TierConfig, Tones, TraitPredicate, check_header_pairs, style_preset,
+    ProviderEntry, REACTION_TASK, ResolvedEmbedding, ResolvedExtract, ResolvedGroupDirector,
+    ResolvedImagePromptCompose, ResolvedInputFilter, ResolvedModel, ResolvedOutputFilter,
+    ResolvedPde, ResolvedProductQa, ResolvedReaction, ResolvedScene, ResolvedSpeech,
+    ResolvedVideoPromptCompose, ResolvedVision, ResolvedVoice, ResolvedWardrobe,
+    ResolvedWorldComment, ResolvedWorldDirector, ResolvedWorldReply, ResolvedWorldStories,
+    SCENE_DIRECTOR_TASK, SCENE_SECRETARY_TASK, SPEECH_MODE_REWRITE, SPEECH_MODE_VERBATIM,
+    SPEECH_TAGS_GUIDANCE, STYLE_ANIME, STYLE_REALISTIC, STYLE_SEMI_REALISTIC, Sampling, StyleKey,
+    TaskConfig, TierConfig, Tones, TraitPredicate, VIDEO_PROMPT_COMPOSE_TASK, WARDROBE_TASK,
+    check_header_pairs, style_preset,
 };
 use serde_json::{Map, Value, json};
 
 use super::error::kind_name;
 use crate::case::{Case, Ctx, Outcome};
-use crate::golden::{f32_json, f64_json, header_map_json};
+use crate::golden::{duration_json, f32_json, f64_json, header_map_json};
 
 pub fn run(op: &str, case: &Case, _ctx: &mut Ctx) -> Option<Outcome> {
     let input = &case.input;
@@ -156,11 +164,7 @@ pub fn run(op: &str, case: &Case, _ctx: &mut Ctx) -> Option<Outcome> {
                 "is_empty": entry.is_empty(),
             })))
         }
-        "model_config.constants" => Some(Outcome::ok(json!({
-            "STYLE_REALISTIC": STYLE_REALISTIC,
-            "STYLE_SEMI_REALISTIC": STYLE_SEMI_REALISTIC,
-            "STYLE_ANIME": STYLE_ANIME,
-        }))),
+        "model_config.constants" => Some(Outcome::ok(constants_json())),
         "model_config.ResolvedModel" => Some(Outcome::ok(resolved_model_json(&ResolvedModel {
             model: str_of(input, "model"),
             fallback_model: strings_of(&input["fallback_model"]),
@@ -214,15 +218,7 @@ pub fn run(op: &str, case: &Case, _ctx: &mut Ctx) -> Option<Outcome> {
                 retry_depth: u32_of(input, "retry_depth"),
                 sampling: sampling_of(&input["sampling"]),
             };
-            Some(Outcome::ok(json!({
-                "model": resolved.model,
-                "fallback_model": resolved.fallback_model,
-                "temperature": f64_json(resolved.temperature),
-                "max_tokens": resolved.max_tokens,
-                "describe_prompt": resolved.describe_prompt,
-                "retry_depth": resolved.retry_depth,
-                "sampling": sampling_json(&resolved.sampling),
-            })))
+            Some(Outcome::ok(resolved_vision_json(&resolved)))
         }
         "model_config.ResolvedEmbedding" => {
             let resolved = ResolvedEmbedding {
@@ -233,6 +229,55 @@ pub fn run(op: &str, case: &Case, _ctx: &mut Ctx) -> Option<Outcome> {
         }
         _ => None,
     }
+}
+
+/// Every constant of the module the ported items own so far, public or private, by upstream's name.
+/// The private prompts are read where upstream hands them out: the composers' built-in prompts
+/// through their resolvers, the audio-tags speech base through `resolve_voice`.
+fn constants_json() -> Value {
+    let load = |text: &str| {
+        ModelConfig::from_toml_str(text)
+            .unwrap_or_else(|e| panic!("the constants op's config does not load: {e}"))
+    };
+    let composer = load("[tasks.chat_image_prompt_compose]\nmodel = \"m\"\n");
+    let compose = composer
+        .resolve_image_prompt_compose(None)
+        .expect("the composer block is there")
+        .compose_prompt;
+    let edit = composer
+        .resolve_image_edit_compose(None)
+        .expect("the composer block is there")
+        .compose_prompt;
+    let tagged = load("[tasks.chat_voice]\nmodel = \"m\"\ntts_audio_tags = true\n")
+        .resolve_voice()
+        .expect("the voice block is there")
+        .directive;
+    let speech_base = tagged
+        .strip_suffix(&format!("\n\n{AUDIO_TAGS_ADDENDUM}"))
+        .expect("the directive ends with the addendum");
+    json!({
+        "STYLE_REALISTIC": STYLE_REALISTIC,
+        "STYLE_SEMI_REALISTIC": STYLE_SEMI_REALISTIC,
+        "STYLE_ANIME": STYLE_ANIME,
+        "DEFAULT_VOICE_DIRECTIVE": DEFAULT_VOICE_DIRECTIVE,
+        "VOICE_SPEECH_BASE_AUDIO_TAGS": speech_base,
+        "AUDIO_TAGS_ADDENDUM": AUDIO_TAGS_ADDENDUM,
+        "DEFAULT_SPEECH_BASE": DEFAULT_SPEECH_BASE,
+        "SPEECH_MODE_VERBATIM": SPEECH_MODE_VERBATIM,
+        "SPEECH_MODE_REWRITE": SPEECH_MODE_REWRITE,
+        "SPEECH_TAGS_GUIDANCE": SPEECH_TAGS_GUIDANCE,
+        "DEFAULT_COMPOSE_PROMPT": compose,
+        "DEFAULT_EDIT_PROMPT": edit,
+        "DEFAULT_VIDEO_PROMPT": DEFAULT_VIDEO_PROMPT,
+        "DEFAULT_VIDEO_TIMEOUT_SECS": DEFAULT_VIDEO_TIMEOUT_SECS,
+        "DEFAULT_PDE_TIMEOUT_SECS": DEFAULT_PDE_TIMEOUT_SECS,
+        "WARDROBE_TASK": WARDROBE_TASK,
+        "REACTION_TASK": REACTION_TASK,
+        "VIDEO_PROMPT_COMPOSE_TASK": VIDEO_PROMPT_COMPOSE_TASK,
+        "DEFAULT_REACTION_PROBABILITY": f64_json(DEFAULT_REACTION_PROBABILITY),
+        "SCENE_DIRECTOR_TASK": SCENE_DIRECTOR_TASK,
+        "SCENE_SECRETARY_TASK": SCENE_SECRETARY_TASK,
+    })
 }
 
 /// The error of `from_toml_str` as the golden holds it: a `TomlDecode` by its prefix (the TOML
@@ -265,18 +310,18 @@ fn task_of(case: &Case) -> TaskConfig {
         .unwrap_or_else(|| panic!("case {}: the document has no [tasks.t]", case.id))
 }
 
-fn str_of(input: &Value, name: &str) -> String {
+pub(super) fn str_of(input: &Value, name: &str) -> String {
     input[name].as_str().unwrap_or_default().to_owned()
 }
 
-fn u32_of(input: &Value, name: &str) -> u32 {
+pub(super) fn u32_of(input: &Value, name: &str) -> u32 {
     input[name]
         .as_u64()
         .and_then(|n| u32::try_from(n).ok())
         .unwrap_or_default()
 }
 
-fn strings_of(value: &Value) -> Vec<String> {
+pub(super) fn strings_of(value: &Value) -> Vec<String> {
     value
         .as_array()
         .map(|items| {
@@ -289,7 +334,7 @@ fn strings_of(value: &Value) -> Vec<String> {
 }
 
 #[allow(clippy::cast_possible_truncation, reason = "a knob is read as an f32")]
-fn sampling_of(value: &Value) -> Sampling {
+pub(super) fn sampling_of(value: &Value) -> Sampling {
     let knob = |name: &str| value[name].as_f64().map(|x| x as f32);
     Sampling {
         top_p: knob("top_p"),
@@ -550,6 +595,214 @@ pub fn resolved_input_filter_json(resolved: &ResolvedInputFilter) -> Value {
         "filter_prompt": resolved.filter_prompt,
         "retry_depth": resolved.retry_depth,
         "probability": f64_json(resolved.probability),
+        "sampling": sampling_json(&resolved.sampling),
+    })
+}
+
+pub fn resolved_vision_json(resolved: &ResolvedVision) -> Value {
+    json!({
+        "model": resolved.model,
+        "fallback_model": resolved.fallback_model,
+        "temperature": f64_json(resolved.temperature),
+        "max_tokens": resolved.max_tokens,
+        "describe_prompt": resolved.describe_prompt,
+        "retry_depth": resolved.retry_depth,
+        "sampling": sampling_json(&resolved.sampling),
+    })
+}
+
+pub fn resolved_voice_json(resolved: &ResolvedVoice) -> Value {
+    json!({
+        "model": resolved.model,
+        "fallback_model": resolved.fallback_model,
+        "temperature": f64_json(resolved.temperature),
+        "max_tokens": resolved.max_tokens,
+        "directive": resolved.directive,
+        "recall": resolved.recall,
+        "sampling": sampling_json(&resolved.sampling),
+    })
+}
+
+pub fn resolved_speech_json(resolved: &ResolvedSpeech) -> Value {
+    json!({
+        "model": resolved.model,
+        "fallback_model": resolved.fallback_model,
+        "temperature": f64_json(resolved.temperature),
+        "max_tokens": resolved.max_tokens,
+        "sampling": sampling_json(&resolved.sampling),
+        "base": resolved.base,
+    })
+}
+
+pub fn resolved_video_prompt_compose_json(resolved: &ResolvedVideoPromptCompose) -> Value {
+    json!({
+        "model": resolved.model,
+        "fallback_model": resolved.fallback_model,
+        "temperature": f64_json(resolved.temperature),
+        "max_tokens": resolved.max_tokens,
+        "prompt": resolved.prompt,
+        "timeout": duration_json(resolved.timeout),
+        "sampling": sampling_json(&resolved.sampling),
+    })
+}
+
+pub fn resolved_image_prompt_compose_json(resolved: &ResolvedImagePromptCompose) -> Value {
+    json!({
+        "model": resolved.model,
+        "fallback_model": resolved.fallback_model,
+        "temperature": f64_json(resolved.temperature),
+        "max_tokens": resolved.max_tokens,
+        "compose_prompt": resolved.compose_prompt,
+        "retry_depth": resolved.retry_depth,
+        "variant_key": resolved.variant_key,
+        "sampling": sampling_json(&resolved.sampling),
+    })
+}
+
+pub fn resolved_pde_json(resolved: &ResolvedPde) -> Value {
+    json!({
+        "model": resolved.model,
+        "fallback_model": resolved.fallback_model,
+        "temperature": f64_json(resolved.temperature),
+        "max_tokens": resolved.max_tokens,
+        "decision_prompt": resolved.decision_prompt,
+        "retry_depth": resolved.retry_depth,
+        "structured_output": resolved.structured_output,
+        "sampling": sampling_json(&resolved.sampling),
+        "timeout": duration_json(resolved.timeout),
+    })
+}
+
+pub fn resolved_group_director_json(resolved: &ResolvedGroupDirector) -> Value {
+    json!({
+        "model": resolved.model,
+        "fallback_model": resolved.fallback_model,
+        "temperature": f64_json(resolved.temperature),
+        "max_tokens": resolved.max_tokens,
+        "director_prompt": resolved.director_prompt,
+        "structured_output": resolved.structured_output,
+        "sampling": sampling_json(&resolved.sampling),
+    })
+}
+
+pub fn resolved_product_qa_json(resolved: &ResolvedProductQa) -> Value {
+    json!({
+        "model": resolved.model,
+        "fallback_model": resolved.fallback_model,
+        "temperature": f64_json(resolved.temperature),
+        "max_tokens": resolved.max_tokens,
+        "answer_prompt": resolved.answer_prompt,
+        "retry_depth": resolved.retry_depth,
+        "sampling": sampling_json(&resolved.sampling),
+    })
+}
+
+pub fn resolved_wardrobe_json(resolved: &ResolvedWardrobe) -> Value {
+    json!({
+        "model": resolved.model,
+        "fallback_model": resolved.fallback_model,
+        "temperature": f64_json(resolved.temperature),
+        "max_tokens": resolved.max_tokens,
+        "steward_prompt": resolved.steward_prompt,
+        "retry_depth": resolved.retry_depth,
+        "sampling": sampling_json(&resolved.sampling),
+    })
+}
+
+pub fn resolved_reaction_json(resolved: &ResolvedReaction) -> Value {
+    json!({
+        "model": resolved.model,
+        "fallback_model": resolved.fallback_model,
+        "temperature": f64_json(resolved.temperature),
+        "max_tokens": resolved.max_tokens,
+        "prompt": resolved.prompt,
+        "probability": f64_json(resolved.probability),
+        "sampling": sampling_json(&resolved.sampling),
+    })
+}
+
+pub fn resolved_scene_json(resolved: &ResolvedScene) -> Value {
+    json!({
+        "model": resolved.model,
+        "fallback_model": resolved.fallback_model,
+        "temperature": f64_json(resolved.temperature),
+        "max_tokens": resolved.max_tokens,
+        "prompt": resolved.prompt,
+        "retry_depth": resolved.retry_depth,
+        "sampling": sampling_json(&resolved.sampling),
+    })
+}
+
+pub fn resolved_extract_json(resolved: &ResolvedExtract) -> Value {
+    json!({
+        "model": resolved.model,
+        "fallback_model": resolved.fallback_model,
+        "temperature": f64_json(resolved.temperature),
+        "max_tokens": resolved.max_tokens,
+        "extract_prompt": resolved.extract_prompt,
+        "retry_depth": resolved.retry_depth,
+        "sampling": sampling_json(&resolved.sampling),
+    })
+}
+
+pub fn resolved_world_director_json(resolved: &ResolvedWorldDirector) -> Value {
+    json!({
+        "model": resolved.model,
+        "fallback_model": resolved.fallback_model,
+        "temperature": f64_json(resolved.temperature),
+        "max_tokens": resolved.max_tokens,
+        "director_prompt": resolved.director_prompt,
+        "retry_depth": resolved.retry_depth,
+        "structured_output": resolved.structured_output,
+        "interval_hours": resolved.interval_hours,
+        "retention_days": resolved.retention_days,
+        "sampling": sampling_json(&resolved.sampling),
+    })
+}
+
+pub fn resolved_world_comment_json(resolved: &ResolvedWorldComment) -> Value {
+    json!({
+        "model": resolved.model,
+        "fallback_model": resolved.fallback_model,
+        "temperature": f64_json(resolved.temperature),
+        "max_tokens": resolved.max_tokens,
+        "comment_prompt": resolved.comment_prompt,
+        "retry_depth": resolved.retry_depth,
+        "structured_output": resolved.structured_output,
+        "round_secs": resolved.round_secs,
+        "sampling": sampling_json(&resolved.sampling),
+    })
+}
+
+pub fn resolved_world_reply_json(resolved: &ResolvedWorldReply) -> Value {
+    json!({
+        "model": resolved.model,
+        "fallback_model": resolved.fallback_model,
+        "temperature": f64_json(resolved.temperature),
+        "max_tokens": resolved.max_tokens,
+        "reply_prompt": resolved.reply_prompt,
+        "retry_depth": resolved.retry_depth,
+        "debounce_secs": resolved.debounce_secs,
+        "thread_cooldown_secs": resolved.thread_cooldown_secs,
+        "daily_cap": resolved.daily_cap,
+        "reply_window_secs": resolved.reply_window_secs,
+        "sampling": sampling_json(&resolved.sampling),
+    })
+}
+
+pub fn resolved_world_stories_json(resolved: &ResolvedWorldStories) -> Value {
+    json!({
+        "model": resolved.model,
+        "fallback_model": resolved.fallback_model,
+        "temperature": f64_json(resolved.temperature),
+        "max_tokens": resolved.max_tokens,
+        "director_prompt": resolved.director_prompt,
+        "retry_depth": resolved.retry_depth,
+        "structured_output": resolved.structured_output,
+        "interval_hours": resolved.interval_hours,
+        "retention_days": resolved.retention_days,
+        "active_window_hours": resolved.active_window_hours,
+        "context_days": resolved.context_days,
         "sampling": sampling_json(&resolved.sampling),
     })
 }

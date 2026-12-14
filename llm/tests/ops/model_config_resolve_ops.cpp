@@ -5,6 +5,7 @@
 
 #include "eros/llm/model_config.hpp"
 
+#include "support/case_config.hpp"
 #include "support/golden_json.hpp"
 #include "support/golden_model_config.hpp"
 #include "support/golden_runner.hpp"
@@ -27,27 +28,6 @@ namespace {
 
 using core::Value;
 using namespace model_config;
-
-// The config the input names, which has to load: `toml`, `file` or `dir`.
-ModelConfig config_of(const Value& input) {
-  const auto path_at = [&input](const char* name) {
-    return std::filesystem::path{input.at(name).get_ref<const std::string&>()};
-  };
-  std::optional<std::expected<ModelConfig, LlmError>> loaded;
-  if (input.contains("toml")) {
-    loaded = ModelConfig::from_toml_str(input.at("toml").get_ref<const std::string&>());
-  } else if (input.contains("file")) {
-    loaded = ModelConfig::from_toml_file(path_at("file"));
-  } else if (input.contains("dir")) {
-    loaded = ModelConfig::from_toml_dir(path_at("dir"));
-  } else {
-    throw std::invalid_argument("the input takes `toml`, `file` or `dir`");
-  }
-  if (!*loaded) {
-    throw std::invalid_argument("the config does not load: " + to_string(loaded->error()));
-  }
-  return std::move(**loaded);
-}
 
 // `[task, tier | null]`: the tier is a view into `pair`.
 std::optional<std::string_view> tier_of(const Value& tier) {

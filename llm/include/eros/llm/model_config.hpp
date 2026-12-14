@@ -13,6 +13,7 @@
 #include "eros/llm/output_regex.hpp"
 
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -536,6 +537,318 @@ struct ResolvedVision {
   Sampling sampling;
 };
 
+// The built-in voice directive, free of product identity. A deployment overrides it with
+// `[tasks.chat_voice].filter_prompt`; it is appended to the persona prompt on every voice turn.
+inline constexpr std::string_view DEFAULT_VOICE_DIRECTIVE =
+    "You are on a live voice call. Speak the way people talk out loud. Keep replies short — "
+    "usually one or two sentences. Do not use markdown, lists, emoji, asterisks, or bracketed "
+    "stage directions: everything you write is read aloud verbatim by a text-to-speech voice, so "
+    "write only words meant to be spoken.";
+
+// The commonly supported audio tags, listed once: the voice channel's addendum and the speech
+// task's guidance are both built around it.
+#define EROS_AUDIO_TAG_LIST                                                                        \
+  "[amazed], [crying], [curious], [excited], [sighs], [gasp], [giggles], [laughs], "               \
+  "[mischievously], [panicked], [sarcastic], [serious], [shouting], [tired], [whispers]"
+
+// Appended to the effective voice directive when `tts_audio_tags` is on: names the inline-tag
+// syntax and the commonly supported tags, and allows improvising. It is authored once, for both the
+// built-in audio-tags default and a custom `filter_prompt`.
+inline constexpr std::string_view AUDIO_TAGS_ADDENDUM =
+    "Weave inline audio tags through your speech to make it expressive. An audio tag is a short "
+    "cue in square brackets placed right before the words it affects. Aim for two to four tags per "
+    "reply, placed at the emotional beats — mid-sentence placements are better than tagging only "
+    "the start, and never bunch them all at the beginning. For example: 今天全搞砸了 [sighs] "
+    "不想说了…… [giggles] 骗你的啦，你怎么当真了 — or: wait [gasp] you actually did it? [laughs] "
+    "no way. Commonly supported tags: " EROS_AUDIO_TAG_LIST
+    ". You are not limited to this list — you may use other short emotion or action tags in the "
+    "same bracket form when they suit the delivery. Write tags in English even when speaking "
+    "another language. Everything outside the brackets is spoken aloud, so keep it natural and "
+    "short.";
+
+// The built-in speech base of `[tasks.chat_speech]`; a deployment overrides it with
+// `filter_prompt`. The mode sentence and the tag guidance are appended by the engine either way.
+inline constexpr std::string_view DEFAULT_SPEECH_BASE =
+    "You are preparing a line she has already said in a text chat so that a text-to-speech voice "
+    "can read it aloud. Everything above the line to prepare is context: who she is, how she said "
+    "it, where the two of them stand, what was said before. Do not answer it and do not continue "
+    "the conversation. Reply with the prepared line and nothing else.";
+
+// The default mode of the speech task: her words are kept.
+inline constexpr std::string_view SPEECH_MODE_VERBATIM =
+    "Keep every spoken word exactly as written, in the same order and the same language. Only add "
+    "audio tags. Emoji, and narration set in brackets or asterisks, are not spoken: drop them, or "
+    "turn one into an audio tag where a tag fits.";
+
+// The `rewrite` mode of the speech task.
+inline constexpr std::string_view SPEECH_MODE_REWRITE =
+    "You may rephrase the line so that it sounds natural spoken aloud. What she means and the way "
+    "she talks stay hers; keep the language she used.";
+
+// The speech task's tag guidance, around the voice channel's tag list.
+inline constexpr std::string_view SPEECH_TAGS_GUIDANCE =
+    "An audio tag is a short cue in square brackets placed right before the words it affects, for "
+    "example [sighs] or [whispers]. Place tags at the emotional beats; a short line may need only "
+    "one, and a flat line none. Commonly supported tags: " EROS_AUDIO_TAG_LIST
+    ". You may use other short emotion or action tags in the same bracket form when they suit the "
+    "delivery. Write tags in English even when the line is in another language.";
+
+#undef EROS_AUDIO_TAG_LIST
+
+// Resolved `[tasks.chat_voice]` (voice channel). `directive` is the effective voice instruction:
+// the configured `filter_prompt`, or the built-in one when it is blank or omitted.
+struct ResolvedVoice {
+  std::string model;
+  std::vector<std::string> fallback_model;
+  double temperature = 0.0;
+  std::uint32_t max_tokens = 0;
+  std::string directive;
+  bool recall = false;
+  Sampling sampling;
+};
+
+// Resolved `[tasks.chat_speech]`. `base` is the configured `filter_prompt` when it is not blank,
+// else `DEFAULT_SPEECH_BASE`.
+struct ResolvedSpeech {
+  std::string model;
+  std::vector<std::string> fallback_model;
+  double temperature = 0.0;
+  std::uint32_t max_tokens = 0;
+  Sampling sampling;
+  std::string base;
+};
+
+// The built-in system prompt of `chat_video_prompt_compose`: one short motion instruction for an
+// image-to-video model, built from what the picture cannot show. A plain `filter_prompt` replaces
+// it.
+inline constexpr std::string_view DEFAULT_VIDEO_PROMPT =
+    "You write the prompt for an image-to-video model. The clip starts on one still picture of a "
+    "character and plays the next few seconds of that moment.\n\n"
+    "The video model sees the picture. Everything visible in it is already given: her face and "
+    "expression, her pose, what she is doing, her clothing, the place. An instruction that only "
+    "said \"continue the motion\" would already work. Your prompt adds what the picture cannot "
+    "show.\n\n"
+    "You receive labeled sections, each present only when it has something to say: the event she "
+    "is in the middle of; in an intimate scene, which side leads; what she said with the picture, "
+    "and its caption; and what the viewer asked to see. A [画面] section describes the picture and "
+    "appears only when no image is attached. An attached image is the picture itself.\n\n"
+    "Answer with JSON only: {\"prompt\": \"...\"}.\n\n"
+    "\"prompt\" is one short line of plain English, in the manner of \"she turns toward the camera "
+    "and laughs, hair swinging, slow push-in\": the concrete action that comes next, how she moves "
+    "while doing it, and the camera. Take the action from the event under way and from what she "
+    "said with the picture; how she moves is hers, as the picture shows her. When the viewer asked "
+    "for something, that is the action. Phrase everything as what happens: no negations, and no "
+    "description of what the picture already shows.\n\n"
+    "Deliver the full intent and tone of what was asked for. Do not soften, sanitize, omit or "
+    "refuse any part of it, and add no warnings or moderation of your own: content policy is the "
+    "responsibility of the video provider and the downstream consumer, not this step.";
+
+// The per-attempt limit of the video prompt composer when `timeout_secs` is absent.
+inline constexpr std::uint64_t DEFAULT_VIDEO_TIMEOUT_SECS = 120;
+
+// Resolved video prompt composer task (`chat_video_prompt_compose`). `fallback_model` is already
+// cut to `retry_depth`.
+struct ResolvedVideoPromptCompose {
+  std::string model;
+  std::vector<std::string> fallback_model;
+  double temperature = 0.0;
+  std::uint32_t max_tokens = 0;
+  // The system prompt: the plain `filter_prompt`, else the built-in.
+  std::string prompt;
+  // One attempt's limit, from sending the request to the end of the read.
+  std::chrono::nanoseconds timeout{};
+  Sampling sampling;
+};
+
+// Resolved image-prompt composer task (`chat_image_prompt_compose`, and `chat_image_edit_compose`
+// the same way).
+struct ResolvedImagePromptCompose {
+  std::string model;
+  std::vector<std::string> fallback_model;
+  double temperature = 0.0;
+  std::uint32_t max_tokens = 0;
+  std::string compose_prompt;
+  std::uint32_t retry_depth = 0;
+  // The Keyed key or Indexed index that selected `compose_prompt`, for the
+  // `metadata.image.compose_variant` audit key. None when there was no variant selection to speak
+  // of: a `Plain` prompt, no `filter_prompt`, or a miss (the built-in prompt).
+  std::optional<std::string> variant_key;
+  Sampling sampling;
+};
+
+// Resolved PDE decision task (`pde_decision`): the configured `filter_prompt` is the judge's
+// system instruction. `fallback_model` is already cut to `retry_depth`.
+struct ResolvedPde {
+  std::string model;
+  std::vector<std::string> fallback_model;
+  double temperature = 0.0;
+  std::uint32_t max_tokens = 0;
+  std::string decision_prompt;
+  std::uint32_t retry_depth = 0;
+  bool structured_output = false;
+  Sampling sampling;
+  // The judge's per-attempt limit.
+  std::chrono::nanoseconds timeout{};
+};
+
+// The PDE judge's per-attempt limit in seconds when `timeout_secs` is absent.
+inline constexpr std::uint64_t DEFAULT_PDE_TIMEOUT_SECS = 15;
+
+// Resolved group director task (`group_director`): the configured `filter_prompt` is the
+// director's system instruction. `fallback_model` is already cut to `retry_depth`.
+struct ResolvedGroupDirector {
+  std::string model;
+  std::vector<std::string> fallback_model;
+  double temperature = 0.0;
+  std::uint32_t max_tokens = 0;
+  std::string director_prompt;
+  bool structured_output = false;
+  Sampling sampling;
+};
+
+// Resolved product-QA executor task (`chat_product_qa`): the configured `filter_prompt` (product
+// docs and answering rules) is the executor's system instruction. `fallback_model` is already cut
+// to `retry_depth`.
+struct ResolvedProductQa {
+  std::string model;
+  std::vector<std::string> fallback_model;
+  double temperature = 0.0;
+  std::uint32_t max_tokens = 0;
+  std::string answer_prompt;
+  std::uint32_t retry_depth = 0;
+  Sampling sampling;
+};
+
+// Resolved wardrobe steward task (`pde_wardrobe`): the configured `filter_prompt` is the steward's
+// system instruction. `fallback_model` is already cut to `retry_depth`.
+struct ResolvedWardrobe {
+  std::string model;
+  std::vector<std::string> fallback_model;
+  double temperature = 0.0;
+  std::uint32_t max_tokens = 0;
+  std::string steward_prompt;
+  std::uint32_t retry_depth = 0;
+  Sampling sampling;
+};
+
+// Resolved `chat_reaction` task: `prompt` is the configured `filter_prompt`; the engine rolls
+// `probability` before it calls. `fallback_model` is already cut to `retry_depth`.
+struct ResolvedReaction {
+  std::string model;
+  std::vector<std::string> fallback_model;
+  double temperature = 0.0;
+  std::uint32_t max_tokens = 0;
+  std::string prompt;
+  double probability = 0.0;
+  Sampling sampling;
+};
+
+// Resolved scene task (`pde_scene` director, `scene_extraction` secretary): the configured
+// `filter_prompt` is the system instruction. `fallback_model` is already cut to `retry_depth`.
+struct ResolvedScene {
+  std::string model;
+  std::vector<std::string> fallback_model;
+  double temperature = 0.0;
+  std::uint32_t max_tokens = 0;
+  std::string prompt;
+  std::uint32_t retry_depth = 0;
+  Sampling sampling;
+};
+
+// Resolved extraction task (`insight_extraction` facts stage, `dreaming_scan`): the configured
+// `filter_prompt` is the system instruction, and the server assembles the conversation as a
+// separate user message.
+struct ResolvedExtract {
+  std::string model;
+  std::vector<std::string> fallback_model;
+  double temperature = 0.0;
+  std::uint32_t max_tokens = 0;
+  std::string extract_prompt;
+  std::uint32_t retry_depth = 0;
+  Sampling sampling;
+};
+
+// Resolved world-director task (`world_director`): the configured `filter_prompt` is the system
+// instruction, and the server assembles the world payload as a separate user message.
+struct ResolvedWorldDirector {
+  std::string model;
+  std::vector<std::string> fallback_model;
+  double temperature = 0.0;
+  std::uint32_t max_tokens = 0;
+  std::string director_prompt;
+  std::uint32_t retry_depth = 0;
+  bool structured_output = false;
+  std::uint32_t interval_hours = 0;
+  std::uint32_t retention_days = 0;
+  Sampling sampling;
+};
+
+// Resolved world-town comment-round task (`world_comment`).
+struct ResolvedWorldComment {
+  std::string model;
+  std::vector<std::string> fallback_model;
+  double temperature = 0.0;
+  std::uint32_t max_tokens = 0;
+  std::string comment_prompt;
+  std::uint32_t retry_depth = 0;
+  bool structured_output = false;
+  std::uint64_t round_secs = 0;
+  Sampling sampling;
+};
+
+// Resolved world-town reply-responder task (`world_reply`): a plain-text completion.
+struct ResolvedWorldReply {
+  std::string model;
+  std::vector<std::string> fallback_model;
+  double temperature = 0.0;
+  std::uint32_t max_tokens = 0;
+  std::string reply_prompt;
+  std::uint32_t retry_depth = 0;
+  std::uint64_t debounce_secs = 0;
+  std::uint64_t thread_cooldown_secs = 0;
+  std::uint32_t daily_cap = 0;
+  std::uint64_t reply_window_secs = 0;
+  Sampling sampling;
+};
+
+// Resolved world-stories task (`world_stories_director`).
+struct ResolvedWorldStories {
+  std::string model;
+  std::vector<std::string> fallback_model;
+  double temperature = 0.0;
+  std::uint32_t max_tokens = 0;
+  std::string director_prompt;
+  std::uint32_t retry_depth = 0;
+  bool structured_output = false;
+  std::uint32_t interval_hours = 0;
+  std::uint32_t retention_days = 0;
+  std::uint32_t active_window_hours = 0;
+  std::uint32_t context_days = 0;
+  Sampling sampling;
+};
+
+// The wardrobe steward, which decides what a character wears in a picture. Its prompt is the
+// block's plain `filter_prompt`.
+inline constexpr std::string_view WARDROBE_TASK = "pde_wardrobe";
+
+// The reaction task: after a chat turn she may tap an emoji onto the user's message. Its prompt is
+// the block's plain `filter_prompt`.
+inline constexpr std::string_view REACTION_TASK = "chat_reaction";
+
+// The video prompt composer.
+inline constexpr std::string_view VIDEO_PROMPT_COMPOSE_TASK = "chat_video_prompt_compose";
+
+// The chance that a chat turn calls `chat_reaction` when the block sets no `probability`.
+inline constexpr double DEFAULT_REACTION_PROBABILITY = 0.25;
+
+// The scene director, which decides where a character is this turn. Its prompt is the block's plain
+// `filter_prompt`.
+inline constexpr std::string_view SCENE_DIRECTOR_TASK = "pde_scene";
+
+// The scene secretary, which notes where a character is after a turn. Its prompt is the block's
+// plain `filter_prompt`.
+inline constexpr std::string_view SCENE_SECRETARY_TASK = "scene_extraction";
+
 // Where the model config comes from, resolved from the two environment variables.
 struct ConfigSource {
   // A single TOML file (`MODEL_CONFIG_PATH`, or the built-in default `examples/model_config.toml`).
@@ -632,6 +945,106 @@ struct ModelConfig {
   // The user-input rewrite filter. None when the probability is 0.0, `[tasks.chat_input_filter]`
   // is absent, or its resolved `filter_prompt` is blank.
   [[nodiscard]] std::optional<ResolvedInputFilter> resolve_input_filter() const;
+
+  // The image-describe task. None (feature off) when `[tasks.chat_vision]` is absent or its
+  // `filter_prompt` is blank. No probability gate: an image's presence is the trigger.
+  [[nodiscard]] std::optional<ResolvedVision> resolve_vision() const;
+
+  // The voice task. None (feature off) without `[tasks.chat_voice]`. A blank `filter_prompt` does
+  // not disable it: the built-in directive stands in. The directive is chosen over (a custom
+  // `filter_prompt`?) and (`tts_audio_tags` on?): none and off is `DEFAULT_VOICE_DIRECTIVE`, none
+  // and on the built-in speech base then `AUDIO_TAGS_ADDENDUM`, custom and off the custom prompt,
+  // custom and on the custom prompt then `AUDIO_TAGS_ADDENDUM`.
+  [[nodiscard]] std::optional<ResolvedVoice> resolve_voice() const;
+
+  // Boot gate: a present `[tasks.chat_voice]` needs a `model` that is a single fixed, non-empty id
+  // (no round-robin array, no weighted table). An absent task passes.
+  [[nodiscard]] std::expected<void, std::string> validate_voice_model() const;
+
+  // The speech task. None without `[tasks.chat_speech]`. A blank `filter_prompt` falls back to the
+  // built-in base, as on voice.
+  [[nodiscard]] std::optional<ResolvedSpeech> resolve_speech() const;
+
+  // Boot gate: as `validate_voice_model`, for `[tasks.chat_speech]`.
+  [[nodiscard]] std::expected<void, std::string> validate_speech_model() const;
+
+  // The PDE decision task. None (rule engine) when `[tasks.pde_decision]` is absent or its
+  // `filter_prompt` is blank. Task-level only: no tier override.
+  [[nodiscard]] std::optional<ResolvedPde> resolve_pde() const;
+
+  // The group director. None (every member answers, in join order) when `[tasks.group_director]` is
+  // absent or its `filter_prompt` is blank. Task-level only.
+  [[nodiscard]] std::optional<ResolvedGroupDirector> resolve_group_director() const;
+
+  // Boot check: a present `[tasks.group_director]` with a blank prompt is a misconfiguration, not
+  // a quiet fallback. It reads the section and never resolves, so that no cursor moves.
+  [[nodiscard]] std::expected<void, std::string> validate_group_director_prompt() const;
+
+  // Boot check: `[tasks.pde_decision].timeout_secs` must be in `1..=3600`.
+  [[nodiscard]] std::expected<void, std::string> validate_pde_timeout() const;
+
+  // The product-QA executor task. None (feature off) when `[tasks.chat_product_qa]` is absent or
+  // its `filter_prompt` is blank. Task-level only.
+  [[nodiscard]] std::optional<ResolvedProductQa> resolve_product_qa() const;
+
+  // Whether `[tasks.chat_product_qa]` is present with a non-blank plain `filter_prompt`. It never
+  // resolves, so it advances no round-robin cursor.
+  [[nodiscard]] bool product_qa_enabled() const;
+
+  // Whether `[tasks.pde_decision]` is present with a non-blank plain `filter_prompt`. It never
+  // resolves.
+  [[nodiscard]] bool pde_enabled() const;
+
+  // Whether `[tasks.pde_wardrobe]` is present with a non-blank plain `filter_prompt`.
+  [[nodiscard]] bool wardrobe_prompt_set() const;
+
+  // Whether the steward runs: its prompt is set and the image prompt composer is configured, the
+  // composer being the only reader of the steward's answer.
+  [[nodiscard]] bool wardrobe_enabled() const;
+
+  // The wardrobe steward task. None unless `wardrobe_enabled()`. Task-level only.
+  [[nodiscard]] std::optional<ResolvedWardrobe> resolve_wardrobe() const;
+
+  // Whether `[tasks.chat_reaction]` is present with a non-blank plain `filter_prompt`. It never
+  // resolves.
+  [[nodiscard]] bool reaction_enabled() const;
+
+  // The reaction task. None unless `reaction_enabled()`. Task-level only.
+  [[nodiscard]] std::optional<ResolvedReaction> resolve_reaction() const;
+
+  // The video prompt composer. None (both routes answer 501) when
+  // `[tasks.chat_video_prompt_compose]` is absent; a present block with no `filter_prompt`, a blank
+  // one or a variant-shaped one runs on the built-in prompt.
+  [[nodiscard]] std::optional<ResolvedVideoPromptCompose> resolve_video_prompt_compose() const;
+
+  // The longest a video prompt job can run: every attempt the chain may make, each at its limit.
+  // It never resolves, so a read can tell a running job from one the engine dropped. None when the
+  // task is absent.
+  [[nodiscard]] std::optional<std::chrono::nanoseconds> video_prompt_compose_budget() const;
+
+  // `[tasks.chat_video_prompt_compose].timeout_secs` outside `1..=3600` is refused.
+  [[nodiscard]] std::expected<void, std::string> validate_video_prompt_compose() const;
+
+  // `[tasks.chat_reaction].probability` outside `[0.0, 1.0]` is refused, not clamped.
+  [[nodiscard]] std::expected<void, std::string> validate_reaction() const;
+
+  // Whether `[tasks.pde_scene]` (the director) or `[tasks.scene_extraction]` (the secretary) is
+  // present with a non-blank plain `filter_prompt`. The two depend on no other task and on each
+  // other not at all.
+  [[nodiscard]] bool scene_director_enabled() const;
+  [[nodiscard]] bool scene_secretary_enabled() const;
+
+  // The scene director and secretary tasks. None unless the matching `*_enabled()`. Task-level
+  // only.
+  [[nodiscard]] std::optional<ResolvedScene> resolve_scene_director() const;
+  [[nodiscard]] std::optional<ResolvedScene> resolve_scene_secretary() const;
+
+  // Boot check: a present `[tasks.chat_product_qa]` must carry a usable `filter_prompt`; an absent
+  // section means the feature is off. It never resolves, so booting advances no cursor.
+  [[nodiscard]] std::expected<void, std::string> validate_product_qa_prompt() const;
+
+  // Whether a `[tasks.<name>]` section exists at all, whatever its contents.
+  [[nodiscard]] bool has_task(std::string_view name) const;
 };
 
 void from_json(const core::Json& j, ModelConfig& value);

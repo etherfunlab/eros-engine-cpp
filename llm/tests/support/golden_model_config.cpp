@@ -356,6 +356,202 @@ Value golden(const ResolvedVision& resolved) {
   });
 }
 
+Value golden(const ResolvedVoice& resolved) {
+  return Value::object({
+      {"model", resolved.model},
+      {"fallback_model", strings_golden(resolved.fallback_model)},
+      {"temperature", golden_f64(resolved.temperature)},
+      {"max_tokens", resolved.max_tokens},
+      {"directive", resolved.directive},
+      {"recall", resolved.recall},
+      {"sampling", golden(resolved.sampling)},
+  });
+}
+
+Value golden(const ResolvedSpeech& resolved) {
+  return Value::object({
+      {"model", resolved.model},
+      {"fallback_model", strings_golden(resolved.fallback_model)},
+      {"temperature", golden_f64(resolved.temperature)},
+      {"max_tokens", resolved.max_tokens},
+      {"sampling", golden(resolved.sampling)},
+      {"base", resolved.base},
+  });
+}
+
+Value golden(const ResolvedVideoPromptCompose& resolved) {
+  return Value::object({
+      {"model", resolved.model},
+      {"fallback_model", strings_golden(resolved.fallback_model)},
+      {"temperature", golden_f64(resolved.temperature)},
+      {"max_tokens", resolved.max_tokens},
+      {"prompt", resolved.prompt},
+      {"timeout", golden_duration(resolved.timeout)},
+      {"sampling", golden(resolved.sampling)},
+  });
+}
+
+Value golden(const ResolvedImagePromptCompose& resolved) {
+  return Value::object({
+      {"model", resolved.model},
+      {"fallback_model", strings_golden(resolved.fallback_model)},
+      {"temperature", golden_f64(resolved.temperature)},
+      {"max_tokens", resolved.max_tokens},
+      {"compose_prompt", resolved.compose_prompt},
+      {"retry_depth", resolved.retry_depth},
+      {"variant_key", opt_plain(resolved.variant_key)},
+      {"sampling", golden(resolved.sampling)},
+  });
+}
+
+Value golden(const ResolvedPde& resolved) {
+  return Value::object({
+      {"model", resolved.model},
+      {"fallback_model", strings_golden(resolved.fallback_model)},
+      {"temperature", golden_f64(resolved.temperature)},
+      {"max_tokens", resolved.max_tokens},
+      {"decision_prompt", resolved.decision_prompt},
+      {"retry_depth", resolved.retry_depth},
+      {"structured_output", resolved.structured_output},
+      {"sampling", golden(resolved.sampling)},
+      {"timeout", golden_duration(resolved.timeout)},
+  });
+}
+
+Value golden(const ResolvedGroupDirector& resolved) {
+  return Value::object({
+      {"model", resolved.model},
+      {"fallback_model", strings_golden(resolved.fallback_model)},
+      {"temperature", golden_f64(resolved.temperature)},
+      {"max_tokens", resolved.max_tokens},
+      {"director_prompt", resolved.director_prompt},
+      {"structured_output", resolved.structured_output},
+      {"sampling", golden(resolved.sampling)},
+  });
+}
+
+Value golden(const ResolvedProductQa& resolved) {
+  return Value::object({
+      {"model", resolved.model},
+      {"fallback_model", strings_golden(resolved.fallback_model)},
+      {"temperature", golden_f64(resolved.temperature)},
+      {"max_tokens", resolved.max_tokens},
+      {"answer_prompt", resolved.answer_prompt},
+      {"retry_depth", resolved.retry_depth},
+      {"sampling", golden(resolved.sampling)},
+  });
+}
+
+Value golden(const ResolvedWardrobe& resolved) {
+  return Value::object({
+      {"model", resolved.model},
+      {"fallback_model", strings_golden(resolved.fallback_model)},
+      {"temperature", golden_f64(resolved.temperature)},
+      {"max_tokens", resolved.max_tokens},
+      {"steward_prompt", resolved.steward_prompt},
+      {"retry_depth", resolved.retry_depth},
+      {"sampling", golden(resolved.sampling)},
+  });
+}
+
+Value golden(const ResolvedReaction& resolved) {
+  return Value::object({
+      {"model", resolved.model},
+      {"fallback_model", strings_golden(resolved.fallback_model)},
+      {"temperature", golden_f64(resolved.temperature)},
+      {"max_tokens", resolved.max_tokens},
+      {"prompt", resolved.prompt},
+      {"probability", golden_f64(resolved.probability)},
+      {"sampling", golden(resolved.sampling)},
+  });
+}
+
+Value golden(const ResolvedScene& resolved) {
+  return Value::object({
+      {"model", resolved.model},
+      {"fallback_model", strings_golden(resolved.fallback_model)},
+      {"temperature", golden_f64(resolved.temperature)},
+      {"max_tokens", resolved.max_tokens},
+      {"prompt", resolved.prompt},
+      {"retry_depth", resolved.retry_depth},
+      {"sampling", golden(resolved.sampling)},
+  });
+}
+
+Value golden(const ResolvedExtract& resolved) {
+  return Value::object({
+      {"model", resolved.model},
+      {"fallback_model", strings_golden(resolved.fallback_model)},
+      {"temperature", golden_f64(resolved.temperature)},
+      {"max_tokens", resolved.max_tokens},
+      {"extract_prompt", resolved.extract_prompt},
+      {"retry_depth", resolved.retry_depth},
+      {"sampling", golden(resolved.sampling)},
+  });
+}
+
+Value golden(const ResolvedWorldDirector& resolved) {
+  return Value::object({
+      {"model", resolved.model},
+      {"fallback_model", strings_golden(resolved.fallback_model)},
+      {"temperature", golden_f64(resolved.temperature)},
+      {"max_tokens", resolved.max_tokens},
+      {"director_prompt", resolved.director_prompt},
+      {"retry_depth", resolved.retry_depth},
+      {"structured_output", resolved.structured_output},
+      {"interval_hours", resolved.interval_hours},
+      {"retention_days", resolved.retention_days},
+      {"sampling", golden(resolved.sampling)},
+  });
+}
+
+Value golden(const ResolvedWorldComment& resolved) {
+  return Value::object({
+      {"model", resolved.model},
+      {"fallback_model", strings_golden(resolved.fallback_model)},
+      {"temperature", golden_f64(resolved.temperature)},
+      {"max_tokens", resolved.max_tokens},
+      {"comment_prompt", resolved.comment_prompt},
+      {"retry_depth", resolved.retry_depth},
+      {"structured_output", resolved.structured_output},
+      {"round_secs", resolved.round_secs},
+      {"sampling", golden(resolved.sampling)},
+  });
+}
+
+Value golden(const ResolvedWorldReply& resolved) {
+  return Value::object({
+      {"model", resolved.model},
+      {"fallback_model", strings_golden(resolved.fallback_model)},
+      {"temperature", golden_f64(resolved.temperature)},
+      {"max_tokens", resolved.max_tokens},
+      {"reply_prompt", resolved.reply_prompt},
+      {"retry_depth", resolved.retry_depth},
+      {"debounce_secs", resolved.debounce_secs},
+      {"thread_cooldown_secs", resolved.thread_cooldown_secs},
+      {"daily_cap", resolved.daily_cap},
+      {"reply_window_secs", resolved.reply_window_secs},
+      {"sampling", golden(resolved.sampling)},
+  });
+}
+
+Value golden(const ResolvedWorldStories& resolved) {
+  return Value::object({
+      {"model", resolved.model},
+      {"fallback_model", strings_golden(resolved.fallback_model)},
+      {"temperature", golden_f64(resolved.temperature)},
+      {"max_tokens", resolved.max_tokens},
+      {"director_prompt", resolved.director_prompt},
+      {"retry_depth", resolved.retry_depth},
+      {"structured_output", resolved.structured_output},
+      {"interval_hours", resolved.interval_hours},
+      {"retention_days", resolved.retention_days},
+      {"active_window_hours", resolved.active_window_hours},
+      {"context_days", resolved.context_days},
+      {"sampling", golden(resolved.sampling)},
+  });
+}
+
 Value golden(const EmbedTarget& target) {
   Value route;
   if (std::holds_alternative<EmbedRoute::Voyage>(target.route.value)) {

@@ -2,10 +2,12 @@
 // `model_config.*`: the schema types, loading and presets. The shapes are described in
 // `tools/llm-golden/src/ops/model_config_types.rs`.
 
+#include "model_config_internal.hpp"
 #include "toml_bridge.hpp"
 
 #include "eros/llm/model_config.hpp"
 
+#include "support/case_config.hpp"
 #include "support/golden_json.hpp"
 #include "support/golden_model_config.hpp"
 #include "support/golden_runner.hpp"
@@ -45,48 +47,6 @@ TaskConfig task_of(const Value& input) {
     throw std::invalid_argument("the document has no [tasks.t]");
   }
   return found->second;
-}
-
-std::string str_of(const Value& input, const char* name) {
-  return input.contains(name) && input.at(name).is_string() ? input.at(name).get<std::string>()
-                                                            : std::string{};
-}
-
-std::uint32_t u32_of(const Value& input, const char* name) {
-  return input.contains(name) && input.at(name).is_number_unsigned()
-             ? input.at(name).get<std::uint32_t>()
-             : 0U;
-}
-
-double f64_of(const Value& input, const char* name) {
-  return input.contains(name) && input.at(name).is_number() ? input.at(name).get<double>() : 0.0;
-}
-
-std::vector<std::string> strings_of(const Value& value) {
-  std::vector<std::string> strings;
-  if (value.is_array()) {
-    for (const Value& item : value) {
-      if (item.is_string()) {
-        strings.push_back(item.get<std::string>());
-      }
-    }
-  }
-  return strings;
-}
-
-Sampling sampling_of(const Value& value) {
-  const auto knob = [&value](const char* name) -> std::optional<float> {
-    if (value.is_object() && value.contains(name) && value.at(name).is_number()) {
-      return static_cast<float>(value.at(name).get<double>());
-    }
-    return std::nullopt;
-  };
-  return Sampling{
-      .top_p = knob("top_p"),
-      .frequency_penalty = knob("frequency_penalty"),
-      .presence_penalty = knob("presence_penalty"),
-      .repetition_penalty = knob("repetition_penalty"),
-  };
 }
 
 EmbedTarget embed_target_of(const Value& value) {
@@ -241,10 +201,29 @@ OpTable model_config_types_ops() {
     return ok(Value::object({{"entries", std::move(pairs)}, {"is_empty", entry.is_empty()}}));
   };
   ops["model_config.constants"] = [](const Value&, CaseContext&) {
+    const auto text = [](std::string_view constant) { return std::string{constant}; };
     return ok(Value::object({
-        {"STYLE_REALISTIC", std::string{STYLE_REALISTIC}},
-        {"STYLE_SEMI_REALISTIC", std::string{STYLE_SEMI_REALISTIC}},
-        {"STYLE_ANIME", std::string{STYLE_ANIME}},
+        {"STYLE_REALISTIC", text(STYLE_REALISTIC)},
+        {"STYLE_SEMI_REALISTIC", text(STYLE_SEMI_REALISTIC)},
+        {"STYLE_ANIME", text(STYLE_ANIME)},
+        {"DEFAULT_VOICE_DIRECTIVE", text(DEFAULT_VOICE_DIRECTIVE)},
+        {"VOICE_SPEECH_BASE_AUDIO_TAGS", text(detail::VOICE_SPEECH_BASE_AUDIO_TAGS)},
+        {"AUDIO_TAGS_ADDENDUM", text(AUDIO_TAGS_ADDENDUM)},
+        {"DEFAULT_SPEECH_BASE", text(DEFAULT_SPEECH_BASE)},
+        {"SPEECH_MODE_VERBATIM", text(SPEECH_MODE_VERBATIM)},
+        {"SPEECH_MODE_REWRITE", text(SPEECH_MODE_REWRITE)},
+        {"SPEECH_TAGS_GUIDANCE", text(SPEECH_TAGS_GUIDANCE)},
+        {"DEFAULT_COMPOSE_PROMPT", text(detail::DEFAULT_COMPOSE_PROMPT)},
+        {"DEFAULT_EDIT_PROMPT", text(detail::DEFAULT_EDIT_PROMPT)},
+        {"DEFAULT_VIDEO_PROMPT", text(DEFAULT_VIDEO_PROMPT)},
+        {"DEFAULT_VIDEO_TIMEOUT_SECS", DEFAULT_VIDEO_TIMEOUT_SECS},
+        {"DEFAULT_PDE_TIMEOUT_SECS", DEFAULT_PDE_TIMEOUT_SECS},
+        {"WARDROBE_TASK", text(WARDROBE_TASK)},
+        {"REACTION_TASK", text(REACTION_TASK)},
+        {"VIDEO_PROMPT_COMPOSE_TASK", text(VIDEO_PROMPT_COMPOSE_TASK)},
+        {"DEFAULT_REACTION_PROBABILITY", golden_f64(DEFAULT_REACTION_PROBABILITY)},
+        {"SCENE_DIRECTOR_TASK", text(SCENE_DIRECTOR_TASK)},
+        {"SCENE_SECRETARY_TASK", text(SCENE_SECRETARY_TASK)},
     }));
   };
   ops["model_config.ResolvedModel"] = [](const Value& input, CaseContext&) {
