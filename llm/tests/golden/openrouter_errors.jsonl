@@ -149,4 +149,4 @@
 {"id":"openrouter_errors.retry_after_secs.first_of_two_values","ok":30}
 {"id":"openrouter_errors.retry_after_secs.first_of_two_values_junk_first","ok":null}
 {"id":"openrouter_errors.retry_after_secs.among_other_headers","ok":12}
-{"id":"openrouter_errors.constants","ok":{"STREAM_IDLE_TIMEOUT_MSG":"openrouter stream idle timeout"}}
+{"id":"openrouter_errors.constants","ok":{"STREAM_IDLE_TIMEOUT_MSG":"openrouter stream idle timeout","VISION_TASK":"chat_vision"}}

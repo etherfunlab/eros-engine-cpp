@@ -33,6 +33,16 @@ post_json_bearer(http::Client client, std::string url, http::HeaderMap headers, 
 boost::asio::awaitable<std::expected<std::string, http::HttpError>>
 read_body(http::Response response);
 
+// `client.post(url).bearer_auth(token).headers(headers).json(&body).send()`, `body` being the JSON
+// text. The `authorization` header goes first; then every header of `headers`, a name that is
+// already set (`authorization`, say) taking the values of `headers` in place of its own, as
+// `RequestBuilder::headers` replaces them; then `content-type: application/json` unless `headers`
+// named a content type. A token that makes `Bearer <token>` an invalid header value is a `Builder`
+// error without a URL, before anything is sent.
+boost::asio::awaitable<std::expected<http::Response, http::HttpError>>
+post_json_bearer_then_headers(http::Client client, std::string url, http::HeaderMap headers,
+                              std::string token, std::string body);
+
 // The bounded `LlmError::Status` for a non-success embeddings response. The raw body never reaches
 // the error: provider bodies are unbounded and may echo input, so they are scrubbed and capped
 // first. Not streaming, and no headers are in hand at this call form: no `Retry-After` to carry.

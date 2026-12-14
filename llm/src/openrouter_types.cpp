@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: MIT
 #include "eros/llm/openrouter_types.hpp"
 
+#include "eros/core/json.hpp"
 #include "eros/core/text.hpp"
+#include "eros/llm/failure.hpp"
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace eros::llm::openrouter {
 
@@ -28,6 +33,35 @@ std::string clean_response(std::string_view raw) {
   s = core::trim_matches(s, [](char32_t c) { return c == U'「' || c == U'」'; });
 
   return std::string{s};
+}
+
+void to_json(core::Json& j, const ChatMessage& value) {
+  j = core::Json::object();
+  j["role"] = value.role;
+  j["content"] = value.content;
+}
+
+void from_json(const core::Json& j, ChatMessage& value) {
+  value = core::detail::read_struct(j, [](core::detail::Fields& fields) {
+    return ChatMessage{
+        .role = fields.required<std::string>("role"),
+        .content = fields.required<std::string>("content"),
+    };
+  });
+}
+
+void from_json(const core::Json& j, ChatResponse& value) {
+  value = core::detail::read_struct(j, [](core::detail::Fields& fields) {
+    return ChatResponse{
+        .reply = fields.required<std::string>("reply"),
+        .generation_id = fields.option<std::string>("generation_id"),
+        .model = fields.option<std::string>("model"),
+        .served_hop = fields.defaulted_option<std::string>("served_hop"),
+        .usage = fields.option<core::Value>("usage"),
+        .finish_reason = fields.option<std::string>("finish_reason"),
+        .failures = fields.defaulted<std::vector<failure::AttemptFailure>>("failures", {}),
+    };
+  });
 }
 
 } // namespace eros::llm::openrouter

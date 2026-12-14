@@ -26,6 +26,7 @@ add_library(eros_llm STATIC
   src/model_config_tasks_b.cpp
   src/model_config_types.cpp
   src/model_config_validate.cpp
+  src/openrouter.cpp
   src/openrouter_errors.cpp
   src/openrouter_types.cpp
   src/output_regex.cpp
@@ -70,6 +71,7 @@ add_executable(eros_llm_tests
   tests/http_types_test.cpp
   tests/model_config_test.cpp
   tests/openrouter_errors_test.cpp
+  tests/openrouter_execute_test.cpp
   tests/provider_test.cpp
   tests/regex_match_test.cpp
   tests/regex_parse_test.cpp
@@ -105,6 +107,7 @@ add_executable(eros_llm_tests
   tests/ops/model_config_types_ops.cpp
   tests/ops/model_config_validate_ops.cpp
   tests/ops/openrouter_errors_ops.cpp
+  tests/ops/openrouter_execute_ops.cpp
   tests/ops/openrouter_text_ops.cpp
   tests/ops/provider_ops.cpp
   tests/ops/stream_clean_ops.cpp
@@ -117,6 +120,7 @@ add_executable(eros_llm_tests
   tests/support/golden_model_config.cpp
   tests/support/golden_runner.cpp
   tests/support/llm_error_recipe.cpp
+  tests/support/openrouter_case.cpp
   tests/support/reqwest_case.cpp)
 # The tests of a module that call its private items include `src/<m>_internal.hpp`; the test
 # support code is included as `support/<name>.hpp`.

@@ -22,6 +22,22 @@
 
 namespace eros::llm::detail {
 
+namespace {
+
+// `RequestBuilder::json`: `content-type: application/json` unless the request has one; then
+// `send`.
+boost::asio::awaitable<std::expected<http::Response, http::HttpError>>
+send_json(http::Client client, http::Request request) {
+  if (request.headers.get("content-type") == nullptr) {
+    request.headers.insert("content-type", "application/json");
+  }
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  co_return co_await client.send(std::move(request));
+}
+
+} // namespace
+
 boost::asio::awaitable<std::expected<http::Response, http::HttpError>>
 post_json_bearer(http::Client client, std::string url, http::HeaderMap headers, std::string token,
                  std::string body) {
@@ -36,12 +52,37 @@ post_json_bearer(http::Client client, std::string url, http::HeaderMap headers, 
     co_return std::unexpected(http::HttpError{.kind = http::HttpError::Kind::Builder});
   }
   request.headers.append("authorization", std::move(authorization));
-  if (request.headers.get("content-type") == nullptr) {
-    request.headers.insert("content-type", "application/json");
+  // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): as in `send_json`.
+  co_return co_await send_json(std::move(client), std::move(request));
+}
+
+boost::asio::awaitable<std::expected<http::Response, http::HttpError>>
+post_json_bearer_then_headers(http::Client client, std::string url, http::HeaderMap headers,
+                              std::string token, std::string body) {
+  http::Request request{
+      .method = "POST",
+      .url = std::move(url),
+      .headers = {},
+      .body = std::move(body),
+  };
+  std::string authorization = "Bearer " + token;
+  if (!http::is_valid_header_value(authorization)) {
+    co_return std::unexpected(http::HttpError{.kind = http::HttpError::Kind::Builder});
   }
-  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
-  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
-  co_return co_await client.send(std::move(request));
+  request.headers.append("authorization", std::move(authorization));
+  // `replace_headers`: the first value of a name replaces what the request holds under it, the
+  // rest of that name's values follow it.
+  const std::string* previous = nullptr;
+  for (const auto& [name, value] : headers.entries()) {
+    if (previous != nullptr && *previous == name) {
+      request.headers.append(name, value);
+    } else {
+      request.headers.insert(name, value);
+    }
+    previous = &name;
+  }
+  // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): as in `send_json`.
+  co_return co_await send_json(std::move(client), std::move(request));
 }
 
 boost::asio::awaitable<std::expected<std::string, http::HttpError>>

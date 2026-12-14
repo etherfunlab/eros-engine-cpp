@@ -10,6 +10,7 @@
 #include "eros/core/json.hpp"
 #include "eros/llm/error.hpp"
 #include "eros/llm/http_types.hpp"
+#include "eros/llm/model_config_fwd.hpp"
 #include "eros/llm/output_regex.hpp"
 
 #include <array>
@@ -479,17 +480,6 @@ struct ResolvedEmbedding {
   EmbedTarget write;
 
   bool operator==(const ResolvedEmbedding&) const = default;
-};
-
-// The optional sampling knobs a task may set, grouped so that every resolver and call site carries
-// them as one value. None on a field means the wire param is omitted.
-struct Sampling {
-  std::optional<float> top_p;
-  std::optional<float> frequency_penalty;
-  std::optional<float> presence_penalty;
-  std::optional<float> repetition_penalty;
-
-  bool operator==(const Sampling&) const = default;
 };
 
 // Resolved model parameters for an LLM call. `fallback_model` is a list although only one fallback

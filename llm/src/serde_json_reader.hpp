@@ -209,6 +209,12 @@ std::expected<core::Value, DecodeError> parse_value_slice(std::string_view bytes
 // when its decimal exponent is in -5..=15, else in scientific notation (`1e+16`, `1.25e-7`).
 std::string float_text(double x);
 
+// How serde_json writes an `f32` (zmij's `f32` form): the shortest decimal that reads back to the
+// same float, in fixed notation with at least one decimal (`0.7`, `100.0`) when its decimal
+// exponent is in -6..=12, else in scientific notation (`1e+13`, `1.5e-7`); `null` for a float that
+// is not finite. Not the same text as `float_text` of the float widened: its bounds are -5..=15.
+std::string f32_text(float x);
+
 // Rust's `{:?}` of a string, quotes included: `"`, `\`, tab, CR, LF and NUL as backslash escapes,
 // other control, white space, format, private-use, unassigned and grapheme-extending code points
 // as `\u{hex}`.

@@ -8,6 +8,7 @@
 
 #include "support/golden_runner.hpp"
 #include "support/llm_error_recipe.hpp"
+#include "support/openrouter_case.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -41,6 +42,7 @@ OpTable openrouter_errors_ops() {
   ops["openrouter.constants"] = [](const Value&, CaseContext&) {
     return ok(Value::object({
         {"STREAM_IDLE_TIMEOUT_MSG", std::string{openrouter::STREAM_IDLE_TIMEOUT_MSG}},
+        {"VISION_TASK", vision_task()},
     }));
   };
   return ops;

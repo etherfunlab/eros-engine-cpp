@@ -1316,35 +1316,16 @@ std::expected<core::Value, DecodeError> parse_value_slice(std::string_view bytes
   return from_slice<core::Value>(bytes, read_any);
 }
 
-std::string float_text(double x) {
-  if (std::isnan(x)) {
-    return "NaN";
-  }
-  if (std::isinf(x)) {
-    return x > 0 ? "inf" : "-inf";
-  }
-  std::string out = std::signbit(x) ? "-" : "";
-  if (x == 0) {
-    return out + "0.0";
-  }
-  // The shortest round-trip digits, `d.ddde±x`.
-  std::array<char, 32> buffer{};
-  const auto [end, ec] = std::to_chars(buffer.data(), buffer.data() + buffer.size(), std::fabs(x),
-                                       std::chars_format::scientific);
-  const std::string_view sci(buffer.data(), static_cast<std::size_t>(end - buffer.data()));
-  const std::size_t e_at = sci.find('e');
-  std::string digits{sci.substr(0, 1)};
-  if (e_at > 1) {
-    digits += sci.substr(2, e_at - 2);
-  }
-  std::string_view exponent_text = sci.substr(e_at + 1);
-  if (exponent_text.starts_with('+')) {
-    exponent_text.remove_prefix(1);
-  }
-  int exponent = 0;
-  std::from_chars(exponent_text.data(), exponent_text.data() + exponent_text.size(), exponent);
+namespace {
+
+// zmij's layout of a finite non-zero number given its shortest digits and the decimal exponent of
+// the first one: fixed notation with at least one decimal while the exponent is in `fixed`, else
+// scientific (`1e+16`, `1.25e-7`).
+std::string zmij_layout(bool negative, std::string_view digits, int exponent, int fixed_min,
+                        int fixed_max) {
+  std::string out = negative ? "-" : "";
   const auto length = static_cast<int>(digits.size());
-  if (exponent >= -5 && exponent <= 15) {
+  if (exponent >= fixed_min && exponent <= fixed_max) {
     if (exponent >= length - 1) {
       out += digits;
       out.append(static_cast<std::size_t>(exponent - (length - 1)), '0');
@@ -1369,6 +1350,53 @@ std::string float_text(double x) {
   out += exponent >= 0 ? "e+" : "e-";
   out += std::to_string(std::abs(exponent));
   return out;
+}
+
+// The shortest round-trip digits of `x` (finite, positive) and the decimal exponent of the first.
+template <class Float> std::pair<std::string, int> shortest_digits(Float x) {
+  std::array<char, 40> buffer{};
+  const auto [end, ec] =
+      std::to_chars(buffer.data(), buffer.data() + buffer.size(), x, std::chars_format::scientific);
+  const std::string_view sci(buffer.data(), static_cast<std::size_t>(end - buffer.data()));
+  const std::size_t e_at = sci.find('e');
+  std::string digits{sci.substr(0, 1)};
+  if (e_at > 1) {
+    digits += sci.substr(2, e_at - 2);
+  }
+  std::string_view exponent_text = sci.substr(e_at + 1);
+  if (exponent_text.starts_with('+')) {
+    exponent_text.remove_prefix(1);
+  }
+  int exponent = 0;
+  std::from_chars(exponent_text.data(), exponent_text.data() + exponent_text.size(), exponent);
+  return {std::move(digits), exponent};
+}
+
+} // namespace
+
+std::string float_text(double x) {
+  if (std::isnan(x)) {
+    return "NaN";
+  }
+  if (std::isinf(x)) {
+    return x > 0 ? "inf" : "-inf";
+  }
+  if (x == 0) {
+    return std::signbit(x) ? "-0.0" : "0.0";
+  }
+  const auto [digits, exponent] = shortest_digits(std::fabs(x));
+  return zmij_layout(std::signbit(x), digits, exponent, -5, 15);
+}
+
+std::string f32_text(float x) {
+  if (!std::isfinite(x)) {
+    return "null";
+  }
+  if (x == 0) {
+    return std::signbit(x) ? "-0.0" : "0.0";
+  }
+  const auto [digits, exponent] = shortest_digits(std::fabs(x));
+  return zmij_layout(std::signbit(x), digits, exponent, -6, 12);
 }
 
 std::string debug_str(std::string_view s) {

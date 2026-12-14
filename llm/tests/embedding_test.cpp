@@ -15,27 +15,16 @@
 #include "support/embedding_case.hpp"
 #include "support/fake_provider.hpp"
 #include "support/golden_runner.hpp"
+#include "support/one_request.hpp"
 
-#include <boost/asio/buffer.hpp>
 #include <boost/asio/io_context.hpp>
-#include <boost/asio/ip/tcp.hpp>
-#include <boost/asio/read.hpp>
-#include <boost/asio/read_until.hpp>
-#include <boost/asio/streambuf.hpp>
-#include <boost/asio/write.hpp>
-#include <boost/system/error_code.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
-#include <chrono>
 #include <cstddef>
 #include <expected>
-#include <future>
-#include <istream>
-#include <iterator>
 #include <map>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -49,76 +38,8 @@ using eros::llm::embedding::OPENROUTER_EMBEDDINGS_URL;
 using eros::llm::model_config::ModelConfig;
 using eros::llm::testing::EnvGuard;
 using eros::llm::testing::FakeProvider;
+using eros::llm::testing::OneRequest;
 using eros::llm::testing::run_embedding;
-
-namespace asio = boost::asio;
-
-// A one-shot server on a port of its own: it takes one request, hands back its bytes as sent, and
-// answers `body` as a 200.
-class OneRequest {
-public:
-  explicit OneRequest(std::string body)
-      : acceptor_(io_, {asio::ip::make_address("127.0.0.1"), 0}),
-        raw_(std::async(std::launch::async,
-                        [this, reply = std::move(body)] { return serve(reply); })) {}
-
-  // A test that fails before its request arrives must not hang on the accept: a connection of
-  // our own ends it.
-  // The wake-up is the test's own cleanup: an exception out of it ends the run, which is how a
-  // broken test should end. NOLINTNEXTLINE(bugprone-exception-escape)
-  ~OneRequest() {
-    if (raw_.valid() && raw_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
-      asio::io_context wake;
-      asio::ip::tcp::socket socket(wake);
-      boost::system::error_code ignored;
-      // The error code is the point of this overload: a refused wake-up leaves nothing to wake.
-      // NOLINTNEXTLINE(bugprone-unused-return-value)
-      socket.connect(acceptor_.local_endpoint(), ignored);
-    }
-  }
-  OneRequest(const OneRequest&) = delete;
-  OneRequest& operator=(const OneRequest&) = delete;
-  OneRequest(OneRequest&&) = delete;
-  OneRequest& operator=(OneRequest&&) = delete;
-
-  [[nodiscard]] std::string url() const {
-    return "http://127.0.0.1:" + std::to_string(acceptor_.local_endpoint().port()) + "/embed";
-  }
-
-  std::string raw() { return raw_.get(); }
-
-private:
-  std::string serve(const std::string& reply) {
-    asio::ip::tcp::socket socket(io_);
-    acceptor_.accept(socket);
-    asio::streambuf buffer;
-    const std::size_t head_size = asio::read_until(socket, buffer, "\r\n\r\n");
-    std::string received{asio::buffers_begin(buffer.data()),
-                         asio::buffers_begin(buffer.data()) +
-                             static_cast<std::ptrdiff_t>(head_size)};
-    buffer.consume(head_size);
-    constexpr std::string_view LENGTH = "content-length: ";
-    const std::size_t at = received.find(LENGTH);
-    if (at == std::string::npos) {
-      throw std::runtime_error("the request has no content-length");
-    }
-    const std::size_t length = std::stoul(received.substr(at + LENGTH.size()));
-    if (buffer.size() < length) {
-      asio::read(socket, buffer, asio::transfer_exactly(length - buffer.size()));
-    }
-    received.append(asio::buffers_begin(buffer.data()),
-                    asio::buffers_begin(buffer.data()) + static_cast<std::ptrdiff_t>(length));
-    const std::string answer =
-        "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: " +
-        std::to_string(reply.size()) + "\r\nconnection: close\r\n\r\n" + reply;
-    asio::write(socket, asio::buffer(answer));
-    return received;
-  }
-
-  asio::io_context io_;
-  asio::ip::tcp::acceptor acceptor_;
-  std::future<std::string> raw_;
-};
 
 // A response of `rows` zero vectors of 512 dimensions, indexed in order.
 std::string zero_rows(std::size_t rows) {

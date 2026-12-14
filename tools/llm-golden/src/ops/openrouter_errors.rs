@@ -5,6 +5,10 @@
 //! `constants`. A `ParsedErrorBody` is `{"code", "error_type", "provider_code", "message"}`, `null`
 //! for a part that is absent.
 //!
+//! `constants` holds the public `STREAM_IDLE_TIMEOUT_MSG` and the private `VISION_TASK`, which the
+//! crate shows as the task a vision request without one reports its failures under (see
+//! `openrouter_execute`).
+//!
 //! The crate-private `body_preview` is checked through `parse_error_body` on a body that is no
 //! error envelope, which previews it.
 
@@ -16,7 +20,7 @@ use serde_json::{Value, json};
 
 use crate::case::{Case, Ctx, Outcome};
 
-pub fn run(op: &str, case: &Case, _ctx: &mut Ctx) -> Option<Outcome> {
+pub fn run(op: &str, case: &Case, ctx: &mut Ctx) -> Option<Outcome> {
     match op {
         "openrouter.parse_error_body" => Some(Outcome::ok(body_json(&parse_error_body(
             super::input_text(op, case),
@@ -27,9 +31,10 @@ pub fn run(op: &str, case: &Case, _ctx: &mut Ctx) -> Option<Outcome> {
         "openrouter.retry_after_secs" => Some(Outcome::ok(json!(openrouter::retry_after_secs(
             &headers(op, case)
         )))),
-        "openrouter.constants" => Some(Outcome::ok(
-            json!({"STREAM_IDLE_TIMEOUT_MSG": STREAM_IDLE_TIMEOUT_MSG}),
-        )),
+        "openrouter.constants" => Some(Outcome::ok(json!({
+            "STREAM_IDLE_TIMEOUT_MSG": STREAM_IDLE_TIMEOUT_MSG,
+            "VISION_TASK": super::openrouter_execute::vision_task(ctx),
+        }))),
         _ => None,
     }
 }
