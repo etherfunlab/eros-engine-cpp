@@ -88,18 +88,6 @@ std::uint64_t rows_affected(std::string_view tag) {
   return error == std::errc{} ? value : 0;
 }
 
-// The name sqlx gives the backend message that starts a `COPY`.
-std::string_view copy_message(ExecStatusType status) {
-  switch (status) {
-  case PGRES_COPY_IN:
-    return "CopyInResponse";
-  case PGRES_COPY_OUT:
-    return "CopyOutResponse";
-  default:
-    return "CopyBothResponse";
-  }
-}
-
 // One byte of a `"char"` column, or the big-endian `u32` of an OID column, of row 0.
 char char_at(const PGresult* result, int column) { return *PQgetvalue(result, 0, column); }
 
@@ -175,10 +163,7 @@ asio::awaitable<std::expected<Outcome, Error>> QueryAccess::run(Query query,
   ConnectionState* state = ConnectionAccess::state(*connection);
   const std::size_t count = query.types_.size();
   if (count > MAX_PARAMETERS) {
-    co_return std::unexpected(Error{
-        .kind = ErrorKind::Protocol,
-        .message = "PgConnection::run(): too many arguments for query: " + std::to_string(count),
-    });
+    co_return std::unexpected(too_many_arguments(count));
   }
   std::vector<const char*> values(count);
   std::size_t offset = 0;
@@ -214,10 +199,7 @@ asio::awaitable<std::expected<Outcome, Error>> QueryAccess::run(Query query,
     if (status == PGRES_COPY_IN || status == PGRES_COPY_OUT || status == PGRES_COPY_BOTH) {
       // sqlx has no answer to a `COPY`, and the connection is left in it.
       state->dirty = true;
-      co_return std::unexpected(Error{
-          .kind = ErrorKind::Protocol,
-          .message = "execute: unexpected message: " + std::string(copy_message(status)),
-      });
+      co_return std::unexpected(unexpected_copy(status));
     }
     if (status == PGRES_FATAL_ERROR) {
       if (!first_error) {

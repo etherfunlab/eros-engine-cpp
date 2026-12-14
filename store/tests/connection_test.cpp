@@ -480,7 +480,8 @@ TEST_CASE("connection::copy_in_a_script", "[db]") {
   REQUIRE(!failed.has_value());
   CHECK(failed.error().kind == ErrorKind::Protocol);
   CHECK(to_string(failed.error()) ==
-        "encountered unexpected or invalid data: execute: unexpected message: CopyInResponse");
+        "encountered unexpected or invalid data: execute: unexpected message: CopyInResponse "
+        "(sqlx_postgres::connection::executor:367)");
   CHECK(!connection->is_clean());
 }
 

@@ -33,6 +33,7 @@
 #include <array>
 #include <cerrno>
 #include <chrono>
+#include <cstddef>
 #include <expected>
 #include <memory>
 #include <new>
@@ -312,18 +313,6 @@ std::optional<std::string> field_of(const PGresult* result, int field) {
   return std::string(value);
 }
 
-// The name sqlx gives the backend message that starts a `COPY`.
-std::string_view copy_message(ExecStatusType status) {
-  switch (status) {
-  case PGRES_COPY_IN:
-    return "CopyInResponse";
-  case PGRES_COPY_OUT:
-    return "CopyOutResponse";
-  default:
-    return "CopyBothResponse";
-  }
-}
-
 using Params = std::vector<std::pair<std::string, std::string>>;
 
 // tokio's `TcpStream::connect((host, port))`: a host name is resolved on a thread of its own, and
@@ -466,6 +455,30 @@ Error connect_error(std::string_view message) {
   return classify(attempt, true);
 }
 
+// `err_protocol!` appends ` ({module_path!()}:{line!()})` of the place that raised it.
+Error too_many_arguments(std::size_t count) {
+  return Error{
+      .kind = ErrorKind::Protocol,
+      .message = "PgConnection::run(): too many arguments for query: " + std::to_string(count) +
+                 " (sqlx_postgres::connection::executor:220)",
+  };
+}
+
+Error unexpected_copy(ExecStatusType status) {
+  // `{:?}` of the backend message that starts a `COPY`.
+  std::string_view format = "CopyBothResponse";
+  if (status == PGRES_COPY_IN) {
+    format = "CopyInResponse";
+  } else if (status == PGRES_COPY_OUT) {
+    format = "CopyOutResponse";
+  }
+  return Error{
+      .kind = ErrorKind::Protocol,
+      .message = "execute: unexpected message: " + std::string(format) +
+                 " (sqlx_postgres::connection::executor:367)",
+  };
+}
+
 } // namespace detail
 
 Connection::Connection() = default;
@@ -567,10 +580,7 @@ asio::awaitable<std::expected<void, Error>> execute_script(Connection& connectio
     if (status == PGRES_COPY_IN || status == PGRES_COPY_OUT || status == PGRES_COPY_BOTH) {
       // sqlx's `execute` has no answer to a `COPY`, and the connection is left in it.
       state->dirty = true;
-      co_return std::unexpected(Error{
-          .kind = ErrorKind::Protocol,
-          .message = "execute: unexpected message: " + std::string(copy_message(status)),
-      });
+      co_return std::unexpected(detail::unexpected_copy(status));
     }
   }
   if (first_error) {

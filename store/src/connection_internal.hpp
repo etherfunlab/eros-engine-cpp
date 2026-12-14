@@ -13,6 +13,7 @@
 
 #include <libpq-fe.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <memory>
@@ -72,5 +73,12 @@ Error libpq_error(std::string_view message);
 
 // The error of a failed `PQconnectPoll`, from libpq's message: sqlx's error for the same failure.
 Error connect_error(std::string_view message);
+
+// sqlx's `err_protocol!` errors from `PgConnection::run`, each ending with the module and line
+// that raised it.
+// More than 65535 parameters.
+Error too_many_arguments(std::size_t count);
+// A statement that started a `COPY`, given the status of its result.
+Error unexpected_copy(ExecStatusType status);
 
 } // namespace eros::store::detail

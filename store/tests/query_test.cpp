@@ -499,7 +499,8 @@ TEST_CASE("query::too_many_parameters", "[db]") {
   REQUIRE(!refused.has_value());
   CHECK(refused.error().kind == ErrorKind::Protocol);
   CHECK(to_string(refused.error()) == "encountered unexpected or invalid data: "
-                                      "PgConnection::run(): too many arguments for query: 65536");
+                                      "PgConnection::run(): too many arguments for query: 65536 "
+                                      "(sqlx_postgres::connection::executor:220)");
   CHECK(session.connection.is_clean());
 }
 
