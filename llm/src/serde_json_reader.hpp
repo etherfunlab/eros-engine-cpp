@@ -47,6 +47,9 @@
 
 namespace eros::llm::detail {
 
+// Rust's `f64 as f32`: the nearest float, and infinity (of the sign of `v`) beyond the largest one.
+float f64_to_f32(double v);
+
 // A decode error on its way out of a read; `from_str` returns it.
 class DecodeFailure : public std::exception {
 public:

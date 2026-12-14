@@ -85,16 +85,6 @@ const std::array<double, 309>& pow10() {
   return table;
 }
 
-// Rust's `f64 as f32`: the nearest float, infinity beyond the largest one.
-float f64_to_f32(double v) {
-  // Halfway between the largest float and 2^128; from there on the nearest is infinity.
-  constexpr double F32_OVERFLOW = 0x1.ffffffp127;
-  if (std::fabs(v) >= F32_OVERFLOW) {
-    return std::copysign(std::numeric_limits<float>::infinity(), static_cast<float>(v));
-  }
-  return static_cast<float>(v);
-}
-
 int hex_value(char c) {
   if (c >= '0' && c <= '9') {
     return c - '0';
@@ -293,6 +283,15 @@ void push_unicode_escape(std::string& out, char32_t c) {
 }
 
 } // namespace
+
+float f64_to_f32(double v) {
+  // Halfway between the largest float and 2^128; from there on the nearest is infinity.
+  constexpr double F32_OVERFLOW = 0x1.ffffffp127;
+  if (std::fabs(v) >= F32_OVERFLOW) {
+    return std::copysign(std::numeric_limits<float>::infinity(), static_cast<float>(v));
+  }
+  return static_cast<float>(v);
+}
 
 // The three kinds of number serde_json's parser yields.
 struct JsonReader::Number {

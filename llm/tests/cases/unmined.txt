@@ -1,0 +1,1 @@
+model_config::pick_weighted_boundaries_and_normalization a private fn; ported as the C++ unit test of the same name, and checked through the weighted structure cases of ModelSpec::select

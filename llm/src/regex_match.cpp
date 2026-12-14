@@ -9,6 +9,7 @@
 
 #include "eros/core/text.hpp"
 #include "regex_size_internal.hpp"
+#include "rust_parse.hpp"
 
 #include <re2/re2.h>
 
@@ -204,28 +205,6 @@ Match match_of(std::string_view haystack, std::string_view part) {
   return Match{.start = start, .end = start + part.size()};
 }
 
-// `usize::from_str`: an optional `+`, then decimal digits that fit in 64 bits.
-std::optional<std::uint64_t> parse_usize(std::string_view text) {
-  if (text.starts_with('+')) {
-    text.remove_prefix(1);
-  }
-  if (text.empty()) {
-    return std::nullopt;
-  }
-  std::uint64_t value = 0;
-  for (const char c : text) {
-    if (c < '0' || c > '9') {
-      return std::nullopt;
-    }
-    const auto digit = static_cast<std::uint64_t>(c - '0');
-    if (value > (std::numeric_limits<std::uint64_t>::max() - digit) / 10U) {
-      return std::nullopt;
-    }
-    value = (value * 10U) + digit;
-  }
-  return value;
-}
-
 // A capture reference of a replacement: a group number, or else a group name, and where the
 // reference ends in the replacement (`find_cap_ref` of `util/interpolate.rs`).
 struct CaptureRef {
@@ -235,7 +214,7 @@ struct CaptureRef {
 };
 
 CaptureRef capture_ref_of(std::string_view cap, std::size_t end) {
-  return CaptureRef{.number = parse_usize(cap), .name = cap, .end = end};
+  return CaptureRef{.number = detail::parse_usize(cap), .name = cap, .end = end};
 }
 
 bool is_valid_cap_letter(char c) {

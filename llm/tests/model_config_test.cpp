@@ -1,0 +1,336 @@
+// SPDX-License-Identifier: MIT
+#include "eros/llm/model_config.hpp"
+
+#include "model_config_internal.hpp"
+#include "toml_bridge.hpp"
+
+#include "eros/core/json.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <atomic>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <utility>
+#include <variant>
+#include <vector>
+
+namespace eros::llm {
+
+namespace {
+
+using core::Json;
+using namespace model_config;
+
+ModelConfig loaded(std::string_view text) {
+  auto config = ModelConfig::from_toml_str(text);
+  REQUIRE(config.has_value());
+  return std::move(*config);
+}
+
+std::string refusal_text(std::string_view text) {
+  const auto config = ModelConfig::from_toml_str(text);
+  REQUIRE(!config.has_value());
+  return to_string(config.error());
+}
+
+const ModelSpec& model_of(const ModelConfig& config, const char* task) {
+  return config.tasks.at(task).model;
+}
+
+// The value of `optional`, which the test knows to be there.
+template <class T> const T& have(const std::optional<T>& optional) {
+  if (!optional) {
+    throw std::logic_error("the value is missing");
+  }
+  return *optional;
+}
+
+// The count of each outcome of `draws` calls of `select`, and how many were none.
+struct Tally {
+  std::map<std::string, std::size_t> counts;
+  std::size_t none = 0;
+};
+
+Tally draw(const ModelSpec& spec, std::size_t draws) {
+  Tally tally;
+  for (std::size_t i = 0; i < draws; ++i) {
+    if (const auto picked = spec.select()) {
+      ++tally.counts[*picked];
+    } else {
+      ++tally.none;
+    }
+  }
+  return tally;
+}
+
+// Whether `count` of `draws` is within 5 standard deviations of the `probability`.
+bool plausible(std::size_t count, std::size_t draws, double probability) {
+  const auto n = static_cast<double>(draws);
+  const double deviation = std::sqrt(n * probability * (1.0 - probability));
+  return std::abs(static_cast<double>(count) - (n * probability)) <= 5.0 * deviation;
+}
+
+} // namespace
+
+TEST_CASE("model_config::pick_weighted_boundaries_and_normalization") {
+  const std::vector<std::pair<std::string, double>> raw{{"a", 8.0}, {"b", 2.0}};
+  CHECK(detail::pick_weighted(raw, 0.0) == "a");
+  CHECK(detail::pick_weighted(raw, 7.999) == "a");
+  CHECK(detail::pick_weighted(raw, 8.0) == "b");
+  CHECK(detail::pick_weighted(raw, 9.999) == "b");
+
+  const std::vector<std::pair<std::string, double>> norm{{"a", 0.8}, {"b", 0.2}};
+  CHECK(detail::pick_weighted(norm, 0.79) == "a");
+  CHECK(detail::pick_weighted(norm, 0.80) == "b");
+  // A position at or past the sum goes to the last entry.
+  CHECK(detail::pick_weighted(norm, 1.0) == "b");
+  CHECK(detail::pick_weighted(norm, 5.0) == "b");
+}
+
+TEST_CASE("model_config::a weighted table draws each model in proportion to its weight") {
+  const ModelConfig config = loaded("[tasks.t]\nmodel = { a = 0.5, b = 0.3, c = 0.2 }\n");
+  constexpr std::size_t DRAWS = 20000;
+  const Tally tally = draw(model_of(config, "t"), DRAWS);
+  CHECK(tally.none == 0);
+  REQUIRE(tally.counts.size() == 3);
+  CHECK(plausible(tally.counts.at("a"), DRAWS, 0.5));
+  CHECK(plausible(tally.counts.at("b"), DRAWS, 0.3));
+  CHECK(plausible(tally.counts.at("c"), DRAWS, 0.2));
+}
+
+TEST_CASE("model_config::weights are normalised by their sum, not read as probabilities") {
+  const ModelConfig config = loaded("[tasks.t]\nmodel = { x = 1, y = 3 }\n");
+  constexpr std::size_t DRAWS = 20000;
+  const Tally tally = draw(model_of(config, "t"), DRAWS);
+  CHECK(plausible(tally.counts.at("x"), DRAWS, 0.25));
+  CHECK(plausible(tally.counts.at("y"), DRAWS, 0.75));
+}
+
+TEST_CASE("model_config::a weighted table drops the weights that are not positive and finite") {
+  const ModelConfig config =
+      loaded("[tasks.t]\nmodel = { a = 0, b = -1.0, c = inf, d = nan, e = 1.0, f = 1.0 }\n");
+  const auto& weighted = std::get<ModelSpec::Weighted>(model_of(config, "t").value)._0;
+  REQUIRE(weighted.size() == 2);
+  CHECK(weighted[0].first == "e");
+  CHECK(weighted[1].first == "f");
+  constexpr std::size_t DRAWS = 20000;
+  const Tally tally = draw(model_of(config, "t"), DRAWS);
+  CHECK(tally.counts.size() == 2);
+  CHECK(plausible(tally.counts.at("e"), DRAWS, 0.5));
+}
+
+TEST_CASE("model_config::weighted_drops_non_finite_weights") {
+  // `inf` is a valid TOML float and passes `> 0`, but must be dropped: an infinite sum would break
+  // the draw. The only entry is dropped, leaving an empty spec that falls through.
+  const ModelConfig only = loaded("[tasks.t]\nmodel = { \"a\" = inf }\n");
+  for (int i = 0; i < 50; ++i) {
+    CHECK(!model_of(only, "t").select().has_value());
+  }
+  // A finite sibling still wins.
+  const ModelConfig sibling = loaded("[tasks.t]\nmodel = { \"a\" = inf, \"b\" = 1.0 }\n");
+  for (int i = 0; i < 50; ++i) {
+    CHECK(model_of(sibling, "t").select() == "b");
+  }
+}
+
+TEST_CASE("model_config::weights whose sum overflows cannot be drawn") {
+  const ModelConfig config = loaded("[tasks.t]\nmodel = { a = 1e308, b = 1e308 }\n");
+  CHECK_THROWS_AS(model_of(config, "t").select(), std::logic_error);
+}
+
+TEST_CASE("model_config::round robin walks the models in order and a copy shares the count") {
+  const ModelConfig config = loaded("[tasks.t]\nmodel = [\"a\", \"\", \"b\", \"c\"]\n");
+  const ModelSpec& spec = model_of(config, "t");
+  const ModelSpec copy = spec;
+  CHECK(spec.select() == "a");
+  CHECK(copy.select() == "b");
+  CHECK(spec.select() == "c");
+  CHECK(copy.select() == "a");
+  const ModelSpec own = detail::with_own_cursor(spec);
+  CHECK(own.select() == "a");
+  CHECK(spec.select() == "b");
+  CHECK(own.select() == "b");
+}
+
+TEST_CASE("model_config::round robin counts without losing a step across threads") {
+  const ModelConfig config = loaded("[tasks.t]\nmodel = [\"a\", \"b\"]\n");
+  const ModelSpec& spec = model_of(config, "t");
+  std::atomic<std::size_t> a_count{0};
+  std::vector<std::thread> threads;
+  threads.reserve(4);
+  for (int t = 0; t < 4; ++t) {
+    threads.emplace_back([&spec, &a_count] {
+      for (int i = 0; i < 1000; ++i) {
+        if (spec.select() == "a") {
+          a_count.fetch_add(1, std::memory_order_relaxed);
+        }
+      }
+    });
+  }
+  for (std::thread& thread : threads) {
+    thread.join();
+  }
+  CHECK(a_count == 2000);
+}
+
+TEST_CASE("model_config::an empty spec selects nothing") {
+  const ModelConfig config =
+      loaded("[tasks.fixed]\nmodel = \"\"\n[tasks.rr]\nmodel = []\n"
+             "[tasks.weighted]\nmodel = {}\n[tasks.absent]\ntemperature = 1\n");
+  for (const char* task : {"fixed", "rr", "weighted", "absent"}) {
+    CHECK(!model_of(config, task).select().has_value());
+  }
+  CHECK(!ModelSpec{}.select().has_value());
+}
+
+TEST_CASE("model_config::a random display override picks each name in turn") {
+  const ModelConfig config =
+      loaded("[tasks.t]\nmodel = \"m\"\nmodel_name_display_override = [\"a\", \"b\"]\n");
+  const DisplayOverride& spec = have(config.tasks.at("t").model_name_display_override);
+  constexpr std::size_t DRAWS = 20000;
+  std::map<std::string, std::size_t> counts;
+  for (std::size_t i = 0; i < DRAWS; ++i) {
+    ++counts[have(spec.display("m"))];
+  }
+  REQUIRE(counts.size() == 2);
+  CHECK(plausible(counts.at("a"), DRAWS, 0.5));
+}
+
+TEST_CASE("model_config::providers_string_value_is_rejected") {
+  // The 0.9.3 plain-string shape must teach the table form, not leak a generic message.
+  const std::string text =
+      refusal_text("[providers]\nvenice = \"https://api.venice.ai/api/v1/chat/completions\"\n");
+  CHECK(text.find("[providers] values must be tables") != std::string::npos);
+  CHECK(text.find("chat = ") != std::string::npos);
+  CHECK(text.find("embeddings = ") != std::string::npos);
+  CHECK(text.find("headers =") != std::string::npos);
+  CHECK(text.find("0.9.3 string form was removed") != std::string::npos);
+  CHECK(text.find("expected struct ProviderEntry") == std::string::npos);
+  CHECK(text.starts_with("toml parse error: "));
+}
+
+TEST_CASE("model_config::provider_body_rule_unknown_key_is_rejected") {
+  const std::string text = refusal_text("[providers.venice]\nchat = \"https://v/chat\"\n"
+                                        "[[providers.venice.body]]\nparam = { a = 1 }\n");
+  CHECK(text.find("`param`") != std::string::npos);
+}
+
+TEST_CASE("model_config::an unknown key of a preset or of a providers entry is named") {
+  CHECK(refusal_text("[model_presets.p]\nmodel = \"m\"\ntemperature = 0.2\n").find("temperature") !=
+        std::string::npos);
+  CHECK(refusal_text("[providers]\nv = { chat = \"c\", api_key = \"k\" }\n").find("`api_key`") !=
+        std::string::npos);
+  CHECK(refusal_text("[tasks.t]\nmodel = \"m\"\ntones = { sleepy = 0.1 }\n").find("`sleepy`") !=
+        std::string::npos);
+}
+
+TEST_CASE("model_config::check_header_pairs_names_the_scope") {
+  const std::map<std::string, std::string> headers{{"Authorization", "x"}};
+  const auto result = check_header_pairs("byok.providers.mine.headers", headers);
+  REQUIRE(!result.has_value());
+  CHECK(result.error().starts_with("byok.providers.mine.headers: `Authorization` is engine-owned"));
+}
+
+TEST_CASE("model_config::validate_headers refuses an empty table and engine-owned names") {
+  const ModelConfig config = loaded("[providers.a]\nheaders = {}\n[providers.b]\n"
+                                    "headers = { \"content-type\" = \"x\" }\n[providers.c]\n"
+                                    "chat = \"c\"\n[providers.d]\nheaders = { \"X-A\" = \"1\" }\n");
+  const auto empty = detail::validate_headers(config.providers.at("a"), "a");
+  REQUIRE(!empty.has_value());
+  CHECK(empty.error() == "[providers].a.headers: table is empty");
+  const auto owned = detail::validate_headers(config.providers.at("b"), "b");
+  REQUIRE(!owned.has_value());
+  CHECK(owned.error().starts_with("[providers].b.headers: `content-type` is engine-owned"));
+  CHECK(detail::validate_headers(config.providers.at("c"), "c").has_value());
+  CHECK(detail::validate_headers(config.providers.at("d"), "d").has_value());
+}
+
+TEST_CASE("model_config::the variant shapes of a filter_prompt are checked for blanks") {
+  const auto shape = [](std::string_view toml) {
+    const ModelConfig config = loaded(toml);
+    return detail::check_variant_shape("chat_image_prompt_compose",
+                                       have(config.tasks.at("t").filter_prompt));
+  };
+  const auto prompt = [](std::string_view value) {
+    std::string text = "[tasks.t]\nmodel = \"m\"\nfilter_prompt = ";
+    text += value;
+    text += '\n';
+    return text;
+  };
+  const auto message = [](std::string_view why) {
+    std::string text = "[tasks.chat_image_prompt_compose].filter_prompt ";
+    text += why;
+    text += " — eros-engine refuses to boot.";
+    return text;
+  };
+  CHECK(shape(prompt("\"\"")).has_value());
+  CHECK(shape(prompt("\"plain\"")).has_value());
+  CHECK(shape(prompt("[\"a\", \"b\"]")).has_value());
+  CHECK(shape(prompt("{ a = \"x\" }")).has_value());
+  CHECK(shape(prompt("[]")).error() == message("is an empty array"));
+  CHECK(shape(prompt("{}")).error() == message("is an empty table"));
+  CHECK(shape(prompt("[\"a\", \" \\t\"]")).error() == message("has a blank entry at index 1"));
+  CHECK(shape(prompt("[\"\", \"a\"]")).error() == message("has a blank entry at index 0"));
+  CHECK(shape(prompt("{ \" \" = \"x\" }")).error() == message("has a blank key"));
+  CHECK(shape(prompt("{ a = \"  \" }")).error() == message("has a blank value for key \"a\""));
+  CHECK(shape(prompt("{ \" a\" = \"x\" }")).error() ==
+        message("has whitespace-padded key \" a\": its trimmed form differs from the raw key, but "
+                "`select` matches a client's `image.prompt_variant` exactly — so neither \" a\" "
+                "nor its trimmed form could ever select it"));
+  // The first of two blank values, in key order.
+  CHECK(shape(prompt("{ b = \" \", a = \" \" }")).error() ==
+        message("has a blank value for key \"a\""));
+}
+
+TEST_CASE("model_config::a variant shape reads as unset where a plain prompt is wanted") {
+  const ModelConfig config = loaded("[tasks.a]\nmodel = \"m\"\nfilter_prompt = \"xxx\"\n"
+                                    "[tasks.b]\nmodel = \"m\"\nfilter_prompt = [\"x\"]\n"
+                                    "[tasks.c]\nmodel = \"m\"\n");
+  CHECK(detail::plain_or_empty(&have(config.tasks.at("a").filter_prompt)) == "xxx");
+  CHECK(detail::plain_or_empty(&have(config.tasks.at("b").filter_prompt)).empty());
+  CHECK(detail::plain_or_empty(nullptr).empty());
+}
+
+TEST_CASE("model_config::candidate_ids lists every literal id, empties left out") {
+  const ModelConfig config =
+      loaded("[model_presets.p]\nmodel = { z = 1, a = 2 }\nfallback = [\"\", \"f\"]\n"
+             "[tasks.rr]\nmodel = [\"a\", \"b\"]\n[tasks.fixed]\nmodel = \"x\"\n"
+             "[tasks.empty]\nmodel = \"\"\nfallback = \"\"\n"
+             "[tasks.single]\nmodel = \"m\"\nfallback = \"s\"\n");
+  using Ids = std::vector<std::string_view>;
+  CHECK(detail::candidate_ids(config.model_presets.at("p").model) == Ids{"a", "z"});
+  CHECK(detail::candidate_ids(have(config.model_presets.at("p").fallback)) == Ids{"f"});
+  CHECK(detail::candidate_ids(model_of(config, "rr")) == Ids{"a", "b"});
+  CHECK(detail::candidate_ids(model_of(config, "fixed")) == Ids{"x"});
+  CHECK(detail::candidate_ids(model_of(config, "empty")).empty());
+  CHECK(detail::candidate_ids(have(config.tasks.at("empty").fallback)).empty());
+  CHECK(detail::candidate_ids(have(config.tasks.at("single").fallback)) == Ids{"s"});
+  const ModelSpec unset = detail::default_model_spec();
+  CHECK(detail::candidate_ids(unset).empty());
+}
+
+TEST_CASE("model_config::from_toml_str refuses a document or a shape toml refuses") {
+  const auto syntax = ModelConfig::from_toml_str("[tasks.t\n");
+  REQUIRE(!syntax.has_value());
+  CHECK(std::holds_alternative<LlmError::TomlDecode>(syntax.error().value));
+  const auto shape = ModelConfig::from_toml_str("[tasks.t]\nmax_tokens = -1\n");
+  REQUIRE(!shape.has_value());
+  CHECK(std::holds_alternative<LlmError::TomlDecode>(shape.error().value));
+  const auto preset = ModelConfig::from_toml_str("[tasks.t]\nmodel_preset = \"nope\"\n");
+  REQUIRE(!preset.has_value());
+  const auto* config_error = std::get_if<LlmError::Config>(&preset.error().value);
+  REQUIRE(config_error != nullptr);
+  CHECK(config_error->_0 ==
+        "[tasks.t]: model_preset `nope` is not defined in [model_presets] (defined: [])");
+}
+
+} // namespace eros::llm

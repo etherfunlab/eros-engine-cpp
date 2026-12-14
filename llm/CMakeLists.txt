@@ -14,6 +14,8 @@ add_library(eros_llm STATIC
   src/failure.cpp
   src/http_error.cpp
   src/http_types.cpp
+  src/model_config_load.cpp
+  src/model_config_types.cpp
   src/openrouter_errors.cpp
   src/openrouter_types.cpp
   src/output_regex.cpp
@@ -25,7 +27,8 @@ add_library(eros_llm STATIC
   src/serde_json_reader.cpp
   src/serde_json_writer.cpp
   src/stream_clean.cpp
-  src/stream_scrub.cpp)
+  src/stream_scrub.cpp
+  src/toml_bridge.cpp)
 target_include_directories(eros_llm PUBLIC include)
 target_link_libraries(eros_llm
   PUBLIC
@@ -46,6 +49,7 @@ add_executable(eros_llm_tests
   tests/golden_json_test.cpp
   tests/golden_runner_test.cpp
   tests/http_types_test.cpp
+  tests/model_config_test.cpp
   tests/openrouter_errors_test.cpp
   tests/provider_test.cpp
   tests/regex_match_test.cpp
@@ -54,6 +58,7 @@ add_executable(eros_llm_tests
   tests/serde_json_reader_test.cpp
   tests/stream_clean_test.cpp
   tests/stream_scrub_test.cpp
+  tests/toml_bridge_test.cpp
   tests/ops/byok_analysis_ops.cpp
   tests/ops/byok_compile_ops.cpp
   tests/ops/byte_bpe_ops.cpp
@@ -61,11 +66,13 @@ add_executable(eros_llm_tests
   tests/ops/dep_regex_ops.cpp
   tests/ops/dep_regex_syntax_ops.cpp
   tests/ops/dep_serde_json_ops.cpp
+  tests/ops/dep_toml_ops.cpp
   tests/ops/dep_url_ops.cpp
   tests/ops/error_ops.cpp
   tests/ops/failure_ops.cpp
   tests/ops/harness_ops.cpp
   tests/ops/model_config_output_regex_ops.cpp
+  tests/ops/model_config_types_ops.cpp
   tests/ops/openrouter_errors_ops.cpp
   tests/ops/openrouter_text_ops.cpp
   tests/ops/provider_ops.cpp
@@ -74,6 +81,7 @@ add_executable(eros_llm_tests
   tests/ops/stream_scrub_classify_ops.cpp
   tests/support/fake_provider.cpp
   tests/support/golden_json.cpp
+  tests/support/golden_model_config.cpp
   tests/support/golden_runner.cpp
   tests/support/llm_error_recipe.cpp)
 # The tests of a module that call its private items include `src/<m>_internal.hpp`; the test
