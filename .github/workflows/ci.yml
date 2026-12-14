@@ -121,6 +121,7 @@ jobs:
   # tag; regenerating them must change nothing.
   goldens:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       # rustup reads rust-toolchain.toml from the working directory, so the toolchain steps run
@@ -134,7 +135,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             tools/llm-golden/target
-          key: goldens-${{ runner.os }}-${{ hashFiles('tools/llm-golden/Cargo.lock') }}
+          key: goldens-${{ runner.os }}-${{ hashFiles('tools/llm-golden/Cargo.lock', 'tools/llm-golden/rust-toolchain.toml') }}
       - run: python3 tools/llm_golden_pins.py
       - name: Unit tests of the generator
         working-directory: tools/llm-golden
