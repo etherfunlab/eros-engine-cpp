@@ -19,6 +19,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -29,6 +30,10 @@ namespace {
 
 using core::Json;
 using namespace model_config;
+
+// `Json::get<T>()` reads only a default constructible `T`. Clang with libstdc++ once took
+// `DisplayOverride` for one that is not, for a default member initialiser in a nested struct.
+static_assert(std::is_default_constructible_v<DisplayOverride>);
 
 ModelConfig loaded(std::string_view text) {
   auto config = ModelConfig::from_toml_str(text);

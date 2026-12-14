@@ -26,6 +26,19 @@
 #include <variant>
 #include <vector>
 
+namespace eros::llm::detail {
+
+// `DisplayOverride::Bool`. The struct sits at namespace scope because clang with libstdc++ takes a
+// nested struct that has default member initialisers for not default constructible while its
+// enclosing class is open, and so `DisplayOverride`'s variant of it too. It is not in
+// `model_config::detail`: `using namespace model_config` would make `detail::` ambiguous.
+struct DisplayOverrideBool {
+  bool _0 = false;
+  bool operator==(const DisplayOverrideBool&) const = default;
+};
+
+} // namespace eros::llm::detail
+
 namespace eros::llm::model_config {
 
 // Per-task fallback shape: accepts either a single model id (legacy) or an ordered array.
@@ -116,10 +129,7 @@ void from_json(const core::Json& j, PromptSpec& value);
 // `true`, `"name"`, `["a","b"]` (random per emit) or `{ "id" = "name", default = "name" }` (keyed
 // by the real id; `default` is reserved). It changes only what the client sees.
 struct DisplayOverride {
-  struct Bool {
-    bool _0 = false;
-    bool operator==(const Bool&) const = default;
-  };
+  using Bool = llm::detail::DisplayOverrideBool;
   struct Fixed {
     std::string _0;
     bool operator==(const Fixed&) const = default;
