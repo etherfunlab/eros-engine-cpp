@@ -466,8 +466,16 @@ struct CertificateSlot {
   std::string_view variable;
 };
 
-// `PgConnectOptions::new_without_pgpass`.
-ConnectOptions options_from_environment(const EnvLookup& env) {
+// `PgConnectOptions::new_without_pgpass`. It reads each variable with `std::env::var(name).ok()`,
+// for which a value that is not UTF-8 is unset.
+ConnectOptions options_from_environment(const EnvLookup& process) {
+  const auto env = [&process](std::string_view name) -> std::optional<std::string> {
+    auto value = process(name);
+    if (value && !core::is_valid_utf8(*value)) {
+      return std::nullopt;
+    }
+    return value;
+  };
   ConnectOptions options;
   if (const auto port = env("PGPORT")) {
     if (const auto parsed = parse_port(*port)) {

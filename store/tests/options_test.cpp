@@ -549,6 +549,19 @@ TEST_CASE("options::env_defaults") {
     CHECK(over.password == "p");
     CHECK(over.application_name == "a");
   }
+  SECTION("a value that is not UTF-8 is unset, as `var(name).ok()` reads it") {
+    Vars vars = plain_vars();
+    vars["PGUSER"] = "user\xFF";
+    vars["PGHOSTADDR"] = "\xFF";
+    vars["PGHOST"] = "h";
+    vars["PGPASSWORD"] = "pw\xFF";
+    vars["PGAPPNAME"] = "\xC3";
+    const auto opts = parsed("postgres:///db", vars);
+    CHECK(opts.username == os_user_name());
+    CHECK(opts.host == "h");
+    CHECK(opts.password == std::nullopt);
+    CHECK(opts.application_name == std::nullopt);
+  }
   SECTION("PGSSLROOTCERT, PGSSLCERT and PGSSLKEY") {
     Vars vars = plain_vars();
     vars["PGSSLROOTCERT"] = "/env/root.crt";

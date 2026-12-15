@@ -43,7 +43,10 @@ struct ConnectOptions {
   std::optional<std::string> socket = std::nullopt;
 };
 
-// `std::env::var(name).ok()`: the value of an environment variable that is set.
+// `std::env::var_os(name)`: the bytes of an environment variable that is set. `parse_url` reads the
+// `PG*` variables sqlx reads with `std::env::var(name).ok()` through it, and takes a value that is
+// not UTF-8 as unset; `PGPASSFILE` and `HOME`, which sqlx reads with `var_os`, it takes as they
+// are.
 using EnvLookup = std::function<std::optional<std::string>(std::string_view)>;
 
 // The process environment, for `parse_url`. It reads with `getenv`, so it must not run while
