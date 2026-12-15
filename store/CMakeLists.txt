@@ -7,12 +7,14 @@ find_package(PostgreSQL REQUIRED)
 # The migrations are carried from eros-engine and embedded into the library as byte arrays.
 set(migrations_dir "${PROJECT_SOURCE_DIR}/carried/crates/eros-engine-store/migrations")
 file(GLOB migration_files CONFIGURE_DEPENDS "${migrations_dir}/*.sql")
+include(cmake/reversible_migrations.cmake)
+eros_refuse_reversible_migrations(${migration_files})
 set(embedded_migrations_cpp "${CMAKE_CURRENT_BINARY_DIR}/embedded_migrations.cpp")
 add_custom_command(
   OUTPUT "${embedded_migrations_cpp}"
   COMMAND "${CMAKE_COMMAND}" "-DMIGRATIONS_DIR=${migrations_dir}" "-DOUTPUT=${embedded_migrations_cpp}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_migrations.cmake"
-  DEPENDS ${migration_files} cmake/embed_migrations.cmake
+  DEPENDS ${migration_files} cmake/embed_migrations.cmake cmake/reversible_migrations.cmake
   VERBATIM)
 
 add_library(eros_store STATIC
@@ -52,3 +54,14 @@ target_compile_definitions(eros_store_tests PRIVATE EROS_SOURCE_DIR="${PROJECT_S
 target_link_libraries(eros_store_tests PRIVATE eros_store eros_warnings PostgreSQL::PostgreSQL
   Catch2::Catch2WithMain)
 catch_discover_tests(eros_store_tests)
+
+# A pair of reversible migration files fails the embedding, naming the file.
+set(reversible_dir "${CMAKE_CURRENT_BINARY_DIR}/reversible_migrations")
+file(WRITE "${reversible_dir}/0091_example.up.sql" "SELECT 1;\n")
+file(WRITE "${reversible_dir}/0091_example.down.sql" "SELECT 1;\n")
+add_test(NAME embed_migrations_refuses_reversible
+  COMMAND "${CMAKE_COMMAND}" "-DMIGRATIONS_DIR=${reversible_dir}"
+    "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/reversible_migrations.cpp"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_migrations.cmake")
+set_tests_properties(embed_migrations_refuses_reversible PROPERTIES
+  PASS_REGULAR_EXPRESSION "migration 0091_example\\.down\\.sql: a reversible migration")

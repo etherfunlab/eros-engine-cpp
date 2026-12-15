@@ -5,6 +5,8 @@
 cmake_minimum_required(VERSION 3.28)
 
 file(GLOB migration_files "${MIGRATIONS_DIR}/*.sql")
+include("${CMAKE_CURRENT_LIST_DIR}/reversible_migrations.cmake")
+eros_refuse_reversible_migrations(${migration_files})
 
 # A file that starts with this opts out of the migration transaction.
 string(HEX "-- no-transaction" no_tx_marker)
