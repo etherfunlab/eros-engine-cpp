@@ -984,6 +984,26 @@ std::vector<std::pair<std::string, std::string>> libpq_params(const ConnectOptio
   return params;
 }
 
+EnvLookup take_environment() {
+  // Every variable sqlx 0.8.6 reads: `PgConnectOptions::new_without_pgpass` and `pgpass`.
+  static constexpr std::array<std::string_view, 13> kSqlxReads = {
+      "PGPORT",        "PGHOSTADDR", "PGHOST",    "PGUSER",    "PGDATABASE",
+      "PGPASSWORD",    "PGPASSFILE", "PGSSLMODE", "PGSSLCERT", "PGSSLKEY",
+      "PGSSLROOTCERT", "PGAPPNAME",  "PGOPTIONS",
+  };
+  const EnvLookup process = process_environment();
+  std::map<std::string, std::optional<std::string>, std::less<>> taken;
+  for (const std::string_view name : kSqlxReads) {
+    taken.emplace(name, process(name));
+    unsetenv(std::string(name).c_str());
+  }
+  clear_libpq_environment();
+  return [process, taken = std::move(taken)](std::string_view name) {
+    const auto found = taken.find(name);
+    return found == taken.end() ? process(name) : found->second;
+  };
+}
+
 void remove_pem_files() { PemFiles::instance().remove_all(); }
 
 void clear_libpq_environment() {

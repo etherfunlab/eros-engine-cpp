@@ -81,13 +81,24 @@ std::vector<std::pair<std::string, std::string>> libpq_params(const ConnectOptio
 // (`PGTZ`, `PGDATESTYLE`, `PGGEQO`, `PGSERVICE`, `PGSERVICEFILE`, `PGSSLCRL`, `PGREQUIREAUTH` and
 // the rest), so that libpq applies nothing on top of `libpq_params`: its session variables are sent
 // as startup parameters that override the `options` of `libpq_params`. The variables sqlx reads
-// stay, for `parse_url`. `PGHOSTADDR` is one of them: when it is set, libpq connects to the
-// address whatever host the URL names, a socket directory included. A caller that has it set
-// unsets it, once before any thread starts, and gives `parse_url` an `EnvLookup` that still answers
-// with its value.
+// stay; `take_environment` takes those out as well.
 //
 // It calls `unsetenv`: call it once, before any thread starts.
 void clear_libpq_environment();
+
+// The environment for `parse_url`, with every `PG*` variable libpq reads taken out of the process.
+// Each variable sqlx reads (`PGHOST`, `PGHOSTADDR`, `PGPASSWORD`, `PGPASSFILE` and the rest) is
+// read once and unset, and `clear_libpq_environment` removes the others. The lookup answers those
+// variables with the values they had, and reads any other name from the process when asked.
+//
+// libpq reads a variable for a keyword it is not given, or given empty. Where sqlx and libpq read
+// the same variable that would apply it twice: `PGHOSTADDR` makes libpq connect to that address
+// whatever host the URL names, and with `?password=` (empty, which `libpq_params` leaves out),
+// `PGAPPNAME` under `?application_name=`, or `PGSSLCERT` under `?sslcert=`, libpq would restore the
+// value the URL replaced. With the variables gone, libpq has nothing to fall back on.
+//
+// It calls `unsetenv`: call it once, before any thread starts.
+EnvLookup take_environment();
 
 // Removes the files `parse_url` has written for PEM text; a later `parse_url` writes them again.
 void remove_pem_files();

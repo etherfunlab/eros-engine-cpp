@@ -1257,6 +1257,59 @@ TEST_CASE("options::clear_libpq_environment") {
   CHECK(process_env("PGHOST") == "value");
 }
 
+// sqlx reads its variables, and libpq reads none: an empty or missing keyword falls back on
+// nothing.
+TEST_CASE("options::take_environment") {
+  const std::set<std::string> sqlx_reads = {
+      "PGHOST",     "PGHOSTADDR", "PGPORT",        "PGDATABASE", "PGUSER",
+      "PGPASSWORD", "PGPASSFILE", "PGOPTIONS",     "PGAPPNAME",  "PGSSLMODE",
+      "PGSSLCERT",  "PGSSLKEY",   "PGSSLROOTCERT",
+  };
+  std::set<std::string> libpq_reads = {"PGDATESTYLE", "PGTZ", "PGGEQO"};
+  PQconninfoOption* before = PQconndefaults();
+  REQUIRE(before != nullptr);
+  for (const PQconninfoOption* option = before; option->keyword != nullptr; ++option) {
+    if (option->envvar != nullptr) {
+      libpq_reads.insert(option->envvar);
+    }
+  }
+  PQconninfoFree(before);
+
+  std::vector<std::unique_ptr<EnvGuard>> guards;
+  for (const std::string& name : libpq_reads) {
+    guards.push_back(std::make_unique<EnvGuard>(name));
+    guards.back()->set("value");
+  }
+  guards.push_back(std::make_unique<EnvGuard>("EROS_TAKE_ENVIRONMENT_OTHER"));
+  guards.back()->set("other");
+
+  const EnvLookup env = take_environment();
+  for (const std::string& name : libpq_reads) {
+    INFO(name);
+    CHECK(process_env(name) == std::nullopt);
+    CHECK(env(name) ==
+          (sqlx_reads.contains(name) ? std::optional<std::string>("value") : std::nullopt));
+  }
+  // Every other name is read from the process, at the time of the lookup.
+  CHECK(env("EROS_TAKE_ENVIRONMENT_OTHER") == "other");
+  guards.back()->set("later");
+  CHECK(env("EROS_TAKE_ENVIRONMENT_OTHER") == "later");
+
+  // What libpq would fill in for a keyword left out: nothing from the environment.
+  PQconninfoOption* after = PQconndefaults();
+  REQUIRE(after != nullptr);
+  for (const PQconninfoOption* option = after; option->keyword != nullptr; ++option) {
+    const std::string_view keyword = option->keyword;
+    if (keyword == "password" || keyword == "application_name" || keyword == "sslcert" ||
+        keyword == "sslkey" || keyword == "sslrootcert" || keyword == "dbname" ||
+        keyword == "hostaddr" || keyword == "service") {
+      INFO(keyword);
+      CHECK(option->val == nullptr);
+    }
+  }
+  PQconninfoFree(after);
+}
+
 // The server applies the `options` startup parameter as arguments, a backslash escaping the next
 // character. A backslash that the user's text leaves at its end escapes nothing there; with the
 // settings of `libpq_params` after it, it would escape their separator.
