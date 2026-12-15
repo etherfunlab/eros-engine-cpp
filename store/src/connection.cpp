@@ -596,6 +596,26 @@ asio::awaitable<std::expected<void, Error>> execute_script(Connection& connectio
   co_return std::expected<void, Error>{};
 }
 
+asio::awaitable<std::expected<void, Error>> begin(Connection& connection) {
+  auto begun = co_await execute_script(connection, "BEGIN");
+  if (!begun) {
+    co_return std::unexpected(std::move(begun.error()));
+  }
+  // `PgConnection::in_transaction`: in a transaction, and not a failed one.
+  if (PQtransactionStatus(detail::ConnectionAccess::state(connection)->conn) != PQTRANS_INTRANS) {
+    co_return std::unexpected(Error{.kind = ErrorKind::BeginFailed, .message = {}});
+  }
+  co_return std::expected<void, Error>{};
+}
+
+asio::awaitable<std::expected<void, Error>> commit(Connection& connection) {
+  co_return co_await execute_script(connection, "COMMIT");
+}
+
+asio::awaitable<std::expected<void, Error>> rollback(Connection& connection) {
+  co_return co_await execute_script(connection, "ROLLBACK");
+}
+
 asio::awaitable<std::expected<void, Error>> ping(Connection& connection) {
   detail::ConnectionState* state = detail::ConnectionAccess::state(connection);
   // libpq sends a lone `Sync` only in pipeline mode.

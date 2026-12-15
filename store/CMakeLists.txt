@@ -17,8 +17,10 @@ add_custom_command(
 
 add_library(eros_store STATIC
   src/connection.cpp
+  src/crc32.cpp
   src/error.cpp
   src/lookup.cpp
+  src/migrate.cpp
   src/migrations.cpp
   src/options.cpp
   src/pool.cpp
@@ -40,6 +42,7 @@ add_executable(eros_store_tests
   tests/connection_test.cpp
   tests/error_test.cpp
   tests/lookup_test.cpp
+  tests/migrate_test.cpp
   tests/migrations_test.cpp
   tests/options_test.cpp
   tests/pool_test.cpp

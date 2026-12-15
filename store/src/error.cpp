@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 #include "eros/store/error.hpp"
 
+#include <algorithm>
+#include <cstddef>
 #include <string>
+#include <vector>
 
 namespace eros::store {
 
@@ -50,6 +53,48 @@ std::string to_string(const Error& error) {
     return "got unexpected connection status after attempting to begin transaction";
   }
   return message;
+}
+
+namespace {
+
+// The decode error of `ColumnDecode`'s `{index}: {source}`, after an index written as
+// `{index:?}`: a number, or a string in quotes with `\` escapes.
+std::string column_decode_source(const std::string& message) {
+  std::size_t end = 0;
+  if (message.starts_with('"')) {
+    end = 1;
+    while (end < message.size() && message[end] != '"') {
+      end += message[end] == '\\' ? 2 : 1;
+    }
+    ++end;
+  } else {
+    end = message.find(':');
+  }
+  return end < message.size() ? message.substr(std::min(end + 2, message.size())) : std::string{};
+}
+
+} // namespace
+
+std::vector<std::string> error_chain(const Error& error) {
+  std::vector<std::string> chain{to_string(error)};
+  switch (error.kind) {
+  case ErrorKind::Configuration:
+  case ErrorKind::Database:
+  case ErrorKind::Io:
+  case ErrorKind::Tls:
+  case ErrorKind::Encode:
+  case ErrorKind::Decode:
+  case ErrorKind::AnyDriverError:
+  case ErrorKind::Migrate:
+    chain.push_back(error.message);
+    break;
+  case ErrorKind::ColumnDecode:
+    chain.push_back(column_decode_source(error.message));
+    break;
+  default:
+    break;
+  }
+  return chain;
 }
 
 } // namespace eros::store

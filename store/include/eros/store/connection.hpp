@@ -62,6 +62,24 @@ private:
 boost::asio::awaitable<std::expected<void, Error>> execute_script(Connection& connection,
                                                                   std::string sql);
 
+// sqlx-postgres's `PgTransactionManager` at depth 0, the only depth the port uses. A transaction
+// has no guard: a connection left inside one is not clean, so the pool closes it instead of
+// taking it back, and the server rolls the transaction back.
+//
+// `begin`: `BEGIN` over the simple query protocol; `BeginFailed` when the session is not then in
+// a transaction.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-reference-coroutine-parameters): caller owns the
+// connection for the whole await
+boost::asio::awaitable<std::expected<void, Error>> begin(Connection& connection);
+// `COMMIT`.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-reference-coroutine-parameters): caller owns the
+// connection for the whole await
+boost::asio::awaitable<std::expected<void, Error>> commit(Connection& connection);
+// `ROLLBACK`.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-reference-coroutine-parameters): caller owns the
+// connection for the whole await
+boost::asio::awaitable<std::expected<void, Error>> rollback(Connection& connection);
+
 // `Connection::ping`: a `Sync`, answered by `ReadyForQuery`. No statement reaches the server.
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-reference-coroutine-parameters): caller owns the
 // connection for the whole await

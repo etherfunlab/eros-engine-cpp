@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace eros::store {
 
@@ -66,5 +67,10 @@ struct Error {
 // The Display text of the sqlx error: `error with configuration: {message}` for `Configuration`,
 // and so on for each kind.
 std::string to_string(const Error& error);
+
+// What anyhow prints for the error: its Display, then the Display of its `#[source]`, for the
+// variants that have one. The source of `Database` is the server's message; of `ColumnDecode`, the
+// decode error's text; of every other such variant, its `{0}` text.
+std::vector<std::string> error_chain(const Error& error);
 
 } // namespace eros::store

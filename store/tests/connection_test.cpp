@@ -134,6 +134,27 @@ TEST_CASE("connection::script_runs_statements", "[db]") {
   CHECK(connection->is_clean());
 }
 
+TEST_CASE("connection::transaction", "[db]") {
+  const TestDatabase database;
+  Loop loop;
+  auto connection = loop.connect(database.options());
+  REQUIRE(connection.has_value());
+  REQUIRE(loop.script(*connection, "CREATE TABLE t(x int)").has_value());
+
+  REQUIRE(run(loop.io, begin(*connection)).has_value());
+  CHECK(!connection->is_clean());
+  REQUIRE(loop.script(*connection, "INSERT INTO t VALUES (1)").has_value());
+  REQUIRE(run(loop.io, rollback(*connection)).has_value());
+  CHECK(connection->is_clean());
+  CHECK(value_of(*connection, "SELECT count(*) FROM t") == "0");
+
+  REQUIRE(run(loop.io, begin(*connection)).has_value());
+  REQUIRE(loop.script(*connection, "INSERT INTO t VALUES (1)").has_value());
+  REQUIRE(run(loop.io, commit(*connection)).has_value());
+  CHECK(connection->is_clean());
+  CHECK(value_of(*connection, "SELECT count(*) FROM t") == "1");
+}
+
 TEST_CASE("connection::database_error_fields", "[db]") {
   const TestDatabase database;
   Loop loop;

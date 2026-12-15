@@ -72,3 +72,33 @@ TEST_CASE("error::database_error_carries_server_fields") {
   CHECK(error.database->code == "23505");
   CHECK(error.database->constraint == "t_pkey");
 }
+
+TEST_CASE("error::chain") {
+  // A variant without `#[source]` ends the chain at once.
+  CHECK(error_chain(Error{.kind = ErrorKind::RowNotFound, .message = {}}) ==
+        std::vector<std::string>{
+            "no rows returned by a query that expected to return at least one row"});
+  CHECK(error_chain(Error{.kind = ErrorKind::Protocol, .message = "m"}) ==
+        std::vector<std::string>{"encountered unexpected or invalid data: m"});
+  // `Database(#[source] Box<dyn DatabaseError>)`: `PgDatabaseError` shows its message.
+  CHECK(
+      error_chain(Error{.kind = ErrorKind::Database, .message = "relation \"t\" does not exist"}) ==
+      std::vector<std::string>{"error returned from database: relation \"t\" does not exist",
+                               "relation \"t\" does not exist"});
+  // `Io(#[from] io::Error)`.
+  CHECK(error_chain(Error{.kind = ErrorKind::Io, .message = "Connection refused (os error 61)"}) ==
+        std::vector<std::string>{
+            "error communicating with database: Connection refused (os error 61)",
+            "Connection refused (os error 61)"});
+  // `ColumnDecode { index, #[source] source }`: the source is the decode error alone, after an
+  // index written as `{index:?}`.
+  CHECK(error_chain(Error{.kind = ErrorKind::ColumnDecode,
+                          .message = "\"a: \\\"b\\\"\": unexpected null; try decoding as an "
+                                     "`Option`"}) ==
+        std::vector<std::string>{"error occurred while decoding column \"a: \\\"b\\\"\": "
+                                 "unexpected null; try decoding as an `Option`",
+                                 "unexpected null; try decoding as an `Option`"});
+  CHECK(
+      error_chain(Error{.kind = ErrorKind::ColumnDecode, .message = "3: bad: value"}) ==
+      std::vector<std::string>{"error occurred while decoding column 3: bad: value", "bad: value"});
+}
