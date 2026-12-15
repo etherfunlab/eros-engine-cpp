@@ -29,7 +29,7 @@ usage() {
 cpp=$1
 case $2 in
 --cpp-only) image='' ;;
--*) usage ;;
+'' | -*) usage ;;
 *) image=$2 ;;
 esac
 : "${DATABASE_URL:?DATABASE_URL is required}"
@@ -225,4 +225,8 @@ if ! cmp -s "$cpp_err" "$upstream_err"; then
   fail "the two refusals differ on stderr"
 fi
 
-echo "all checks passed"
+if [ -z "$image" ]; then
+  echo "all checks passed (C++ only, not an interop result)"
+else
+  echo "all checks passed"
+fi
