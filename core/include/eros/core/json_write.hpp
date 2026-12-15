@@ -7,12 +7,12 @@
 
 #include <string>
 
-namespace eros::llm::detail {
+namespace eros::core::json {
 
 // The compact text of `value`: no white space, object keys in byte order, strings escaped as
 // serde_json escapes them (`"`, `\`, and the control characters, `\u00xx` in lower case where there
 // is no short form; everything else, DEL and non-ASCII included, as it is), floats as zmij writes
-// them (`detail::float_text`). A float that is not finite is `null`.
+// them (`float_text`). A float that is not finite is `null`.
 std::string value_text(const core::Value& value);
 
-} // namespace eros::llm::detail
+} // namespace eros::core::json

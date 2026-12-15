@@ -12,10 +12,10 @@ in LICENSE.
 
 Third-party code
 
-Parts of llm/, store/ and server/ translate into C++ the code of Rust crates
-that eros-engine depends on, so that the port behaves as those crates do. Each
-crate below is used under the MIT licence; a crate offered under "MIT OR
-Apache-2.0" may be used under either. The MIT licence's terms are those in
+Parts of core/, llm/, store/ and server/ translate into C++ the code of Rust
+crates that eros-engine depends on, so that the port behaves as those crates
+do. Each crate below is used under the MIT licence; a crate offered under "MIT
+OR Apache-2.0" may be used under either. The MIT licence's terms are those in
 LICENSE; the copyright holders of the translated code are the ones named below.
 
 toml_edit 0.22.27. Copyright (c) Individual contributors. MIT OR Apache-2.0.
@@ -44,8 +44,8 @@ llm/src/regex_match.cpp.
 serde_json 1.0.151. Its licence files name no copyright holder; its authors
 are Erick Tryzelaar and David Tolnay. MIT OR Apache-2.0. The JSON reader, its
 order of checks, its error messages and its number parsing in
-llm/src/serde_json_reader.hpp and llm/src/serde_json_reader.cpp; the writer in
-llm/src/serde_json_writer.hpp and llm/src/serde_json_writer.cpp.
+core/include/eros/core/json_read.hpp and core/src/json_read.cpp; the writer in
+core/include/eros/core/json_write.hpp and core/src/json_write.cpp.
 
 eventsource-stream 0.2.3. Its package holds no licence file; its author is
 Julian Popescu. MIT OR Apache-2.0. The server-sent events parser in
@@ -89,11 +89,12 @@ server/src/cli.cpp.
 
 The Rust Standard Library 1.98.1. Copyright: The Rust Project Developers.
 Apache-2.0 OR MIT. The IP address parser of core::net, in
-llm/src/http_proxy.cpp; the host lookup of `LookupHost` and the error text of
+llm/src/http_proxy.cpp; the Debug format of a string, in
+core/src/debug_str.cpp; the host lookup of `LookupHost` and the error text of
 `cvt_gai`, in store/src/lookup.cpp.
 
 Unicode data. The class tables in llm/src/regex_unicode_tables.inc (Unicode
 16.0.0, through regex-syntax) and the escaped ranges in
-llm/src/serde_json_reader.cpp (Unicode 17.0.0, through Rust 1.98.1) are
+core/src/debug_str.cpp (Unicode 17.0.0, through Rust 1.98.1) are
 derived from the Unicode Character Database. Copyright (c) 1991-2025 Unicode,
 Inc. Unicode License v3 (https://www.unicode.org/license.txt).

@@ -7,10 +7,10 @@
 #include "eros/llm/openrouter.hpp"
 
 #include "openrouter_internal.hpp"
-#include "serde_json_reader.hpp"
-#include "serde_json_writer.hpp"
 
 #include "eros/core/json.hpp"
+#include "eros/core/json_read.hpp"
+#include "eros/core/json_write.hpp"
 #include "eros/llm/error.hpp"
 #include "eros/llm/http_client.hpp"
 #include "eros/llm/http_error.hpp"
@@ -210,7 +210,7 @@ TEST_CASE("openrouter::build_vision_body_has_text_and_image_blocks") {
   CHECK(content.at(1).at("type") == "image_url");
   CHECK(content.at(1).at("image_url").at("url") == "https://x/y.png");
   // The temperature takes the `f32` to `f64` widening of a `serde_json::Value`.
-  CHECK(detail::value_text(body.at("temperature")) == "0.20000000298023224");
+  CHECK(core::json::value_text(body.at("temperature")) == "0.20000000298023224");
 }
 
 TEST_CASE("openrouter::build_vision_body_defaults_text_when_caption_blank") {
@@ -247,7 +247,7 @@ TEST_CASE("openrouter::vision_body_carries_sampling_when_set_and_omits_when_unse
   CHECK(body.at("frequency_penalty") == f32_value(0.4F));
   CHECK(body.at("presence_penalty") == f32_value(0.2F));
   CHECK(body.at("repetition_penalty") == f32_value(1.15F));
-  CHECK(detail::value_text(body.at("top_p")) == "0.8999999761581421");
+  CHECK(core::json::value_text(body.at("top_p")) == "0.8999999761581421");
 }
 
 TEST_CASE("openrouter::wire_request_omits_audit_fields_when_none") {
@@ -372,14 +372,14 @@ TEST_CASE("openrouter::a wire request in text and as a value differ in key order
   CHECK(wire.json_text() ==
         R"({"model":"m","messages":[{"role":"user","content":"hi"}],"temperature":0.7,)"
         R"("top_p":0.9,"max_tokens":16,"metadata":{"a":{"y":[],"z":1.5},"b":1}})");
-  CHECK(detail::value_text(wire.to_value()) ==
+  CHECK(core::json::value_text(wire.to_value()) ==
         R"({"max_tokens":16,"messages":[{"content":"hi","role":"user"}],)"
         R"("metadata":{"a":{"y":[],"z":1.5},"b":1},"model":"m",)"
         R"("temperature":0.699999988079071,"top_p":0.8999999761581421})");
 }
 
 TEST_CASE("openrouter::an f32 is written as serde_json writes it") {
-  using detail::f32_text;
+  using core::json::f32_text;
   CHECK(f32_text(0.0F) == "0.0");
   CHECK(f32_text(-0.0F) == "-0.0");
   CHECK(f32_text(0.7F) == "0.7");
@@ -395,13 +395,13 @@ TEST_CASE("openrouter::an f32 is written as serde_json writes it") {
   CHECK(f32_text(1e13F) == "1e+13");
   CHECK(f32_text(16777216.0F) == "16777216.0");
   CHECK(f32_text(3.4028235e38F) == "3.4028235e+38");
-  CHECK(detail::float_text(static_cast<double>(1e-6F)) == "9.999999974752427e-7");
+  CHECK(core::json::float_text(static_cast<double>(1e-6F)) == "9.999999974752427e-7");
   CHECK(f32_text(std::numeric_limits<float>::quiet_NaN()) == "null");
   CHECK(f32_text(std::numeric_limits<float>::infinity()) == "null");
   CHECK(f32_text(-std::numeric_limits<float>::infinity()) == "null");
   // The widening of a `Value`: a float that is not finite is null.
   CHECK(f32_value(std::numeric_limits<float>::quiet_NaN()).is_null());
-  CHECK(detail::value_text(f32_value(0.7F)) == "0.699999988079071");
+  CHECK(core::json::value_text(f32_value(0.7F)) == "0.699999988079071");
 }
 
 TEST_CASE("openrouter::strip_url drops the URL of a BYOK error only") {

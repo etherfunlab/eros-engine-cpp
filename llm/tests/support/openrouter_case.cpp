@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "support/openrouter_case.hpp"
 
-#include "serde_json_reader.hpp"
-
+#include "eros/core/json_read.hpp"
 #include "eros/llm/byok.hpp"
 #include "eros/llm/failure.hpp"
 #include "eros/llm/http_types.hpp"
@@ -85,7 +84,7 @@ std::uint32_t u32_field(const Value& object, const char* name) {
 // A number read as the `f32` it is given for.
 float float_field(const Value& object, const char* name) {
   const Value& value = field(object, name);
-  return value.is_number() ? detail::f64_to_f32(value.get<double>()) : 0.0F;
+  return value.is_number() ? core::json::f64_to_f32(value.get<double>()) : 0.0F;
 }
 
 std::optional<float> knob(const Value& object, const char* name) {
@@ -93,7 +92,7 @@ std::optional<float> knob(const Value& object, const char* name) {
   if (!value.is_number()) {
     return std::nullopt;
   }
-  return detail::f64_to_f32(value.get<double>());
+  return core::json::f64_to_f32(value.get<double>());
 }
 
 model_config::Sampling sampling_of(const Value& value) {

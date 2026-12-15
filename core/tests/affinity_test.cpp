@@ -7,6 +7,7 @@
 #include "eros/core/time.hpp"
 #include "eros/core/types_fwd.hpp"
 #include "eros/core/uuid.hpp"
+#include "support/sorted_dump.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "openrouter_internal.hpp"
 
-#include "serde_json_reader.hpp"
-#include "serde_json_writer.hpp"
-
+#include "eros/core/json_read.hpp"
+#include "eros/core/json_write.hpp"
 #include "eros/core/text.hpp"
 #include "eros/llm/error.hpp"
 #include "eros/llm/http_types.hpp"
@@ -23,7 +22,7 @@ namespace eros::llm::openrouter {
 namespace {
 
 using core::Value;
-using detail::JsonReader;
+using core::json::JsonReader;
 
 // What `parse_error_body` reads from an envelope. serde reads `Option<T>` fields: `null` is none.
 struct ErrBody {
@@ -220,7 +219,7 @@ ParsedErrorBody ParsedErrorBody::message_only(std::string_view s) {
 std::string to_string(const ParsedErrorBody& body) { return body.message; }
 
 ParsedErrorBody parse_error_body(std::string_view raw) {
-  auto env = detail::from_str<ErrBody>(raw, read_env);
+  auto env = core::json::from_str<ErrBody>(raw, read_env);
   if (!env) {
     return ParsedErrorBody{.message = body_preview(raw)};
   }
@@ -228,7 +227,7 @@ ParsedErrorBody parse_error_body(std::string_view raw) {
 
   std::optional<std::string> code;
   if (body.code) {
-    code = detail::value_text(*body.code);
+    code = core::json::value_text(*body.code);
   }
   const Value* metadata = body.metadata ? &*body.metadata : nullptr;
   std::optional<std::string> error_type = metadata_string(metadata, "error_type");
@@ -269,8 +268,8 @@ ParsedErrorBody parse_error_body(std::string_view raw) {
   };
 }
 
-error::LlmError decode_or_api_error(std::string_view body, DecodeError err) {
-  const auto parsed = detail::parse_value(body);
+error::LlmError decode_or_api_error(std::string_view body, core::json::DecodeError err) {
+  const auto parsed = core::json::parse_value(body);
   if (parsed && parsed->is_object() && parsed->contains("error")) {
     const std::string message = "openrouter 200 error body: " + to_string(parse_error_body(body));
     return error::LlmError{error::LlmError::Provider{ParsedErrorBody::message_only(message)}};
@@ -281,7 +280,7 @@ error::LlmError decode_or_api_error(std::string_view body, DecodeError err) {
 ParsedErrorBody mid_stream_error_body(const Value* code, std::string_view message) {
   std::optional<std::string> code_text;
   if (code != nullptr) {
-    code_text = detail::value_text(*code);
+    code_text = core::json::value_text(*code);
   }
   const std::string text =
       "mid-stream error: code=" + code_text.value_or("?") + ": " + std::string{message};

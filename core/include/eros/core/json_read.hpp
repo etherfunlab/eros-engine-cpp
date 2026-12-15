@@ -30,22 +30,50 @@
 // (`from_slice`, which reqwest's `Response::json` calls) is bytes: a string that is decoded (a
 // value or a key) must be valid UTF-8 once its escapes are applied, else `invalid unicode code
 // point` after its closing quote; a string that is skipped is not checked.
+//
+// serde_json's `raw_value` feature, which Cargo turns on for every crate of upstream's executable
+// (axum and sqlx ask for it), changes one thing a reader sees: a `Value` whose first key is
+// `$serde_json::private::RawValue` is the JSON text that key's string holds. `Options` turns it on.
 
 #include "eros/core/json.hpp"
 #include "eros/core/text.hpp"
-#include "eros/llm/decode_error.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <expected>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
-namespace eros::llm::detail {
+namespace eros::core::json {
+
+// A JSON decode failure as serde_json 1.0.151 reports it: the message (an `ErrorCode`'s text, or
+// serde's wording of a data error) and the position of the byte that ended the decode.
+struct DecodeError {
+  std::string message;
+  // 1-based; 0 when the error has no position.
+  std::size_t line = 0;
+  // The number of bytes between the start of the line and the position.
+  std::size_t column = 0;
+
+  bool operator==(const DecodeError&) const = default;
+};
+
+// serde_json's Display: `<message> at line <line> column <column>`, or the message alone when the
+// error has no position.
+inline std::string to_string(const DecodeError& error) {
+  if (error.line == 0) {
+    return error.message;
+  }
+  return error.message + " at line " + std::to_string(error.line) + " column " +
+         std::to_string(error.column);
+}
 
 // Rust's `f64 as f32`: the nearest float, and infinity (of the sign of `v`) beyond the largest one.
 float f64_to_f32(double v);
@@ -66,10 +94,18 @@ public:
   // `from_str` or `from_slice` (see the top of this file).
   enum class Source : std::uint8_t { Str, Slice };
 
+  // The serde_json features a read follows (see the top of this file).
+  struct Options {
+    bool raw_value_key = false;
+  };
+
   // The reader keeps a view of `text`.
   explicit JsonReader(std::string_view text, Source source = Source::Str)
       : text_(text), source_(source) {}
+  JsonReader(std::string_view text, Source source, Options options)
+      : text_(text), source_(source), options_(options) {}
   explicit JsonReader(core::StringTemporary auto&&, Source = Source::Str) = delete;
+  JsonReader(core::StringTemporary auto&&, Source, Options) = delete;
 
   // `String`, `u64`, `u32`, `usize`, `f64`, `f32`, `bool`: one value of that type, with serde's
   // `invalid type` / `invalid value` error for any other.
@@ -82,6 +118,9 @@ public:
   bool read_bool();
   // `serde_json::Value`.
   core::Value read_value();
+  // A fieldless enum serde derives, externally tagged: `"name"` or `{"name": null}`, with serde's
+  // `unknown variant` error naming `variants`. The index of the variant read.
+  std::size_t read_unit_variant(std::span<const std::string_view> variants);
   // `IgnoredAny`, as an unknown field is skipped: the value is checked for syntax only, and
   // without the recursion limit.
   void skip_value();
@@ -150,6 +189,7 @@ private:
   double parse_decimal_overflow(bool positive, std::uint64_t significand, std::int32_t exponent);
   double parse_exponent_overflow(bool positive, bool zero_significand, bool positive_exp);
   Number read_number(std::string_view expected);
+  core::Value read_raw_value();
   [[noreturn]] void peek_invalid_type(std::string_view expected);
 
   void skip_to_escape();
@@ -165,6 +205,7 @@ private:
 
   std::string_view text_;
   Source source_;
+  Options options_;
   std::size_t index_ = 0;
   // serde_json's recursion limit: the 128th nested array or object is refused.
   std::uint8_t remaining_depth_ = 128;
@@ -177,8 +218,8 @@ private:
 // `read` over `text` as `source`, then the end of the text.
 template <class T>
 std::expected<T, DecodeError> decode(std::string_view text, JsonReader::Source source,
-                                     T (*read)(JsonReader&)) {
-  JsonReader reader(text, source);
+                                     T (*read)(JsonReader&), JsonReader::Options options = {}) {
+  JsonReader reader(text, source, options);
   try {
     T value = read(reader);
     reader.end();
@@ -190,19 +231,31 @@ std::expected<T, DecodeError> decode(std::string_view text, JsonReader::Source s
 
 // `serde_json::from_str::<T>`: `text` is valid UTF-8.
 template <class T>
-std::expected<T, DecodeError> from_str(std::string_view text, T (*read)(JsonReader&)) {
-  return decode(text, JsonReader::Source::Str, read);
+std::expected<T, DecodeError> from_str(std::string_view text, T (*read)(JsonReader&),
+                                       JsonReader::Options options = {}) {
+  return decode(text, JsonReader::Source::Str, read, options);
 }
 
 // `serde_json::from_slice::<T>`: `bytes` may hold invalid UTF-8.
 template <class T>
-std::expected<T, DecodeError> from_slice(std::string_view bytes, T (*read)(JsonReader&)) {
-  return decode(bytes, JsonReader::Source::Slice, read);
+std::expected<T, DecodeError> from_slice(std::string_view bytes, T (*read)(JsonReader&),
+                                         JsonReader::Options options = {}) {
+  return decode(bytes, JsonReader::Source::Slice, read, options);
 }
 
 // `serde_json::from_str::<Value>` and `serde_json::from_slice::<Value>`.
-std::expected<core::Value, DecodeError> parse_value(std::string_view text);
-std::expected<core::Value, DecodeError> parse_value_slice(std::string_view bytes);
+std::expected<core::Value, DecodeError> parse_value(std::string_view text,
+                                                    JsonReader::Options options = {});
+std::expected<core::Value, DecodeError> parse_value_slice(std::string_view bytes,
+                                                          JsonReader::Options options = {});
+
+// A fieldless enum serde derives, read through its table of wire strings (`enum_to_json`'s).
+template <class E, std::size_t N>
+E read_unit_enum(JsonReader& reader, const std::array<Wire<E>, N>& table) {
+  std::array<std::string_view, N> variants{};
+  std::ranges::transform(table, variants.begin(), &Wire<E>::second);
+  return table.at(reader.read_unit_variant(variants)).first;
+}
 
 // How serde_json writes a float inside an error message (`Unexpected::Float`): the shortest
 // decimal that reads back to `x`, in fixed notation with at least one decimal (`1.0`, `0.00001`)
@@ -215,13 +268,8 @@ std::string float_text(double x);
 // is not finite. Not the same text as `float_text` of the float widened: its bounds are -5..=15.
 std::string f32_text(float x);
 
-// Rust's `{:?}` of a string, quotes included: `"`, `\`, tab, CR, LF and NUL as backslash escapes,
-// other control, white space, format, private-use, unassigned and grapheme-extending code points
-// as `\u{hex}`.
-std::string debug_str(std::string_view s);
-
 // serde's `invalid type: <unexpected>, expected <expected>` for a float and a string.
 std::string invalid_type_float(double x, std::string_view expected);
 std::string invalid_type_str(std::string_view s, std::string_view expected);
 
-} // namespace eros::llm::detail
+} // namespace eros::core::json

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-// Typed reads through `JsonReader` the way the wire structs of the OpenRouter and embeddings
-// clients use it. `Probe` and `Inner` mirror these Rust types, and every expected error text is
-// what serde_json 1.0.151 with serde 1.0.229's derive reports for the same input:
+// Typed reads through `JsonReader` the way a wire struct uses it. `Probe` and `Inner` mirror these
+// Rust types, and every expected error text is what serde_json 1.0.151 with serde 1.0.229's derive
+// reports for the same input:
 //
 //   #[derive(Deserialize)]
 //   struct Inner { name: String, #[serde(default)] tag: Option<String> }
@@ -20,27 +20,28 @@
 //       #[serde(default)] extra: Option<serde_json::Value>,
 //   }
 
-#include "serde_json_reader.hpp"
+#include "eros/core/json_read.hpp"
 
-#include "eros/llm/decode_error.hpp"
+#include "eros/core/json.hpp"
+#include "eros/core/json_write.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
 
-namespace eros::llm {
+namespace eros::core::json {
 
 namespace {
-
-using detail::JsonReader;
 
 struct Inner {
   std::string name;
@@ -232,18 +233,18 @@ Probe read_probe(JsonReader& r) {
 
 // The error text of decoding `text` as a `Probe`; empty when it decodes.
 std::string probe_error(std::string_view text) {
-  const auto probe = detail::from_str<Probe>(text, read_probe);
+  const auto probe = from_str<Probe>(text, read_probe);
   return probe ? std::string{} : to_string(probe.error());
 }
 
 // The error text of decoding the bytes `text` as a `Probe` through `from_slice`.
 std::string probe_slice_error(std::string_view text) {
-  const auto probe = detail::from_slice<Probe>(text, read_probe);
+  const auto probe = from_slice<Probe>(text, read_probe);
   return probe ? std::string{} : to_string(probe.error());
 }
 
 Probe probe_ok(std::string_view text) {
-  auto probe = detail::from_str<Probe>(text, read_probe);
+  auto probe = from_str<Probe>(text, read_probe);
   if (!probe) {
     throw std::logic_error("decode failed: " + to_string(probe.error()));
   }
@@ -252,7 +253,7 @@ Probe probe_ok(std::string_view text) {
 
 } // namespace
 
-TEST_CASE("serde_json_reader::a missing required field is reported after the closing brace") {
+TEST_CASE("json_read::a missing required field is reported after the closing brace") {
   REQUIRE(probe_error("{}") == "missing field `count` at line 1 column 2");
   REQUIRE(probe_error(R"({"count":1,"inner":{"tag":null} })") ==
           "missing field `name` at line 1 column 31");
@@ -260,14 +261,14 @@ TEST_CASE("serde_json_reader::a missing required field is reported after the clo
           "missing field `name` at line 1 column 31");
 }
 
-TEST_CASE("serde_json_reader::an invalid type is reported before a later syntax error") {
+TEST_CASE("json_read::an invalid type is reported before a later syntax error") {
   REQUIRE(probe_error(R"({"count":"x","b":})") ==
           R"(invalid type: string "x", expected u64 at line 1 column 12)");
   REQUIRE(probe_error(R"({"count":1,"inner":{"name":5}})") ==
           "invalid type: integer `5`, expected a string at line 1 column 28");
 }
 
-TEST_CASE("serde_json_reader::u64 refuses floats and negative integers") {
+TEST_CASE("json_read::u64 refuses floats and negative integers") {
   REQUIRE(probe_error(R"({"count":1.0})") ==
           "invalid type: floating point `1.0`, expected u64 at line 1 column 12");
   REQUIRE(probe_error(R"({"count":-1})") ==
@@ -283,7 +284,7 @@ TEST_CASE("serde_json_reader::u64 refuses floats and negative integers") {
           std::numeric_limits<std::uint64_t>::max());
 }
 
-TEST_CASE("serde_json_reader::u32 and usize refuse what does not fit") {
+TEST_CASE("json_read::u32 and usize refuse what does not fit") {
   REQUIRE(probe_error(R"({"count":1,"small":5000000000})") ==
           "invalid value: integer `5000000000`, expected u32 at line 1 column 29");
   REQUIRE(probe_error(R"({"count":1,"small":-0.0})") ==
@@ -293,7 +294,7 @@ TEST_CASE("serde_json_reader::u32 and usize refuse what does not fit") {
   REQUIRE(probe_ok(R"({"count":1,"small":4294967295,"size":7})").small == 4294967295U);
 }
 
-TEST_CASE("serde_json_reader::f32 and f64 accept integers") {
+TEST_CASE("json_read::f32 and f64 accept integers") {
   const Probe probe =
       probe_ok(R"({"count":1,"scale":3,"ratio":-2,"items":[1e40,-2,18446744073709551615]})");
   REQUIRE(probe.scale == 3.0F);
@@ -309,7 +310,7 @@ TEST_CASE("serde_json_reader::f32 and f64 accept integers") {
   REQUIRE(probe_error(R"({"count":1,"ratio":1e400})") == "number out of range at line 1 column 24");
 }
 
-TEST_CASE("serde_json_reader::unknown fields are skipped and still checked") {
+TEST_CASE("json_read::unknown fields are skipped and still checked") {
   REQUIRE(probe_ok(R"({"count":1, "zzz":[1,{"a":"\uDC00"}], "small":1})").small == 1);
   REQUIRE(probe_ok(R"({"count":1,"zzz":[[[[[[[[[[[[]]]]]]]]]]]]})").count == 1);
   REQUIRE(probe_ok(R"({"count":1,"zzz":1e400,"note":null})").note == std::nullopt);
@@ -323,8 +324,7 @@ TEST_CASE("serde_json_reader::unknown fields are skipped and still checked") {
   REQUIRE(probe_error(R"({"count":1,"zzz":{"a" 1}})") == "expected `:` at line 1 column 23");
 }
 
-TEST_CASE(
-    "serde_json_reader::a duplicate field is reported after the white space that follows it") {
+TEST_CASE("json_read::a duplicate field is reported after the white space that follows it") {
   REQUIRE(probe_error(R"({"count":1,"count":2})") == "duplicate field `count` at line 1 column 18");
   REQUIRE(probe_error(R"({"count":1,"count" :2})") ==
           "duplicate field `count` at line 1 column 19");
@@ -334,7 +334,7 @@ TEST_CASE(
           "duplicate field `inner` at line 1 column 39");
 }
 
-TEST_CASE("serde_json_reader::invalid types name what was found") {
+TEST_CASE("json_read::invalid types name what was found") {
   REQUIRE(probe_error(R"({"count":1,"flag":"yes"})") ==
           R"(invalid type: string "yes", expected a boolean at line 1 column 23)");
   REQUIRE(probe_error(R"({"count":1,"flag":null})") ==
@@ -359,7 +359,7 @@ TEST_CASE("serde_json_reader::invalid types name what was found") {
           "invalid type: integer `3`, expected struct Probe at line 1 column 1");
 }
 
-TEST_CASE("serde_json_reader::syntax errors inside typed reads") {
+TEST_CASE("json_read::syntax errors inside typed reads") {
   REQUIRE(probe_error(R"({"count":1,"flag":nul})") == "expected ident at line 1 column 22");
   REQUIRE(probe_error(R"({"count":1,"note":nil})") == "expected ident at line 1 column 20");
   REQUIRE(probe_error(R"({"count" 1})") == "expected `:` at line 1 column 10");
@@ -368,7 +368,7 @@ TEST_CASE("serde_json_reader::syntax errors inside typed reads") {
   REQUIRE(probe_error(R"({"count":1} x)") == "trailing characters at line 1 column 13");
 }
 
-TEST_CASE("serde_json_reader::a struct reads from a sequence of its fields") {
+TEST_CASE("json_read::a struct reads from a sequence of its fields") {
   REQUIRE(probe_ok("[1]").count == 1);
   REQUIRE(probe_ok("[1,0,0,0.0,0.0,false,null,null,[],null]").count == 1);
   REQUIRE(probe_error("[]") ==
@@ -381,7 +381,7 @@ TEST_CASE("serde_json_reader::a struct reads from a sequence of its fields") {
           "trailing comma at line 1 column 40");
 }
 
-TEST_CASE("serde_json_reader::options and values") {
+TEST_CASE("json_read::options and values") {
   const Probe probe = probe_ok(R"({"count":1,"note":null,"inner":null,"extra":null})");
   REQUIRE(probe.note == std::nullopt);
   REQUIRE(!probe.inner.has_value());
@@ -393,13 +393,13 @@ TEST_CASE("serde_json_reader::options and values") {
   REQUIRE(with_inner.inner.value_or(Inner{}).tag == "t");
 }
 
-TEST_CASE("serde_json_reader::strings in errors are written as Rust debug strings") {
+TEST_CASE("json_read::strings in errors are written as Rust debug strings") {
   REQUIRE(probe_error("{\"count\":\"a\\u0301\\u200b\\t\\u001b\xC3\xA9\\\"\\\\\\u0000'\"}") ==
           "invalid type: string \"a\\u{301}\\u{200b}\\t\\u{1b}\xC3\xA9\\\"\\\\\\0'\", expected u64 "
           "at line 1 column 45");
 }
 
-TEST_CASE("serde_json_reader::from_slice refuses invalid UTF-8 in decoded strings only") {
+TEST_CASE("json_read::from_slice refuses invalid UTF-8 in decoded strings only") {
   REQUIRE(probe_slice_error("{\"count\":1,\"note\":\"a\xFF"
                             "b\"}") == "invalid unicode code point at line 1 column 23");
   REQUIRE(probe_slice_error("{\"\xC3\":1}") == "invalid unicode code point at line 1 column 4");
@@ -416,8 +416,8 @@ TEST_CASE("serde_json_reader::from_slice refuses invalid UTF-8 in decoded string
   REQUIRE(probe_slice_error("{\"count\":1,\"note\":\"中\"} ").empty());
 }
 
-TEST_CASE("serde_json_reader::peek_value looks at the next value and reads nothing") {
-  detail::JsonReader reader(R"(  ["a"] )");
+TEST_CASE("json_read::peek_value looks at the next value and reads nothing") {
+  JsonReader reader(R"(  ["a"] )");
   REQUIRE(reader.peek_value() == '[');
   REQUIRE(reader.peek_value() == '[');
   reader.begin_array("a sequence");
@@ -426,29 +426,127 @@ TEST_CASE("serde_json_reader::peek_value looks at the next value and reads nothi
   REQUIRE(reader.read_string() == "a");
   REQUIRE(!reader.next_element());
   reader.end();
-  detail::JsonReader blank("  ");
+  JsonReader blank("  ");
   REQUIRE(blank.peek_value() == std::nullopt);
-  detail::JsonReader object(R"({"k": null})");
+  JsonReader object(R"({"k": null})");
   object.begin_object("a map");
   REQUIRE(object.next_key() == "k");
   REQUIRE(object.peek_value() == 'n');
   REQUIRE(object.read_null());
 }
 
-TEST_CASE("serde_json_reader::an error without a position is its message alone") {
+TEST_CASE("json_read::an error without a position is its message alone") {
   REQUIRE(to_string(DecodeError{.message = "boom", .line = 0, .column = 0}) == "boom");
   REQUIRE(to_string(DecodeError{.message = "boom", .line = 2, .column = 0}) ==
           "boom at line 2 column 0");
 }
 
-TEST_CASE("serde_json_reader::a number of more digits than an i32 counts wraps its exponent",
-          "[slow]") {
+TEST_CASE("json_read::a number of more digits than an i32 counts wraps its exponent", "[slow]") {
   // 19 digits fill the u64 significand; the next 2^31 count the exponent past `i32::MAX`, which
   // wraps to `i32::MIN` as upstream's release build wraps it, and the number reads as 0.
   const std::string nines(std::size_t{19} + (std::size_t{1} << 31U), '9');
-  const auto read = detail::from_str<double>(nines, [](JsonReader& r) { return r.read_f64(); });
+  const auto read = from_str<double>(nines, [](JsonReader& r) { return r.read_f64(); });
   REQUIRE(read.has_value());
   CHECK(read.value_or(1.0) == 0.0);
 }
 
-} // namespace eros::llm
+namespace {
+
+// What `read_unit_variant` reads from `text`: the variant's name, or the error text.
+std::string unit_variant(std::string_view text, std::span<const std::string_view> variants) {
+  JsonReader reader(text);
+  try {
+    const std::size_t index = reader.read_unit_variant(variants);
+    reader.end();
+    return std::string{variants[index]};
+  } catch (const DecodeFailure& failure) {
+    return to_string(failure.error());
+  }
+}
+
+// A `serde_json::Value` read from `text` with serde_json's `raw_value` feature on: its compact
+// text, or the error text.
+std::string raw_value(std::string_view text) {
+  const auto value = parse_value(text, JsonReader::Options{.raw_value_key = true});
+  return value ? value_text(*value) : to_string(value.error());
+}
+
+} // namespace
+
+// Every expected text is what serde_json 1.0.151 reports for a `#[serde(rename_all =
+// "snake_case")] enum Three { A, B, C }` (and its two- and one-variant kin).
+TEST_CASE("json_read::a unit variant is its name, or a map of its name to null") {
+  constexpr std::array<std::string_view, 3> three{"a", "b", "c"};
+  constexpr std::array<std::string_view, 2> two{"a", "b"};
+  constexpr std::array<std::string_view, 1> one{"a"};
+  CHECK(unit_variant(R"("b")", three) == "b");
+  CHECK(unit_variant(R"({"b":null})", three) == "b");
+  CHECK(unit_variant(R"( { "c" : null } )", three) == "c");
+  CHECK(unit_variant(R"("z")", three) ==
+        "unknown variant `z`, expected one of `a`, `b`, `c` at line 1 column 3");
+  CHECK(unit_variant(R"("z")", two) ==
+        "unknown variant `z`, expected `a` or `b` at line 1 column 3");
+  CHECK(unit_variant(R"("z")", one) == "unknown variant `z`, expected `a` at line 1 column 3");
+  CHECK(unit_variant(R"("B")", three) ==
+        "unknown variant `B`, expected one of `a`, `b`, `c` at line 1 column 3");
+  CHECK(unit_variant(R"({"z":null})", three) ==
+        "unknown variant `z`, expected one of `a`, `b`, `c` at line 1 column 4");
+  CHECK(unit_variant(R"({"b":1})", three) ==
+        "invalid type: integer `1`, expected unit at line 1 column 6");
+  CHECK(unit_variant(R"({"b":{}})", three) ==
+        "invalid type: map, expected unit at line 1 column 5");
+  CHECK(unit_variant(R"({"b":nul})", three) == "expected ident at line 1 column 9");
+  CHECK(unit_variant(R"({"b":null,"c":null})", three) == "expected value at line 1 column 9");
+  CHECK(unit_variant("{}", three) == "expected value at line 1 column 2");
+  CHECK(unit_variant("5", three) == "expected value at line 1 column 1");
+  CHECK(unit_variant("null", three) == "expected value at line 1 column 1");
+  CHECK(unit_variant(R"(["b"])", three) == "expected value at line 1 column 1");
+  CHECK(unit_variant("{5:null}", three) == "key must be a string at line 1 column 2");
+  CHECK(unit_variant("", three) == "EOF while parsing a value at line 1 column 0");
+  CHECK(unit_variant(R"({"b")", three) == "EOF while parsing an object at line 1 column 4");
+  CHECK(unit_variant(R"({"b":null)", three) == "EOF while parsing an object at line 1 column 9");
+  CHECK(unit_variant(R"({"b" null})", three) == "expected `:` at line 1 column 6");
+  CHECK(unit_variant(R"("b" x)", three) == "trailing characters at line 1 column 5");
+}
+
+// The `raw_value` feature reads an object whose first key is serde_json's private token as the
+// JSON text its string holds. Every expected text is what serde_json 1.0.151 reports with it on.
+TEST_CASE("json_read::the raw value key reads its string as JSON") {
+  CHECK(raw_value(R"({"$serde_json::private::RawValue":"[1, 2]"})") == "[1,2]");
+  CHECK(raw_value(R"({"$serde_json::private::RawValue" :  "{\"b\":1,\"a\":2}"  })") ==
+        R"({"a":2,"b":1})");
+  CHECK(
+      raw_value(
+          R"([{"$serde_json::private::RawValue":"{\"$serde_json::private::RawValue\":\"true\"}"}])") ==
+      "[true]");
+  // Only the first key is the token's place.
+  CHECK(raw_value(R"({"a":1,"$serde_json::private::RawValue":"1"})") ==
+        R"({"$serde_json::private::RawValue":"1","a":1})");
+  // An error inside the string is placed in the string's own text.
+  CHECK(raw_value(R"({"$serde_json::private::RawValue":"[1,"})") ==
+        "EOF while parsing a value at line 1 column 3");
+  CHECK(raw_value(R"({"$serde_json::private::RawValue":"1 2"})") ==
+        "trailing characters at line 1 column 3");
+  CHECK(raw_value(R"({"$serde_json::private::RawValue":"\"\\ud800\""})") ==
+        "unexpected end of hex escape at line 1 column 8");
+  CHECK(
+      raw_value(R"({"$serde_json::private::RawValue":"{\"$serde_json::private::RawValue\":5}"})") ==
+      "invalid type: integer `5`, expected raw value at line 1 column 35");
+  CHECK(raw_value(R"({"$serde_json::private::RawValue":1})") ==
+        "invalid type: integer `1`, expected raw value at line 1 column 35");
+  // The object ends with the token's value.
+  CHECK(raw_value(R"({"$serde_json::private::RawValue":"1","a":2})") ==
+        "trailing comma at line 1 column 38");
+  CHECK(raw_value(R"({"$serde_json::private::RawValue":"1",})") ==
+        "trailing comma at line 1 column 38");
+  CHECK(raw_value(R"({"$serde_json::private::RawValue":"1" x})") ==
+        "trailing characters at line 1 column 39");
+  CHECK(raw_value(R"({"$serde_json::private::RawValue":"1")") ==
+        "EOF while parsing an object at line 1 column 37");
+  // Without the feature, the token is a key like any other.
+  const auto plain = parse_value(R"({"$serde_json::private::RawValue":"[1, 2]"})");
+  REQUIRE(plain.has_value());
+  CHECK(value_text(plain.value_or(nullptr)) == R"({"$serde_json::private::RawValue":"[1, 2]"})");
+}
+
+} // namespace eros::core::json

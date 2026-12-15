@@ -28,7 +28,7 @@ New features go design → spec → plan → implementation. Specs go in `docs/s
 | `tools/llm-golden/` | The Rust generator that runs `eros-engine-llm` at the tag in `UPSTREAM` over the golden cases and writes the goldens. After changing a case, regenerate from the repository root with `cargo +1.98.1 run --release --locked --manifest-path tools/llm-golden/Cargo.toml -- --check-twice` (`--area <a>` for one area) and commit the goldens with the cases |
 | `tools/fake-provider/` | The deterministic fake LLM provider the `llm` tests and later stages run against |
 | `UPSTREAM` | The one eros-engine tag this version follows |
-| `NOTICE` | Licence notices: the files under `carried/`, and the third-party code ported into `llm/`, `store/` and `server/` |
+| `NOTICE` | Licence notices: the files under `carried/`, and the third-party code ported into `core/`, `llm/`, `store/` and `server/` |
 
 ## Engineering
 

@@ -4,9 +4,9 @@
 #include "model_config_internal.hpp"
 #include "rust_format.hpp"
 #include "rust_parse.hpp"
-#include "serde_json_reader.hpp"
 
 #include "eros/core/json.hpp"
+#include "eros/core/json_read.hpp"
 #include "eros/core/text.hpp"
 #include "eros/llm/http_types.hpp"
 
@@ -108,7 +108,7 @@ void deny_unknown_fields(const Json& j, std::initializer_list<std::string_view> 
 // An `f32` as serde reads it from `toml`: a float or an integer, rounded to the nearest float.
 float read_f32(const Json& j) {
   if (j.is_number_float()) {
-    return detail::f64_to_f32(j.get<double>());
+    return core::json::f64_to_f32(j.get<double>());
   }
   if (j.is_number_integer()) {
     return static_cast<float>(j.get<std::int64_t>());

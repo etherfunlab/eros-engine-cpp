@@ -6,7 +6,7 @@
 #include "openrouter_internal.hpp"
 
 #include "eros/core/json.hpp"
-#include "eros/llm/decode_error.hpp"
+#include "eros/core/json_read.hpp"
 #include "eros/llm/error.hpp"
 #include "eros/llm/openrouter_types.hpp"
 
@@ -69,7 +69,11 @@ TEST_CASE("openrouter::mid_stream_error_body renders a string code as JSON and b
 
 TEST_CASE("openrouter::decode_or_api_error_surfaces_embedded_error") {
   // A 200 body that is really an error envelope is a Provider error, not a bare Decode.
-  const DecodeError no_choices{.message = "missing field `choices`", .line = 1, .column = 40};
+  const core::json::DecodeError no_choices{
+      .message = "missing field `choices`",
+      .line = 1,
+      .column = 40,
+  };
   const std::string envelope = R"({"error":{"code":400,"message":"bad request"}})";
   const error::LlmError api = decode_or_api_error(envelope, no_choices);
   REQUIRE(provider_message(api) == "openrouter 200 error body: code=400: bad request");

@@ -3,6 +3,8 @@
 // encodings, `Type::compatible`, and the text of each decode error.
 
 #include "eros/core/json.hpp"
+#include "eros/core/json_read.hpp"
+#include "eros/core/json_write.hpp"
 #include "eros/core/text.hpp"
 #include "eros/core/time.hpp"
 #include "eros/core/uuid.hpp"
@@ -20,7 +22,6 @@
 #include <limits>
 #include <memory>
 #include <optional>
-#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -478,42 +479,6 @@ Error column_decode(std::string index, std::string_view source) {
   return Error{.kind = ErrorKind::ColumnDecode, .message = std::move(index)};
 }
 
-std::string debug_str(std::string_view text) {
-  std::string out = "\"";
-  for (std::size_t pos = 0; pos < text.size();) {
-    const char32_t c = core::next_char(text, pos);
-    switch (c) {
-    case U'\t':
-      out += "\\t";
-      break;
-    case U'\r':
-      out += "\\r";
-      break;
-    case U'\n':
-      out += "\\n";
-      break;
-    case U'\\':
-      out += "\\\\";
-      break;
-    case U'"':
-      out += "\\\"";
-      break;
-    case U'\0':
-      out += "\\0";
-      break;
-    default:
-      if (c < 0x20 || (c >= 0x7F && c < 0xA0)) {
-        std::ostringstream hex;
-        hex << std::hex << static_cast<std::uint32_t>(c);
-        out += "\\u{" + hex.str() + "}";
-      } else {
-        core::push_char(out, c);
-      }
-    }
-  }
-  return out + "\"";
-}
-
 } // namespace detail
 
 std::expected<void, std::string> PgType<bool>::encode(const bool& value, std::string& out) {
@@ -648,7 +613,7 @@ bool PgType<core::Value>::compatible(const TypeInfo& type) {
 std::expected<void, std::string> PgType<core::Value>::encode(const core::Value& value,
                                                              std::string& out) {
   out.push_back('\1');
-  out += value.dump();
+  out += core::json::value_text(value);
   return {};
 }
 
@@ -665,12 +630,13 @@ std::expected<core::Value, std::string> PgType<core::Value>::decode(std::string_
     }
     bytes.remove_prefix(1);
   }
-  // Every failure of the parser, a number beyond `f64` included, is serde_json's error.
-  try {
-    return core::Value::parse(bytes.begin(), bytes.end());
-  } catch (const core::Value::exception& error) {
-    return std::unexpected(std::string(error.what()));
+  // sqlx asks for serde_json's `raw_value` feature, so the store's reads have its key rule.
+  auto value =
+      core::json::parse_value_slice(bytes, core::json::JsonReader::Options{.raw_value_key = true});
+  if (!value) {
+    return std::unexpected(to_string(value.error()));
   }
+  return std::move(*value);
 }
 
 bool PgType<std::vector<std::string>>::compatible(const TypeInfo& type) {

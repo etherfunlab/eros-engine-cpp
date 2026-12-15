@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "eros/store/query.hpp"
 
+#include "types_internal.hpp"
+
 #include "eros/core/json.hpp"
 #include "eros/core/time.hpp"
 #include "eros/core/uuid.hpp"
@@ -17,6 +19,7 @@
 #include <boost/asio/use_awaitable.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -606,6 +609,45 @@ TEST_CASE("query::json_number_out_of_range", "[db]") {
     REQUIRE(!read.has_value());
     CHECK(read.error().kind == ErrorKind::ColumnDecode);
   }
+  CHECK(session.connection.is_clean());
+}
+
+// sqlx binds a `serde_json::Value` as the version byte 1 and `serde_json::to_writer`'s text:
+// keys in byte order, floats in zmij's shortest form. Postgres keeps the decimal it is given, so
+// digits that are not the shortest would be stored and read back as they were written.
+TEST_CASE("query::jsonb_writes_shortest_floats", "[db]") {
+  const auto grisu_long = std::bit_cast<double>(std::uint64_t{0x2470000000000001});
+  core::Value value = core::Value::object();
+  value["b"] = 1e-7;
+  value["a"] = 0.1;
+  value["c"] = grisu_long;
+  std::string bound;
+  REQUIRE(PgType<core::Value>::encode(value, bound).has_value());
+  CHECK(bound == "\x01{\"a\":0.1,\"b\":1e-7,\"c\":3.522101828684135e-133}");
+
+  const TestDatabase database;
+  Session session{database};
+  CHECK(text_of(session, "SELECT $1::text", value) ==
+        R"({"a": 0.1, "b": 0.0000001, "c": 0.)" + std::string(132, '0') + "3522101828684135}");
+  CHECK(session.connection.is_clean());
+}
+
+// sqlx decodes a JSON column with `serde_json::from_slice`, so its errors are serde_json's, with
+// their line and column.
+TEST_CASE("query::jsonb_decode_error_is_serde_text", "[db]") {
+  for (const auto* type : {detail::builtin_type(114).get(), detail::builtin_type(3802).get()}) {
+    REQUIRE(type != nullptr);
+    const std::string bytes = type->oid == 114 ? "[1,]" : std::string{"\x01[1,]"};
+    const auto decoded = PgType<core::Value>::decode(bytes, *type);
+    CHECK(decoded.error_or("") == "trailing comma at line 1 column 4");
+  }
+
+  const TestDatabase database;
+  Session session{database};
+  const auto read = session.await(
+      query_scalar<core::Value>("SELECT '1e400'::json").fetch_one(session.connection));
+  CHECK(error_text(read) ==
+        "error occurred while decoding column 0: number out of range at line 1 column 5");
   CHECK(session.connection.is_clean());
 }
 

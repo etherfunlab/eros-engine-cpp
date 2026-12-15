@@ -3,10 +3,9 @@
 
 #include "http_request.hpp"
 #include "rust_format.hpp"
-#include "serde_json_reader.hpp"
 
+#include "eros/core/json_read.hpp"
 #include "eros/core/text.hpp"
-#include "eros/llm/decode_error.hpp"
 #include "eros/llm/error.hpp"
 #include "eros/llm/http_client.hpp"
 #include "eros/llm/http_error.hpp"
@@ -30,7 +29,7 @@ namespace eros::llm::voyage {
 
 namespace {
 
-using detail::JsonReader;
+using core::json::JsonReader;
 using openrouter::ParsedErrorBody;
 
 constexpr std::string_view BASE_URL = "https://api.voyageai.com/v1/embeddings";
@@ -158,7 +157,7 @@ bool is_success(std::uint16_t status) { return status >= 200 && status < 300; }
 // expected dimension.
 std::expected<std::vector<std::vector<float>>, LlmError>
 parse_embed_batch(std::string_view body, std::size_t expected, std::string_view model) {
-  auto parsed = detail::from_str<std::vector<std::vector<float>>>(body, read_embed_response);
+  auto parsed = core::json::from_str<std::vector<std::vector<float>>>(body, read_embed_response);
   if (!parsed) {
     return std::unexpected(provider_error("voyage: bad response: " + to_string(parsed.error())));
   }
@@ -234,7 +233,8 @@ VoyageClient::embed_internal(VoyageClient self, std::string text, std::string in
   if (!bytes) {
     co_return std::unexpected(LlmError{LlmError::Http{std::move(bytes.error())}});
   }
-  auto parsed = detail::from_slice<std::vector<std::vector<float>>>(*bytes, read_embed_response);
+  auto parsed =
+      core::json::from_slice<std::vector<std::vector<float>>>(*bytes, read_embed_response);
   if (!parsed) {
     co_return std::unexpected(
         LlmError{LlmError::Http{http::HttpError{.kind = http::HttpError::Kind::Decode}}});

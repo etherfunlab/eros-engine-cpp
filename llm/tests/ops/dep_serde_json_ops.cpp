@@ -4,11 +4,11 @@
 // `tools/llm-golden/src/ops/dep_serde_json.rs`.
 
 #include "openrouter_internal.hpp"
-#include "serde_json_reader.hpp"
-#include "serde_json_writer.hpp"
 
+#include "eros/core/debug_str.hpp"
+#include "eros/core/json_read.hpp"
+#include "eros/core/json_write.hpp"
 #include "eros/core/text.hpp"
-#include "eros/llm/decode_error.hpp"
 
 #include "support/case_floats.hpp"
 #include "support/golden_runner.hpp"
@@ -52,7 +52,7 @@ Value debug_escaped_ranges() {
     }
     std::string text;
     core::push_char(text, static_cast<char32_t>(code));
-    if (detail::debug_str(text) == "\"" + text + "\"") {
+    if (core::json::debug_str(text) == "\"" + text + "\"") {
       continue;
     }
     if (open && (last + 1 == code || (last == 0xD7FF && code == 0xE000))) {
@@ -82,17 +82,17 @@ std::string bytes_of(const Value& input) {
 }
 
 // `IgnoredAny`: the value skipped, `null` in its place.
-Value skip(detail::JsonReader& reader) {
+Value skip(core::json::JsonReader& reader) {
   reader.skip_value();
   return nullptr;
 }
 
 // A decode as `{"Ok": value}` or `{"Err": {"text", "line", "column"}}`.
-Value result(std::expected<Value, DecodeError> decoded) {
+Value result(std::expected<Value, core::json::DecodeError> decoded) {
   if (decoded) {
     return Value::object({{"Ok", std::move(*decoded)}});
   }
-  const DecodeError& e = decoded.error();
+  const core::json::DecodeError& e = decoded.error();
   Value err = Value::object();
   err["text"] = to_string(e);
   err["line"] = e.line;
@@ -103,19 +103,20 @@ Value result(std::expected<Value, DecodeError> decoded) {
 OpTable dep_serde_json_ops() {
   OpTable ops;
   ops["dep.serde_json.from_str_value"] = [](const Value& input, CaseContext&) {
-    return ok(result(detail::parse_value(input.get_ref<const std::string&>())));
+    return ok(result(core::json::parse_value(input.get_ref<const std::string&>())));
   };
   ops["dep.serde_json.from_slice_value"] = [](const Value& input, CaseContext&) {
-    return ok(result(detail::parse_value_slice(bytes_of(input))));
+    return ok(result(core::json::parse_value_slice(bytes_of(input))));
   };
   ops["dep.serde_json.from_slice_ignored"] = [](const Value& input, CaseContext&) {
-    return ok(result(detail::from_slice<Value>(bytes_of(input), skip)));
+    return ok(result(core::json::from_slice<Value>(bytes_of(input), skip)));
   };
   ops["dep.serde_json.unexpected_float"] = [](const Value& input, CaseContext&) {
-    return ok(detail::invalid_type_float(parse_double(input.get_ref<const std::string&>()), "u64"));
+    return ok(
+        core::json::invalid_type_float(parse_double(input.get_ref<const std::string&>()), "u64"));
   };
   ops["dep.serde_json.unexpected_str"] = [](const Value& input, CaseContext&) {
-    return ok(detail::invalid_type_str(input.get_ref<const std::string&>(), "u64"));
+    return ok(core::json::invalid_type_str(input.get_ref<const std::string&>(), "u64"));
   };
   ops["dep.serde_json.debug_escaped_ranges"] = [](const Value&, CaseContext&) {
     return ok(debug_escaped_ranges());
@@ -124,7 +125,7 @@ OpTable dep_serde_json_ops() {
   ops["dep.serde_json.f32_to_string_each"] = [](const Value& input, CaseContext&) {
     Value each = Value::array();
     for (const float x : floats_of(input)) {
-      each.push_back(detail::f32_text(x));
+      each.push_back(core::json::f32_text(x));
     }
     return ok(std::move(each));
   };
@@ -132,7 +133,7 @@ OpTable dep_serde_json_ops() {
   ops["dep.serde_json.f32_value_to_string_each"] = [](const Value& input, CaseContext&) {
     Value each = Value::array();
     for (const float x : floats_of(input)) {
-      each.push_back(detail::value_text(openrouter::f32_value(x)));
+      each.push_back(core::json::value_text(openrouter::f32_value(x)));
     }
     return ok(std::move(each));
   };

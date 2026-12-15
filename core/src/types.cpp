@@ -2,6 +2,7 @@
 #include "eros/core/types.hpp"
 
 #include "eros/core/events.hpp"
+#include "eros/core/json_read.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1423,6 +1424,9 @@ void from_json(const Json& j, ReplyStyle& value) { enum_from_json(j, value, REPL
 
 void to_json(Json& j, ReplyMode value) { enum_to_json(j, value, REPLY_MODE_WIRE); }
 void from_json(const Json& j, ReplyMode& value) { enum_from_json(j, value, REPLY_MODE_WIRE); }
+ReplyMode read_reply_mode(json::JsonReader& reader) {
+  return json::read_unit_enum(reader, REPLY_MODE_WIRE);
+}
 
 std::string_view as_str(ReplyMode self) {
   switch (self) {

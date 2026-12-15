@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-#include "serde_json_writer.hpp"
+#include "eros/core/json_write.hpp"
 
-#include "serde_json_reader.hpp"
+#include "eros/core/json_read.hpp"
 
 #include <array>
 #include <cmath>
@@ -10,7 +10,7 @@
 #include <string>
 #include <string_view>
 
-namespace eros::llm::detail {
+namespace eros::core::json {
 
 namespace {
 
@@ -120,4 +120,4 @@ std::string value_text(const Value& value) {
   return out;
 }
 
-} // namespace eros::llm::detail
+} // namespace eros::core::json
