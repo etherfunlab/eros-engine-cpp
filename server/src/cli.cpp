@@ -120,6 +120,14 @@ bool is_ignored(int number) {
   return sigaction(number, nullptr, &current) == 0 && current.sa_handler == SIG_IGN;
 }
 
+// Runs the handler of a signal `signals` has already caught, which ends the process by it. The
+// command may return before the context has run, or after it has stopped with the handler still
+// queued; the signal would be lost otherwise, where upstream dies by it.
+void handle_caught_signal(asio::io_context& io) {
+  io.restart();
+  io.poll();
+}
+
 // Upstream's `run_migrations`.
 int migrate_command(std::ostream& out, std::ostream& err, const store::EnvLookup& env) {
   const auto database_url = env("DATABASE_URL");
@@ -149,6 +157,7 @@ int migrate_command(std::ostream& out, std::ostream& err, const store::EnvLookup
 
   auto options = store::parse_url(*database_url, env);
   if (!options) {
+    handle_caught_signal(io);
     err << render({
         .context = "failed to connect to DATABASE_URL",
         .causes = store::error_chain(options.error()),
@@ -158,17 +167,18 @@ int migrate_command(std::ostream& out, std::ostream& err, const store::EnvLookup
 
   // Done once `run_migrations` has finished and its pool is gone. What the pool still has running,
   // such as the ping that takes the last connection back, is dropped with the context, as
-  // upstream's runtime drops its tasks when `main` returns.
+  // upstream's runtime drops its tasks when `main` returns. The signal wait stays: a signal caught
+  // until the command returns is still handled.
   std::optional<Failure> failure;
   std::exception_ptr thrown;
   asio::co_spawn(io, run_migrations(std::move(*options), &out),
                  [&](const std::exception_ptr& error, std::optional<Failure> result) {
                    thrown = error;
                    failure = std::move(result);
-                   signals.cancel();
                    io.stop();
                  });
   io.run();
+  handle_caught_signal(io);
   if (thrown) {
     std::rethrow_exception(thrown);
   }

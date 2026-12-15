@@ -665,6 +665,34 @@ TEST_CASE("cli::executable_removes_pem_files_when_signalled") {
   CHECK(directory.entries() == 0);
 }
 
+// A signal caught while the URL is parsed, which then fails, still ends the process by that
+// signal, as it ends upstream: the command does not return before the caught signal is handled.
+TEST_CASE("cli::signal_before_an_early_return_is_not_swallowed") {
+  const int number = GENERATE(SIGTERM, SIGINT);
+  INFO("signal " << number);
+  const pid_t pid = fork();
+  REQUIRE(pid >= 0);
+  if (pid == 0) {
+    const EnvLookup env = [number](std::string_view name) -> std::optional<std::string> {
+      if (name == "DATABASE_URL") {
+        return "postgres://u@h/db?sslmode=bogus";
+      }
+      if (name == "PGPORT") {
+        std::raise(number);
+      }
+      return std::nullopt;
+    };
+    std::ostringstream out;
+    std::ostringstream err;
+    const std::vector<std::string_view> args{"migrate"};
+    _exit(eros::server::run(args, out, err, env));
+  }
+  int status = 0;
+  REQUIRE(waitpid(pid, &status, 0) == pid);
+  CHECK(WIFSIGNALED(status));
+  CHECK(WTERMSIG(status) == number);
+}
+
 // A signal the process started with ignored stays ignored, as upstream installs no handler: a
 // script's background job runs on when its process group is interrupted.
 TEST_CASE("cli::executable_keeps_ignored_signals_ignored") {
