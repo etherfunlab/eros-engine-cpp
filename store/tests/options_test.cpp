@@ -830,18 +830,38 @@ TEST_CASE("options::libpq_params_explicit") {
     CHECK(param(params_of("postgres://h/db"), "sslmode") == "prefer");
   }
 
-  SECTION("certificates") {
+  SECTION("client certificates") {
     const auto none = params_of("postgres://h/db");
-    CHECK(param(none, "sslrootcert") == std::nullopt);
     CHECK(param(none, "sslcert") == std::nullopt);
     CHECK(param(none, "sslkey") == std::nullopt);
     // sqlx sends no client certificate unless it is given one; libpq would look in `~/.postgresql`.
     CHECK(param(none, "sslcertmode") == "disable");
-    const auto some = params_of("postgres://h/db?sslrootcert=/r&sslcert=/c&sslkey=/k");
-    CHECK(param(some, "sslrootcert") == "/r");
+    const auto some = params_of("postgres://h/db?sslcert=/c&sslkey=/k");
     CHECK(param(some, "sslcert") == "/c");
     CHECK(param(some, "sslkey") == "/k");
     CHECK(param(some, "sslcertmode") == "allow");
+  }
+
+  SECTION("a root certificate is used only where sqlx verifies the server's") {
+    // Below verify-ca sqlx accepts any certificate and never reads the root file. libpq verifies
+    // whenever its root file exists, `~/.postgresql/root.crt` when it is given none, and under
+    // `prefer` falls back to plaintext when that fails. Nothing can be below `/dev/null`.
+    const std::vector<std::pair<std::string_view, std::optional<std::string>>> modes = {
+        {"disable", "/dev/null/root.crt"}, {"allow", "/dev/null/root.crt"},
+        {"prefer", "/dev/null/root.crt"},  {"require", "/dev/null/root.crt"},
+        {"verify-ca", std::nullopt},       {"verify-full", std::nullopt},
+    };
+    for (const auto& [mode, without] : modes) {
+      INFO(mode);
+      const std::string url = "postgres://h/db?sslmode=" + std::string(mode);
+      CHECK(param(params_of(url), "sslrootcert") == without);
+      CHECK(param(params_of(url + "&sslrootcert=/r"), "sslrootcert") ==
+            without.value_or(std::string("/r")));
+    }
+    CHECK(param(params_of("postgres://h/db"), "sslrootcert") == "/dev/null/root.crt");
+    // libpq reads `system` as its own trust store; sqlx reads a file by that name.
+    CHECK(param(params_of("postgres://h/db?sslmode=verify-full&sslrootcert=system"),
+                "sslrootcert") == "./system");
   }
 
   SECTION("application_name") {
@@ -909,7 +929,8 @@ TEST_CASE("options::libpq_env_keywords") {
       {"sslcert", Handling::WhenSet},
       {"sslkey", Handling::WhenSet},
       {"sslcertmode", Handling::Always},
-      {"sslrootcert", Handling::WhenSet},
+      // Under verify-ca and verify-full, `WhenSet`.
+      {"sslrootcert", Handling::Always},
       {"sslcrl", Handling::Ruled},
       {"sslcrldir", Handling::Ruled},
       {"sslsni", Handling::Always},
@@ -1104,7 +1125,7 @@ TEST_CASE("options::inline_pem") {
   vars["PGSSLKEY"] = key;
 
   SECTION("each becomes a private file that holds exactly those bytes") {
-    const auto opts = parsed("postgres://h/db", vars);
+    const auto opts = parsed("postgres://h/db?sslmode=verify-ca", vars);
     REQUIRE(opts.ssl_root_cert.has_value());
     REQUIRE(opts.ssl_client_cert.has_value());
     REQUIRE(opts.ssl_client_key.has_value());

@@ -890,8 +890,15 @@ std::vector<std::pair<std::string, std::string>> libpq_params(const ConnectOptio
     add("sslmode", "verify-full");
     break;
   }
-  if (options.ssl_root_cert) {
-    add("sslrootcert", *options.ssl_root_cert);
+  // Below verify-ca sqlx accepts any certificate and never reads the root file. libpq verifies the
+  // chain whenever its root file exists, `~/.postgresql/root.crt` when it is given none, and under
+  // `prefer` falls back to plaintext when that fails; a file that does not exist turns it off.
+  // Nothing can be below `/dev/null`. libpq reads `system` as its own trust store, where sqlx reads
+  // a file of that name.
+  if (options.ssl_mode != SslMode::VerifyCa && options.ssl_mode != SslMode::VerifyFull) {
+    add("sslrootcert", "/dev/null/root.crt");
+  } else if (options.ssl_root_cert) {
+    add("sslrootcert", *options.ssl_root_cert == "system" ? "./system" : *options.ssl_root_cert);
   }
   if (options.ssl_client_cert) {
     add("sslcert", *options.ssl_client_cert);
