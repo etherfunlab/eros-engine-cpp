@@ -28,14 +28,20 @@
 #include <catch2/catch_test_macros.hpp>
 #include <libpq-fe.h>
 #include <netdb.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <array>
 #include <cerrno>
 #include <chrono>
 #include <cstddef>
+#include <cstdlib>
 #include <exception>
 #include <expected>
+#include <filesystem>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -347,6 +353,51 @@ TEST_CASE("connection::connect_refuses_nul") {
   REQUIRE(!failed.has_value());
   CHECK(to_string(failed.error()) ==
         "error with configuration: nul byte found in provided data at position: 10");
+}
+
+// sqlx connects to the one path `<dir>/.s.PGSQL.<port>`; libpq reads a comma in `host` as
+// separating hosts, and would go on to the next. The port tries the one path, as sqlx does.
+TEST_CASE("connection::socket_directory_with_a_comma") {
+  const auto none = [](std::string_view) -> std::optional<std::string> { return std::nullopt; };
+  SECTION("a path that does not exist is sqlx's I/O error, and nothing else is tried") {
+    const auto options = parse_url("postgres://u@localhost:1/db?host=%2Fmissing%2C127.0.0.1", none);
+    REQUIRE(options.has_value());
+    Loop loop;
+    const auto failed = loop.connect(*options);
+    REQUIRE(!failed.has_value());
+    CHECK(failed.error().kind == ErrorKind::Io);
+    CHECK(failed.error().message ==
+          std::generic_category().message(ENOENT) + " (os error " + std::to_string(ENOENT) + ")");
+  }
+  SECTION("a socket that exists is refused: libpq cannot reach it") {
+    const std::filesystem::path directory =
+        std::filesystem::temp_directory_path() /
+        ("eros,comma-" + std::to_string(getpid()) + "-" + std::to_string(std::rand()));
+    std::filesystem::create_directory(directory);
+    const std::string path = (directory / ".s.PGSQL.5999").string();
+    const int listener = socket(AF_UNIX, SOCK_STREAM, 0);
+    sockaddr_un address{};
+    address.sun_family = AF_UNIX;
+    REQUIRE(path.size() < sizeof address.sun_path);
+    std::ranges::copy(path, std::begin(address.sun_path));
+    REQUIRE(bind(listener, reinterpret_cast<sockaddr*>(&address), sizeof address) == 0);
+    REQUIRE(listen(listener, 1) == 0);
+    ConnectOptions options;
+    options.host = directory.string();
+    options.port = 5999;
+    options.username = "u";
+    Loop loop;
+    const auto failed = loop.connect(options);
+    close(listener);
+    std::error_code ignored;
+    std::filesystem::remove_all(directory, ignored);
+    REQUIRE(!failed.has_value());
+    CHECK(failed.error().kind == ErrorKind::Configuration);
+    CHECK(to_string(failed.error()) ==
+          "error with configuration: libpq cannot connect to a socket directory whose path holds "
+          "a comma: " +
+              directory.string());
+  }
 }
 
 TEST_CASE("connection::connect_error_text") {

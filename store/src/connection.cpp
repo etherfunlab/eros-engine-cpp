@@ -27,6 +27,8 @@
 
 #include <fcntl.h>
 #include <libpq-fe.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -35,6 +37,7 @@
 #include <chrono>
 #include <cstddef>
 #include <expected>
+#include <iterator>
 #include <memory>
 #include <new>
 #include <optional>
@@ -369,6 +372,44 @@ std::optional<Error> refuse_nul_setting(const Params& params) {
   return std::nullopt;
 }
 
+// A socket directory whose path holds a comma, which libpq would read as a list of hosts and try
+// one after another: sqlx's `UnixStream::connect` to the one path `<dir>/.s.PGSQL.<port>`. Its
+// failure is the answer; a socket that accepts is refused, since libpq cannot reach it.
+std::optional<Error> socket_directory_with_comma(const Params& params) {
+  const auto setting = [&params](std::string_view keyword) -> const std::string& {
+    return std::ranges::find(params, keyword, &Params::value_type::first)->second;
+  };
+  const std::string& directory = setting("host");
+  if (!directory.starts_with('/') || !directory.contains(',')) {
+    return std::nullopt;
+  }
+  const std::string path =
+      directory + (directory.ends_with('/') ? "" : "/") + ".s.PGSQL." + setting("port");
+  sockaddr_un address{};
+  // std's `SocketAddr::from_pathname`.
+  if (path.size() >= sizeof address.sun_path) {
+    return io_error("path must be shorter than SUN_LEN");
+  }
+  address.sun_family = AF_UNIX;
+  std::ranges::copy(path, std::begin(address.sun_path));
+  const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
+  if (fd < 0) {
+    return io_error(os_error_text(errno));
+  }
+  ::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL) | O_NONBLOCK);
+  const int connected = ::connect(fd, reinterpret_cast<const sockaddr*>(&address), sizeof address);
+  const int reason = errno;
+  ::close(fd);
+  if (connected != 0) {
+    return io_error(os_error_text(reason));
+  }
+  return Error{
+      .kind = ErrorKind::Configuration,
+      .message =
+          "libpq cannot connect to a socket directory whose path holds a comma: " + directory,
+  };
+}
+
 // sqlx sends the server's notices to its log; there is no log here yet.
 void ignore_notice(void* /*argument*/, const char* /*message*/) {}
 
@@ -523,6 +564,9 @@ asio::awaitable<std::expected<Connection, Error>> Connection::connect(ConnectOpt
   auto settings = libpq_params(options);
   if (auto refused = refuse_nul_setting(settings)) {
     co_return std::unexpected(std::move(*refused));
+  }
+  if (auto failed = socket_directory_with_comma(settings)) {
+    co_return std::unexpected(std::move(*failed));
   }
   auto resolved = co_await with_addresses(std::move(settings));
   if (!resolved) {
