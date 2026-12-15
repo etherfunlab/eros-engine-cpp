@@ -11,14 +11,19 @@
 
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/co_spawn.hpp>
+#include <boost/asio/detached.hpp>
 #include <boost/asio/io_context.hpp>
+#include <boost/asio/steady_timer.hpp>
 #include <boost/asio/this_coro.hpp>
+#include <boost/asio/use_awaitable.hpp>
 #include <boost/asio/use_future.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <expected>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -290,21 +295,65 @@ asio::awaitable<void> execution_time(std::string url) {
   CHECK(unmeasured == 0);
 }
 
-// Whether a session outside the pool can take sqlx's migration lock. The session ends at once, and
-// the lock with it.
+// Whether a session outside the pool can take sqlx's migration lock within about 2 s; it lets go
+// of it at once. A closed connection's backend holds its locks until it has exited, which the
+// server does after the client has gone, so the lock is tried again until then.
 asio::awaitable<bool> lock_is_free(ConnectOptions options) {
-  const std::string database_name = options.database.value_or(std::string{});
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto executor = co_await asio::this_coro::executor;
+  const std::int64_t id = sqlx_lock_id(options.database.value_or(std::string{}));
   auto connection = co_await Connection::connect(std::move(options));
   if (!connection) {
     FAIL(to_string(connection.error()));
   }
-  auto locked = co_await query_scalar<bool>("SELECT pg_try_advisory_lock($1)")
-                    .bind(sqlx_lock_id(database_name))
-                    .fetch_one(*connection);
-  if (!locked) {
-    FAIL(to_string(locked.error()));
+  constexpr std::chrono::milliseconds pause{50};
+  for (int attempt = 0; attempt < 40; ++attempt) {
+    auto locked = co_await query_scalar<bool>("SELECT pg_try_advisory_lock($1)")
+                      .bind(id)
+                      .fetch_one(*connection);
+    if (!locked) {
+      FAIL(to_string(locked.error()));
+    }
+    if (*locked) {
+      auto unlocked = co_await query_scalar<bool>("SELECT pg_advisory_unlock($1)")
+                          .bind(id)
+                          .fetch_one(*connection);
+      REQUIRE(unlocked == true);
+      co_return true;
+    }
+    asio::steady_timer timer(executor, pause);
+    co_await timer.async_wait(asio::use_awaitable);
   }
-  co_return *locked;
+  co_return false;
+}
+
+// Closes `holder` after `delay`.
+asio::awaitable<void> close_after(std::shared_ptr<Connection> holder,
+                                  std::chrono::milliseconds delay) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto executor = co_await asio::this_coro::executor;
+  asio::steady_timer timer(executor, delay);
+  co_await timer.async_wait(asio::use_awaitable);
+  holder->close();
+}
+
+// A session that holds the migration lock until a moment after `lock_is_free` starts, as the
+// backend of a connection just closed holds it until it has exited.
+asio::awaitable<void> lock_held_briefly(ConnectOptions options) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto executor = co_await asio::this_coro::executor;
+  const std::string database_name = options.database.value_or(std::string{});
+  auto holder = std::make_shared<Connection>((co_await Connection::connect(options)).value());
+  const auto locked = co_await query_scalar<bool>("SELECT pg_try_advisory_lock($1)")
+                          .bind(sqlx_lock_id(database_name))
+                          .fetch_one(*holder);
+  REQUIRE(locked == true);
+  asio::co_spawn(executor, close_after(holder, std::chrono::milliseconds{300}), asio::detached);
+  const bool free = co_await lock_is_free(std::move(options));
+  CHECK(free);
 }
 
 // sqlx's `Migrator::run` stops at the error without `unlock`, and its connection goes back to the
@@ -501,6 +550,12 @@ TEST_CASE("migrate::refused_run_releases_session_lock", "[db]") {
   const TestDatabase database;
   asio::io_context io;
   run(io, refused_run_releases_lock(database.url(), database.options()));
+}
+
+TEST_CASE("migrate::lock_is_free_waits_for_a_late_release", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, lock_held_briefly(database.options()));
 }
 
 TEST_CASE("migrate::failing_migration_rolled_back", "[db]") {
