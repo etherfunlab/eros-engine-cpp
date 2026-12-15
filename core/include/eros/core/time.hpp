@@ -27,6 +27,9 @@ public:
   // Whole minutes, truncated toward zero.
   [[nodiscard]] std::int64_t num_minutes() const;
 
+  // Whole microseconds, truncated toward zero; nullopt when they overflow an `i64`.
+  [[nodiscard]] std::optional<std::int64_t> num_microseconds() const;
+
   friend constexpr bool operator==(const Duration&, const Duration&) = default;
   friend constexpr auto operator<=>(const Duration&, const Duration&) = default;
 

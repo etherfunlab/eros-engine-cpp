@@ -9,6 +9,10 @@
     },
     "boost-beast",
     "catch2",
+    {
+      "name": "libpq",
+      "features": ["openssl"]
+    },
     "nlohmann-json",
     "openssl",
     "re2"

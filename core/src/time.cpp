@@ -423,6 +423,17 @@ Duration Duration::microseconds(std::int64_t microseconds) {
 
 std::int64_t Duration::num_minutes() const { return num_seconds() / 60; }
 
+std::optional<std::int64_t> Duration::num_microseconds() const {
+  constexpr std::int64_t kMicrosPerSecond = 1'000'000;
+  std::int64_t secs_part = 0;
+  std::int64_t micros = 0;
+  if (__builtin_mul_overflow(num_seconds(), kMicrosPerSecond, &secs_part) ||
+      __builtin_add_overflow(secs_part, std::int64_t{subsec_nanos() / 1000}, &micros)) {
+    return std::nullopt;
+  }
+  return micros;
+}
+
 std::int64_t Duration::num_seconds() const { return secs_ < 0 && nanos_ > 0 ? secs_ + 1 : secs_; }
 
 std::int32_t Duration::subsec_nanos() const {

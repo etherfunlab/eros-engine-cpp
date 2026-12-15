@@ -21,13 +21,14 @@ New features go design → spec → plan → implementation. Specs go in `docs/s
 | `docs/superpowers/` | Specs and plans |
 | `core/` | The `eros_core` library: value types every module uses (JSON, timestamps, UUIDs, numeric casts), and the port of `eros-engine-core` built on them |
 | `llm/` | The `eros_llm` library: the port of `eros-engine-llm` (model configuration, provider clients, streaming), its golden suite and unit tests |
+| `store/` | The `eros_store` library: the port of `eros-engine-store`'s connection, pool, query and migration layer over libpq, and its unit and database tests |
 | `server/` | The `eros-engine-cpp` executable: command line, and later the HTTP server and pipelines |
 | `carried/` | Files carried byte-for-byte from eros-engine at the tag in `UPSTREAM`, at their upstream paths |
 | `tools/` | Repository scripts and the pinned lint tool versions |
 | `tools/llm-golden/` | The Rust generator that runs `eros-engine-llm` at the tag in `UPSTREAM` over the golden cases and writes the goldens. After changing a case, regenerate from the repository root with `cargo +1.98.1 run --release --locked --manifest-path tools/llm-golden/Cargo.toml -- --check-twice` (`--area <a>` for one area) and commit the goldens with the cases |
 | `tools/fake-provider/` | The deterministic fake LLM provider the `llm` tests and later stages run against |
 | `UPSTREAM` | The one eros-engine tag this version follows |
-| `NOTICE` | Licence notices: the files under `carried/`, and the third-party code ported into `llm/` |
+| `NOTICE` | Licence notices: the files under `carried/`, and the third-party code ported into `llm/`, `store/` and `server/` |
 
 ## Engineering
 

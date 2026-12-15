@@ -474,6 +474,22 @@ TEST_CASE("support::duration factories and order follow chrono's TimeDelta") {
   REQUIRE(Duration::microseconds(-1'500'000) < Duration::seconds(-1));
 }
 
+TEST_CASE("support::duration num_microseconds truncates toward zero as chrono's") {
+  constexpr std::int64_t kMax = std::numeric_limits<std::int64_t>::max();
+  constexpr std::int64_t kMin = std::numeric_limits<std::int64_t>::min();
+  REQUIRE(Duration::microseconds(kMax).num_microseconds() == kMax);
+  REQUIRE(Duration::microseconds(kMin).num_microseconds() == kMin);
+  REQUIRE(Duration::microseconds(-1'500'000).num_microseconds() == -1'500'000);
+  REQUIRE(Duration::seconds(9'223'372'036'854).num_microseconds() == 9'223'372'036'854'000'000);
+  REQUIRE(Duration::seconds(9'223'372'036'855).num_microseconds() == std::nullopt);
+  REQUIRE(Duration::seconds(-9'223'372'036'855).num_microseconds() == std::nullopt);
+  // Half a microsecond either side of an instant rounds toward zero, not down.
+  const Timestamp at_second = at("2000-01-01T00:00:00Z");
+  REQUIRE((at("1999-12-31T23:59:59.9999995Z") - at_second).num_microseconds() == 0);
+  REQUIRE((at("2000-01-01T00:00:00.0000005Z") - at_second).num_microseconds() == 0);
+  REQUIRE((at("1999-12-31T23:59:59.9999985Z") - at_second).num_microseconds() == -1);
+}
+
 TEST_CASE("support::uuid parses the forms uuid 1.26 accepts and prints hyphenated lowercase") {
   const std::string canonical = "67e55044-10b1-426f-9247-bb680e5fe0c8";
   const Uuid expected = uuid(canonical);
@@ -519,6 +535,17 @@ TEST_CASE("support::uuid parses the forms uuid 1.26 accepts and prints hyphenate
   REQUIRE_THROWS_AS(Json("not a uuid").get<Uuid>(), Json::exception);
   REQUIRE_THROWS_AS(Json(7).get<Uuid>(), Json::exception);
   REQUIRE_THROWS_AS(Json(nullptr).get<Uuid>(), Json::exception);
+}
+
+TEST_CASE("support::uuid converts to and from its 16 bytes in order") {
+  const Uuid id = uuid("67e55044-10b1-426f-9247-bb680e5fe0c8");
+  const std::array<std::uint8_t, 16> bytes{
+      0x67, 0xe5, 0x50, 0x44, 0x10, 0xb1, 0x42, 0x6f,
+      0x92, 0x47, 0xbb, 0x68, 0x0e, 0x5f, 0xe0, 0xc8,
+  };
+  REQUIRE(id.as_bytes() == bytes);
+  REQUIRE(Uuid::from_bytes(bytes) == id);
+  REQUIRE(Uuid::from_bytes({}) == Uuid::nil());
 }
 
 TEST_CASE("support::uuid orders by bytes") {

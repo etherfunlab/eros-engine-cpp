@@ -12,11 +12,11 @@ in LICENSE.
 
 Third-party code
 
-Parts of llm/ translate into C++ the code of Rust crates that eros-engine
-depends on, so that the port behaves as those crates do. Each crate below is
-used under the MIT licence; a crate offered under "MIT OR Apache-2.0" may be
-used under either. The MIT licence's terms are those in LICENSE; the copyright
-holders of the translated code are the ones named below.
+Parts of llm/, store/ and server/ translate into C++ the code of Rust crates
+that eros-engine depends on, so that the port behaves as those crates do. Each
+crate below is used under the MIT licence; a crate offered under "MIT OR
+Apache-2.0" may be used under either. The MIT licence's terms are those in
+LICENSE; the copyright holders of the translated code are the ones named below.
 
 toml_edit 0.22.27. Copyright (c) Individual contributors. MIT OR Apache-2.0.
 The TOML parser and table rules in llm/src/toml_bridge.hpp and
@@ -72,9 +72,25 @@ value checks and the status reasons in llm/src/http_types.cpp.
 ipnet 2.12.2. Copyright 2017 Juniper Networks, Inc. MIT OR Apache-2.0. Its
 address parser, in llm/src/http_proxy.cpp.
 
+sqlx-core 0.8.6 / sqlx-postgres 0.8.6. Copyright (c) 2020 LaunchBadge, LLC.
+MIT OR Apache-2.0. The URL grammar, the environment defaults and the password
+file in store/src/options.cpp; the session start, statement runs, transactions
+and error texts in store/src/connection.cpp, store/src/query.cpp and
+store/src/error.cpp; the query builders and row readers in
+store/include/eros/store/query.hpp; the type encodings and decodings in
+store/src/types.cpp; the pool in store/include/eros/store/pool.hpp and
+store/src/pool.cpp; the migration metadata in
+store/cmake/embed_migrations.cmake; `Migrator::run`, its error texts and the
+migration lock id in store/src/migrate.cpp.
+
+anyhow 1.0.104. Its licence files name no copyright holder; its author is
+David Tolnay. MIT OR Apache-2.0. The `Indented` writer of its Debug format, in
+server/src/cli.cpp.
+
 The Rust Standard Library 1.98.1. Copyright: The Rust Project Developers.
 Apache-2.0 OR MIT. The IP address parser of core::net, in
-llm/src/http_proxy.cpp.
+llm/src/http_proxy.cpp; the host lookup of `LookupHost` and the error text of
+`cvt_gai`, in store/src/lookup.cpp.
 
 Unicode data. The class tables in llm/src/regex_unicode_tables.inc (Unicode
 16.0.0, through regex-syntax) and the escaped ranges in

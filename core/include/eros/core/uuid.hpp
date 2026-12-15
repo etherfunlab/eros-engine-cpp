@@ -20,6 +20,11 @@ public:
   static std::optional<Uuid> parse(std::string_view text);
 
   static Uuid nil();
+  // `Uuid::from_bytes`: the UUID whose big-endian bytes are `bytes`.
+  static Uuid from_bytes(const std::array<std::uint8_t, 16>& bytes);
+
+  // `Uuid::as_bytes`: its 16 bytes, most significant first.
+  [[nodiscard]] const std::array<std::uint8_t, 16>& as_bytes() const { return bytes_; }
 
   // Hyphenated, lower case.
   [[nodiscard]] std::string to_string() const;

@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: MIT
+find_package(OpenSSL REQUIRED)
+find_package(ada CONFIG REQUIRED)
+find_package(boost_asio CONFIG REQUIRED)
+find_package(PostgreSQL REQUIRED)
+
+# The migrations are carried from eros-engine and embedded into the library as byte arrays.
+set(migrations_dir "${PROJECT_SOURCE_DIR}/carried/crates/eros-engine-store/migrations")
+file(GLOB migration_files CONFIGURE_DEPENDS "${migrations_dir}/*.sql")
+include(cmake/reversible_migrations.cmake)
+eros_refuse_reversible_migrations(${migration_files})
+set(embedded_migrations_cpp "${CMAKE_CURRENT_BINARY_DIR}/embedded_migrations.cpp")
+add_custom_command(
+  OUTPUT "${embedded_migrations_cpp}"
+  COMMAND "${CMAKE_COMMAND}" "-DMIGRATIONS_DIR=${migrations_dir}" "-DOUTPUT=${embedded_migrations_cpp}"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_migrations.cmake"
+  DEPENDS ${migration_files} cmake/embed_migrations.cmake cmake/reversible_migrations.cmake
+  VERBATIM)
+
+add_library(eros_store STATIC
+  src/connection.cpp
+  src/crc32.cpp
+  src/error.cpp
+  src/lookup.cpp
+  src/migrate.cpp
+  src/migrations.cpp
+  src/options.cpp
+  src/pool.cpp
+  src/query.cpp
+  src/types.cpp
+  "${embedded_migrations_cpp}")
+target_include_directories(eros_store PUBLIC include PRIVATE src)
+target_link_libraries(eros_store
+  PUBLIC
+    eros_core
+    Boost::asio
+  PRIVATE
+    ada::ada
+    OpenSSL::Crypto
+    PostgreSQL::PostgreSQL
+    eros_warnings)
+
+add_executable(eros_store_tests
+  tests/connection_test.cpp
+  tests/error_test.cpp
+  tests/lookup_test.cpp
+  tests/migrate_test.cpp
+  tests/migrations_test.cpp
+  tests/options_test.cpp
+  tests/pool_test.cpp
+  tests/query_test.cpp)
+target_include_directories(eros_store_tests PRIVATE src tests)
+target_compile_definitions(eros_store_tests PRIVATE EROS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+target_link_libraries(eros_store_tests PRIVATE eros_store eros_warnings PostgreSQL::PostgreSQL
+  Catch2::Catch2WithMain)
+catch_discover_tests(eros_store_tests)
+
+# A pair of reversible migration files fails the embedding, naming the file.
+set(reversible_dir "${CMAKE_CURRENT_BINARY_DIR}/reversible_migrations")
+file(WRITE "${reversible_dir}/0091_example.up.sql" "SELECT 1;\n")
+file(WRITE "${reversible_dir}/0091_example.down.sql" "SELECT 1;\n")
+add_test(NAME embed_migrations_refuses_reversible
+  COMMAND "${CMAKE_COMMAND}" "-DMIGRATIONS_DIR=${reversible_dir}"
+    "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/reversible_migrations.cpp"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_migrations.cmake")
+set_tests_properties(embed_migrations_refuses_reversible PROPERTIES
+  PASS_REGULAR_EXPRESSION "migration 0091_example\\.down\\.sql: a reversible migration")
+
+# A file without a `<version>_` prefix is no migration to sqlx or to the embedding, whatever its
+# suffix, and is ignored.
+set(unprefixed_dir "${CMAKE_CURRENT_BINARY_DIR}/unprefixed_migrations")
+file(WRITE "${unprefixed_dir}/example.down.sql" "SELECT 1;\n")
+file(WRITE "${unprefixed_dir}/example.up.sql" "SELECT 1;\n")
+add_test(NAME embed_migrations_ignores_unprefixed_reversible
+  COMMAND "${CMAKE_COMMAND}" "-DMIGRATIONS_DIR=${unprefixed_dir}"
+    "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/unprefixed_migrations.cpp"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_migrations.cmake")

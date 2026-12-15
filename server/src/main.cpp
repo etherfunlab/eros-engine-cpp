@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 #include "cli.hpp"
 
+#include "eros/store/options.hpp"
+
+#include <csignal>
 #include <exception>
 #include <iostream>
 #include <span>
@@ -8,10 +11,15 @@
 #include <vector>
 
 int main(int argc, char** argv) {
+  // Rust's runtime ignores SIGPIPE, so upstream goes on when stdout has no reader.
+  std::signal(SIGPIPE, SIG_IGN);
+  // libpq must read no PG* variable of its own. Nothing may read the environment while they go, so
+  // this runs before any thread exists.
   try {
+    const eros::store::EnvLookup env = eros::store::take_environment();
     const std::span<char*> words(argv, static_cast<std::size_t>(argc));
     const std::vector<std::string_view> args(words.begin() + 1, words.end());
-    return eros::server::run(args, std::cout, std::cerr);
+    return eros::server::run(args, std::cout, std::cerr, env);
   } catch (const std::exception& e) {
     std::cerr << "eros-engine-cpp: " << e.what() << '\n';
   } catch (...) {
