@@ -2,10 +2,14 @@
 #include "cli.hpp"
 
 #include "anyhow.hpp"
+#include "app_state.hpp"
 #include "config/env.hpp"
+#include "http/router.hpp"
+#include "http/server.hpp"
 #include "log.hpp"
 #include "openapi.hpp"
 #include "personas.hpp"
+#include "routes/router.hpp"
 
 #include "eros/core/text.hpp"
 #include "eros/server/build_info.hpp"
@@ -24,6 +28,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <csignal>
@@ -34,9 +39,11 @@
 #include <filesystem>
 #include <format>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <system_error>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -215,6 +222,23 @@ bool is_ignored(int number) {
   return sigaction(number, nullptr, &current) == 0 && current.sa_handler == SIG_IGN;
 }
 
+// Watches SIGINT and SIGTERM until the context stops: either ends the process by its default
+// action once the PEM files are gone. A signal the process started with ignored stays ignored.
+void watch_signals(asio::signal_set& signals) {
+  // As PID 1 upstream never dies of these (the kernel drops them), and the container tidies up.
+  const bool pid_one = getpid() == 1;
+  for (const int number : {SIGINT, SIGTERM}) {
+    if (!pid_one && !is_ignored(number)) {
+      signals.add(number);
+    }
+  }
+  signals.async_wait([](const boost::system::error_code& ec, int number) {
+    if (!ec) {
+      die_by(number);
+    }
+  });
+}
+
 // Runs the handler of a signal `signals` has already caught, which ends the process by it. The
 // command may return before the context has run, or after it has stopped with the handler still
 // queued; the signal would be lost otherwise, where upstream dies by it.
@@ -236,18 +260,7 @@ int database_command(std::ostream& err, const store::EnvLookup& env, const Datab
   // Watched before anything is written that must not outlive the process, and until the work is
   // done: a pending wait keeps the context running.
   asio::signal_set signals(io);
-  // As PID 1 upstream never dies of these (the kernel drops them), and the container tidies up.
-  const bool pid_one = getpid() == 1;
-  for (const int number : {SIGINT, SIGTERM}) {
-    if (!pid_one && !is_ignored(number)) {
-      signals.add(number);
-    }
-  }
-  signals.async_wait([](const boost::system::error_code& ec, int number) {
-    if (!ec) {
-      die_by(number);
-    }
-  });
+  watch_signals(signals);
 
   auto options = store::parse_url(*database_url, env);
   if (!options) {
@@ -283,10 +296,82 @@ int database_command(std::ostream& err, const store::EnvLookup& env, const Datab
   return 0;
 }
 
-// Upstream's `run_server` as far as this executable goes: the configuration read, and its boot
-// errors and log lines. The HTTP service is not part of it.
+// The background tasks upstream spawns before it binds, by their switches. None is ported yet:
+// switched off, each logs upstream's line and does nothing, as upstream's returns at once; switched
+// on, each says once that it is not part of this build.
+void start_background_tasks(const config::Env& cfg) {
+  const auto task = [](std::string_view module, std::string_view name,
+                       std::optional<std::string_view> off) {
+    const std::string target = std::format("{}::pipeline::{}", kTarget, module);
+    if (off) {
+      log::info(target, *off);
+    } else {
+      log::warn(target, std::format("{} is not part of this build", name));
+    }
+  };
+  const auto when = [](bool condition, std::string_view line) {
+    return condition ? std::optional{line} : std::nullopt;
+  };
+  task("dreaming", "dreaming sweeper",
+       when(cfg.dreaming_tick.count() == 0,
+            "dreaming sweeper disabled (DREAMING_DISABLED=1 or tick=0)"));
+  task("snapshot", "snapshot sweeper",
+       when(cfg.snapshot.disabled, "snapshot sweeper disabled (SNAPSHOT_DISABLED=1)"));
+  std::optional<std::string_view> world_off;
+  if (cfg.world.disabled) {
+    world_off = "world sweeper disabled (WORLD_DISABLED)";
+  } else if (cfg.world.tick.count() == 0) {
+    world_off = "world sweeper disabled (WORLD_TICK_SECS=0)";
+  }
+  task("world", "world sweeper", world_off);
+  std::optional<std::string_view> town_off;
+  if (cfg.world.disabled) {
+    town_off = "world_town sweeper disabled (WORLD_DISABLED)";
+  } else if (cfg.world.town_disabled) {
+    town_off = "world_town sweeper disabled (WORLD_TOWN_DISABLED)";
+  } else if (cfg.world.tick.count() == 0) {
+    town_off = "world sweeper disabled (WORLD_TICK_SECS=0) — world_town sweeper inert";
+  }
+  task("world_town", "world_town sweeper", town_off);
+  task("chat_queue", "chat-queue worker",
+       when(cfg.chat_queue.disabled, "chat-queue worker disabled (CHAT_QUEUE_DISABLED)"));
+  task("profile_rebuild", "profile rebuild sweeper",
+       when(cfg.profile_rebuild.tick.count() == 0,
+            "profile rebuild sweeper disabled (PROFILE_REBUILD_DISABLED=1 or tick=0)"));
+  task("fact_groups", "fact-group sweeper",
+       when(cfg.fact_grouping.tick.count() == 0,
+            "fact-group sweeper disabled (FACT_GROUPING_DISABLED=1 or tick=0)"));
+}
+
+// Upstream's `run_server` from `build_state` on: the pool, the routes, the background tasks, the
+// bind, and the service, which never ends. What refuses boot is the result.
+asio::awaitable<std::optional<AnyhowError>> run_server(std::shared_ptr<const config::Env> cfg,
+                                                       store::ConnectOptions options) {
+  auto pool = co_await connect(std::move(options));
+  if (!pool) {
+    co_return std::move(pool.error());
+  }
+  const AppState state{.config = cfg, .pool = std::move(*pool)};
+  auto router = std::make_shared<const http::Router>(routes::router(state));
+  start_background_tasks(*cfg);
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto executor = co_await asio::this_coro::executor;
+  auto acceptor = http::bind(executor, cfg->bind_addr);
+  if (!acceptor) {
+    co_return AnyhowError{.context = std::move(acceptor.error()), .causes = {}};
+  }
+  log::info(kTarget, std::format("eros-engine-cpp starting addr={} upstream={}", cfg->bind_addr,
+                                 build_info::kUpstreamTag));
+  co_await http::serve(std::move(*acceptor), std::move(router));
+  co_return std::nullopt;
+}
+
+// Upstream's `run_server`: the configuration and its boot lines, then the server on a context run
+// by a thread per CPU, as tokio's multi-thread runtime runs it. Returns only when boot is refused;
+// a signal ends the process as it ends upstream, with no drain.
 int serve_command(std::ostream& err, const store::EnvLookup& env) {
-  const auto cfg = config::read_env(env);
+  auto cfg = config::read_env(env);
   if (!cfg) {
     err << render(cfg.error());
     return kFailed;
@@ -312,8 +397,52 @@ int serve_command(std::ostream& err, const store::EnvLookup& env) {
                                    "disk (operator-only) dir={}",
                                    *dir));
   }
-  log::error(kTarget, "the HTTP service is not part of this build");
-  return kFailed;
+
+  // `connect_pool`.
+  const auto database_url = config::required(env, "DATABASE_URL");
+  if (!database_url) {
+    err << render(database_url.error());
+    return kFailed;
+  }
+  asio::io_context io;
+  asio::signal_set signals(io);
+  watch_signals(signals);
+  auto options = store::parse_url(*database_url, env);
+  if (!options) {
+    handle_caught_signal(io);
+    err << render({
+        .context = "failed to connect to DATABASE_URL",
+        .causes = store::error_chain(options.error()),
+    });
+    return kFailed;
+  }
+
+  std::optional<AnyhowError> failure;
+  std::exception_ptr thrown;
+  asio::co_spawn(
+      io, run_server(std::make_shared<const config::Env>(std::move(*cfg)), std::move(*options)),
+      [&](const std::exception_ptr& error, std::optional<AnyhowError> result) {
+        thrown = error;
+        failure = std::move(result);
+        io.stop();
+      });
+  std::vector<std::thread> workers;
+  for (unsigned i = 1; i < std::max(1U, std::thread::hardware_concurrency()); ++i) {
+    workers.emplace_back([&io] { io.run(); });
+  }
+  io.run();
+  for (std::thread& worker : workers) {
+    worker.join();
+  }
+  handle_caught_signal(io);
+  if (thrown) {
+    std::rethrow_exception(thrown);
+  }
+  if (failure) {
+    err << render(*failure);
+    return kFailed;
+  }
+  return 0;
 }
 
 } // namespace

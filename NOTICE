@@ -81,7 +81,22 @@ database 2025b, which is in the public domain.
 
 axum 0.8.9. Copyright (c) 2019 axum Contributors. MIT. The statuses and texts
 of the rejections of its `Json` and `Path` extractors and of its body limit in
-server/src/http/rejection.hpp and server/src/http/rejection.cpp.
+server/src/http/rejection.hpp and server/src/http/rejection.cpp; the router's
+fallbacks, its `allow` header, layers and `HEAD` handling in
+server/src/http/router.hpp and server/src/http/router.cpp; the response bodies
+in server/src/http/response.hpp and server/src/http/response.cpp; `Sse` and
+its keep-alive in server/src/http/sse.hpp, server/src/http/sse.cpp and
+server/src/http/server.cpp; the accept loop of `serve` in
+server/src/http/server.cpp.
+
+hyper 1.11.1. Copyright (c) 2014-2026 Sean McArthur. MIT. The HTTP/1 server's
+response head, chunked framing, keep-alive, `Expect: 100-continue` and answers
+to requests it cannot parse, in server/src/http/server.hpp and
+server/src/http/server.cpp.
+
+tokio 1.53.1 / mio 1.2.3. Copyright (c) Tokio Contributors; Copyright (c) 2014
+Carl Lerche and other MIO contributors. MIT. `TcpListener::bind` over each
+address and the socket options of its listener, in server/src/http/server.cpp.
 
 eventsource-stream 0.2.3. Its package holds no licence file; its author is
 Julian Popescu. MIT OR Apache-2.0. The server-sent events parser in
@@ -138,7 +153,8 @@ Apache-2.0 OR MIT. The IP address parser of core::net, in
 llm/src/http_proxy.cpp; the Debug format of a string, in
 core/src/debug_str.cpp; the host lookup of `LookupHost` and the error text of
 `cvt_gai`, in store/src/lookup.cpp; `char::is_alphanumeric`, in
-core/src/text.cpp; the Debug format of an `OsStr`, in server/src/config/env.cpp.
+core/src/text.cpp; the Debug format of an `OsStr`, in server/src/config/env.cpp;
+`ToSocketAddrs` for a string, in server/src/http/server.cpp.
 
 Unicode data. The class tables in llm/src/regex_unicode_tables.inc (Unicode
 16.0.0, through regex-syntax), the escaped ranges in core/src/debug_str.cpp

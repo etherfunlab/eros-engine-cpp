@@ -950,3 +950,154 @@ TEST_CASE("cli::executable_loads_dotenv_first") {
   CHECK(process_wins.code == 1);
   CHECK(process_wins.err.contains("unknown value \"bogus\" for `ssl_mode`"));
 }
+
+// `serve` connects first, as upstream's `build_state` does, so a missing `DATABASE_URL` refuses
+// boot before anything listens.
+TEST_CASE("cli::serve_without_database_url") {
+  const auto got = call({"serve"});
+  REQUIRE(got.status == 1);
+  REQUIRE(got.err ==
+          "Error: DATABASE_URL is required\n\nCaused by:\n    environment variable not found\n");
+  REQUIRE_FALSE(got.out.contains("starting"));
+}
+
+namespace {
+
+// A loopback port that was free a moment ago.
+std::uint16_t free_port() {
+  asio::io_context io;
+  const asio::ip::tcp::acceptor acceptor(io, {asio::ip::make_address("127.0.0.1"), 0});
+  return acceptor.local_endpoint().port();
+}
+
+// The log lines of `text` from the first that holds `marker`, each without its time stamp.
+std::vector<std::string> lines_from(const std::string& text, std::string_view marker) {
+  std::vector<std::string> lines;
+  const std::size_t found = text.find(marker);
+  const std::size_t start = found == std::string::npos ? text.size() : text.rfind('\n', found) + 1;
+  std::istringstream in(text.substr(start));
+  for (std::string line; std::getline(in, line);) {
+    lines.push_back(line.substr(line.find(' ') + 1));
+  }
+  return lines;
+}
+
+} // namespace
+
+// The background tasks keep their switches: switched off, each logs upstream's line; on, it logs
+// once that it is not part of this build. Then the bind, whose failure refuses boot with the
+// `io::Error` text.
+TEST_CASE("cli::serve_bind_error_is_anyhow_text", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  const asio::ip::tcp::acceptor taken(io, {asio::ip::make_address("127.0.0.1"), 0});
+  const std::string address = std::format("127.0.0.1:{}", taken.local_endpoint().port());
+
+  const auto on = call({"serve"}, variables({
+                                      {"DATABASE_URL", database.url()},
+                                      {"BIND_ADDR", address},
+                                  }));
+  INFO(on.out);
+  REQUIRE(on.status == 1);
+  CHECK(on.err == std::format("Error: {} (os error {})\n",
+                              std::generic_category().message(EADDRINUSE), EADDRINUSE));
+  const auto warned = [](std::string_view module, std::string_view name) {
+    return std::format(" WARN eros_engine_cpp::pipeline::{}: {} is not part of this build", module,
+                       name);
+  };
+  CHECK(lines_from(on.out, "dreaming") == std::vector<std::string>{
+                                              warned("dreaming", "dreaming sweeper"),
+                                              warned("snapshot", "snapshot sweeper"),
+                                              warned("world", "world sweeper"),
+                                              warned("world_town", "world_town sweeper"),
+                                              warned("chat_queue", "chat-queue worker"),
+                                              warned("profile_rebuild", "profile rebuild sweeper"),
+                                              warned("fact_groups", "fact-group sweeper"),
+                                          });
+
+  const auto off = call({"serve"}, variables({
+                                       {"DATABASE_URL", database.url()},
+                                       {"BIND_ADDR", address},
+                                       {"DREAMING_DISABLED", "1"},
+                                       {"SNAPSHOT_DISABLED", "1"},
+                                       {"WORLD_TOWN_DISABLED", "1"},
+                                       {"WORLD_TICK_SECS", "0"},
+                                       {"CHAT_QUEUE_DISABLED", "true"},
+                                       {"PROFILE_REBUILD_DISABLED", "1"},
+                                       {"FACT_GROUPING_DISABLED", "1"},
+                                   }));
+  INFO(off.out);
+  REQUIRE(off.status == 1);
+  const auto said = [](std::string_view module, std::string_view line) {
+    return std::format(" INFO eros_engine_cpp::pipeline::{}: {}", module, line);
+  };
+  CHECK(lines_from(off.out, "dreaming") ==
+        std::vector<std::string>{
+            said("dreaming", "dreaming sweeper disabled (DREAMING_DISABLED=1 or tick=0)"),
+            said("snapshot", "snapshot sweeper disabled (SNAPSHOT_DISABLED=1)"),
+            said("world", "world sweeper disabled (WORLD_TICK_SECS=0)"),
+            said("world_town", "world_town sweeper disabled (WORLD_TOWN_DISABLED)"),
+            said("chat_queue", "chat-queue worker disabled (CHAT_QUEUE_DISABLED)"),
+            said("profile_rebuild",
+                 "profile rebuild sweeper disabled (PROFILE_REBUILD_DISABLED=1 or tick=0)"),
+            said("fact_groups", "fact-group sweeper disabled (FACT_GROUPING_DISABLED=1 or tick=0)"),
+        });
+  const auto world_off = call({"serve"}, variables({
+                                             {"DATABASE_URL", database.url()},
+                                             {"BIND_ADDR", address},
+                                             {"WORLD_DISABLED", "1"},
+                                         }));
+  CHECK(world_off.out.contains(
+      " INFO eros_engine_cpp::pipeline::world: world sweeper disabled (WORLD_DISABLED)\n"));
+  CHECK(world_off.out.contains(" INFO eros_engine_cpp::pipeline::world_town: world_town sweeper "
+                               "disabled (WORLD_DISABLED)\n"));
+
+  const auto unreadable = call({"serve"}, variables({
+                                              {"DATABASE_URL", database.url()},
+                                              {"BIND_ADDR", "8080"},
+                                          }));
+  CHECK(unreadable.status == 1);
+  CHECK(unreadable.err == "Error: invalid socket address\n");
+}
+
+// The executable serves `/healthz` once it listens, and a signal ends it at once.
+TEST_CASE("cli::serve_answers_healthz_until_signalled", "[db]") {
+  const TestDatabase database;
+  const std::uint16_t port = free_port();
+  Child child("serve", {
+                           .environment =
+                               {
+                                   {"DATABASE_URL", database.url()},
+                                   {"BIND_ADDR", std::format("127.0.0.1:{}", port)},
+                               },
+                           .ignored = {},
+                           .closed_stdout = false,
+                           .unset = {},
+                           .directory = {},
+                       });
+  asio::io_context io;
+  asio::ip::tcp::socket socket(io);
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+  boost::system::error_code error;
+  do {
+    socket = asio::ip::tcp::socket(io);
+    std::ignore = socket.connect({asio::ip::make_address("127.0.0.1"), port}, error);
+    if (error) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+  } while (error && std::chrono::steady_clock::now() < deadline);
+  REQUIRE_FALSE(error);
+  asio::write(socket, asio::buffer(std::string_view{"GET /healthz HTTP/1.1\r\nhost: x\r\n\r\n"}));
+  std::string head;
+  std::array<char, 1024> chunk{};
+  while (!head.contains("\r\n\r\n")) {
+    head.append(chunk.data(), socket.read_some(asio::buffer(chunk)));
+  }
+  CHECK(head.starts_with("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\n"));
+
+  child.send(SIGTERM);
+  const auto done = child.wait();
+  INFO(done.err);
+  CHECK(done.signalled);
+  CHECK(done.signal == SIGTERM);
+}

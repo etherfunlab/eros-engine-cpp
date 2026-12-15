@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: MIT
+find_package(boost_asio CONFIG REQUIRED)
+find_package(boost_beast CONFIG REQUIRED)
+
 configure_file(src/build_info.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/include/eros/server/build_info.hpp" @ONLY)
 
 # The carried OpenAPI document is embedded into the executable as a byte array.
@@ -19,27 +22,37 @@ add_library(eros_server_cli STATIC
   src/log.cpp
   src/openapi.cpp
   src/personas.cpp
+  src/routes/health.cpp
+  src/routes/router.cpp
   "${embedded_openapi_cpp}")
 # llm's TOML bridge and its Rust number parsing and formatting are internal headers of llm.
 target_include_directories(eros_server_cli
   PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/include"
   PRIVATE "${PROJECT_SOURCE_DIR}/llm/src")
-target_link_libraries(eros_server_cli PUBLIC eros_store PRIVATE eros_llm eros_warnings)
+target_link_libraries(eros_server_cli PUBLIC eros_store eros_server_http PRIVATE eros_llm eros_warnings)
 
-add_library(eros_server_http STATIC src/http/rejection.cpp)
+add_library(eros_server_http STATIC
+  src/http/rejection.cpp
+  src/http/response.cpp
+  src/http/router.cpp
+  src/http/server.cpp
+  src/http/sse.cpp)
 target_include_directories(eros_server_http PUBLIC src)
-target_link_libraries(eros_server_http PUBLIC eros_core PRIVATE eros_warnings)
+target_link_libraries(eros_server_http PUBLIC eros_core Boost::asio Boost::beast PRIVATE eros_warnings)
 
 add_executable(eros-engine-cpp src/main.cpp)
-target_link_libraries(eros-engine-cpp PRIVATE eros_server_cli eros_warnings)
+target_link_libraries(eros-engine-cpp PRIVATE eros_server_cli eros_server_http eros_warnings)
 
 add_executable(eros_server_tests
   tests/cli_test.cpp
   tests/dotenv_test.cpp
   tests/env_test.cpp
+  tests/health_test.cpp
+  tests/http_test.cpp
   tests/log_test.cpp
-  tests/rejection_test.cpp)
-target_include_directories(eros_server_tests PRIVATE "${PROJECT_SOURCE_DIR}/store/tests")
+  tests/rejection_test.cpp
+  tests/sse_test.cpp)
+target_include_directories(eros_server_tests PRIVATE tests "${PROJECT_SOURCE_DIR}/store/tests")
 target_compile_definitions(eros_server_tests PRIVATE
   EROS_ENGINE_CPP_EXE="$<TARGET_FILE:eros-engine-cpp>"
   EROS_REPO_ROOT="${PROJECT_SOURCE_DIR}")
