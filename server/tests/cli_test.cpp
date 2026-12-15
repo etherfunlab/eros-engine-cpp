@@ -7,8 +7,20 @@
 #include "eros/store/query.hpp"
 #include "support/test_database.hpp"
 
+#include <boost/asio/as_tuple.hpp>
 #include <boost/asio/awaitable.hpp>
+#include <boost/asio/buffer.hpp>
+#include <boost/asio/co_spawn.hpp>
+#include <boost/asio/connect.hpp>
+#include <boost/asio/detached.hpp>
 #include <boost/asio/io_context.hpp>
+#include <boost/asio/ip/address.hpp>
+#include <boost/asio/ip/tcp.hpp>
+#include <boost/asio/post.hpp>
+#include <boost/asio/this_coro.hpp>
+#include <boost/asio/use_awaitable.hpp>
+#include <boost/asio/write.hpp>
+#include <boost/system/error_code.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
@@ -23,6 +35,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cctype>
 #include <cerrno>
 #include <chrono>
@@ -32,6 +45,7 @@
 #include <filesystem>
 #include <format>
 #include <functional>
+#include <future>
 #include <initializer_list>
 #include <iterator>
 #include <map>
@@ -43,6 +57,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -314,6 +329,114 @@ private:
   std::uint16_t port_ = 0;
 };
 
+// A TCP relay to the test server, on a thread of its own. Once the client has sent
+// `pg_advisory_unlock`, the last statement of a migration run, a lone `Sync` from it (the ping that
+// takes the connection back into the pool) is passed on and nothing the server sends reaches the
+// client again: a network that blackholes once the migrations are applied.
+class Blackhole {
+public:
+  Blackhole(const std::string& host, std::uint16_t port)
+      : acceptor_(io_, {asio::ip::make_address("127.0.0.1"), 0}),
+        server_(asio::ip::tcp::resolver(io_).resolve(host, std::to_string(port))),
+        port_(acceptor_.local_endpoint().port()) {
+    asio::co_spawn(io_, serve(), asio::detached);
+    thread_ = std::thread([this] { io_.run(); });
+  }
+  Blackhole(const Blackhole&) = delete;
+  Blackhole& operator=(const Blackhole&) = delete;
+  Blackhole(Blackhole&&) = delete;
+  Blackhole& operator=(Blackhole&&) = delete;
+  // Only posting and joining can throw, and in a test that ends the run.
+  // NOLINTNEXTLINE(bugprone-exception-escape)
+  ~Blackhole() {
+    close();
+    thread_.join();
+  }
+
+  [[nodiscard]] std::uint16_t port() const { return port_; }
+  [[nodiscard]] bool stalled() const { return stalled_; }
+
+  // Ends every session and stops accepting.
+  void close() {
+    asio::post(io_, [this] {
+      boost::system::error_code ignored;
+      std::ignore = acceptor_.close(ignored);
+      for (const auto& socket : sockets_) {
+        std::ignore = socket->close(ignored);
+      }
+    });
+  }
+
+private:
+  using Socket = std::shared_ptr<asio::ip::tcp::socket>;
+
+  asio::awaitable<void> serve() {
+    // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+    // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+    co_await asio::this_coro::executor;
+    while (true) {
+      auto client = std::make_shared<asio::ip::tcp::socket>(io_);
+      auto [accept_error] =
+          co_await acceptor_.async_accept(*client, asio::as_tuple(asio::use_awaitable));
+      if (accept_error) {
+        co_return;
+      }
+      auto upstream = std::make_shared<asio::ip::tcp::socket>(io_);
+      auto [connect_error, endpoint] =
+          co_await asio::async_connect(*upstream, server_, asio::as_tuple(asio::use_awaitable));
+      if (connect_error) {
+        co_return;
+      }
+      sockets_.push_back(client);
+      sockets_.push_back(upstream);
+      asio::co_spawn(io_, pump(client, upstream, false), asio::detached);
+      asio::co_spawn(io_, pump(upstream, client, true), asio::detached);
+    }
+  }
+
+  asio::awaitable<void> pump(Socket from, Socket to, bool from_server) {
+    // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+    // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+    co_await asio::this_coro::executor;
+    std::array<char, 8192> buffer{};
+    boost::system::error_code ignored;
+    while (true) {
+      auto [read_error, size] =
+          co_await from->async_read_some(asio::buffer(buffer), asio::as_tuple(asio::use_awaitable));
+      if (read_error) {
+        std::ignore = to->close(ignored);
+        co_return;
+      }
+      const std::string_view chunk(buffer.data(), size);
+      if (!from_server) {
+        constexpr std::string_view lone_sync{"S\0\0\0\4", 5};
+        if (chunk.contains("pg_advisory_unlock")) {
+          unlocked_ = true;
+        } else if (unlocked_ && chunk == lone_sync) {
+          stalled_ = true;
+        }
+      } else if (stalled_) {
+        continue;
+      }
+      auto [write_error, written] =
+          co_await asio::async_write(*to, asio::buffer(chunk), asio::as_tuple(asio::use_awaitable));
+      if (write_error) {
+        std::ignore = from->close(ignored);
+        co_return;
+      }
+    }
+  }
+
+  asio::io_context io_;
+  asio::ip::tcp::acceptor acceptor_;
+  asio::ip::tcp::resolver::results_type server_;
+  std::uint16_t port_;
+  std::vector<Socket> sockets_;
+  bool unlocked_ = false;
+  std::atomic<bool> stalled_ = false;
+  std::thread thread_;
+};
+
 // A directory of its own, which the child uses as its temporary directory.
 class ScratchDirectory {
 public:
@@ -464,6 +587,30 @@ TEST_CASE("cli::migrate_fresh", "[db]") {
   REQUIRE(again.err.empty());
   REQUIRE(again.status == 0);
   REQUIRE(bookkeeping_rows(database.options()) == 22);
+}
+
+// Upstream's runtime drops the task that pings the released connection when `main` returns, so the
+// command exits however long the ping would wait.
+TEST_CASE("cli::migrate_exits_without_waiting_for_the_release_ping", "[db]") {
+  const TestDatabase database;
+  if (database.options().host.starts_with('/')) {
+    SKIP("DATABASE_URL names a socket directory");
+  }
+  Blackhole relay(database.options().host, database.options().port);
+  ConnectOptions through = database.options();
+  through.port = relay.port();
+  const auto url = url_for(through, "127.0.0.1", database.name());
+  auto migrating = std::async(
+      std::launch::async, [&url] { return call({"migrate"}, variables({{"DATABASE_URL", url}})); });
+  const bool exited = migrating.wait_for(std::chrono::seconds{10}) == std::future_status::ready;
+  // Ends the ping, if the command still waits on it.
+  relay.close();
+  const auto got = migrating.get();
+  INFO(got.err);
+  CHECK(relay.stalled());
+  CHECK(exited);
+  CHECK(got.status == 0);
+  CHECK(bookkeeping_rows(database.options()) == 22);
 }
 
 TEST_CASE("cli::migrate_dirty", "[db]") {

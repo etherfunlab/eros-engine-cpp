@@ -156,6 +156,9 @@ int migrate_command(std::ostream& out, std::ostream& err, const store::EnvLookup
     return kFailed;
   }
 
+  // Done once `run_migrations` has finished and its pool is gone. What the pool still has running,
+  // such as the ping that takes the last connection back, is dropped with the context, as
+  // upstream's runtime drops its tasks when `main` returns.
   std::optional<Failure> failure;
   std::exception_ptr thrown;
   asio::co_spawn(io, run_migrations(std::move(*options), &out),
@@ -163,6 +166,7 @@ int migrate_command(std::ostream& out, std::ostream& err, const store::EnvLookup
                    thrown = error;
                    failure = std::move(result);
                    signals.cancel();
+                   io.stop();
                  });
   io.run();
   if (thrown) {
