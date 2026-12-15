@@ -36,6 +36,7 @@
 #include <iterator>
 #include <map>
 #include <optional>
+#include <random>
 #include <regex>
 #include <sstream>
 #include <stdexcept>
@@ -100,8 +101,9 @@ std::int64_t bookkeeping_rows(const ConnectOptions& options) {
 }
 
 // `postgres://user:password@host:port/database` for the settings of a test database, with the host
-// replaced.
-std::string url_with_host(const ConnectOptions& options, std::string_view host) {
+// and the database replaced.
+std::string url_for(const ConnectOptions& options, std::string_view host,
+                    std::string_view database) {
   const auto encode = [](std::string_view text) {
     std::string encoded;
     for (const char c : text) {
@@ -118,11 +120,25 @@ std::string url_with_host(const ConnectOptions& options, std::string_view host) 
   if (options.password) {
     url += ":" + encode(*options.password);
   }
-  return std::format("{}@{}:{}/{}", url, host, options.port,
-                     encode(options.database.value_or(options.username)));
+  return std::format("{}@{}:{}/{}", url, host, options.port, encode(database));
 }
 
-// A process the test starts: `eros-engine-cpp` with the parent's environment, then `extra`.
+std::string url_with_host(const ConnectOptions& options, std::string_view host) {
+  return url_for(options, host, options.database.value_or(options.username));
+}
+
+// How a test starts the executable, beyond the parent's environment.
+struct Launch {
+  // Set in the child's environment, over the parent's.
+  Variables environment;
+  // Signals the child starts with ignored, as a script's background job does. Every other signal
+  // the executable handles starts at its default, whatever the test runner inherited.
+  std::vector<int> ignored;
+  // The child's stdout is a pipe whose reader has gone away, so a write to it raises SIGPIPE.
+  bool closed_stdout = false;
+};
+
+// A process the test starts: `eros-engine-cpp` with the parent's environment, then the launch's.
 class Child {
 public:
   struct Exit {
@@ -133,16 +149,16 @@ public:
     std::string err;
   };
 
-  Child(std::string_view subcommand, const Variables& extra) {
+  Child(std::string_view subcommand, const Launch& launch) {
     std::vector<std::string> entries;
     for (char** entry = environ; *entry != nullptr; ++entry) {
       const std::string_view text = *entry;
       const std::string name{text.substr(0, text.find('='))};
-      if (!extra.contains(name)) {
+      if (!launch.environment.contains(name)) {
         entries.emplace_back(text);
       }
     }
-    for (const auto& [name, value] : extra) {
+    for (const auto& [name, value] : launch.environment) {
       entries.push_back(std::format("{}={}", name, value));
     }
     std::vector<char*> envp;
@@ -160,15 +176,56 @@ public:
     if (pipe(pipe_ends.data()) != 0) {
       throw std::runtime_error("pipe");
     }
+    std::array<int, 2> stdout_ends{-1, -1};
+    if (launch.closed_stdout) {
+      // Nobody reads: the read end is closed here, before the child has the write end.
+      if (pipe(stdout_ends.data()) != 0) {
+        throw std::runtime_error("pipe");
+      }
+      close(stdout_ends.at(0));
+    }
     posix_spawn_file_actions_t actions;
     posix_spawn_file_actions_init(&actions);
-    posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
+    if (launch.closed_stdout) {
+      posix_spawn_file_actions_adddup2(&actions, stdout_ends.at(1), STDOUT_FILENO);
+      posix_spawn_file_actions_addclose(&actions, stdout_ends.at(1));
+    } else {
+      posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
+    }
     posix_spawn_file_actions_adddup2(&actions, pipe_ends.at(1), STDERR_FILENO);
     posix_spawn_file_actions_addclose(&actions, pipe_ends.at(0));
     posix_spawn_file_actions_addclose(&actions, pipe_ends.at(1));
+
+    // The signals the executable handles start at their default, except those the launch ignores,
+    // which the child inherits from this process for the length of the spawn.
+    sigset_t defaults;
+    sigemptyset(&defaults);
+    for (const int number : {SIGINT, SIGTERM, SIGPIPE}) {
+      if (std::ranges::find(launch.ignored, number) == launch.ignored.end()) {
+        sigaddset(&defaults, number);
+      }
+    }
+    posix_spawnattr_t attributes;
+    posix_spawnattr_init(&attributes);
+    posix_spawnattr_setsigdefault(&attributes, &defaults);
+    posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSIGDEF);
+    std::vector<struct sigaction> before(launch.ignored.size());
+    struct sigaction ignore{};
+    ignore.sa_handler = SIG_IGN;
+    sigemptyset(&ignore.sa_mask);
+    for (std::size_t i = 0; i < launch.ignored.size(); ++i) {
+      sigaction(launch.ignored[i], &ignore, &before[i]);
+    }
     const int started =
-        posix_spawn(&pid_, program.c_str(), &actions, nullptr, argv.data(), envp.data());
+        posix_spawn(&pid_, program.c_str(), &actions, &attributes, argv.data(), envp.data());
+    for (std::size_t i = 0; i < launch.ignored.size(); ++i) {
+      sigaction(launch.ignored[i], &before[i], nullptr);
+    }
+    posix_spawnattr_destroy(&attributes);
     posix_spawn_file_actions_destroy(&actions);
+    if (launch.closed_stdout) {
+      close(stdout_ends.at(1));
+    }
     close(pipe_ends.at(1));
     stderr_ = pipe_ends.at(0);
     if (started != 0) {
@@ -337,13 +394,35 @@ TEST_CASE("cli::migrate_without_database_url") {
           "Error: DATABASE_URL is required\n\nCaused by:\n    environment variable not found\n");
 }
 
-TEST_CASE("cli::migrate_connect_failure_hides_password", "[db]") {
+// The pool gives up on a port nobody listens on, and its message is fixed text.
+TEST_CASE("cli::migrate_connect_failure_hides_password") {
   const auto got =
       call({"migrate"}, variables({{"DATABASE_URL", "postgres://u:s3cret@localhost:1/db"}}));
   REQUIRE(got.status == 1);
   REQUIRE(got.out.empty());
   REQUIRE(got.err.starts_with("Error: failed to connect to DATABASE_URL\n\nCaused by:\n"));
   REQUIRE_FALSE(got.err.contains("s3cret"));
+}
+
+// The failure carries what the server says, which the password must not enter: a server that
+// accepts the login and has no such database. A server that checks passwords is given the real one,
+// or it would refuse the login before it looked for the database.
+TEST_CASE("cli::migrate_server_failure_hides_password", "[db]") {
+  const TestDatabase database;
+  ConnectOptions options = database.options();
+  if (!options.password || options.password->empty()) {
+    options.password = "s3cret";
+  }
+  const std::string secret = *options.password;
+  const std::string missing = std::format("eros_no_such_db_{:08x}", std::random_device{}());
+  const auto got =
+      call({"migrate"}, variables({{"DATABASE_URL", url_for(options, options.host, missing)}}));
+  INFO(got.err);
+  REQUIRE(got.status == 1);
+  REQUIRE(got.out.empty());
+  REQUIRE(got.err.starts_with("Error: failed to connect to DATABASE_URL\n\nCaused by:\n"));
+  REQUIRE(got.err.contains("does not exist"));
+  REQUIRE_FALSE(got.err.contains(secret));
 }
 
 // A URL sqlx refuses fails inside `pool::build`, so it carries the same context; its two causes are
@@ -400,7 +479,7 @@ TEST_CASE("cli::executable_ignores_pghostaddr_for_a_url_host", "[db]") {
       {"DATABASE_URL", url_with_host(database.options(), "127.0.0.1")},
       {"PGHOSTADDR", "192.0.2.1"},
   };
-  Child child("migrate", environment);
+  Child child("migrate", {.environment = environment, .ignored = {}, .closed_stdout = false});
   const auto done = child.wait();
   INFO(done.err);
   REQUIRE(done.exited);
@@ -419,7 +498,7 @@ TEST_CASE("cli::executable_removes_pem_files_when_signalled") {
       {"PGSSLROOTCERT", "-----BEGIN CERTIFICATE-----\nMIIBsignal\n-----END CERTIFICATE-----"},
       {"TMPDIR", directory.path().string()},
   };
-  Child child("migrate", environment);
+  Child child("migrate", {.environment = environment, .ignored = {}, .closed_stdout = false});
   // The child is connecting, so it has parsed the URL and its event loop runs.
   REQUIRE(server.accept_within(std::chrono::seconds(10)));
   REQUIRE(directory.entries() == 1);
@@ -429,4 +508,43 @@ TEST_CASE("cli::executable_removes_pem_files_when_signalled") {
   CHECK(done.signalled);
   CHECK(done.signal == number);
   CHECK(directory.entries() == 0);
+}
+
+// A signal the process started with ignored stays ignored, as upstream installs no handler: a
+// script's background job runs on when its process group is interrupted.
+TEST_CASE("cli::executable_keeps_ignored_signals_ignored") {
+  Silent server;
+  const ScratchDirectory directory;
+  const Variables environment = {
+      {"DATABASE_URL", std::format("postgres://u@127.0.0.1:{}/db", server.port())},
+      {"PGSSLROOTCERT", "-----BEGIN CERTIFICATE-----\nMIIBignored\n-----END CERTIFICATE-----"},
+      {"TMPDIR", directory.path().string()},
+  };
+  Child child("migrate",
+              {.environment = environment, .ignored = {SIGINT, SIGTERM}, .closed_stdout = false});
+  REQUIRE(server.accept_within(std::chrono::seconds(10)));
+  REQUIRE(directory.entries() == 1);
+  child.send(SIGINT);
+  child.send(SIGTERM);
+  // It goes on to its own outcome: the pool gives up on the server that never answers.
+  const auto done = child.wait();
+  INFO(done.err);
+  CHECK_FALSE(done.signalled);
+  REQUIRE(done.exited);
+  CHECK(done.code == 1);
+  CHECK(done.err.starts_with("Error: failed to connect to DATABASE_URL\n\nCaused by:\n"));
+}
+
+// Rust's runtime ignores SIGPIPE before `main`, so a log reader that went away costs upstream its
+// log lines and nothing else.
+TEST_CASE("cli::executable_survives_a_closed_stdout", "[db]") {
+  const TestDatabase database;
+  const Variables environment = {{"DATABASE_URL", database.url()}};
+  Child child("migrate", {.environment = environment, .ignored = {}, .closed_stdout = true});
+  const auto done = child.wait();
+  INFO(done.err);
+  CHECK_FALSE(done.signalled);
+  REQUIRE(done.exited);
+  CHECK(done.code == 0);
+  CHECK(bookkeeping_rows(database.options()) == 22);
 }

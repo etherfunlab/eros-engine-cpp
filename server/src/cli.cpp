@@ -15,6 +15,7 @@
 
 #include <chrono>
 #include <csignal>
+#include <cstdlib>
 #include <ctime>
 #include <exception>
 #include <format>
@@ -109,6 +110,16 @@ void die_by(int number) {
   store::remove_pem_files();
   std::signal(number, SIG_DFL);
   std::raise(number);
+  // Still here: the kernel drops a signal with the default action for the process that is PID 1 of
+  // its namespace. A terminated process reads as 128 plus the signal.
+  std::_Exit(128 + number);
+}
+
+// Whether the process started with `number` ignored, as a script's background job does; upstream
+// goes on then, and so must this.
+bool is_ignored(int number) {
+  struct sigaction current{};
+  return sigaction(number, nullptr, &current) == 0 && current.sa_handler == SIG_IGN;
 }
 
 // Upstream's `run_migrations`.
@@ -124,7 +135,12 @@ int migrate_command(std::ostream& out, std::ostream& err, const store::EnvLookup
   asio::io_context io;
   // Watched before anything is written that must not outlive the process, and until the work is
   // done: a pending wait keeps the context running.
-  asio::signal_set signals(io, SIGINT, SIGTERM);
+  asio::signal_set signals(io);
+  for (const int number : {SIGINT, SIGTERM}) {
+    if (!is_ignored(number)) {
+      signals.add(number);
+    }
+  }
   signals.async_wait([](const boost::system::error_code& ec, int number) {
     if (!ec) {
       die_by(number);

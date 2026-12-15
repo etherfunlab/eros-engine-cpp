@@ -3,6 +3,7 @@
 
 #include "eros/store/options.hpp"
 
+#include <csignal>
 #include <cstdlib>
 #include <exception>
 #include <iostream>
@@ -32,6 +33,8 @@ eros::store::EnvLookup environment_without_hostaddr() {
 } // namespace
 
 int main(int argc, char** argv) {
+  // Rust's runtime ignores SIGPIPE, so upstream goes on when stdout has no reader.
+  std::signal(SIGPIPE, SIG_IGN);
   // libpq reads variables that sqlx does not. Nothing may read the environment while they go, so
   // this runs before any thread exists.
   eros::store::clear_libpq_environment();
