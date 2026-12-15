@@ -209,7 +209,8 @@ jobs:
       - run: tools/check-carried.sh
 
   # The goldens in llm/tests/golden are what upstream's eros-engine-llm answers at the UPSTREAM
-  # tag; regenerating them must change nothing.
+  # tag, and those in core/tests/goldens/json what the serde_json, serde, axum and uuid versions
+  # upstream locks there answer; regenerating them must change nothing.
   goldens:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -226,7 +227,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             tools/llm-golden/target
-          key: goldens-${{ runner.os }}-${{ hashFiles('tools/llm-golden/Cargo.lock', 'tools/llm-golden/rust-toolchain.toml') }}
+            tools/json-golden/target
+          key: goldens-${{ runner.os }}-${{ hashFiles('tools/llm-golden/Cargo.lock', 'tools/llm-golden/rust-toolchain.toml', 'tools/json-golden/Cargo.lock', 'tools/json-golden/rust-toolchain.toml') }}
       - run: python3 tools/llm_golden_pins.py
       - name: Unit tests of the generator
         working-directory: tools/llm-golden
@@ -241,6 +243,19 @@ jobs:
         run: |
           git add --intent-to-add -- llm/tests/golden llm/src/regex_unicode_tables.inc
           git diff --exit-code -- llm/tests/golden llm/src/regex_unicode_tables.inc
+      - name: Install the JSON generator's toolchain
+        working-directory: tools/json-golden
+        run: rustup toolchain install
+      - name: Unit tests of the JSON generator
+        working-directory: tools/json-golden
+        run: cargo test --release --locked
+      - name: Regenerate the JSON goldens
+        working-directory: tools/json-golden
+        run: cargo run --release --locked -- --check-twice
+      - name: The JSON goldens are what the pinned crates give
+        run: |
+          git add --intent-to-add -- core/tests/goldens/json
+          git diff --exit-code -- core/tests/goldens/json
       # Like the pins check above, this clones upstream at the UPSTREAM tag.
       - name: The cases cover every public item and test of upstream
         run: python3 tools/llm_coverage.py

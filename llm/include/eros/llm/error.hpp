@@ -3,7 +3,7 @@
 
 // Crate-wide error type for the LLM and embedding HTTP clients and the TOML config loader.
 
-#include "eros/core/json_read.hpp"
+#include "eros/core/json_error.hpp"
 #include "eros/llm/failure.hpp"
 #include "eros/llm/http_error.hpp"
 #include "eros/llm/openrouter_types.hpp"

@@ -45,7 +45,32 @@ serde_json 1.0.151. Its licence files name no copyright holder; its authors
 are Erick Tryzelaar and David Tolnay. MIT OR Apache-2.0. The JSON reader, its
 order of checks, its error messages and its number parsing in
 core/include/eros/core/json_read.hpp and core/src/json_read.cpp; the writer in
-core/include/eros/core/json_write.hpp and core/src/json_write.cpp.
+core/include/eros/core/json_write.hpp and core/src/json_write.cpp, and its
+pretty form in core/src/json_struct_write.cpp.
+
+serde 1.0.229. Its licence files name no copyright holder; its authors are
+Erick Tryzelaar and David Tolnay. MIT OR Apache-2.0. The error messages of
+its derived `Deserialize` (invalid type, value and length; missing, duplicate
+and unknown fields; unknown variants) and its untagged enums in
+core/src/json_read.cpp; the forms its derived `Serialize` writes in
+core/include/eros/core/json_struct_write.hpp and
+core/src/json_struct_write.cpp.
+
+serde_path_to_error 0.1.20. Its licence files name no copyright holder; its
+author is David Tolnay. MIT OR Apache-2.0. The path of an error and its
+Display in core/include/eros/core/json_path.hpp and core/src/json_path.cpp.
+
+zmij 1.0.23. Its licence file names no copyright holder; its author is David
+Tolnay. MIT. The layout of a float's shortest digits in core/src/json_read.cpp.
+
+uuid 1.26.1. Copyright (c) 2014 The Rust Project Developers; Copyright (c)
+2018 Ashley Mannix, Christopher Armstrong, Dylan DPC, Hunar Roop Kahlon.
+Apache-2.0 OR MIT. The parser and its error texts in
+core/include/eros/core/uuid.hpp and core/src/uuid.cpp.
+
+axum 0.8.9. Copyright (c) 2019 axum Contributors. MIT. The statuses and texts
+of the rejections of its `Json` and `Path` extractors and of its body limit in
+server/src/http/rejection.hpp and server/src/http/rejection.cpp.
 
 eventsource-stream 0.2.3. Its package holds no licence file; its author is
 Julian Popescu. MIT OR Apache-2.0. The server-sent events parser in

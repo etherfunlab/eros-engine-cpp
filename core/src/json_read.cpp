@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <charconv>
 #include <cmath>
 #include <cstddef>
@@ -24,30 +25,6 @@
 namespace eros::core::json {
 
 namespace {
-
-// serde_json's `ErrorCode` texts.
-constexpr std::string_view EOF_WHILE_PARSING_LIST = "EOF while parsing a list";
-constexpr std::string_view EOF_WHILE_PARSING_OBJECT = "EOF while parsing an object";
-constexpr std::string_view EOF_WHILE_PARSING_STRING = "EOF while parsing a string";
-constexpr std::string_view EOF_WHILE_PARSING_VALUE = "EOF while parsing a value";
-constexpr std::string_view EXPECTED_COLON = "expected `:`";
-constexpr std::string_view EXPECTED_LIST_COMMA_OR_END = "expected `,` or `]`";
-constexpr std::string_view EXPECTED_OBJECT_COMMA_OR_END = "expected `,` or `}`";
-constexpr std::string_view EXPECTED_SOME_IDENT = "expected ident";
-constexpr std::string_view EXPECTED_SOME_VALUE = "expected value";
-constexpr std::string_view INVALID_ESCAPE = "invalid escape";
-constexpr std::string_view INVALID_NUMBER = "invalid number";
-constexpr std::string_view NUMBER_OUT_OF_RANGE = "number out of range";
-constexpr std::string_view INVALID_UNICODE_CODE_POINT = "invalid unicode code point";
-constexpr std::string_view CONTROL_CHARACTER_WHILE_PARSING_STRING =
-    "control character (\\u0000-\\u001F) found while parsing a string";
-constexpr std::string_view KEY_MUST_BE_A_STRING = "key must be a string";
-constexpr std::string_view LONE_LEADING_SURROGATE_IN_HEX_ESCAPE =
-    "lone leading surrogate in hex escape";
-constexpr std::string_view TRAILING_COMMA = "trailing comma";
-constexpr std::string_view TRAILING_CHARACTERS = "trailing characters";
-constexpr std::string_view UNEXPECTED_END_OF_HEX_ESCAPE = "unexpected end of hex escape";
-constexpr std::string_view RECURSION_LIMIT_EXCEEDED = "recursion limit exceeded";
 
 // serde_json's `raw::TOKEN`: the key that marks a raw value.
 constexpr std::string_view RAW_VALUE_TOKEN = "$serde_json::private::RawValue";
@@ -116,31 +93,37 @@ std::string invalid_type(std::string_view unexpected, std::string_view expected)
   return "invalid type: " + std::string{unexpected} + expected_suffix(expected);
 }
 
-std::string invalid_value(std::string_view unexpected, std::string_view expected) {
+std::string invalid_value_message(std::string_view unexpected, std::string_view expected) {
   return "invalid value: " + std::string{unexpected} + expected_suffix(expected);
 }
 
-// serde's `unknown_variant`: the variant as it was written, then the expected names by `OneOf`.
-std::string unknown_variant(std::string_view variant, std::span<const std::string_view> expected) {
-  std::string message = "unknown variant `" + std::string{variant} + "`, ";
-  if (expected.empty()) {
-    return message + "there are no variants";
+// serde's `OneOf`: the names a variant or field could have been.
+std::string one_of(std::span<const std::string_view> names) {
+  if (names.size() == 1) {
+    return "`" + std::string{names[0]} + "`";
   }
-  message += "expected ";
-  if (expected.size() == 1) {
-    return message + "`" + std::string{expected[0]} + "`";
+  if (names.size() == 2) {
+    return "`" + std::string{names[0]} + "` or `" + std::string{names[1]} + "`";
   }
-  if (expected.size() == 2) {
-    return message + "`" + std::string{expected[0]} + "` or `" + std::string{expected[1]} + "`";
-  }
-  message += "one of ";
-  for (std::size_t i = 0; i < expected.size(); ++i) {
+  std::string text = "one of ";
+  for (std::size_t i = 0; i < names.size(); ++i) {
     if (i != 0) {
-      message += ", ";
+      text += ", ";
     }
-    message += "`" + std::string{expected[i]} + "`";
+    text += "`" + std::string{names[i]} + "`";
   }
-  return message;
+  return text;
+}
+
+// serde's `unknown_variant` and `unknown_field`: the name as it was written, then the expected
+// names, or `there are no <noun>s` when there are none.
+std::string unknown_name(std::string_view what, std::string_view name,
+                         std::span<const std::string_view> expected) {
+  std::string message = "unknown " + std::string{what} + " `" + std::string{name} + "`, ";
+  if (expected.empty()) {
+    return message + "there are no " + std::string{what} + "s";
+  }
+  return message + "expected " + one_of(expected);
 }
 
 std::string unexpected_integer(std::uint64_t v) { return "integer `" + std::to_string(v) + "`"; }
@@ -176,18 +159,100 @@ JsonReader::Position JsonReader::position_of_index(std::size_t i) const {
   return Position{.line = 1 + static_cast<std::size_t>(lines), .column = i - start_of_line};
 }
 
+std::string_view JsonReader::code_text(Code code) {
+  switch (code) {
+  case Code::EofWhileParsingList:
+    return "EOF while parsing a list";
+  case Code::EofWhileParsingObject:
+    return "EOF while parsing an object";
+  case Code::EofWhileParsingString:
+    return "EOF while parsing a string";
+  case Code::EofWhileParsingValue:
+    return "EOF while parsing a value";
+  case Code::ExpectedColon:
+    return "expected `:`";
+  case Code::ExpectedListCommaOrEnd:
+    return "expected `,` or `]`";
+  case Code::ExpectedObjectCommaOrEnd:
+    return "expected `,` or `}`";
+  case Code::ExpectedSomeIdent:
+    return "expected ident";
+  case Code::ExpectedSomeValue:
+    return "expected value";
+  case Code::InvalidEscape:
+    return "invalid escape";
+  case Code::InvalidNumber:
+    return "invalid number";
+  case Code::NumberOutOfRange:
+    return "number out of range";
+  case Code::InvalidUnicodeCodePoint:
+    return "invalid unicode code point";
+  case Code::ControlCharacterWhileParsingString:
+    return "control character (\\u0000-\\u001F) found while parsing a string";
+  case Code::KeyMustBeAString:
+    return "key must be a string";
+  case Code::LoneLeadingSurrogateInHexEscape:
+    return "lone leading surrogate in hex escape";
+  case Code::TrailingComma:
+    return "trailing comma";
+  case Code::TrailingCharacters:
+    return "trailing characters";
+  case Code::UnexpectedEndOfHexEscape:
+    return "unexpected end of hex escape";
+  case Code::RecursionLimitExceeded:
+    return "recursion limit exceeded";
+  }
+  return "";
+}
+
+// serde_json's `Error::classify`.
+Category JsonReader::category_of(Code code) {
+  switch (code) {
+  case Code::EofWhileParsingList:
+  case Code::EofWhileParsingObject:
+  case Code::EofWhileParsingString:
+  case Code::EofWhileParsingValue:
+    return Category::Eof;
+  default:
+    return Category::Syntax;
+  }
+}
+
+void JsonReader::raise(DecodeError error) {
+  path_.record();
+  throw DecodeFailure(std::move(error));
+}
+
 // An error caused by a byte already consumed.
-void JsonReader::error(std::string message) const {
+void JsonReader::error(Code code) {
   const Position at = position_of_index(index_);
-  throw DecodeFailure(
-      DecodeError{.message = std::move(message), .line = at.line, .column = at.column});
+  raise(DecodeError{
+      .message = std::string{code_text(code)},
+      .line = at.line,
+      .column = at.column,
+      .category = category_of(code),
+  });
 }
 
 // An error caused by the byte under the cursor, not yet consumed.
-void JsonReader::peek_error(std::string message) const {
+void JsonReader::peek_error(Code code) {
   const Position at = position_of_index(std::min(text_.size(), index_ + 1));
-  throw DecodeFailure(
-      DecodeError{.message = std::move(message), .line = at.line, .column = at.column});
+  raise(DecodeError{
+      .message = std::string{code_text(code)},
+      .line = at.line,
+      .column = at.column,
+      .category = category_of(code),
+  });
+}
+
+void JsonReader::error(std::string message) {
+  const Position at = position_of_index(index_);
+  raise(DecodeError{
+      .message = std::move(message),
+      .line = at.line,
+      .column = at.column,
+      .category = Category::Data,
+  });
 }
 
 std::optional<char> JsonReader::peek() const {
@@ -220,10 +285,10 @@ std::optional<char> JsonReader::parse_whitespace() {
 void JsonReader::parse_ident(std::string_view ident) {
   for (const char expected : ident) {
     if (index_ >= text_.size()) {
-      error(std::string{EOF_WHILE_PARSING_VALUE});
+      error(Code::EofWhileParsingValue);
     }
     if (text_[index_++] != expected) {
-      error(std::string{EXPECTED_SOME_IDENT});
+      error(Code::ExpectedSomeIdent);
     }
   }
 }
@@ -231,51 +296,55 @@ void JsonReader::parse_ident(std::string_view ident) {
 void JsonReader::parse_object_colon() {
   const auto c = parse_whitespace();
   if (!c) {
-    peek_error(std::string{EOF_WHILE_PARSING_OBJECT});
+    peek_error(Code::EofWhileParsingObject);
   }
   if (*c != ':') {
-    peek_error(std::string{EXPECTED_COLON});
+    peek_error(Code::ExpectedColon);
   }
   eat_char();
 }
 
+// The `:` after a key, once its value is read; from there on an error is in the value.
 void JsonReader::consume_colon() {
   if (colon_pending_) {
     colon_pending_ = false;
     parse_object_colon();
+    path_.enter();
   }
 }
 
-void JsonReader::enter(char /*open*/) {
+void JsonReader::enter(char open) {
   --remaining_depth_;
   if (remaining_depth_ == 0) {
-    peek_error(std::string{RECURSION_LIMIT_EXCEEDED});
+    peek_error(Code::RecursionLimitExceeded);
   }
   eat_char();
-  first_.push_back(true);
+  containers_.push_back(Container{.open = open});
+  path_.open();
 }
 
 void JsonReader::leave() {
   ++remaining_depth_;
-  first_.pop_back();
+  containers_.pop_back();
+  path_.close();
 }
 
 // ── Numbers ──────────────────────────────────────────────────────────────────────────────────
 
 JsonReader::Number JsonReader::parse_integer(bool positive) {
   if (index_ >= text_.size()) {
-    error(std::string{EOF_WHILE_PARSING_VALUE});
+    error(Code::EofWhileParsingValue);
   }
   const char next = text_[index_++];
   if (next == '0') {
     // There can be only one leading '0'.
     if (is_digit(peek_or_null())) {
-      peek_error(std::string{INVALID_NUMBER});
+      peek_error(Code::InvalidNumber);
     }
     return parse_number(positive, 0);
   }
   if (next < '1' || next > '9') {
-    error(std::string{INVALID_NUMBER});
+    error(Code::InvalidNumber);
   }
   std::uint64_t significand = digit_of(next);
   while (true) {
@@ -329,9 +398,9 @@ double JsonReader::parse_decimal(bool positive, std::uint64_t significand,
   // At least one digit after the decimal point.
   if (exponent_after == 0) {
     if (peek()) {
-      peek_error(std::string{INVALID_NUMBER});
+      peek_error(Code::InvalidNumber);
     }
-    peek_error(std::string{EOF_WHILE_PARSING_VALUE});
+    peek_error(Code::EofWhileParsingValue);
   }
   const std::int32_t exponent = wrapping_add(exponent_before, exponent_after);
   const char c = peek_or_null();
@@ -352,12 +421,12 @@ double JsonReader::parse_exponent(bool positive, std::uint64_t significand,
     positive_exp = false;
   }
   if (index_ >= text_.size()) {
-    error(std::string{EOF_WHILE_PARSING_VALUE});
+    error(Code::EofWhileParsingValue);
   }
   const char next = text_[index_++];
   // A digit must follow the exponent's sign.
   if (!is_digit(next)) {
-    error(std::string{INVALID_NUMBER});
+    error(Code::InvalidNumber);
   }
   std::int32_t exp = digit_of(next);
   while (is_digit(peek_or_null())) {
@@ -374,8 +443,7 @@ double JsonReader::parse_exponent(bool positive, std::uint64_t significand,
 }
 
 // serde_json without `float_roundtrip`: the significand as a double, scaled by powers of ten.
-double JsonReader::f64_from_parts(bool positive, std::uint64_t significand,
-                                  std::int32_t exponent) const {
+double JsonReader::f64_from_parts(bool positive, std::uint64_t significand, std::int32_t exponent) {
   auto f = static_cast<double>(significand);
   while (true) {
     // `exponent.wrapping_abs() as usize`: i32::MIN stays negative and indexes past the table.
@@ -386,7 +454,7 @@ double JsonReader::f64_from_parts(bool positive, std::uint64_t significand,
       if (exponent >= 0) {
         f *= pow;
         if (std::isinf(f)) {
-          error(std::string{NUMBER_OUT_OF_RANGE});
+          error(Code::NumberOutOfRange);
         }
       } else {
         f /= pow;
@@ -397,7 +465,7 @@ double JsonReader::f64_from_parts(bool positive, std::uint64_t significand,
       break;
     }
     if (exponent >= 0) {
-      error(std::string{NUMBER_OUT_OF_RANGE});
+      error(Code::NumberOutOfRange);
     }
     f /= 1e308;
     exponent += 308;
@@ -439,7 +507,7 @@ double JsonReader::parse_exponent_overflow(bool positive, bool zero_significand,
                                            bool positive_exp) {
   // An error instead of infinity.
   if (!zero_significand && positive_exp) {
-    error(std::string{NUMBER_OUT_OF_RANGE});
+    error(Code::NumberOutOfRange);
   }
   while (is_digit(peek_or_null())) {
     eat_char();
@@ -452,7 +520,7 @@ JsonReader::Number JsonReader::read_number(std::string_view expected) {
   consume_colon();
   const auto c = parse_whitespace();
   if (!c) {
-    peek_error(std::string{EOF_WHILE_PARSING_VALUE});
+    peek_error(Code::EofWhileParsingValue);
   }
   if (*c == '-') {
     eat_char();
@@ -522,7 +590,7 @@ void JsonReader::peek_invalid_type(std::string_view expected) {
     unexpected = "map";
     break;
   default:
-    peek_error(std::string{EXPECTED_SOME_VALUE});
+    peek_error(Code::ExpectedSomeValue);
   }
   error(invalid_type(unexpected, expected));
 }
@@ -548,14 +616,14 @@ std::string JsonReader::parse_str() {
   while (true) {
     skip_to_escape();
     if (index_ == text_.size()) {
-      error(std::string{EOF_WHILE_PARSING_STRING});
+      error(Code::EofWhileParsingString);
     }
     const char c = text_[index_];
     if (c == '"') {
       out.append(text_.substr(start, index_ - start));
       ++index_;
       if (source_ == Source::Slice && !core::is_valid_utf8(out)) {
-        error(std::string{INVALID_UNICODE_CODE_POINT});
+        error(Code::InvalidUnicodeCodePoint);
       }
       return out;
     }
@@ -566,14 +634,14 @@ std::string JsonReader::parse_str() {
       start = index_;
     } else {
       ++index_;
-      error(std::string{CONTROL_CHARACTER_WHILE_PARSING_STRING});
+      error(Code::ControlCharacterWhileParsingString);
     }
   }
 }
 
 void JsonReader::parse_escape(std::string& out) {
   if (index_ >= text_.size()) {
-    error(std::string{EOF_WHILE_PARSING_STRING});
+    error(Code::EofWhileParsingString);
   }
   switch (text_[index_++]) {
   case '"':
@@ -604,7 +672,7 @@ void JsonReader::parse_escape(std::string& out) {
     parse_unicode_escape(out);
     break;
   default:
-    error(std::string{INVALID_ESCAPE});
+    error(Code::InvalidEscape);
   }
 }
 
@@ -613,7 +681,7 @@ void JsonReader::parse_unicode_escape(std::string& out) {
   const std::uint16_t n = decode_hex_escape();
   if (n >= 0xDC00 && n <= 0xDFFF) {
     // A trailing surrogate, which serde_json reports under this name.
-    error(std::string{LONE_LEADING_SURROGATE_IN_HEX_ESCAPE});
+    error(Code::LoneLeadingSurrogateInHexEscape);
   }
   if (n < 0xD800 || n > 0xDBFF) {
     core::push_char(out, static_cast<char32_t>(n));
@@ -622,16 +690,16 @@ void JsonReader::parse_unicode_escape(std::string& out) {
   // A leading surrogate: a trailing one must follow.
   for (const char expected : {'\\', 'u'}) {
     if (index_ >= text_.size()) {
-      error(std::string{EOF_WHILE_PARSING_STRING});
+      error(Code::EofWhileParsingString);
     }
     const char c = text_[index_++];
     if (c != expected) {
-      error(std::string{UNEXPECTED_END_OF_HEX_ESCAPE});
+      error(Code::UnexpectedEndOfHexEscape);
     }
   }
   const std::uint16_t n2 = decode_hex_escape();
   if (n2 < 0xDC00 || n2 > 0xDFFF) {
-    error(std::string{LONE_LEADING_SURROGATE_IN_HEX_ESCAPE});
+    error(Code::LoneLeadingSurrogateInHexEscape);
   }
   const std::uint32_t code =
       ((static_cast<std::uint32_t>(n - 0xD800) << 10U) | static_cast<std::uint32_t>(n2 - 0xDC00)) +
@@ -642,7 +710,7 @@ void JsonReader::parse_unicode_escape(std::string& out) {
 std::uint16_t JsonReader::decode_hex_escape() {
   if (text_.size() - index_ < 4) {
     index_ = text_.size();
-    error(std::string{EOF_WHILE_PARSING_STRING});
+    error(Code::EofWhileParsingString);
   }
   std::uint32_t value = 0;
   bool valid = true;
@@ -653,7 +721,7 @@ std::uint16_t JsonReader::decode_hex_escape() {
   }
   index_ += 4;
   if (!valid) {
-    error(std::string{INVALID_ESCAPE});
+    error(Code::InvalidEscape);
   }
   return static_cast<std::uint16_t>(value);
 }
@@ -664,7 +732,7 @@ void JsonReader::ignore_str() {
   while (true) {
     skip_to_escape();
     if (index_ == text_.size()) {
-      error(std::string{EOF_WHILE_PARSING_STRING});
+      error(Code::EofWhileParsingString);
     }
     const char c = text_[index_];
     if (c == '"') {
@@ -672,7 +740,7 @@ void JsonReader::ignore_str() {
       return;
     }
     if (c != '\\') {
-      error(std::string{CONTROL_CHARACTER_WHILE_PARSING_STRING});
+      error(Code::ControlCharacterWhileParsingString);
     }
     ++index_;
     ignore_escape();
@@ -681,7 +749,7 @@ void JsonReader::ignore_str() {
 
 void JsonReader::ignore_escape() {
   if (index_ >= text_.size()) {
-    error(std::string{EOF_WHILE_PARSING_STRING});
+    error(Code::EofWhileParsingString);
   }
   switch (text_[index_++]) {
   case '"':
@@ -697,7 +765,7 @@ void JsonReader::ignore_escape() {
     decode_hex_escape();
     break;
   default:
-    error(std::string{INVALID_ESCAPE});
+    error(Code::InvalidEscape);
   }
 }
 
@@ -706,14 +774,14 @@ void JsonReader::ignore_integer() {
   if (c == '0') {
     // There can be only one leading '0'.
     if (is_digit(peek_or_null())) {
-      peek_error(std::string{INVALID_NUMBER});
+      peek_error(Code::InvalidNumber);
     }
   } else if (c >= '1' && c <= '9') {
     while (is_digit(peek_or_null())) {
       eat_char();
     }
   } else {
-    error(std::string{INVALID_NUMBER});
+    error(Code::InvalidNumber);
   }
   const char after = peek_or_null();
   if (after == '.') {
@@ -731,7 +799,7 @@ void JsonReader::ignore_decimal() {
     at_least_one_digit = true;
   }
   if (!at_least_one_digit) {
-    peek_error(std::string{INVALID_NUMBER});
+    peek_error(Code::InvalidNumber);
   }
   const char c = peek_or_null();
   if (c == 'e' || c == 'E') {
@@ -747,7 +815,7 @@ void JsonReader::ignore_exponent() {
   }
   // A digit must follow the exponent's sign.
   if (!is_digit(next_char_or_null())) {
-    error(std::string{INVALID_NUMBER});
+    error(Code::InvalidNumber);
   }
   while (is_digit(peek_or_null())) {
     eat_char();
@@ -756,14 +824,14 @@ void JsonReader::ignore_exponent() {
 
 // ── Typed reads ──────────────────────────────────────────────────────────────────────────────
 
-std::string JsonReader::read_string() {
+std::string JsonReader::read_string(std::string_view expected) {
   consume_colon();
   const auto c = parse_whitespace();
   if (!c) {
-    peek_error(std::string{EOF_WHILE_PARSING_VALUE});
+    peek_error(Code::EofWhileParsingValue);
   }
   if (*c != '"') {
-    peek_invalid_type("a string");
+    peek_invalid_type(expected);
   }
   eat_char();
   return parse_str();
@@ -775,7 +843,7 @@ std::uint64_t JsonReader::read_u64() {
     return *u;
   }
   if (const auto* i = std::get_if<std::int64_t>(&n.value)) {
-    error(invalid_value(unexpected_integer(*i), "u64"));
+    error(invalid_value_message(unexpected_integer(*i), "u64"));
   }
   error(invalid_type(unexpected_float(std::get<double>(n.value)), "u64"));
 }
@@ -784,12 +852,12 @@ std::uint32_t JsonReader::read_u32() {
   const Number n = read_number("u32");
   if (const auto* u = std::get_if<std::uint64_t>(&n.value)) {
     if (*u > std::numeric_limits<std::uint32_t>::max()) {
-      error(invalid_value(unexpected_integer(*u), "u32"));
+      error(invalid_value_message(unexpected_integer(*u), "u32"));
     }
     return static_cast<std::uint32_t>(*u);
   }
   if (const auto* i = std::get_if<std::int64_t>(&n.value)) {
-    error(invalid_value(unexpected_integer(*i), "u32"));
+    error(invalid_value_message(unexpected_integer(*i), "u32"));
   }
   error(invalid_type(unexpected_float(std::get<double>(n.value)), "u32"));
 }
@@ -801,7 +869,7 @@ std::size_t JsonReader::read_usize() {
     return *u;
   }
   if (const auto* i = std::get_if<std::int64_t>(&n.value)) {
-    error(invalid_value(unexpected_integer(*i), "usize"));
+    error(invalid_value_message(unexpected_integer(*i), "usize"));
   }
   error(invalid_type(unexpected_float(std::get<double>(n.value)), "usize"));
 }
@@ -826,7 +894,7 @@ bool JsonReader::read_bool() {
   consume_colon();
   const auto c = parse_whitespace();
   if (!c) {
-    peek_error(std::string{EOF_WHILE_PARSING_VALUE});
+    peek_error(Code::EofWhileParsingValue);
   }
   if (*c == 't') {
     eat_char();
@@ -860,7 +928,7 @@ core::Value JsonReader::read_value() {
   consume_colon();
   const auto c = parse_whitespace();
   if (!c) {
-    peek_error(std::string{EOF_WHILE_PARSING_VALUE});
+    peek_error(Code::EofWhileParsingValue);
   }
   switch (*c) {
   case 'n':
@@ -904,7 +972,7 @@ core::Value JsonReader::read_value() {
     break;
   }
   if (*c != '-' && !is_digit(*c)) {
-    peek_error(std::string{EXPECTED_SOME_VALUE});
+    peek_error(Code::ExpectedSomeValue);
   }
   const bool positive = *c != '-';
   if (!positive) {
@@ -914,63 +982,104 @@ core::Value JsonReader::read_value() {
   return std::visit([](auto v) { return core::Value(v); }, n.value);
 }
 
-// serde's `deserialize_enum` with the derived visitor of a fieldless enum: a string names the
-// variant; a map holds the name as its one key, then `null` for the unit, then the closing `}`. An
-// unknown name is refused after its closing quote.
-std::size_t JsonReader::read_unit_variant(std::span<const std::string_view> variants) {
-  const auto variant_of = [this, variants](const std::string& name) {
-    const auto found = std::ranges::find(variants, name);
-    if (found == variants.end()) {
-      error(unknown_variant(name, variants));
-    }
-    return static_cast<std::size_t>(found - variants.begin());
-  };
+// The variant name just read, after its closing quote: its index in `variants`, else serde's
+// `unknown variant`.
+std::size_t JsonReader::read_variant_name(std::span<const std::string_view> variants) {
+  const std::string name = parse_str();
+  const auto found = std::ranges::find(variants, name);
+  if (found == variants.end()) {
+    unknown_variant(name, variants);
+  }
+  return static_cast<std::size_t>(found - variants.begin());
+}
 
+// serde_json's `deserialize_enum`: a string names the variant; a map holds the name as its one
+// key, then the payload. An unknown name is refused after its closing quote. Once the variant is
+// known, an error in what it holds has the variant in its path.
+JsonReader::Variant JsonReader::begin_variant(std::span<const std::string_view> variants) {
   consume_colon();
   const auto c = parse_whitespace();
   if (!c) {
-    peek_error(std::string{EOF_WHILE_PARSING_VALUE});
+    peek_error(Code::EofWhileParsingValue);
   }
   if (*c == '"') {
     eat_char();
-    return variant_of(parse_str());
+    const std::size_t index = read_variant_name(variants);
+    path_.open();
+    path_.step(PathSegment{.kind = PathSegment::Kind::Enum, .name = std::string{variants[index]}});
+    path_.enter();
+    return Variant{.index = index, .has_payload = false};
   }
   if (*c != '{') {
-    peek_error(std::string{EXPECTED_SOME_VALUE});
+    peek_error(Code::ExpectedSomeValue);
   }
-  enter('{');
+  enter('e');
   const auto key = parse_whitespace();
   if (!key) {
-    peek_error(std::string{EOF_WHILE_PARSING_OBJECT});
+    peek_error(Code::EofWhileParsingObject);
   }
   if (*key == '}') {
-    peek_error(std::string{EXPECTED_SOME_VALUE});
+    peek_error(Code::ExpectedSomeValue);
   }
   if (*key != '"') {
-    peek_error(std::string{KEY_MUST_BE_A_STRING});
+    peek_error(Code::KeyMustBeAString);
   }
   eat_char();
-  const std::size_t index = variant_of(parse_str());
+  const std::size_t index = read_variant_name(variants);
   parse_object_colon();
+  path_.step(PathSegment{.kind = PathSegment::Kind::Enum, .name = std::string{variants[index]}});
+  path_.enter();
+  return Variant{.index = index, .has_payload = true};
+}
+
+// A unit variant written as a map holds `null`.
+void JsonReader::unit_variant(const Variant& variant) {
+  if (!variant.has_payload) {
+    return;
+  }
   const auto unit = parse_whitespace();
   if (!unit) {
-    peek_error(std::string{EOF_WHILE_PARSING_VALUE});
+    peek_error(Code::EofWhileParsingValue);
   }
   if (*unit != 'n') {
     peek_invalid_type("unit");
   }
   eat_char();
   parse_ident("ull");
+}
+
+void JsonReader::end_variant(const Variant& variant) {
+  if (!variant.has_payload) {
+    path_.close();
+    return;
+  }
   leave();
   const auto end = parse_whitespace();
   if (!end) {
-    error(std::string{EOF_WHILE_PARSING_OBJECT});
+    error(Code::EofWhileParsingObject);
   }
   if (*end != '}') {
-    error(std::string{EXPECTED_SOME_VALUE});
+    error(Code::ExpectedSomeValue);
   }
   eat_char();
-  return index;
+}
+
+std::size_t JsonReader::read_unit_variant(std::span<const std::string_view> variants) {
+  const Variant variant = begin_variant(variants);
+  unit_variant(variant);
+  end_variant(variant);
+  return variant.index;
+}
+
+std::string_view JsonReader::buffer_value() {
+  consume_colon();
+  parse_whitespace();
+  const std::size_t start = index_;
+  const bool raw_value_key = options_.raw_value_key;
+  options_.raw_value_key = false;
+  read_value();
+  options_.raw_value_key = raw_value_key;
+  return text_.substr(start, index_ - start);
 }
 
 // The value of the `raw_value` token, the first key of an open object: a string, read again as
@@ -980,25 +1089,29 @@ core::Value JsonReader::read_raw_value() {
   consume_colon();
   const auto c = parse_whitespace();
   if (!c) {
-    peek_error(std::string{EOF_WHILE_PARSING_VALUE});
+    peek_error(Code::EofWhileParsingValue);
   }
   if (*c != '"') {
     peek_invalid_type("raw value");
   }
   eat_char();
   auto value = parse_value(parse_str(), options_);
+  // From here on an error is the object's own, not its key's: the error of the text read again
+  // (serde's `Error::custom` of it, which keeps its position) and the object's end.
+  path_.clear();
   if (!value) {
-    throw DecodeFailure(std::move(value.error()));
+    value.error().category = Category::Data;
+    raise(std::move(value.error()));
   }
   const auto end = parse_whitespace();
   if (!end) {
-    peek_error(std::string{EOF_WHILE_PARSING_OBJECT});
+    peek_error(Code::EofWhileParsingObject);
   }
   if (*end == ',') {
-    peek_error(std::string{TRAILING_COMMA});
+    peek_error(Code::TrailingComma);
   }
   if (*end != '}') {
-    peek_error(std::string{TRAILING_CHARACTERS});
+    peek_error(Code::TrailingCharacters);
   }
   eat_char();
   leave();
@@ -1014,7 +1127,7 @@ void JsonReader::skip_value() {
   while (true) {
     const auto c = parse_whitespace();
     if (!c) {
-      peek_error(std::string{EOF_WHILE_PARSING_VALUE});
+      peek_error(Code::EofWhileParsingValue);
     }
     std::optional<char> opened;
     switch (*c) {
@@ -1049,7 +1162,7 @@ void JsonReader::skip_value() {
       break;
     default:
       if (!is_digit(*c)) {
-        peek_error(std::string{EXPECTED_SOME_VALUE});
+        peek_error(Code::ExpectedSomeValue);
       }
       ignore_integer();
     }
@@ -1073,7 +1186,7 @@ void JsonReader::skip_value() {
     while (true) {
       const auto next = parse_whitespace();
       if (!next) {
-        peek_error(std::string{frame == '[' ? EOF_WHILE_PARSING_LIST : EOF_WHILE_PARSING_OBJECT});
+        peek_error(frame == '[' ? Code::EofWhileParsingList : Code::EofWhileParsingObject);
       }
       if (*next == ',' && accept_comma) {
         eat_char();
@@ -1082,8 +1195,7 @@ void JsonReader::skip_value() {
       const bool closes = (*next == ']' && frame == '[') || (*next == '}' && frame == '{');
       if (!closes) {
         if (accept_comma) {
-          peek_error(std::string{frame == '[' ? EXPECTED_LIST_COMMA_OR_END
-                                              : EXPECTED_OBJECT_COMMA_OR_END});
+          peek_error(frame == '[' ? Code::ExpectedListCommaOrEnd : Code::ExpectedObjectCommaOrEnd);
         }
         break;
       }
@@ -1099,19 +1211,19 @@ void JsonReader::skip_value() {
     if (frame == '{') {
       const auto quote = parse_whitespace();
       if (!quote) {
-        peek_error(std::string{EOF_WHILE_PARSING_OBJECT});
+        peek_error(Code::EofWhileParsingObject);
       }
       if (*quote != '"') {
-        peek_error(std::string{KEY_MUST_BE_A_STRING});
+        peek_error(Code::KeyMustBeAString);
       }
       eat_char();
       ignore_str();
       const auto colon = parse_whitespace();
       if (!colon) {
-        peek_error(std::string{EOF_WHILE_PARSING_OBJECT});
+        peek_error(Code::EofWhileParsingObject);
       }
       if (*colon != ':') {
-        peek_error(std::string{EXPECTED_COLON});
+        peek_error(Code::ExpectedColon);
       }
       eat_char();
     }
@@ -1125,7 +1237,7 @@ void JsonReader::begin_object(std::string_view expected) {
   consume_colon();
   const auto c = parse_whitespace();
   if (!c) {
-    peek_error(std::string{EOF_WHILE_PARSING_VALUE});
+    peek_error(Code::EofWhileParsingValue);
   }
   if (*c != '{') {
     peek_invalid_type(expected);
@@ -1137,7 +1249,7 @@ void JsonReader::begin_array(std::string_view expected) {
   consume_colon();
   const auto c = parse_whitespace();
   if (!c) {
-    peek_error(std::string{EOF_WHILE_PARSING_VALUE});
+    peek_error(Code::EofWhileParsingValue);
   }
   if (*c != '[') {
     peek_invalid_type(expected);
@@ -1149,7 +1261,7 @@ bool JsonReader::begin_struct(std::string_view expected) {
   consume_colon();
   const auto c = parse_whitespace();
   if (!c) {
-    peek_error(std::string{EOF_WHILE_PARSING_VALUE});
+    peek_error(Code::EofWhileParsingValue);
   }
   if (*c != '{' && *c != '[') {
     peek_invalid_type(expected);
@@ -1162,73 +1274,81 @@ std::optional<std::string> JsonReader::next_key() {
   if (colon_pending_) {
     throw std::logic_error("JsonReader::next_key before the value of the previous key was read");
   }
+  // Until the key is read, an error is at a key serde_path_to_error could not read.
+  path_.step(PathSegment{});
+  path_.enter();
   const auto c = parse_whitespace();
   if (!c) {
-    peek_error(std::string{EOF_WHILE_PARSING_OBJECT});
+    peek_error(Code::EofWhileParsingObject);
   }
   if (*c == '}') {
     eat_char();
     leave();
     return std::nullopt;
   }
-  if (first_.back()) {
-    first_.back() = false;
+  if (containers_.back().first) {
+    containers_.back().first = false;
     if (*c != '"') {
-      peek_error(std::string{KEY_MUST_BE_A_STRING});
+      peek_error(Code::KeyMustBeAString);
     }
   } else if (*c == ',') {
     eat_char();
     const auto after = parse_whitespace();
     if (!after) {
-      peek_error(std::string{EOF_WHILE_PARSING_VALUE});
+      peek_error(Code::EofWhileParsingValue);
     }
     if (*after == '}') {
-      peek_error(std::string{TRAILING_COMMA});
+      peek_error(Code::TrailingComma);
     }
     if (*after != '"') {
-      peek_error(std::string{KEY_MUST_BE_A_STRING});
+      peek_error(Code::KeyMustBeAString);
     }
   } else {
-    peek_error(std::string{EXPECTED_OBJECT_COMMA_OR_END});
+    peek_error(Code::ExpectedObjectCommaOrEnd);
   }
   eat_char();
   std::string key = parse_str();
+  path_.step(PathSegment{.kind = PathSegment::Kind::Map, .name = key});
   colon_pending_ = true;
   return key;
 }
 
 bool JsonReader::next_element() {
+  path_.clear();
   const auto c = parse_whitespace();
   if (!c) {
-    peek_error(std::string{EOF_WHILE_PARSING_LIST});
+    peek_error(Code::EofWhileParsingList);
   }
   if (*c == ']') {
     eat_char();
     leave();
     return false;
   }
-  if (first_.back()) {
-    first_.back() = false;
+  if (containers_.back().first) {
+    containers_.back().first = false;
+    path_.element();
     return true;
   }
   if (*c != ',') {
-    peek_error(std::string{EXPECTED_LIST_COMMA_OR_END});
+    peek_error(Code::ExpectedListCommaOrEnd);
   }
   eat_char();
   const auto after = parse_whitespace();
   if (!after) {
-    peek_error(std::string{EOF_WHILE_PARSING_VALUE});
+    peek_error(Code::EofWhileParsingValue);
   }
   if (*after == ']') {
-    peek_error(std::string{TRAILING_COMMA});
+    peek_error(Code::TrailingComma);
   }
+  path_.element();
   return true;
 }
 
 void JsonReader::end_array() {
+  path_.clear();
   const auto c = parse_whitespace();
   if (!c) {
-    peek_error(std::string{EOF_WHILE_PARSING_LIST});
+    peek_error(Code::EofWhileParsingList);
   }
   if (*c == ']') {
     eat_char();
@@ -1238,40 +1358,93 @@ void JsonReader::end_array() {
   if (*c == ',') {
     eat_char();
     if (parse_whitespace() == ']') {
-      peek_error(std::string{TRAILING_COMMA});
+      peek_error(Code::TrailingComma);
     }
   }
-  peek_error(std::string{TRAILING_CHARACTERS});
+  peek_error(Code::TrailingCharacters);
 }
 
 void JsonReader::end() {
   if (parse_whitespace()) {
-    peek_error(std::string{TRAILING_CHARACTERS});
+    peek_error(Code::TrailingCharacters);
   }
 }
 
 // ── Data errors ──────────────────────────────────────────────────────────────────────────────
 
-void JsonReader::missing_field(std::string_view field) const {
+void JsonReader::missing_field(std::string_view field) {
   error("missing field `" + std::string{field} + "`");
 }
 
-// serde finishes the object's visit first: the white space after the key is consumed, and a `}`
-// there is too, before the position is taken.
 void JsonReader::duplicate_field(std::string_view field) {
-  if (parse_whitespace() == '}') {
-    eat_char();
-  }
-  error("duplicate field `" + std::string{field} + "`");
+  fail_unplaced("duplicate field `" + std::string{field} + "`");
 }
 
-void JsonReader::invalid_length(std::size_t length, std::string_view expected) const {
+// The field identifier refuses the key as serde_json's map key reader hands it over, which places
+// no error; the struct's read places it. The key is in the path.
+void JsonReader::unknown_field(std::string_view key, std::span<const std::string_view> expected) {
+  path_.enter();
+  fail_unplaced(unknown_name("field", key, expected));
+}
+
+void JsonReader::unknown_variant(std::string_view variant,
+                                 std::span<const std::string_view> expected) {
+  error(unknown_name("variant", variant, expected));
+}
+
+void JsonReader::invalid_value(std::string_view unexpected, std::string_view expected) {
+  error(invalid_value_message(unexpected, expected));
+}
+
+void JsonReader::invalid_length(std::size_t length, std::string_view expected) {
   error("invalid length " + std::to_string(length) + expected_suffix(expected));
 }
 
-void JsonReader::fail(std::string message) const { error(std::move(message)); }
+void JsonReader::fail(std::string message) { error(std::move(message)); }
+
+// serde_json's `fix_position` in the innermost `deserialize_struct`, `deserialize_map` or
+// `deserialize_seq`: it reads that container's end (`end_map`, `end_seq`) even after the visitor
+// failed, then places the error at the position reached. An enum written as a map places nothing.
+void JsonReader::fail_unplaced(std::string message) {
+  const auto container = std::ranges::find_if(containers_.rbegin(), containers_.rend(),
+                                              [](const Container& c) { return c.open != 'e'; });
+  if (container == containers_.rend()) {
+    raise(DecodeError{.message = std::move(message), .category = Category::Data});
+  }
+  const auto c = parse_whitespace();
+  if (container->open == '{') {
+    if (c == '}') {
+      eat_char();
+    }
+  } else if (c == ']') {
+    eat_char();
+  } else if (c == ',') {
+    eat_char();
+    parse_whitespace();
+  }
+  error(std::move(message));
+}
 
 // ── Free functions ───────────────────────────────────────────────────────────────────────────
+
+namespace {
+
+std::atomic<bool> raw_value_key_on{false};
+
+} // namespace
+
+void set_raw_value_key_default(bool on) { raw_value_key_on.store(on); }
+
+bool raw_value_key_default() { return raw_value_key_on.load(); }
+
+core::Uuid read_uuid(JsonReader& reader) {
+  const std::string text = reader.read_string("a formatted UUID string");
+  auto id = core::Uuid::parse_str(text);
+  if (!id) {
+    reader.fail("UUID parsing failed: " + id.error().to_string());
+  }
+  return *id;
+}
 
 std::expected<core::Value, DecodeError> parse_value(std::string_view text,
                                                     JsonReader::Options options) {

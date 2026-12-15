@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "json-golden"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Runs serde_json, serde_path_to_error, axum and uuid at the versions upstream locks over the JSON cases and writes the goldens the C++ core reader and writer are compared against."
+
+# `plain` is serde_json as upstream's library crates build alone, without `raw_value`. Cargo
+# unifies a dependency's features over the packages one build selects, so it is built and run on
+# its own (`cargo run -p json-golden-plain`), never together with this package, whose axum turns
+# `raw_value` on as it does in upstream's executable.
+[workspace]
+members = ["plain"]
+
+[dependencies]
+# Pinned to the versions upstream locks at the UPSTREAM tag (tools/llm_golden_pins.py holds the
+# lock file equal).
+serde_json = { version = "=1.0.151", features = ["raw_value"] }
+serde = { version = "=1.0.229", features = ["derive"] }
+zmij = "=1.0.23"
+serde_path_to_error = "=0.1.20"
+axum = "=0.8.9"
+uuid = { version = "=1.26.1", features = ["serde"] }
+tokio = { version = "=1.53.1", features = ["rt"] }
+tower = { version = "=0.5.3", features = ["util"] }
+http-body-util = "=0.1.5"

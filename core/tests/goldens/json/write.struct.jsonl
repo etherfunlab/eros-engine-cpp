@@ -1,0 +1,15 @@
+{"id":"frame.skipped","text":"{\"kind\":\"k\",\"n\":1,\"ratio\":0.5,\"small\":0.7,\"note\":null,\"meta\":{\"a\":[true,null],\"b\":1}}"}
+{"id":"frame.full","text":"{\"kind\":\"a\\\"b\\\\c\\n\\u0001é\",\"n\":4294967295,\"ratio\":-0.0,\"small\":1e-7,\"note\":\"n\",\"skipped\":\"\",\"list\":[1,-2],\"flag\":true,\"shown\":true,\"meta\":null}"}
+{"id":"frame.not_finite","text":"{\"kind\":\"k\",\"n\":1,\"ratio\":null,\"small\":null,\"note\":null,\"meta\":{\"a\":[true,null],\"b\":1}}"}
+{"id":"frame.large_floats","text":"{\"kind\":\"k\",\"n\":1,\"ratio\":1e+16,\"small\":1e+13,\"note\":null,\"meta\":{\"a\":[true,null],\"b\":1}}"}
+{"id":"clothing.unit","text":"\"full_naked\""}
+{"id":"clothing.newtype","text":"{\"custom\":\"jeans\"}"}
+{"id":"proto.meta","text":"{\"type\":\"meta\",\"session_id\":\"s\",\"n\":18446744073709551615}"}
+{"id":"proto.delta","text":"{\"type\":\"delta\",\"text\":\"line\\nnext \"}"}
+{"id":"proto.done","text":"{\"type\":\"done\"}"}
+{"id":"proto.final_without_error","text":"{\"type\":\"final\",\"clothing\":\"full_naked\"}"}
+{"id":"proto.final_with_error","text":"{\"type\":\"final\",\"error\":\"e\",\"clothing\":{\"custom\":\"c\"}}"}
+{"id":"remain.flag","text":"true"}
+{"id":"remain.sides","text":"{\"passive\":\"full_naked\"}"}
+{"id":"view.flatten","text":"{\"type\":\"give\",\"name\":null,\"response\":\"accepted\"}"}
+{"id":"batch","text":"{\"frames\":[{\"type\":\"done\"},{\"type\":\"delta\",\"text\":\"d\"}],\"empty\":[],\"remains\":[false,{}]}"}

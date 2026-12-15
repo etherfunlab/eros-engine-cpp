@@ -26,6 +26,7 @@ New features go design → spec → plan → implementation. Specs go in `docs/s
 | `carried/` | Files carried byte-for-byte from eros-engine at the tag in `UPSTREAM`, at their upstream paths |
 | `tools/` | Repository scripts and the pinned lint tool versions |
 | `tools/llm-golden/` | The Rust generator that runs `eros-engine-llm` at the tag in `UPSTREAM` over the golden cases and writes the goldens. After changing a case, regenerate from the repository root with `cargo +1.98.1 run --release --locked --manifest-path tools/llm-golden/Cargo.toml -- --check-twice` (`--area <a>` for one area) and commit the goldens with the cases |
+| `tools/json-golden/` | The Rust generator that runs the serde_json, serde, serde_path_to_error, axum and uuid versions upstream's lock pins over the JSON cases and writes `core/tests/goldens/json/`. After changing a case, regenerate from the repository root with `cargo +1.98.1 run --release --locked --manifest-path tools/json-golden/Cargo.toml -- --check-twice` (`--area <a>` for one area) and commit the goldens with the cases |
 | `tools/fake-provider/` | The deterministic fake LLM provider the `llm` tests and later stages run against |
 | `UPSTREAM` | The one eros-engine tag this version follows |
 | `NOTICE` | Licence notices: the files under `carried/`, and the third-party code ported into `core/`, `llm/`, `store/` and `server/` |

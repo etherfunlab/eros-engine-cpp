@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "cli.hpp"
 
+#include "eros/core/json_read.hpp"
 #include "eros/store/options.hpp"
 
 #include <csignal>
@@ -13,6 +14,8 @@
 int main(int argc, char** argv) {
   // Rust's runtime ignores SIGPIPE, so upstream goes on when stdout has no reader.
   std::signal(SIGPIPE, SIG_IGN);
+  // Cargo builds every crate of upstream's executable with serde_json's `raw_value` feature.
+  eros::core::json::set_raw_value_key_default(true);
   // libpq must read no PG* variable of its own. Nothing may read the environment while they go, so
   // this runs before any thread exists.
   try {

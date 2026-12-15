@@ -12,8 +12,6 @@
 
 namespace eros::core::json {
 
-namespace {
-
 using core::Value;
 
 void write_string(std::string_view text, std::string& out) {
@@ -55,7 +53,7 @@ void write_string(std::string_view text, std::string& out) {
   out += '"';
 }
 
-void write(const Value& value, std::string& out) {
+void write_value(const Value& value, std::string& out) {
   switch (value.type()) {
   case Value::value_t::null:
     out += "null";
@@ -85,7 +83,7 @@ void write(const Value& value, std::string& out) {
         out += ',';
       }
       first = false;
-      write(element, out);
+      write_value(element, out);
     }
     out += ']';
     return;
@@ -100,7 +98,7 @@ void write(const Value& value, std::string& out) {
       first = false;
       write_string(key, out);
       out += ':';
-      write(member, out);
+      write_value(member, out);
     }
     out += '}';
     return;
@@ -112,11 +110,9 @@ void write(const Value& value, std::string& out) {
   throw std::logic_error("a JSON value of no serde_json kind");
 }
 
-} // namespace
-
 std::string value_text(const Value& value) {
   std::string out;
-  write(value, out);
+  write_value(value, out);
   return out;
 }
 
