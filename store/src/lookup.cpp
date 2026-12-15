@@ -26,6 +26,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <system_error>
 #include <thread>
@@ -118,18 +119,21 @@ Error lookup_error(int code, int error_number) {
   };
 }
 
+void start_detached(std::function<void()> body) { std::thread(std::move(body)).detach(); }
+
 asio::awaitable<LookupResult> lookup_on_thread(asio::any_io_executor executor,
-                                               std::function<LookupResult()> lookup) {
+                                               std::function<LookupResult()> lookup,
+                                               std::function<void(std::function<void()>)> start) {
   using Channel =
       asio::experimental::concurrent_channel<void(boost::system::error_code, LookupResult)>;
   auto channel = std::make_shared<Channel>(executor, 1);
   auto& threads = asio::use_service<LookupThreads>(asio::query(executor, asio::execution::context));
   // Counted before the thread exists, so that no shutdown misses it; uncounted if it never does.
   threads.started();
+  std::optional<Error> not_started;
   try {
-    std::thread([channel,
-                 work = asio::prefer(executor, asio::execution::outstanding_work_t::tracked),
-                 lookup = std::move(lookup), &threads] mutable {
+    start([channel, work = asio::prefer(executor, asio::execution::outstanding_work_t::tracked),
+           lookup = std::move(lookup), &threads] mutable {
       std::ignore = channel->try_send(boost::system::error_code{}, lookup());
       // The lookup may hold what belongs to the context, as the channel and the executor do: let
       // go of all three before the context may stop. Releasing the tracked executor releases the
@@ -138,10 +142,16 @@ asio::awaitable<LookupResult> lookup_on_thread(asio::any_io_executor executor,
       channel = nullptr;
       work = asio::any_io_executor{};
       threads.finished();
-    }).detach();
+    });
+  } catch (const std::system_error& error) {
+    threads.finished();
+    not_started = Error{.kind = ErrorKind::Io, .message = os_error_text(error.code().value())};
   } catch (...) {
     threads.finished();
     throw;
+  }
+  if (not_started) {
+    co_return std::unexpected(std::move(*not_started));
   }
   auto [error, found] = co_await channel->async_receive(asio::as_tuple(asio::use_awaitable));
   // A cancellation recorded after the answer arrived counts too: Asio would throw it at the

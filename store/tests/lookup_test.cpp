@@ -20,6 +20,7 @@
 #include <cerrno>
 #include <chrono>
 #include <exception>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -120,6 +121,34 @@ TEST_CASE("lookup::shutdown_with_a_lookup_in_flight") {
     CHECK(!io.stopped());
   }
   CHECK(*finished == 1);
+  CHECK(std::chrono::steady_clock::now() - started < 2s);
+}
+
+// tokio's blocking pool reports a thread it cannot spawn; here it is the system's error, as an
+// `io::Error`, and the context's shutdown does not wait for the thread that never ran.
+TEST_CASE("lookup::thread_not_started") {
+  auto finished = std::make_shared<std::atomic<int>>(0);
+  const auto refuse = [](const std::function<void()>& /*body*/) {
+    throw std::system_error(EAGAIN, std::generic_category());
+  };
+  const auto started = std::chrono::steady_clock::now();
+  {
+    asio::io_context io;
+    const auto found =
+        run(io,
+            [](std::function<LookupResult()> lookup,
+               std::function<void(std::function<void()>)> start) -> asio::awaitable<LookupResult> {
+              // The analyzer does not model the coroutine frame, so Boost's awaitable machinery
+              // reads as uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+              const auto executor = co_await asio::this_coro::executor;
+              co_return co_await lookup_on_thread(executor, std::move(lookup), std::move(start));
+            }(slow_lookup(10ms, finished), refuse));
+    REQUIRE(!found.has_value());
+    CHECK(found.error().kind == ErrorKind::Io);
+    CHECK(found.error().message ==
+          std::generic_category().message(EAGAIN) + " (os error " + std::to_string(EAGAIN) + ")");
+  }
+  CHECK(*finished == 0);
   CHECK(std::chrono::steady_clock::now() - started < 2s);
 }
 

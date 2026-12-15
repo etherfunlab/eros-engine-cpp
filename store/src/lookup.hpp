@@ -26,10 +26,16 @@ LookupResult system_lookup(const std::string& host);
 // the system error `error_number`, as `io::Error` writes it.
 Error lookup_error(int code, int error_number);
 
-// Runs `lookup` on a thread of its own and answers its result on `executor`. A cancelled wait
+// `std::thread(body).detach()`: `body` on a thread of its own. It throws `std::system_error` when
+// the system gives no thread.
+void start_detached(std::function<void()> body);
+
+// Runs `lookup` on a thread `start` starts, and answers its result on `executor`. A cancelled wait
 // answers the cancellation error at once; the thread finishes on its own, and the context's
-// shutdown waits for it.
-boost::asio::awaitable<LookupResult> lookup_on_thread(boost::asio::any_io_executor executor,
-                                                      std::function<LookupResult()> lookup);
+// shutdown waits for it. A thread that cannot be started answers the system's error as an `Io`
+// error.
+boost::asio::awaitable<LookupResult>
+lookup_on_thread(boost::asio::any_io_executor executor, std::function<LookupResult()> lookup,
+                 std::function<void(std::function<void()>)> start = start_detached);
 
 } // namespace eros::store::detail
