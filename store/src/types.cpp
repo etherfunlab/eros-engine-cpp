@@ -393,10 +393,10 @@ std::expected<std::vector<T>, std::string> decode_array(std::string_view bytes,
 // `&[T]::encode`: a one-dimensional array of `element_oid` starting at 1, each element written by
 // `element` after its length.
 template <class T, class Element>
-void encode_array(const std::vector<T>& values, Oid element_oid, std::string& out,
-                  Element element) {
+std::expected<void, std::string> encode_array(const std::vector<T>& values, Oid element_oid,
+                                              std::string& out, Element element) {
   if (values.size() > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
-    throw std::length_error(
+    return std::unexpected(
         std::format("encoded array length is too large for Postgres: {}", values.size()));
   }
   put_be<std::uint32_t>(out, 1); // dimensions
@@ -408,11 +408,17 @@ void encode_array(const std::vector<T>& values, Oid element_oid, std::string& ou
     const std::size_t at = out.size();
     put_be<std::uint32_t>(out, 0);
     element(value, out);
-    const auto length = static_cast<std::uint32_t>(out.size() - at - 4);
+    // `PgArgumentBuffer::encode` of the element: its length must fit the protocol's `i32`.
+    const std::size_t size = out.size() - at - 4;
+    if (auto checked = detail::value_size_checked(size); !checked) {
+      return checked;
+    }
+    const auto length = static_cast<std::uint32_t>(size);
     for (std::size_t i = 0; i < 4; ++i) {
       out[at + i] = static_cast<char>((length >> ((3 - i) * 8)) & 0xFFU);
     }
   }
+  return {};
 }
 
 std::expected<core::Uuid, std::string> uuid_from_slice(std::string_view bytes) {
@@ -447,6 +453,15 @@ std::shared_ptr<const TypeInfo> builtin_type(Oid oid) {
 }
 
 bool has_oid(const TypeInfo& type, Oid oid) { return type.oid == oid; }
+
+std::expected<void, std::string> value_size_checked(std::size_t size) {
+  constexpr auto MAX = static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max());
+  if (size > MAX) {
+    return std::unexpected(std::format(
+        "value size would overflow in the binary protocol encoding: {} > {}", size, MAX));
+  }
+  return {};
+}
 
 std::string mismatched_types(std::string_view rust_name, bool optional, std::string_view sql_name,
                              const TypeInfo& type) {
@@ -501,8 +516,9 @@ std::string debug_str(std::string_view text) {
 
 } // namespace detail
 
-void PgType<bool>::encode(const bool& value, std::string& out) {
+std::expected<void, std::string> PgType<bool>::encode(const bool& value, std::string& out) {
   out.push_back(value ? '\1' : '\0');
+  return {};
 }
 
 std::expected<bool, std::string> PgType<bool>::decode(std::string_view bytes,
@@ -513,8 +529,10 @@ std::expected<bool, std::string> PgType<bool>::decode(std::string_view bytes,
   return bytes[0] != '\0';
 }
 
-void PgType<std::int16_t>::encode(const std::int16_t& value, std::string& out) {
+std::expected<void, std::string> PgType<std::int16_t>::encode(const std::int16_t& value,
+                                                              std::string& out) {
   put_be(out, static_cast<std::uint16_t>(value));
+  return {};
 }
 
 std::expected<std::int16_t, std::string> PgType<std::int16_t>::decode(std::string_view bytes,
@@ -522,8 +540,10 @@ std::expected<std::int16_t, std::string> PgType<std::int16_t>::decode(std::strin
   return narrow_int<std::int16_t>(bytes);
 }
 
-void PgType<std::int32_t>::encode(const std::int32_t& value, std::string& out) {
+std::expected<void, std::string> PgType<std::int32_t>::encode(const std::int32_t& value,
+                                                              std::string& out) {
   put_be(out, static_cast<std::uint32_t>(value));
+  return {};
 }
 
 std::expected<std::int32_t, std::string> PgType<std::int32_t>::decode(std::string_view bytes,
@@ -531,8 +551,10 @@ std::expected<std::int32_t, std::string> PgType<std::int32_t>::decode(std::strin
   return narrow_int<std::int32_t>(bytes);
 }
 
-void PgType<std::int64_t>::encode(const std::int64_t& value, std::string& out) {
+std::expected<void, std::string> PgType<std::int64_t>::encode(const std::int64_t& value,
+                                                              std::string& out) {
   put_be(out, static_cast<std::uint64_t>(value));
+  return {};
 }
 
 std::expected<std::int64_t, std::string> PgType<std::int64_t>::decode(std::string_view bytes,
@@ -540,8 +562,9 @@ std::expected<std::int64_t, std::string> PgType<std::int64_t>::decode(std::strin
   return int_decode(bytes);
 }
 
-void PgType<float>::encode(const float& value, std::string& out) {
+std::expected<void, std::string> PgType<float>::encode(const float& value, std::string& out) {
   put_be(out, std::bit_cast<std::uint32_t>(value));
+  return {};
 }
 
 std::expected<float, std::string> PgType<float>::decode(std::string_view bytes,
@@ -550,8 +573,9 @@ std::expected<float, std::string> PgType<float>::decode(std::string_view bytes,
   return std::bit_cast<float>(static_cast<std::uint32_t>(read_be(bytes, 4)));
 }
 
-void PgType<double>::encode(const double& value, std::string& out) {
+std::expected<void, std::string> PgType<double>::encode(const double& value, std::string& out) {
   put_be(out, std::bit_cast<std::uint64_t>(value));
+  return {};
 }
 
 std::expected<double, std::string> PgType<double>::decode(std::string_view bytes,
@@ -565,16 +589,22 @@ bool PgType<std::string>::compatible(const TypeInfo& type) {
          type.oid == UNKNOWN || name_eq("citext", type.name);
 }
 
-void PgType<std::string>::encode(const std::string& value, std::string& out) { out += value; }
+std::expected<void, std::string> PgType<std::string>::encode(const std::string& value,
+                                                             std::string& out) {
+  out += value;
+  return {};
+}
 
 std::expected<std::string, std::string> PgType<std::string>::decode(std::string_view bytes,
                                                                     const TypeInfo& /*type*/) {
   return string_from(bytes);
 }
 
-void PgType<std::vector<std::uint8_t>>::encode(const std::vector<std::uint8_t>& value,
-                                               std::string& out) {
+std::expected<void, std::string>
+PgType<std::vector<std::uint8_t>>::encode(const std::vector<std::uint8_t>& value,
+                                          std::string& out) {
   out.append(value.begin(), value.end());
+  return {};
 }
 
 std::expected<std::vector<std::uint8_t>, std::string>
@@ -582,18 +612,24 @@ PgType<std::vector<std::uint8_t>>::decode(std::string_view bytes, const TypeInfo
   return std::vector<std::uint8_t>(bytes.begin(), bytes.end());
 }
 
-void PgType<core::Uuid>::encode(const core::Uuid& value, std::string& out) { put_uuid(value, out); }
+std::expected<void, std::string> PgType<core::Uuid>::encode(const core::Uuid& value,
+                                                            std::string& out) {
+  put_uuid(value, out);
+  return {};
+}
 
 std::expected<core::Uuid, std::string> PgType<core::Uuid>::decode(std::string_view bytes,
                                                                   const TypeInfo& /*type*/) {
   return uuid_from_slice(bytes);
 }
 
-void PgType<core::Timestamp>::encode(const core::Timestamp& value, std::string& out) {
+std::expected<void, std::string> PgType<core::Timestamp>::encode(const core::Timestamp& value,
+                                                                 std::string& out) {
   // chrono's whole range is within `i64` microseconds of 2000-01-01, where sqlx's encode error lies
   // beyond. NOLINTNEXTLINE(bugprone-unchecked-optional-access): never empty, as above
   const std::int64_t micros = (value - postgres_epoch()).num_microseconds().value();
   put_be(out, static_cast<std::uint64_t>(micros));
+  return {};
 }
 
 std::expected<core::Timestamp, std::string>
@@ -609,9 +645,11 @@ bool PgType<core::Value>::compatible(const TypeInfo& type) {
   return type.oid == JSON || type.oid == JSONB;
 }
 
-void PgType<core::Value>::encode(const core::Value& value, std::string& out) {
+std::expected<void, std::string> PgType<core::Value>::encode(const core::Value& value,
+                                                             std::string& out) {
   out.push_back('\1');
   out += value.dump();
+  return {};
 }
 
 std::expected<core::Value, std::string> PgType<core::Value>::decode(std::string_view bytes,
@@ -638,10 +676,10 @@ bool PgType<std::vector<std::string>>::compatible(const TypeInfo& type) {
   return type.element != nullptr && PgType<std::string>::compatible(*type.element);
 }
 
-void PgType<std::vector<std::string>>::encode(const std::vector<std::string>& value,
-                                              std::string& out) {
-  encode_array(value, TEXT, out,
-               [](const std::string& element, std::string& buffer) { buffer += element; });
+std::expected<void, std::string>
+PgType<std::vector<std::string>>::encode(const std::vector<std::string>& value, std::string& out) {
+  return encode_array(value, TEXT, out,
+                      [](const std::string& element, std::string& buffer) { buffer += element; });
 }
 
 std::expected<std::vector<std::string>, std::string>
@@ -649,9 +687,9 @@ PgType<std::vector<std::string>>::decode(std::string_view bytes, const TypeInfo&
   return decode_array<std::string>(bytes, type, string_from);
 }
 
-void PgType<std::vector<core::Uuid>>::encode(const std::vector<core::Uuid>& value,
-                                             std::string& out) {
-  encode_array(value, UUID, out, put_uuid);
+std::expected<void, std::string>
+PgType<std::vector<core::Uuid>>::encode(const std::vector<core::Uuid>& value, std::string& out) {
+  return encode_array(value, UUID, out, put_uuid);
 }
 
 std::expected<std::vector<core::Uuid>, std::string>

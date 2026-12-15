@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <format>
 #include <memory>
 #include <optional>
 #include <string>
@@ -177,6 +178,10 @@ namespace detail {
 asio::awaitable<std::expected<Outcome, Error>> QueryAccess::run(Query query,
                                                                 Connection* connection) {
   ConnectionState* state = ConnectionAccess::state(*connection);
+  // `fetch_many`'s `take_arguments().map_err(Error::Encode)`, before `run` checks anything.
+  if (query.encode_error_) {
+    co_return std::unexpected(Error{.kind = ErrorKind::Encode, .message = *query.encode_error_});
+  }
   const std::size_t count = query.types_.size();
   if (count > MAX_PARAMETERS) {
     co_return std::unexpected(too_many_arguments(count));
@@ -342,6 +347,7 @@ Query& Query::operator=(Query&& other) noexcept {
     types_ = std::move(other.types_);
     lengths_ = std::move(other.lengths_);
     values_ = std::move(other.values_);
+    encode_error_ = std::move(other.encode_error_);
   }
   return *this;
 }
@@ -349,6 +355,10 @@ Query& Query::operator=(Query&& other) noexcept {
 void Query::push(Oid oid, std::size_t length) {
   types_.push_back(oid);
   lengths_.push_back(static_cast<int>(length));
+}
+
+void Query::encode_failed(std::string_view error) {
+  encode_error_ = std::format("Encoding argument ${} failed: {}", types_.size() + 1, error);
 }
 
 void Query::push_null(Oid oid) {

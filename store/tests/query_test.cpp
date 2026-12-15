@@ -122,7 +122,17 @@ std::expected<Outer, Error> from_row(const Row& row, std::type_identity<Outer> /
   });
 }
 
+// A value whose encoding is refused as one of 2^31 bytes is, without allocating them.
+struct Oversized {};
+
 } // namespace
+
+template <> struct eros::store::PgType<Oversized> : detail::ByOid<25> {
+  static std::expected<void, std::string> encode(const Oversized& /*value*/, std::string& out) {
+    out += "partial";
+    return detail::value_size_checked(std::size_t{1} << 31U);
+  }
+};
 
 TEST_CASE("query::round_trip_each_type", "[db]") {
   const TestDatabase database;
@@ -546,6 +556,39 @@ TEST_CASE("query::too_many_parameters", "[db]") {
                                       "PgConnection::run(): too many arguments for query: 65536 "
                                       "(sqlx_postgres::connection::executor:220)");
   CHECK(session.connection.is_clean());
+}
+
+// sqlx's `value_size_int4_checked`: a value's length is an `i32` in the protocol.
+TEST_CASE("query::value_size_checked") {
+  CHECK(detail::value_size_checked(2147483647).has_value());
+  const auto over = detail::value_size_checked(2147483648);
+  REQUIRE(!over.has_value());
+  CHECK(over.error() ==
+        "value size would overflow in the binary protocol encoding: 2147483648 > 2147483647");
+}
+
+// sqlx's `Query::bind` keeps the first encoding failure, binds nothing after it, and the query
+// fails with it before anything is sent.
+TEST_CASE("query::oversized_parameter", "[db]") {
+  const TestDatabase database;
+  Session session{database};
+  const auto refused = session.await(query("SELECT $1::int8, $2, $3")
+                                         .bind(std::int64_t{1})
+                                         .bind(Oversized{})
+                                         .bind(Oversized{})
+                                         .bind(std::string("x"))
+                                         .fetch_all(session.connection));
+  REQUIRE(!refused.has_value());
+  CHECK(refused.error().kind == ErrorKind::Encode);
+  CHECK(error_chain(refused.error()) ==
+        std::vector<std::string>{
+            "error occurred while encoding a value: Encoding argument $2 failed: value size would "
+            "overflow in the binary protocol encoding: 2147483648 > 2147483647",
+            "Encoding argument $2 failed: value size would overflow in the binary protocol "
+            "encoding: 2147483648 > 2147483647",
+        });
+  CHECK(session.connection.is_clean());
+  CHECK(session.await(query_scalar<std::int32_t>("SELECT 1").fetch_one(session.connection)) == 1);
 }
 
 TEST_CASE("query::cancel_discards", "[db]") {

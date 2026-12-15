@@ -37,6 +37,7 @@
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/this_coro.hpp>
 
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -79,6 +80,10 @@ std::string mismatched_types(std::string_view rust_name, bool optional, std::str
 // `Error::ColumnDecode { index, source }`.
 Error column_decode(std::string index, std::string_view source);
 
+// sqlx's `value_size_int4_checked`: a value's length is an `i32` in the protocol, and a longer one
+// is refused with this text.
+std::expected<void, std::string> value_size_checked(std::size_t size);
+
 // `UnexpectedNullError`'s Display text.
 inline constexpr std::string_view UNEXPECTED_NULL = "unexpected null; try decoding as an `Option`";
 
@@ -94,14 +99,15 @@ template <Oid O> struct ByOid {
 //   `OID`: the type `T` binds as, `T::type_info()`;
 //   `RUST_NAME`, `SQL_NAME`: `type_name::<T>()` and `T::type_info().name()`, for the error text;
 //   `compatible`: `T::compatible`, whether a column of `type` may be read as `T`;
-//   `encode`: appends the binary value; `decode`: reads one, or gives the decode error's text.
+//   `encode`: appends the binary value, or gives the encode error's text, as `Encode::encode`
+//   returns `BoxDynError`; `decode`: reads one, or gives the decode error's text.
 // Only the specialisations below exist.
 template <class T> struct PgType {};
 
 template <> struct PgType<bool> : detail::ByOid<16> {
   static constexpr std::string_view RUST_NAME = "bool";
   static constexpr std::string_view SQL_NAME = "BOOL";
-  static void encode(const bool& value, std::string& out);
+  static std::expected<void, std::string> encode(const bool& value, std::string& out);
   static std::expected<bool, std::string> decode(std::string_view bytes,
                                                  const detail::TypeInfo& type);
 };
@@ -109,7 +115,7 @@ template <> struct PgType<bool> : detail::ByOid<16> {
 template <> struct PgType<std::int16_t> : detail::ByOid<21> {
   static constexpr std::string_view RUST_NAME = "i16";
   static constexpr std::string_view SQL_NAME = "INT2";
-  static void encode(const std::int16_t& value, std::string& out);
+  static std::expected<void, std::string> encode(const std::int16_t& value, std::string& out);
   static std::expected<std::int16_t, std::string> decode(std::string_view bytes,
                                                          const detail::TypeInfo& type);
 };
@@ -117,7 +123,7 @@ template <> struct PgType<std::int16_t> : detail::ByOid<21> {
 template <> struct PgType<std::int32_t> : detail::ByOid<23> {
   static constexpr std::string_view RUST_NAME = "i32";
   static constexpr std::string_view SQL_NAME = "INT4";
-  static void encode(const std::int32_t& value, std::string& out);
+  static std::expected<void, std::string> encode(const std::int32_t& value, std::string& out);
   static std::expected<std::int32_t, std::string> decode(std::string_view bytes,
                                                          const detail::TypeInfo& type);
 };
@@ -125,7 +131,7 @@ template <> struct PgType<std::int32_t> : detail::ByOid<23> {
 template <> struct PgType<std::int64_t> : detail::ByOid<20> {
   static constexpr std::string_view RUST_NAME = "i64";
   static constexpr std::string_view SQL_NAME = "INT8";
-  static void encode(const std::int64_t& value, std::string& out);
+  static std::expected<void, std::string> encode(const std::int64_t& value, std::string& out);
   static std::expected<std::int64_t, std::string> decode(std::string_view bytes,
                                                          const detail::TypeInfo& type);
 };
@@ -133,7 +139,7 @@ template <> struct PgType<std::int64_t> : detail::ByOid<20> {
 template <> struct PgType<float> : detail::ByOid<700> {
   static constexpr std::string_view RUST_NAME = "f32";
   static constexpr std::string_view SQL_NAME = "FLOAT4";
-  static void encode(const float& value, std::string& out);
+  static std::expected<void, std::string> encode(const float& value, std::string& out);
   static std::expected<float, std::string> decode(std::string_view bytes,
                                                   const detail::TypeInfo& type);
 };
@@ -141,7 +147,7 @@ template <> struct PgType<float> : detail::ByOid<700> {
 template <> struct PgType<double> : detail::ByOid<701> {
   static constexpr std::string_view RUST_NAME = "f64";
   static constexpr std::string_view SQL_NAME = "FLOAT8";
-  static void encode(const double& value, std::string& out);
+  static std::expected<void, std::string> encode(const double& value, std::string& out);
   static std::expected<double, std::string> decode(std::string_view bytes,
                                                    const detail::TypeInfo& type);
 };
@@ -152,7 +158,7 @@ template <> struct PgType<std::string> {
   static constexpr std::string_view SQL_NAME = "TEXT";
   // TEXT, NAME, BPCHAR, VARCHAR, UNKNOWN, and a type named `citext`.
   static bool compatible(const detail::TypeInfo& type);
-  static void encode(const std::string& value, std::string& out);
+  static std::expected<void, std::string> encode(const std::string& value, std::string& out);
   static std::expected<std::string, std::string> decode(std::string_view bytes,
                                                         const detail::TypeInfo& type);
 };
@@ -160,7 +166,8 @@ template <> struct PgType<std::string> {
 template <> struct PgType<std::vector<std::uint8_t>> : detail::ByOid<17> {
   static constexpr std::string_view RUST_NAME = "alloc::vec::Vec<u8>";
   static constexpr std::string_view SQL_NAME = "BYTEA";
-  static void encode(const std::vector<std::uint8_t>& value, std::string& out);
+  static std::expected<void, std::string> encode(const std::vector<std::uint8_t>& value,
+                                                 std::string& out);
   static std::expected<std::vector<std::uint8_t>, std::string> decode(std::string_view bytes,
                                                                       const detail::TypeInfo& type);
 };
@@ -168,7 +175,7 @@ template <> struct PgType<std::vector<std::uint8_t>> : detail::ByOid<17> {
 template <> struct PgType<core::Uuid> : detail::ByOid<2950> {
   static constexpr std::string_view RUST_NAME = "uuid::Uuid";
   static constexpr std::string_view SQL_NAME = "UUID";
-  static void encode(const core::Uuid& value, std::string& out);
+  static std::expected<void, std::string> encode(const core::Uuid& value, std::string& out);
   static std::expected<core::Uuid, std::string> decode(std::string_view bytes,
                                                        const detail::TypeInfo& type);
 };
@@ -179,7 +186,7 @@ template <> struct PgType<core::Timestamp> : detail::ByOid<1184> {
   static constexpr std::string_view SQL_NAME = "TIMESTAMPTZ";
   // Microseconds since 2000-01-01, cut toward that instant. Decoding an instant outside chrono's
   // range throws `std::logic_error`, where chrono panics.
-  static void encode(const core::Timestamp& value, std::string& out);
+  static std::expected<void, std::string> encode(const core::Timestamp& value, std::string& out);
   static std::expected<core::Timestamp, std::string> decode(std::string_view bytes,
                                                             const detail::TypeInfo& type);
 };
@@ -191,7 +198,7 @@ template <> struct PgType<core::Value> {
   // JSON and JSONB.
   static bool compatible(const detail::TypeInfo& type);
   // JSONB's version byte, 1, then the text.
-  static void encode(const core::Value& value, std::string& out);
+  static std::expected<void, std::string> encode(const core::Value& value, std::string& out);
   static std::expected<core::Value, std::string> decode(std::string_view bytes,
                                                         const detail::TypeInfo& type);
 };
@@ -202,7 +209,8 @@ template <> struct PgType<std::vector<std::string>> {
   static constexpr std::string_view SQL_NAME = "TEXT[]";
   // An array whose element `PgType<std::string>` is compatible with.
   static bool compatible(const detail::TypeInfo& type);
-  static void encode(const std::vector<std::string>& value, std::string& out);
+  static std::expected<void, std::string> encode(const std::vector<std::string>& value,
+                                                 std::string& out);
   static std::expected<std::vector<std::string>, std::string> decode(std::string_view bytes,
                                                                      const detail::TypeInfo& type);
 };
@@ -210,7 +218,8 @@ template <> struct PgType<std::vector<std::string>> {
 template <> struct PgType<std::vector<core::Uuid>> : detail::ByOid<2951> {
   static constexpr std::string_view RUST_NAME = "alloc::vec::Vec<uuid::Uuid>";
   static constexpr std::string_view SQL_NAME = "UUID[]";
-  static void encode(const std::vector<core::Uuid>& value, std::string& out);
+  static std::expected<void, std::string> encode(const std::vector<core::Uuid>& value,
+                                                 std::string& out);
   static std::expected<std::vector<core::Uuid>, std::string> decode(std::string_view bytes,
                                                                     const detail::TypeInfo& type);
 };
@@ -219,7 +228,7 @@ template <> struct PgType<std::vector<core::Uuid>> : detail::ByOid<2951> {
 template <class T>
 concept SqlType = requires(const T& value, std::string& out) {
   PgType<T>::OID;
-  PgType<T>::encode(value, out);
+  { PgType<T>::encode(value, out) } -> std::same_as<std::expected<void, std::string>>;
 };
 
 namespace detail {
@@ -336,10 +345,23 @@ public:
   Query& operator=(const Query&) = delete;
   ~Query() = default;
 
-  // `.bind(value)`.
+  // `.bind(value)`. A value that fails to encode, as one longer than the protocol's `i32` length
+  // does, is not bound: the query keeps the failure, binds nothing more, and fails with it, as an
+  // `Encode` error, before anything is sent.
   template <SqlType T> Query&& bind(const T& value) && {
+    if (encode_error_) {
+      return std::move(*this);
+    }
     const std::size_t start = values_.size();
-    PgType<T>::encode(value, values_);
+    auto encoded = PgType<T>::encode(value, values_);
+    if (encoded) {
+      encoded = detail::value_size_checked(values_.size() - start);
+    }
+    if (!encoded) {
+      values_.resize(start);
+      encode_failed(encoded.error());
+      return std::move(*this);
+    }
     push(PgType<T>::OID, values_.size() - start);
     return std::move(*this);
   }
@@ -386,12 +408,16 @@ private:
   friend struct detail::QueryAccess;
   void push(Oid oid, std::size_t length);
   void push_null(Oid oid);
+  // sqlx's `Encoding argument ${n} failed: {error}` for the argument about to be bound.
+  void encode_failed(std::string_view error);
 
   std::string sql_;
   std::vector<Oid> types_;
   // Each value's length, -1 for NULL; the values themselves follow one another in `values_`.
   std::vector<int> lengths_;
   std::string values_;
+  // The first value that failed to encode, as sqlx's arguments hold it.
+  std::optional<std::string> encode_error_;
 };
 
 // `sqlx::query(sql)`.
