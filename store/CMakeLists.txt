@@ -65,3 +65,13 @@ add_test(NAME embed_migrations_refuses_reversible
     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_migrations.cmake")
 set_tests_properties(embed_migrations_refuses_reversible PROPERTIES
   PASS_REGULAR_EXPRESSION "migration 0091_example\\.down\\.sql: a reversible migration")
+
+# A file without a `<version>_` prefix is no migration to sqlx or to the embedding, whatever its
+# suffix, and is ignored.
+set(unprefixed_dir "${CMAKE_CURRENT_BINARY_DIR}/unprefixed_migrations")
+file(WRITE "${unprefixed_dir}/example.down.sql" "SELECT 1;\n")
+file(WRITE "${unprefixed_dir}/example.up.sql" "SELECT 1;\n")
+add_test(NAME embed_migrations_ignores_unprefixed_reversible
+  COMMAND "${CMAKE_COMMAND}" "-DMIGRATIONS_DIR=${unprefixed_dir}"
+    "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/unprefixed_migrations.cpp"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_migrations.cmake")
