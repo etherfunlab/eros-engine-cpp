@@ -32,6 +32,22 @@
 #include <utility>
 #include <vector>
 
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define EROS_ASAN 1
+#endif
+#endif
+#if defined(__SANITIZE_ADDRESS__)
+#define EROS_ASAN 1
+#endif
+#if EROS_ASAN
+#include <sanitizer/allocator_interface.h>
+#elif defined(__APPLE__)
+#include <malloc/malloc.h>
+#else
+#include <malloc.h>
+#endif
+
 namespace asio = boost::asio;
 namespace core = eros::core;
 using namespace eros::store;
@@ -77,6 +93,20 @@ template <class T> std::string text_of(Session& session, std::string sql, const 
 // The Display text of the error `result` holds.
 template <class T> std::string error_text(const std::expected<T, Error>& result) {
   return result ? std::string("(no error)") : to_string(result.error());
+}
+
+// The bytes the allocator has handed out and not taken back.
+std::size_t heap_in_use() {
+#if EROS_ASAN
+  return __sanitizer_get_current_allocated_bytes();
+#elif defined(__APPLE__)
+  malloc_statistics_t stats{};
+  malloc_zone_statistics(nullptr, &stats);
+  return stats.size_in_use;
+#else
+  const struct mallinfo2 info = mallinfo2();
+  return info.uordblks + info.hblkhd;
+#endif
 }
 
 // `sql` on `connection`, cancelled after `after`.
@@ -571,6 +601,86 @@ TEST_CASE("query::json_number_out_of_range", "[db]") {
     CHECK(read.error().kind == ErrorKind::ColumnDecode);
   }
   CHECK(session.connection.is_clean());
+}
+
+// sqlx 0.8.6's `fetch_optional`, on which `fetch_one` builds, keeps the first row and reads the
+// rest of the response to its end: a later row's error is the answer, as a deferred constraint's
+// would be.
+TEST_CASE("query::fetch_one_reads_to_the_end", "[db]") {
+  const TestDatabase database;
+  Session session{database};
+  const std::string sql = "SELECT 10 / x FROM generate_series(1, 0, -1) AS g(x)";
+  const auto one = session.await(query(sql).fetch_one(session.connection));
+  REQUIRE(!one.has_value());
+  CHECK(one.error().database.value_or(DatabaseError{}).code == "22012");
+  const auto optional = session.await(query(sql).fetch_optional(session.connection));
+  REQUIRE(!optional.has_value());
+  CHECK(optional.error().database.value_or(DatabaseError{}).code == "22012");
+  CHECK(session.connection.is_clean());
+
+  // Every row after the first is read and let go; the connection is ready for the next statement.
+  const auto first = session.await(
+      query_scalar<std::int32_t>("SELECT g FROM generate_series(1, 1000) g ORDER BY g")
+          .fetch_one(session.connection));
+  CHECK(first == 1);
+  CHECK(session.connection.is_clean());
+  const auto all =
+      session.await(query("SELECT g FROM generate_series(1, 3) g").fetch_all(session.connection));
+  REQUIRE(all.has_value());
+  CHECK(all->size() == 3);
+  CHECK(session.connection.is_clean());
+}
+
+// sqlx keeps the first row and lets every later one go as it arrives; so does the port.
+TEST_CASE("query::fetch_one_keeps_one_row", "[db]") {
+  const TestDatabase database;
+  Session session{database};
+  const std::string sql = "SELECT repeat('x', 1000) FROM generate_series(1, 20000)";
+  // libpq's buffers grow to their working size on the first run.
+  REQUIRE(session.await(query(sql).fetch_one(session.connection)).has_value());
+  const std::size_t before = heap_in_use();
+  const auto one = session.await(query(sql).fetch_one(session.connection));
+  const auto optional = session.await(query(sql).fetch_optional(session.connection));
+  const std::size_t after = heap_in_use();
+  REQUIRE(one.has_value());
+  REQUIRE(optional.has_value());
+  CHECK(one->get<std::string>(0) == std::string(1000, 'x'));
+  // The rows came to 20 MB; the two kept are a few kilobytes.
+  CHECK(after < before + (std::size_t{2} << 20U));
+  CHECK(session.connection.is_clean());
+}
+
+// A cancellation after the first row arrived, while the rest is still being read, cancels the
+// statement and leaves the connection unclean; another connection goes on.
+TEST_CASE("query::fetch_one_cancelled_while_draining", "[db]") {
+  const TestDatabase database;
+  Session session{database};
+  const auto started = std::chrono::steady_clock::now();
+  const auto cancelled =
+      session.await([](Connection* connection) -> asio::awaitable<std::expected<Row, Error>> {
+        // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads
+        // as uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+        const auto executor = co_await asio::this_coro::executor;
+        auto [thrown, done] = co_await asio::co_spawn(
+            executor,
+            query("SELECT CASE WHEN g = 1 THEN repeat('x', 200000) ELSE (SELECT 'y' FROM "
+                  "pg_sleep(30) WHERE g = 2) END FROM generate_series(1, 2) g")
+                .fetch_one(*connection),
+            asio::cancel_after(1s, asio::as_tuple(asio::use_awaitable)));
+        if (thrown) {
+          std::rethrow_exception(thrown);
+        }
+        co_return done;
+      }(&session.connection));
+  CHECK(std::chrono::steady_clock::now() - started < 10s);
+  REQUIRE(!cancelled.has_value());
+  CHECK(cancelled.error().kind == ErrorKind::Io);
+  CHECK(!session.connection.is_clean());
+  session.connection.close();
+
+  Session next{database};
+  CHECK(next.await(query_scalar<std::int32_t>("SELECT 1").fetch_one(next.connection)) == 1);
+  CHECK(next.connection.is_clean());
 }
 
 // sqlx's `value_size_int4_checked`: a value's length is an `i32` in the protocol.

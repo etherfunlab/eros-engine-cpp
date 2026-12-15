@@ -49,7 +49,10 @@ struct Outcome {
 };
 
 struct QueryAccess {
-  static asio::awaitable<std::expected<Outcome, Error>> run(Query query, Connection* connection);
+  // `first_row_only`: the rows come one result each, in libpq's single-row mode, and only the
+  // first is kept; the rest are read and let go as they arrive.
+  static asio::awaitable<std::expected<Outcome, Error>> run(Query query, Connection* connection,
+                                                            bool first_row_only = false);
 
   static Row row(const std::shared_ptr<const ResultData>& data, int row) { return {data, row}; }
 
@@ -175,8 +178,8 @@ std::vector<Row> rows_of(const std::shared_ptr<const ResultData>& data) {
 
 namespace detail {
 
-asio::awaitable<std::expected<Outcome, Error>> QueryAccess::run(Query query,
-                                                                Connection* connection) {
+asio::awaitable<std::expected<Outcome, Error>> QueryAccess::run(Query query, Connection* connection,
+                                                                bool first_row_only) {
   ConnectionState* state = ConnectionAccess::state(*connection);
   // `fetch_many`'s `take_arguments().map_err(Error::Encode)`, before `run` checks anything.
   if (query.encode_error_) {
@@ -206,10 +209,17 @@ asio::awaitable<std::expected<Outcome, Error>> QueryAccess::run(Query query,
     state->dirty = true;
     co_return std::unexpected(libpq_error(PQerrorMessage(state->conn)));
   }
+  // Set before any result is read, it holds for this statement only.
+  if (first_row_only && PQsetSingleRowMode(state->conn) == 0) {
+    state->dirty = true;
+    co_return std::unexpected(libpq_error(PQerrorMessage(state->conn)));
+  }
   if (auto failed = co_await flush(state)) {
     co_return std::unexpected(std::move(*failed));
   }
   // Every result is read, so that none is left for the next user; the first error is the answer.
+  // In single-row mode the first row's result is the answer, and the zero-row result that ends a
+  // statement is the answer only when no row came before it.
   std::optional<Error> first_error;
   Result answer;
   while (true) {
@@ -264,7 +274,7 @@ asio::awaitable<std::expected<QueryResult, Error>> fetch_all(Query query, Connec
 asio::awaitable<std::expected<std::optional<Row>, Error>> fetch_optional(Query query,
                                                                          Connection* connection) {
   // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): the analyzer does not model coroutines.
-  auto outcome = co_await QueryAccess::run(std::move(query), connection);
+  auto outcome = co_await QueryAccess::run(std::move(query), connection, true);
   if (!outcome) {
     co_return std::unexpected(std::move(outcome.error()));
   }
@@ -276,7 +286,7 @@ asio::awaitable<std::expected<std::optional<Row>, Error>> fetch_optional(Query q
 
 asio::awaitable<std::expected<Row, Error>> fetch_one(Query query, Connection* connection) {
   // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): the analyzer does not model coroutines.
-  auto outcome = co_await QueryAccess::run(std::move(query), connection);
+  auto outcome = co_await QueryAccess::run(std::move(query), connection, true);
   if (!outcome) {
     co_return std::unexpected(std::move(outcome.error()));
   }

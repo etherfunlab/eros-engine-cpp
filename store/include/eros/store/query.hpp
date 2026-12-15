@@ -390,11 +390,12 @@ public:
   boost::asio::awaitable<std::expected<QueryResult, Error>> fetch_all(Connection& connection) && {
     return detail::fetch_all(std::move(*this), &connection);
   }
-  // `.fetch_one(conn)`: `RowNotFound` without a row. Every row is read; the first is the answer.
+  // `.fetch_one(conn)`: `RowNotFound` without a row. As sqlx 0.8.6's `fetch_optional`, every row is
+  // read and only the first is kept; an error after it, such as a later row's, is the answer.
   boost::asio::awaitable<std::expected<Row, Error>> fetch_one(Connection& connection) && {
     return detail::fetch_one(std::move(*this), &connection);
   }
-  // `.fetch_optional(conn)`.
+  // `.fetch_optional(conn)`: as `fetch_one`, with no row for none.
   boost::asio::awaitable<std::expected<std::optional<Row>, Error>>
   fetch_optional(Connection& connection) && {
     return detail::fetch_optional(std::move(*this), &connection);
