@@ -396,7 +396,8 @@ std::optional<Error> socket_directory_with_comma(const Params& params) {
   if (fd < 0) {
     return io_error(os_error_text(errno));
   }
-  ::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL) | O_NONBLOCK);
+  // A new socket has no other status flag.
+  ::fcntl(fd, F_SETFL, O_NONBLOCK);
   const int connected = ::connect(fd, reinterpret_cast<const sockaddr*>(&address), sizeof address);
   const int reason = errno;
   ::close(fd);

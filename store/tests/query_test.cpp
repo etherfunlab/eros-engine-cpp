@@ -32,17 +32,17 @@
 #include <utility>
 #include <vector>
 
-#if defined(__has_feature)
+#ifdef __has_feature
 #if __has_feature(address_sanitizer)
 #define EROS_ASAN 1
 #endif
 #endif
-#if defined(__SANITIZE_ADDRESS__)
+#ifdef __SANITIZE_ADDRESS__
 #define EROS_ASAN 1
 #endif
 #if EROS_ASAN
 #include <sanitizer/allocator_interface.h>
-#elif defined(__APPLE__)
+#elifdef __APPLE__
 #include <malloc/malloc.h>
 #else
 #include <malloc.h>
@@ -99,7 +99,7 @@ template <class T> std::string error_text(const std::expected<T, Error>& result)
 std::size_t heap_in_use() {
 #if EROS_ASAN
   return __sanitizer_get_current_allocated_bytes();
-#elif defined(__APPLE__)
+#elifdef __APPLE__
   malloc_statistics_t stats{};
   malloc_zone_statistics(nullptr, &stats);
   return stats.size_in_use;
