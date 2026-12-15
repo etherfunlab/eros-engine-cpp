@@ -2,8 +2,8 @@
 //! `read.typed`: request bodies read into probe types the way axum's `Json<T>` extractor reads
 //! them, one probe for each derive pattern upstream's request bodies use (plain fields, `Option`,
 //! `default`, `default = "…"`, `rename`, `alias`, `deny_unknown_fields`, `rename_all` on a unit
-//! enum, external tagging with data, untagged enums, nested structs, sequences, maps, `Value` and
-//! `Uuid`).
+//! enum, external tagging with data, untagged enums, internal tagging, `flatten`, nested structs,
+//! sequences, maps, `Value` and `Uuid`).
 //!
 //! Each line is `{"id", "probe", "text" | "hex" | "spaces", "content_type", "result", "status",
 //! "body"}`:
@@ -144,6 +144,94 @@ struct Outer {
     id: Option<Uuid>,
     #[serde(default)]
     labels: Option<BTreeMap<String, u32>>,
+}
+
+/// A unit enum read inside a tagged variant.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code, reason = "read for Debug only")]
+enum Item {
+    Flower,
+    Chocolate,
+}
+
+/// Internal tagging, shaped as upstream's `UserAction`: struct and unit variants, an aliased
+/// variant, a `u8`.
+#[derive(Debug, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[allow(dead_code, reason = "read for Debug only")]
+enum Action {
+    Give {
+        item: Item,
+        #[serde(default)]
+        name: Option<String>,
+        quantity: u8,
+    },
+    Kiss,
+    #[serde(alias = "ask_for_dance")]
+    DanceTogether {
+        #[serde(default)]
+        style: Option<String>,
+        #[serde(default)]
+        name: Option<String>,
+    },
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code, reason = "read for Debug only")]
+enum Kind {
+    Give,
+    Kiss,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code, reason = "read for Debug only")]
+enum Response {
+    Accept,
+    Refuse,
+}
+
+/// The flattened part of `View`, shaped as upstream's `UserActionDto`.
+#[derive(Debug, Deserialize)]
+#[allow(dead_code, reason = "read for Debug only")]
+struct ActionDto {
+    #[serde(rename = "type")]
+    kind: Kind,
+    #[serde(default)]
+    item: Option<Item>,
+    #[serde(rename = "kind", default)]
+    item_kind: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    quantity: Option<u8>,
+}
+
+/// `flatten`, shaped as upstream's `UserActionView`.
+#[derive(Debug, Deserialize)]
+#[allow(dead_code, reason = "read for Debug only")]
+struct View {
+    #[serde(flatten)]
+    action: ActionDto,
+    #[serde(default)]
+    response: Option<Response>,
+}
+
+/// Where errors of an internally tagged enum and of a flattened struct are placed when they are
+/// nested.
+#[derive(Debug, Deserialize)]
+#[allow(dead_code, reason = "read for Debug only")]
+struct Holder {
+    #[serde(default)]
+    action: Option<Action>,
+    #[serde(default)]
+    actions: Vec<Action>,
+    #[serde(default)]
+    view: Option<View>,
+    #[serde(default)]
+    n: u32,
 }
 
 enum Input {
@@ -617,6 +705,226 @@ fn cases() -> Vec<Case> {
             "Outer",
             r#"{"inner" {"x":1}}"#,
         ),
+        // Internal tagging.
+        case(
+            "action.give",
+            "Action",
+            r#"{"type":"give","item":"flower","quantity":2}"#,
+        ),
+        case(
+            "action.tag_not_first",
+            "Action",
+            r#"{"item":"flower","quantity":2,"type":"give","name":"rose"}"#,
+        ),
+        case("action.unit", "Action", r#"{"type":"kiss"}"#),
+        case(
+            "action.unit_with_other_fields",
+            "Action",
+            r#"{"type":"kiss","x":[1,{"y":null}]}"#,
+        ),
+        case(
+            "action.alias",
+            "Action",
+            r#"{"type":"ask_for_dance","style":"tango"}"#,
+        ),
+        case(
+            "action.missing_tag",
+            "Action",
+            r#"{"item":"flower","quantity":2}"#,
+        ),
+        case(
+            "action.missing_tag_spaces",
+            "Action",
+            "{\"item\":\"flower\" }  ",
+        ),
+        case("action.empty_object", "Action", "{}"),
+        case(
+            "action.unknown_tag",
+            "Action",
+            r#"{"item":"flower","type":"fly"}"#,
+        ),
+        case("action.tag_not_a_string", "Action", r#"{"type":5}"#),
+        case("action.tag_null", "Action", r#"{"type":null}"#),
+        case(
+            "action.duplicate_tag",
+            "Action",
+            r#"{"type":"kiss","type":"give"}"#,
+        ),
+        case(
+            "action.unknown_field_out_of_range",
+            "Action",
+            r#"{"type":"kiss","zz":1e400}"#,
+        ),
+        case(
+            "action.unknown_field_lone_surrogate",
+            "Action",
+            r#"{"type":"give","zz":"\ud800","item":"flower","quantity":1}"#,
+        ),
+        case(
+            "action.unknown_field_syntax_error",
+            "Action",
+            r#"{"type":"kiss","zz":[1,]}"#,
+        ),
+        case(
+            "action.unknown_field_raw_value_key",
+            "Action",
+            r#"{"type":"kiss","zz":{"$serde_json::private::RawValue":"[1"}}"#,
+        ),
+        case(
+            "action.wrong_field_type",
+            "Action",
+            r#"{"type":"give","item":"flower","quantity":"2"}"#,
+        ),
+        case(
+            "action.quantity_too_big",
+            "Action",
+            r#"{"type":"give","item":"flower","quantity":300}"#,
+        ),
+        case(
+            "action.quantity_negative",
+            "Action",
+            r#"{"type":"give","item":"flower","quantity":-1}"#,
+        ),
+        case(
+            "action.quantity_float",
+            "Action",
+            r#"{"type":"give","item":"flower","quantity":1.5}"#,
+        ),
+        case(
+            "action.quantity_null",
+            "Action",
+            r#"{"type":"give","item":"flower","quantity":null}"#,
+        ),
+        case(
+            "action.name_object",
+            "Action",
+            r#"{"type":"give","item":"flower","quantity":1,"name":{}}"#,
+        ),
+        case(
+            "action.unknown_item",
+            "Action",
+            r#"{"type":"give","item":"stone","quantity":1}"#,
+        ),
+        case(
+            "action.missing_field",
+            "Action",
+            r#"{"type":"give","item":"flower"}"#,
+        ),
+        case(
+            "action.duplicate_field",
+            "Action",
+            r#"{"type":"give","item":"flower","item":"chocolate","quantity":1}"#,
+        ),
+        case("action.not_an_object", "Action", r#""kiss""#),
+        case("action.null", "Action", "null"),
+        case("action.unclosed", "Action", r#"{"type":"kiss""#),
+        // Internal tagging, nested.
+        case(
+            "holder.action",
+            "Holder",
+            r#"{"action":{"type":"kiss"},"n":1}"#,
+        ),
+        case(
+            "holder.action_wrong_field_type",
+            "Holder",
+            r#"{"action":{"type":"give","item":"flower","quantity":"2"} ,"n":1}"#,
+        ),
+        case(
+            "holder.action_missing_field_last",
+            "Holder",
+            r#"{"action":{"type":"give","item":"flower"} }"#,
+        ),
+        case(
+            "holder.action_missing_tag",
+            "Holder",
+            r#"{"action":{"item":"flower"},"n":1}"#,
+        ),
+        case(
+            "holder.action_unknown_tag",
+            "Holder",
+            r#"{"action":{"type":"fly"}}"#,
+        ),
+        case(
+            "holder.action_out_of_range",
+            "Holder",
+            r#"{"action":{"type":"kiss","zz":-1e400}}"#,
+        ),
+        case(
+            "holder.actions_element_wrong",
+            "Holder",
+            r#"{"actions":[{"type":"kiss"},{"type":"give"} , {"type":"kiss"}]}"#,
+        ),
+        case(
+            "holder.actions_last_wrong",
+            "Holder",
+            r#"{"actions":[{"type":"give"} ]}"#,
+        ),
+        // Flatten.
+        case(
+            "view.ok",
+            "View",
+            r#"{"type":"give","item":"flower","quantity":2,"response":"accept"}"#,
+        ),
+        case(
+            "view.response_first",
+            "View",
+            r#"{"response":"refuse","kind":"gift","type":"kiss"}"#,
+        ),
+        case("view.no_response", "View", r#"{"type":"kiss"}"#),
+        case(
+            "view.null_response",
+            "View",
+            r#"{"type":"kiss","response":null}"#,
+        ),
+        case(
+            "view.missing_type",
+            "View",
+            r#"{"name":"x","response":"accept"}"#,
+        ),
+        case("view.missing_type_spaces", "View", "{\"name\":\"x\" }  "),
+        case("view.unknown_type", "View", r#"{"type":"fly"}"#),
+        case(
+            "view.wrong_type_in_flattened",
+            "View",
+            r#"{"type":"give","quantity":"2"}"#,
+        ),
+        case(
+            "view.wrong_response",
+            "View",
+            r#"{"type":"kiss","response":"maybe"}"#,
+        ),
+        case(
+            "view.duplicate_response",
+            "View",
+            r#"{"response":"accept","response":"refuse","type":"kiss"}"#,
+        ),
+        case(
+            "view.duplicate_type",
+            "View",
+            r#"{"type":"kiss","type":"give"}"#,
+        ),
+        case(
+            "view.unknown_field_out_of_range",
+            "View",
+            r#"{"type":"kiss","zz":1e400}"#,
+        ),
+        case(
+            "view.unknown_field_kept",
+            "View",
+            r#"{"type":"kiss","zz":{"a":[1,2]}}"#,
+        ),
+        case("view.not_an_object", "View", "[1]"),
+        case("view.syntax_error", "View", r#"{"type":"kiss",}"#),
+        case(
+            "holder.view_missing_type",
+            "Holder",
+            r#"{"view":{"name":"x"} ,"n":1}"#,
+        ),
+        case(
+            "holder.view_wrong_type",
+            "Holder",
+            r#"{"view":{"type":"give","quantity":-1}}"#,
+        ),
     ];
     // The recursion limit counts from the top of the body: `meta`'s value starts at depth 1.
     for (id, depth) in [("outer.meta_depth_126", 126), ("outer.meta_depth_127", 127)] {
@@ -786,6 +1094,9 @@ pub fn golden() -> Result<String, String> {
             "Clothing" => run_probe::<Clothing>(&runtime, bytes, ct, parse),
             "Remain" => run_probe::<Remain>(&runtime, bytes, ct, parse),
             "Outer" => run_probe::<Outer>(&runtime, bytes, ct, parse),
+            "Action" => run_probe::<Action>(&runtime, bytes, ct, parse),
+            "View" => run_probe::<View>(&runtime, bytes, ct, parse),
+            "Holder" => run_probe::<Holder>(&runtime, bytes, ct, parse),
             other => return Err(format!("{}: no probe {other}", case.id)),
         };
         line.insert("result".to_owned(), result);

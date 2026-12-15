@@ -51,8 +51,8 @@ pretty form in core/src/json_struct_write.cpp.
 serde 1.0.229. Its licence files name no copyright holder; its authors are
 Erick Tryzelaar and David Tolnay. MIT OR Apache-2.0. The error messages of
 its derived `Deserialize` (invalid type, value and length; missing, duplicate
-and unknown fields; unknown variants) and its untagged enums in
-core/src/json_read.cpp; the forms its derived `Serialize` writes in
+and unknown fields; unknown variants), its untagged and internally tagged
+enums and its buffering for `flatten` in core/src/json_read.cpp; the forms its derived `Serialize` writes in
 core/include/eros/core/json_struct_write.hpp and
 core/src/json_struct_write.cpp.
 

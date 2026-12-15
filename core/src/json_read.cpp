@@ -2,6 +2,7 @@
 #include "eros/core/json_read.hpp"
 
 #include "eros/core/debug_str.hpp"
+#include "eros/core/json_write.hpp"
 #include "eros/core/text.hpp"
 
 #include <algorithm>
@@ -862,6 +863,20 @@ std::uint32_t JsonReader::read_u32() {
   error(invalid_type(unexpected_float(std::get<double>(n.value)), "u32"));
 }
 
+std::uint8_t JsonReader::read_u8() {
+  const Number n = read_number("u8");
+  if (const auto* u = std::get_if<std::uint64_t>(&n.value)) {
+    if (*u > std::numeric_limits<std::uint8_t>::max()) {
+      error(invalid_value_message(unexpected_integer(*u), "u8"));
+    }
+    return static_cast<std::uint8_t>(*u);
+  }
+  if (const auto* i = std::get_if<std::int64_t>(&n.value)) {
+    error(invalid_value_message(unexpected_integer(*i), "u8"));
+  }
+  error(invalid_type(unexpected_float(std::get<double>(n.value)), "u8"));
+}
+
 std::size_t JsonReader::read_usize() {
   static_assert(sizeof(std::size_t) == sizeof(std::uint64_t), "usize is 64 bits");
   const Number n = read_number("usize");
@@ -1436,6 +1451,42 @@ std::atomic<bool> raw_value_key_on{false};
 void set_raw_value_key_default(bool on) { raw_value_key_on.store(on); }
 
 bool raw_value_key_default() { return raw_value_key_on.load(); }
+
+void ContentMap::add(JsonReader& reader, std::string_view key) {
+  if (!entries_.empty()) {
+    entries_ += ',';
+  }
+  write_string(key, entries_);
+  entries_ += ':';
+  entries_ += reader.buffer_value();
+}
+
+TaggedContent read_internally_tagged(JsonReader& reader, std::string_view tag,
+                                     std::span<const std::string_view> variants,
+                                     std::string_view expecting) {
+  reader.begin_object(expecting);
+  std::optional<std::size_t> index;
+  ContentMap rest;
+  while (auto key = reader.next_key()) {
+    if (*key != tag) {
+      rest.add(reader, *key);
+      continue;
+    }
+    if (index) {
+      reader.duplicate_field(tag);
+    }
+    const std::string name = reader.read_string("variant identifier");
+    const auto found = std::ranges::find(variants, name);
+    if (found == variants.end()) {
+      reader.unknown_variant(name, variants);
+    }
+    index = static_cast<std::size_t>(found - variants.begin());
+  }
+  if (!index) {
+    reader.missing_field(tag);
+  }
+  return TaggedContent{.index = *index, .content = rest.text()};
+}
 
 core::Uuid read_uuid(JsonReader& reader) {
   const std::string text = reader.read_string("a formatted UUID string");

@@ -21,6 +21,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <expected>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -152,6 +153,7 @@ std::string mutate(SplitMix64& rng, const std::vector<std::string>& docs,
 
 std::string debug(const std::string& s) { return debug_str(s); }
 std::string debug(bool b) { return b ? "true" : "false"; }
+std::string debug(std::uint8_t n) { return std::to_string(n); }
 std::string debug(std::uint32_t n) { return std::to_string(n); }
 std::string debug(std::uint64_t n) { return std::to_string(n); }
 std::string debug(const core::Uuid& id) { return id.to_string(); }
@@ -771,6 +773,306 @@ Outer read_outer(JsonReader& r) {
   };
 }
 
+enum class Item : std::uint8_t { Flower, Chocolate };
+std::string debug(Item item) { return item == Item::Flower ? "Flower" : "Chocolate"; }
+
+Item read_item(JsonReader& r) {
+  constexpr std::array<std::string_view, 2> kVariants{"flower", "chocolate"};
+  return static_cast<Item>(r.read_unit_variant(kVariants));
+}
+
+std::optional<Item> read_optional_item(JsonReader& r) {
+  if (r.read_null()) {
+    return std::nullopt;
+  }
+  return read_item(r);
+}
+
+std::optional<std::uint8_t> read_optional_u8(JsonReader& r) {
+  if (r.read_null()) {
+    return std::nullopt;
+  }
+  return r.read_u8();
+}
+
+// `#[serde(tag = "type")]`, shaped as upstream's `UserAction`.
+struct Action {
+  enum class Kind : std::uint8_t { Give, Kiss, DanceTogether };
+  Kind kind;
+  Item item;
+  std::optional<std::string> name;
+  std::uint8_t quantity;
+  std::optional<std::string> style;
+};
+std::string debug(const Action& a) {
+  switch (a.kind) {
+  case Action::Kind::Give:
+    return "Give { item: " + debug(a.item) + ", name: " + debug(a.name) +
+           ", quantity: " + debug(a.quantity) + " }";
+  case Action::Kind::Kiss:
+    return "Kiss";
+  case Action::Kind::DanceTogether:
+    return "DanceTogether { style: " + debug(a.style) + ", name: " + debug(a.name) + " }";
+  }
+  return "";
+}
+
+// The fields of `Action::Give`, from its buffered entries.
+Action read_give(JsonReader& r) {
+  std::optional<Item> item;
+  std::optional<std::optional<std::string>> name;
+  std::optional<std::uint8_t> quantity;
+  r.begin_struct("struct variant Action::Give");
+  while (auto key = r.next_key()) {
+    if (*key == "item") {
+      set_once<Item>(r, item, "item", [&] { return read_item(r); });
+    } else if (*key == "name") {
+      set_once<std::optional<std::string>>(r, name, "name",
+                                           [&] { return read_optional_string(r); });
+    } else if (*key == "quantity") {
+      set_once<std::uint8_t>(r, quantity, "quantity", [&] { return r.read_u8(); });
+    } else {
+      r.skip_value();
+    }
+  }
+  if (!item) {
+    r.missing_field("item");
+  }
+  if (!quantity) {
+    r.missing_field("quantity");
+  }
+  return Action{
+      .kind = Action::Kind::Give,
+      .item = *item,
+      .name = name.value_or(std::nullopt),
+      .quantity = *quantity,
+      .style = std::nullopt,
+  };
+}
+
+// The fields of `Action::DanceTogether`, from its buffered entries.
+Action read_dance_together(JsonReader& r) {
+  std::optional<std::optional<std::string>> style;
+  std::optional<std::optional<std::string>> name;
+  r.begin_struct("struct variant Action::DanceTogether");
+  while (auto key = r.next_key()) {
+    if (*key == "style") {
+      set_once<std::optional<std::string>>(r, style, "style",
+                                           [&] { return read_optional_string(r); });
+    } else if (*key == "name") {
+      set_once<std::optional<std::string>>(r, name, "name",
+                                           [&] { return read_optional_string(r); });
+    } else {
+      r.skip_value();
+    }
+  }
+  return Action{
+      .kind = Action::Kind::DanceTogether,
+      .item = Item::Flower,
+      .name = name.value_or(std::nullopt),
+      .quantity = 0,
+      .style = style.value_or(std::nullopt),
+  };
+}
+
+Action read_action(JsonReader& r) {
+  // serde's variant list: an alias comes before its variant's name.
+  constexpr std::array<std::string_view, 4> kVariants{
+      "give",
+      "kiss",
+      "ask_for_dance",
+      "dance_together",
+  };
+  const TaggedContent tagged =
+      read_internally_tagged(r, "type", kVariants, "internally tagged enum Action");
+  std::expected<Action, std::string> action;
+  if (tagged.index == 0) {
+    action = read_content(tagged.content, &read_give);
+  } else if (tagged.index == 1) {
+    // A unit variant takes any other fields.
+    action = Action{
+        .kind = Action::Kind::Kiss,
+        .item = Item::Flower,
+        .name = std::nullopt,
+        .quantity = 0,
+        .style = std::nullopt,
+    };
+  } else {
+    action = read_content(tagged.content, &read_dance_together);
+  }
+  if (!action) {
+    r.fail_unplaced(action.error());
+  }
+  return *action;
+}
+
+std::optional<Action> read_optional_action(JsonReader& r) {
+  if (r.read_null()) {
+    return std::nullopt;
+  }
+  return read_action(r);
+}
+
+// `flatten`, shaped as upstream's `UserActionView` and `UserActionDto`.
+struct ActionDto {
+  bool kiss;
+  std::optional<Item> item;
+  std::optional<std::string> item_kind;
+  std::optional<std::string> name;
+  std::optional<std::uint8_t> quantity;
+};
+std::string debug(const ActionDto& d) {
+  return std::string{"ActionDto { kind: "} + (d.kiss ? "Kiss" : "Give") +
+         ", item: " + debug(d.item) + ", item_kind: " + debug(d.item_kind) +
+         ", name: " + debug(d.name) + ", quantity: " + debug(d.quantity) + " }";
+}
+
+ActionDto read_action_dto(JsonReader& r) {
+  constexpr std::array<std::string_view, 2> kKinds{"give", "kiss"};
+  std::optional<bool> kiss;
+  std::optional<std::optional<Item>> item;
+  std::optional<std::optional<std::string>> item_kind;
+  std::optional<std::optional<std::string>> name;
+  std::optional<std::optional<std::uint8_t>> quantity;
+  r.begin_struct("struct ActionDto");
+  while (auto key = r.next_key()) {
+    if (*key == "type") {
+      set_once<bool>(r, kiss, "type", [&] { return r.read_unit_variant(kKinds) == 1; });
+    } else if (*key == "item") {
+      set_once<std::optional<Item>>(r, item, "item", [&] { return read_optional_item(r); });
+    } else if (*key == "kind") {
+      set_once<std::optional<std::string>>(r, item_kind, "kind",
+                                           [&] { return read_optional_string(r); });
+    } else if (*key == "name") {
+      set_once<std::optional<std::string>>(r, name, "name",
+                                           [&] { return read_optional_string(r); });
+    } else if (*key == "quantity") {
+      set_once<std::optional<std::uint8_t>>(r, quantity, "quantity",
+                                            [&] { return read_optional_u8(r); });
+    } else {
+      r.skip_value();
+    }
+  }
+  if (!kiss) {
+    r.missing_field("type");
+  }
+  return ActionDto{
+      .kiss = *kiss,
+      .item = item.value_or(std::nullopt),
+      .item_kind = item_kind.value_or(std::nullopt),
+      .name = name.value_or(std::nullopt),
+      .quantity = quantity.value_or(std::nullopt),
+  };
+}
+
+enum class Response : std::uint8_t { Accept, Refuse };
+std::string debug(Response r) { return r == Response::Accept ? "Accept" : "Refuse"; }
+
+std::optional<Response> read_optional_response(JsonReader& r) {
+  constexpr std::array<std::string_view, 2> kVariants{"accept", "refuse"};
+  if (r.read_null()) {
+    return std::nullopt;
+  }
+  return static_cast<Response>(r.read_unit_variant(kVariants));
+}
+
+struct View {
+  ActionDto action;
+  std::optional<Response> response;
+};
+std::string debug(const View& v) {
+  return "View { action: " + debug(v.action) + ", response: " + debug(v.response) + " }";
+}
+
+// A struct with a `flatten`ed field is read as a map: the keys it names itself as usual, the rest
+// buffered for the flattened struct, which is read once the map has ended.
+View read_view(JsonReader& r) {
+  std::optional<std::optional<Response>> response;
+  ContentMap rest;
+  r.begin_object("struct View");
+  while (auto key = r.next_key()) {
+    if (*key == "response") {
+      set_once<std::optional<Response>>(r, response, "response",
+                                        [&] { return read_optional_response(r); });
+    } else {
+      rest.add(r, *key);
+    }
+  }
+  auto action = read_content(rest.text(), &read_action_dto);
+  if (!action) {
+    r.fail(action.error());
+  }
+  return View{.action = *action, .response = response.value_or(std::nullopt)};
+}
+
+std::optional<View> read_optional_view(JsonReader& r) {
+  if (r.read_null()) {
+    return std::nullopt;
+  }
+  return read_view(r);
+}
+
+struct Holder {
+  std::optional<Action> action;
+  std::vector<Action> actions;
+  std::optional<View> view;
+  std::uint32_t n;
+};
+std::string debug(const Holder& h) {
+  return "Holder { action: " + debug(h.action) + ", actions: " + debug(h.actions) +
+         ", view: " + debug(h.view) + ", n: " + debug(h.n) + " }";
+}
+
+Holder read_holder(JsonReader& r) {
+  std::optional<std::optional<Action>> action;
+  std::optional<std::vector<Action>> actions;
+  std::optional<std::optional<View>> view;
+  std::optional<std::uint32_t> n;
+  const auto read_actions = [&] {
+    r.begin_array("a sequence");
+    std::vector<Action> out;
+    while (r.next_element()) {
+      out.push_back(read_action(r));
+    }
+    return out;
+  };
+  if (!r.begin_struct("struct Holder")) {
+    constexpr std::array kDefaults{true, true, true, true};
+    read_fields_in_order(r, "struct Holder with 4 elements", kDefaults, [&](std::size_t i) {
+      if (i == 0) {
+        action = read_optional_action(r);
+      } else if (i == 1) {
+        actions = read_actions();
+      } else if (i == 2) {
+        view = read_optional_view(r);
+      } else {
+        n = r.read_u32();
+      }
+    });
+  } else {
+    while (auto key = r.next_key()) {
+      if (*key == "action") {
+        set_once<std::optional<Action>>(r, action, "action",
+                                        [&] { return read_optional_action(r); });
+      } else if (*key == "actions") {
+        set_once<std::vector<Action>>(r, actions, "actions", read_actions);
+      } else if (*key == "view") {
+        set_once<std::optional<View>>(r, view, "view", [&] { return read_optional_view(r); });
+      } else if (*key == "n") {
+        set_once<std::uint32_t>(r, n, "n", [&] { return r.read_u32(); });
+      } else {
+        r.skip_value();
+      }
+    }
+  }
+  return Holder{
+      .action = action.value_or(std::nullopt),
+      .actions = actions.value_or(std::vector<Action>{}),
+      .view = view.value_or(std::nullopt),
+      .n = n.value_or(0),
+  };
+}
+
 template <class T> Line typed_result(std::string_view bytes, T (*read)(JsonReader&)) {
   const auto decoded = from_slice_with_path(bytes, read, {.raw_value_key = true});
   if (decoded) {
@@ -810,6 +1112,15 @@ Line typed_result(std::string_view probe, std::string_view bytes) {
   }
   if (probe == "Remain") {
     return typed_result(bytes, &read_remain);
+  }
+  if (probe == "Action") {
+    return typed_result(bytes, &read_action);
+  }
+  if (probe == "View") {
+    return typed_result(bytes, &read_view);
+  }
+  if (probe == "Holder") {
+    return typed_result(bytes, &read_holder);
   }
   return typed_result(bytes, &read_outer);
 }

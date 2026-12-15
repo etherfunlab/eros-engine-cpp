@@ -98,12 +98,13 @@ public:
   explicit JsonReader(core::StringTemporary auto&&, Source = Source::Str) = delete;
   JsonReader(core::StringTemporary auto&&, Source, Options) = delete;
 
-  // `String`, `u64`, `u32`, `usize`, `f64`, `f32`, `bool`: one value of that type, with serde's
-  // `invalid type` / `invalid value` error for any other. A type that serde reads from a string
-  // names itself in `expected`.
+  // `String`, `u64`, `u32`, `u8`, `usize`, `f64`, `f32`, `bool`: one value of that type, with
+  // serde's `invalid type` / `invalid value` error for any other. A type that serde reads from a
+  // string names itself in `expected`.
   std::string read_string(std::string_view expected = "a string");
   std::uint64_t read_u64();
   std::uint32_t read_u32();
+  std::uint8_t read_u8();
   std::size_t read_usize();
   double read_f64();
   float read_f32();
@@ -344,6 +345,48 @@ E read_unit_enum(JsonReader& reader, const std::array<Wire<E>, N>& table) {
   std::ranges::transform(table, variants.begin(), &Wire<E>::second);
   return table.at(reader.read_unit_variant(variants)).first;
 }
+
+// serde's `Content` of a map: the entries of an object that a type buffers before it reads them
+// (the fields of an internally tagged enum, the fields a `flatten`ed struct is given), in order
+// and with duplicates kept, each value read in full as `buffer_value` reads it.
+class ContentMap {
+public:
+  // The value of `key`, next in `reader`.
+  void add(JsonReader& reader, std::string_view key);
+  // The entries as the text of an object, for `read_content`.
+  [[nodiscard]] std::string text() const { return "{" + entries_ + "}"; }
+
+private:
+  std::string entries_;
+};
+
+// `read` over buffered text (`ContentMap::text`, `buffer_value`). What serde reads from `Content`
+// raises errors without a position, so a failure is the message alone, for the caller to raise
+// where serde places it: `fail_unplaced` after an internally tagged enum, `fail` after the `}` of a
+// struct with a `flatten`ed field.
+template <class T>
+std::expected<T, std::string> read_content(std::string_view text, T (*read)(JsonReader&)) {
+  JsonReader reader(text, JsonReader::Source::Str, {.raw_value_key = false});
+  try {
+    return read(reader);
+  } catch (const DecodeFailure& failure) {
+    return std::unexpected(failure.error().message);
+  }
+}
+
+// An internally tagged enum (`#[serde(tag = "<tag>")]`) as serde's derive reads it: the object
+// buffered whole (its other values read in full, `1e400` refused), with the tag anywhere in it,
+// read as one of `variants` (serde's list, aliases included, which its `unknown variant` names).
+// A second tag is `duplicate field`, no tag `missing field` after the `}`; anything but an object
+// is `invalid type` against `expecting` (`"internally tagged enum T"`). The index of the variant
+// named, and the other entries for the variant's reader (`read_content`).
+struct TaggedContent {
+  std::size_t index;
+  std::string content;
+};
+TaggedContent read_internally_tagged(JsonReader& reader, std::string_view tag,
+                                     std::span<const std::string_view> variants,
+                                     std::string_view expecting);
 
 // `uuid::Uuid` with the uuid crate's `serde` feature: a string `Uuid::parse_str` takes, else
 // `UUID parsing failed: <error>` after the string; anything but a string is an `invalid type`.
