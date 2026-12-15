@@ -354,6 +354,21 @@ asio::awaitable<std::expected<Params, Error>> with_addresses(Params params) {
   co_return params;
 }
 
+// libpq reads each setting as a C string, which a NUL would cut short: a different database, user
+// or password. sqlx writes the NUL into its startup message, where the server misreads it; there is
+// no sqlx text for it, so the refusal is Rust's for a NUL in a C string, `NulError`.
+std::optional<Error> refuse_nul_setting(const Params& params) {
+  for (const auto& [keyword, value] : params) {
+    if (const auto at = value.find('\0'); at != std::string::npos) {
+      return Error{
+          .kind = ErrorKind::Configuration,
+          .message = "nul byte found in provided data at position: " + std::to_string(at),
+      };
+    }
+  }
+  return std::nullopt;
+}
+
 // sqlx sends the server's notices to its log; there is no log here yet.
 void ignore_notice(void* /*argument*/, const char* /*message*/) {}
 
@@ -505,7 +520,11 @@ asio::awaitable<std::expected<Connection, Error>> Connection::connect(ConnectOpt
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   const auto executor = co_await asio::this_coro::executor;
-  auto resolved = co_await with_addresses(libpq_params(options));
+  auto settings = libpq_params(options);
+  if (auto refused = refuse_nul_setting(settings)) {
+    co_return std::unexpected(std::move(*refused));
+  }
+  auto resolved = co_await with_addresses(std::move(settings));
   if (!resolved) {
     co_return std::unexpected(std::move(resolved.error()));
   }

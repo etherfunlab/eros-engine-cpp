@@ -28,7 +28,9 @@ struct ConnectionAccess;
 class Connection {
 public:
   // `PgConnection::connect_with`: the session `libpq_params(options)` starts, its socket watched on
-  // the calling coroutine's executor. A host name is resolved first, on that executor.
+  // the calling coroutine's executor. A host name is resolved first, on that executor. A setting
+  // that holds a NUL, which libpq would cut short there, is a `Configuration` error, and nothing is
+  // sent.
   static boost::asio::awaitable<std::expected<Connection, Error>> connect(ConnectOptions options);
 
   // No connection, as a closed one. Asio's `co_spawn` needs a result it can default-construct.

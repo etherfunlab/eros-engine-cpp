@@ -313,6 +313,42 @@ TEST_CASE("connection::connect_refused") {
             " (os error " + std::to_string(ECONNREFUSED) + ")");
 }
 
+// libpq reads each setting as a C string, so a NUL would cut it short and connect with what comes
+// before it: a different database, user or password. The connection is refused before anything is
+// sent.
+TEST_CASE("connection::connect_refuses_nul") {
+  const auto none = [](std::string_view) -> std::optional<std::string> { return std::nullopt; };
+  for (const std::string_view url : {
+           "postgres://u@localhost:1/production%00suffix",
+           "postgres://u%00x@localhost:1/db",
+           "postgres://u:pass%00word@localhost:1/db",
+           "postgres://u@localhost:1/db?options=-c%20a%3Db%00c",
+           "postgres://u@localhost:1/db?application_name=a%00b",
+           "postgres://u@localhost:1/db?host=%2Ftmp%00x",
+       }) {
+    INFO(url);
+    const auto options = parse_url(url, none);
+    REQUIRE(options.has_value());
+    Loop loop;
+    const auto failed = loop.connect(*options);
+    REQUIRE(!failed.has_value());
+    CHECK(failed.error().kind == ErrorKind::Configuration);
+    CHECK(to_string(failed.error())
+              .starts_with(
+                  "error with configuration: nul byte found in provided data at position: "));
+  }
+  ConnectOptions options;
+  options.host = "localhost";
+  options.port = 1;
+  options.username = "u";
+  options.database = std::string("production\0suffix", 17);
+  Loop loop;
+  const auto failed = loop.connect(options);
+  REQUIRE(!failed.has_value());
+  CHECK(to_string(failed.error()) ==
+        "error with configuration: nul byte found in provided data at position: 10");
+}
+
 TEST_CASE("connection::connect_error_text") {
   using eros::store::detail::connect_error;
   SECTION("every address refused: the last one's error") {
