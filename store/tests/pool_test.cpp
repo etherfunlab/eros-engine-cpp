@@ -489,10 +489,13 @@ TEST_CASE("pool::four_threads", "[db]") {
   Stats stats;
   auto done = asio::co_spawn(io, four_threads(database.url(), &stats), asio::use_future);
   {
-    std::vector<std::jthread> threads;
+    std::vector<std::thread> threads;
     threads.reserve(4);
     for (int i = 0; i < 4; ++i) {
       threads.emplace_back([&io] { io.run(); });
+    }
+    for (std::thread& thread : threads) {
+      thread.join();
     }
   }
   const auto outcome = done.get();
