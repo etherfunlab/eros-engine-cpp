@@ -558,6 +558,21 @@ TEST_CASE("query::too_many_parameters", "[db]") {
   CHECK(session.connection.is_clean());
 }
 
+// A JSON number Postgres accepts and `f64` cannot hold is a decode error of the column, as
+// serde_json's `number out of range` is.
+TEST_CASE("query::json_number_out_of_range", "[db]") {
+  const TestDatabase database;
+  Session session{database};
+  for (const std::string_view sql : {"SELECT '1e400'::json", "SELECT '1e400'::jsonb"}) {
+    INFO(sql);
+    const auto read =
+        session.await(query_scalar<core::Value>(std::string(sql)).fetch_one(session.connection));
+    REQUIRE(!read.has_value());
+    CHECK(read.error().kind == ErrorKind::ColumnDecode);
+  }
+  CHECK(session.connection.is_clean());
+}
+
 // sqlx's `value_size_int4_checked`: a value's length is an `i32` in the protocol.
 TEST_CASE("query::value_size_checked") {
   CHECK(detail::value_size_checked(2147483647).has_value());

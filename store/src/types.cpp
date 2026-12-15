@@ -665,9 +665,10 @@ std::expected<core::Value, std::string> PgType<core::Value>::decode(std::string_
     }
     bytes.remove_prefix(1);
   }
+  // Every failure of the parser, a number beyond `f64` included, is serde_json's error.
   try {
     return core::Value::parse(bytes.begin(), bytes.end());
-  } catch (const core::Value::parse_error& error) {
+  } catch (const core::Value::exception& error) {
     return std::unexpected(std::string(error.what()));
   }
 }
