@@ -78,7 +78,8 @@ jobs:
       - name: Install build tools (Linux)
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update -q && sudo apt-get install -y -q g++-14 ninja-build pkg-config
+          sudo apt-get update -q && sudo apt-get install -y -q g++-14 ninja-build pkg-config locales
+          sudo locale-gen de_DE.UTF-8
           echo "CXX=g++-14" >> "$GITHUB_ENV"
           echo "DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres" >> "$GITHUB_ENV"
       - name: Install build tools (macOS)
@@ -130,7 +131,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install build tools
-        run: sudo apt-get update -q && sudo apt-get install -y -q g++-14 ninja-build pkg-config
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q g++-14 ninja-build pkg-config locales
+          sudo locale-gen de_DE.UTF-8
       - uses: actions/cache@v4
         with:
           path: ~/.cache/vcpkg/archives
@@ -144,6 +147,52 @@ jobs:
       - run: cmake --preset asan
       - run: cmake --build --preset asan
       - run: ctest --preset asan
+
+  # This port's `migrate` and the one in upstream's published image, at the UPSTREAM tag, leave
+  # one database alike whichever runs first. The runner's psql and pg_dump are older than the
+  # server, so the clients run from the server's image.
+  interop:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      CXX: g++-14
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+      PSQL: docker run --rm -i --network host pgvector/pgvector:pg17 psql
+      PG_DUMP: docker run --rm -i --network host pgvector/pgvector:pg17 pg_dump
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: sudo apt-get update -q && sudo apt-get install -y -q g++-14 ninja-build pkg-config
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json') }}
+      - name: vcpkg at the manifest's baseline
+        run: |
+          git clone -q https://github.com/microsoft/vcpkg "$RUNNER_TEMP/vcpkg"
+          git -C "$RUNNER_TEMP/vcpkg" checkout -q "$(jq -r '."builtin-baseline"' vcpkg.json)"
+          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+          echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
+      - name: Pull upstream's image
+        run: |
+          image="ghcr.io/etherfunlab/eros-engine:$(sed 's/^v//' UPSTREAM)"
+          docker pull "$image"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+      - run: cmake --preset release
+      - run: cmake --build --preset release --target eros-engine-cpp
+      - name: Migrate with each and compare
+        run: tools/migrate-interop.sh build/release/server/eros-engine-cpp "$IMAGE"
 
   carried:
     runs-on: ubuntu-24.04
