@@ -50,12 +50,8 @@ namespace eros::store {
 namespace asio = boost::asio;
 using WaitType = asio::posix::descriptor_base::wait_type;
 
-namespace {
+namespace detail {
 
-// Completions as a tuple holding the error, so that a failed operation does not throw.
-auto token() { return asio::as_tuple(asio::use_awaitable); }
-
-// An operating-system error as Rust's `io::Error` writes it: `<message> (os error <code>)`.
 std::string os_error_text(int code) {
   std::string text = std::generic_category().message(code);
   text += " (os error ";
@@ -63,6 +59,20 @@ std::string os_error_text(int code) {
   text += ')';
   return text;
 }
+
+Error cancelled_error() {
+  return Error{.kind = ErrorKind::Io, .message = os_error_text(ECANCELED)};
+}
+
+} // namespace detail
+
+namespace {
+
+using detail::cancelled_error;
+using detail::os_error_text;
+
+// Completions as a tuple holding the error, so that a failed operation does not throw.
+auto token() { return asio::as_tuple(asio::use_awaitable); }
 
 // The error number whose `strerror` text is `text`: libpq writes a socket's error as that text.
 std::optional<int> errno_of(std::string_view text) {
@@ -78,9 +88,6 @@ std::optional<int> errno_of(std::string_view text) {
 Error io_error(std::string message) {
   return Error{.kind = ErrorKind::Io, .message = std::move(message)};
 }
-
-// What a coroutine cancelled midway gets: the error of an operation the system cancelled.
-Error cancelled_error() { return io_error(os_error_text(ECANCELED)); }
 
 // Points `socket` at a duplicate of `fd`, closing the duplicate it held. libpq may have closed and
 // reopened its socket since, under the same number or another.

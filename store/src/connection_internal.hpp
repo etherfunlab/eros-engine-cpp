@@ -18,6 +18,7 @@
 #include <expected>
 #include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 
@@ -63,6 +64,12 @@ boost::asio::awaitable<std::optional<Error>> flush(ConnectionState* state);
 // The next result of what was sent, null when there is none left: input read until libpq is no
 // longer busy, then `PQgetResult`.
 boost::asio::awaitable<std::expected<Result, Error>> next_result(ConnectionState* state);
+
+// An operating-system error as Rust's `io::Error` writes it: `<message> (os error <code>)`.
+std::string os_error_text(int code);
+
+// What a coroutine cancelled midway gets: the error of an operation the system cancelled.
+Error cancelled_error();
 
 // The error a failed result reports: the server's, with its fields, or one libpq raised itself.
 Error result_error(const PGresult* result);

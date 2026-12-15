@@ -21,6 +21,7 @@ add_library(eros_store STATIC
   src/lookup.cpp
   src/migrations.cpp
   src/options.cpp
+  src/pool.cpp
   src/query.cpp
   src/types.cpp
   "${embedded_migrations_cpp}")
@@ -41,6 +42,7 @@ add_executable(eros_store_tests
   tests/lookup_test.cpp
   tests/migrations_test.cpp
   tests/options_test.cpp
+  tests/pool_test.cpp
   tests/query_test.cpp)
 target_include_directories(eros_store_tests PRIVATE src tests)
 target_compile_definitions(eros_store_tests PRIVATE EROS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
