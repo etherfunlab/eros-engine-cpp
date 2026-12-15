@@ -560,9 +560,31 @@ asio::awaitable<std::expected<Connection, Error>> Connection::connect(ConnectOpt
   co_return Connection{std::move(state)};
 }
 
+asio::awaitable<Error> detail::refuse_nul(Connection* connection, std::string message) {
+  if (PQtransactionStatus(ConnectionAccess::state(*connection)->conn) == PQTRANS_INTRANS) {
+    auto aborted = co_await execute_script(*connection, "SELECT 1/0");
+    if (!aborted && aborted.error().database.value_or(DatabaseError{}).code != "22012") {
+      co_return std::move(aborted.error());
+    }
+  }
+  DatabaseError database;
+  database.code = "08P01";
+  database.message = message;
+  database.severity = "ERROR";
+  co_return Error{
+      .kind = ErrorKind::Database,
+      .message = std::move(message),
+      .database = std::move(database),
+  };
+}
+
 asio::awaitable<std::expected<void, Error>> execute_script(Connection& connection,
                                                            std::string sql) {
   detail::ConnectionState* state = detail::ConnectionAccess::state(connection);
+  // The server reads the query up to the NUL and finds bytes left in the message.
+  if (sql.contains('\0')) {
+    co_return std::unexpected(co_await detail::refuse_nul(&connection, "invalid message format"));
+  }
   if (PQsendQuery(state->conn, sql.c_str()) == 0) {
     state->dirty = true;
     co_return std::unexpected(detail::libpq_error(PQerrorMessage(state->conn)));

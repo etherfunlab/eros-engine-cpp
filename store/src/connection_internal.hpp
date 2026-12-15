@@ -88,4 +88,9 @@ Error too_many_arguments(std::size_t count);
 // A statement that started a `COPY`, given the status of its result.
 Error unexpected_copy(ExecStatusType status);
 
+// What the server answers a message whose SQL text holds a NUL, which libpq cannot send: a
+// protocol violation (`08P01`) with `message`. In a transaction block the server's error aborts the
+// block, and so does this, with a statement that fails.
+boost::asio::awaitable<Error> refuse_nul(Connection* connection, std::string message);
+
 } // namespace eros::store::detail

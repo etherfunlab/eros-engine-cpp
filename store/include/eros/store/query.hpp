@@ -324,7 +324,8 @@ boost::asio::awaitable<std::expected<std::uint64_t, Error>> execute(Query query,
 } // namespace detail
 
 // `sqlx::query(sql)` with its arguments. Bound values are encoded at once; the statement runs
-// with `PQsendQueryParams`, as an unnamed statement.
+// with `PQsendQueryParams`, as an unnamed statement. Text that holds a NUL is refused, as the
+// server refuses sqlx's `Parse` of it, and nothing runs.
 class Query {
 public:
   explicit Query(std::string sql) : sql_(std::move(sql)) {}

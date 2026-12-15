@@ -196,6 +196,44 @@ TEST_CASE("connection::script_stops_at_first_error", "[db]") {
   CHECK(connection->is_clean());
 }
 
+TEST_CASE("connection::script_with_nul", "[db]") {
+  const TestDatabase database;
+  Loop loop;
+  auto connection = loop.connect(database.options());
+  REQUIRE(connection.has_value());
+  REQUIRE(loop.script(*connection, "CREATE TABLE t(x int)").has_value());
+
+  // sqlx sends the whole text; the server reads the query up to the NUL, finds bytes left in the
+  // message, and refuses it. Nothing before the NUL runs.
+  const auto refused =
+      loop.script(*connection, std::string("INSERT INTO t VALUES (1)\0; DROP TABLE t", 39));
+  REQUIRE(!refused.has_value());
+  CHECK(refused.error().kind == ErrorKind::Database);
+  const DatabaseError database_error = database_of(refused.error());
+  CHECK(database_error.code == "08P01");
+  CHECK(database_error.message == "invalid message format");
+  CHECK(database_error.severity == "ERROR");
+  CHECK(to_string(refused.error()) == "error returned from database: invalid message format");
+  CHECK(value_of(*connection, "SELECT count(*) FROM t") == "0");
+  CHECK(connection->is_clean());
+
+  // The server's error aborts a transaction block it lands in.
+  REQUIRE(run(loop.io, begin(*connection)).has_value());
+  REQUIRE(loop.script(*connection, "INSERT INTO t VALUES (2)").has_value());
+  const auto in_block = loop.script(*connection, std::string("SELECT 1\0", 9));
+  REQUIRE(!in_block.has_value());
+  CHECK(database_of(in_block.error()).code == "08P01");
+  const auto after = loop.script(*connection, "SELECT 1");
+  REQUIRE(!after.has_value());
+  CHECK(database_of(after.error()).code == "25P02");
+  // In a failed block, the server still answers the message first.
+  const auto failed_block = loop.script(*connection, std::string("SELECT 1\0", 9));
+  REQUIRE(!failed_block.has_value());
+  CHECK(database_of(failed_block.error()).code == "08P01");
+  REQUIRE(run(loop.io, commit(*connection)).has_value());
+  CHECK(value_of(*connection, "SELECT count(*) FROM t") == "0");
+}
+
 TEST_CASE("connection::cancel_discards", "[db]") {
   const TestDatabase database;
   Loop loop;

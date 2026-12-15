@@ -144,6 +144,22 @@ resolve(Connection* connection, Oid oid) {
   co_return type;
 }
 
+// The server's refusal of sqlx's `Parse` for `sql` holding a NUL. It reads the query up to the NUL,
+// then a parameter count and that many type OIDs from the bytes after it: the rest of the text, its
+// terminator, and sqlx's own count and OIDs. Bytes that happen to hold a count and exactly that
+// many OIDs would pass, and the server would parse the text before the NUL; the port refuses
+// those too.
+std::string_view parse_refusal(std::string_view sql, std::size_t parameters) {
+  std::string after(sql.substr(sql.find('\0') + 1));
+  after.push_back('\0');
+  after.push_back(static_cast<char>(parameters >> 8U));
+  after.push_back(static_cast<char>(parameters & 0xFFU));
+  const std::size_t read = (static_cast<std::size_t>(static_cast<unsigned char>(after[0])) << 8U) |
+                           static_cast<unsigned char>(after[1]);
+  const std::size_t left = after.size() - 2 + (4 * parameters);
+  return 4 * read > left ? "insufficient data left in message" : "invalid message format";
+}
+
 std::vector<Row> rows_of(const std::shared_ptr<const ResultData>& data) {
   const int count = PQntuples(data->result.get());
   std::vector<Row> rows;
@@ -164,6 +180,10 @@ asio::awaitable<std::expected<Outcome, Error>> QueryAccess::run(Query query,
   const std::size_t count = query.types_.size();
   if (count > MAX_PARAMETERS) {
     co_return std::unexpected(too_many_arguments(count));
+  }
+  if (query.sql_.contains('\0')) {
+    co_return std::unexpected(
+        co_await refuse_nul(connection, std::string(parse_refusal(query.sql_, count))));
   }
   std::vector<const char*> values(count);
   std::size_t offset = 0;

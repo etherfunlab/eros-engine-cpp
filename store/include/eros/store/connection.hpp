@@ -54,7 +54,8 @@ private:
 };
 
 // `Executor::execute(conn, sql)` without arguments: the text over the simple query protocol, so it
-// may hold several statements; they run until the first that fails. The text ends at its first NUL.
+// may hold several statements; they run until the first that fails. Text that holds a NUL is
+// refused, as the server refuses it from sqlx: `invalid message format`, and nothing runs.
 //
 // The caller owns the connection for the whole await, as sqlx's `&mut PgConnection`.
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-reference-coroutine-parameters): caller owns the

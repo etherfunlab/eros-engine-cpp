@@ -283,6 +283,50 @@ TEST_CASE("query::utf8_and_nul", "[db]") {
   CHECK(session.connection.is_clean());
 }
 
+TEST_CASE("query::sql_with_nul", "[db]") {
+  const TestDatabase database;
+  Session session{database};
+  REQUIRE(session.await(execute_script(session.connection, "CREATE TABLE t(x int)")).has_value());
+
+  // sqlx's `Parse` carries the whole text, then its parameter count and type OIDs. The server
+  // reads the query up to the NUL and the count from the bytes after it: here `; ` asks for 15136
+  // OIDs, more than the message holds.
+  const auto short_of_data =
+      session.await(query(std::string("INSERT INTO t VALUES ($1)\0; DROP TABLE t", 40))
+                        .bind(std::int32_t{1})
+                        .execute(session.connection));
+  REQUIRE(!short_of_data.has_value());
+  CHECK(short_of_data.error().kind == ErrorKind::Database);
+  const DatabaseError database_error = short_of_data.error().database.value_or(DatabaseError{});
+  CHECK(database_error.code == "08P01");
+  CHECK(database_error.message == "insufficient data left in message");
+  CHECK(database_error.severity == "ERROR");
+  CHECK(error_text(short_of_data) ==
+        "error returned from database: insufficient data left in message");
+  CHECK(session.connection.is_clean());
+
+  // A NUL at the end: the count read is 0, and bytes are left over.
+  const auto left_over = session.await(query(std::string("INSERT INTO t VALUES ($1)\0", 26))
+                                           .bind(std::int32_t{1})
+                                           .execute(session.connection));
+  CHECK(error_text(left_over) == "error returned from database: invalid message format");
+  CHECK(
+      session
+          .await(query_scalar<std::int64_t>("SELECT count(*) FROM t").fetch_one(session.connection))
+          .value() == 0);
+
+  // The server's error aborts a transaction block it lands in.
+  REQUIRE(session.await(begin(session.connection)).has_value());
+  const auto in_block =
+      session.await(query(std::string("SELECT 1\0", 9)).execute(session.connection));
+  CHECK(error_text(in_block) == "error returned from database: invalid message format");
+  const auto after = session.await(query("SELECT 1").execute(session.connection));
+  REQUIRE(!after.has_value());
+  CHECK(after.error().database.value_or(DatabaseError{}).code == "25P02");
+  REQUIRE(session.await(rollback(session.connection)).has_value());
+  CHECK(session.connection.is_clean());
+}
+
 TEST_CASE("query::mismatched_type", "[db]") {
   const TestDatabase database;
   Session session{database};
