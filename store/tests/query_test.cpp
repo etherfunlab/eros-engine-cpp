@@ -41,7 +41,13 @@
 #define EROS_ASAN 1
 #endif
 #if EROS_ASAN
+// compiler-rt ships the header; GCC's libsanitizer exports the function without installing it.
+#if __has_include(<sanitizer/allocator_interface.h>)
 #include <sanitizer/allocator_interface.h>
+#else
+// NOLINTNEXTLINE(bugprone-reserved-identifier,misc-use-internal-linkage)
+extern "C" std::size_t __sanitizer_get_current_allocated_bytes();
+#endif
 #elifdef __APPLE__
 #include <malloc/malloc.h>
 #else
