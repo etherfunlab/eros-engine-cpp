@@ -7,13 +7,16 @@
 //   without `Connection: keep-alive`); there is no idle or header timeout.
 // - Response heads are hyper's: lower-case names in the response's order, then `content-length`
 //   (from the whole body) or `transfer-encoding: chunked` (a stream), then `date`. `connection` is
-//   written only where hyper writes it: `close` when an HTTP/1.1 connection ends, `keep-alive` to
-//   an HTTP/1.0 client that asked for it.
+//   written only where hyper writes it: `close` to an HTTP/1.1 request that asked to close,
+//   `keep-alive` to an HTTP/1.0 client that asked for it.
 // - A request hyper cannot parse is answered with a bare 400, or 431 for a head over hyper's read
 //   buffer, and the connection closes.
-// - A request body is read whole, up to the 2 MiB of axum's `DefaultBodyLimit`; past that the
-//   request is marked (`Request::body_over_limit`), and the connection closes after the response,
-//   as hyper does not reuse a connection whose body was left unread.
+// - A request body is read when a handler asks for it (`Request::read_body`), and `Expect:
+//   100-continue` is answered then; unless the client waits for that, one frame of the body is
+//   taken before the handler runs. After the response, what is left of the body is drained if it
+//   ends within one more frame of what has already arrived; otherwise, or when reading it failed,
+//   the connection closes. The response head does not show this: it is written while the request
+//   is still in hand.
 // - A handler that throws, as upstream's would panic, ends its connection with no response; the
 //   server goes on. The panic's message goes to stderr, as Rust's panic hook writes it there.
 
@@ -34,7 +37,7 @@ namespace eros::server::http {
 // axum's `DefaultBodyLimit`.
 inline constexpr std::size_t kBodyLimit = std::size_t{2} * 1024 * 1024;
 
-// hyper's largest read buffer, where a request head must fit.
+// hyper's largest read buffer: a request head must fit in it, and no read takes more.
 inline constexpr std::size_t kHeadLimit = 8192 + (4096 * 100);
 
 // `tokio::net::TcpListener::bind(address)`: `address` read as Rust's `ToSocketAddrs` for `&str`
@@ -44,7 +47,9 @@ std::expected<boost::asio::ip::tcp::acceptor, std::string>
 bind(const boost::asio::any_io_executor& executor, std::string_view address);
 
 // Accepts connections on `acceptor` for ever, each on a strand of its own. A failed accept is
-// retried, after a second unless the error belonged to the connection, as axum retries it.
+// retried as axum retries it: at once when the error belonged to the connection, else after a
+// second, the error first logged at ERROR as `accept error: <io::Error>` with axum's target,
+// `axum::serve::listener`.
 boost::asio::awaitable<void> serve(boost::asio::ip::tcp::acceptor acceptor,
                                    std::shared_ptr<const Router> router);
 

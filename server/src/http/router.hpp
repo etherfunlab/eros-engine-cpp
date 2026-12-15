@@ -11,13 +11,14 @@
 //   order, each `GET` followed by `HEAD`.
 // - `HEAD` runs the `GET` handler when the path has no `HEAD` of its own.
 
+#include "http/rejection.hpp"
 #include "http/response.hpp"
 
 #include <boost/asio/awaitable.hpp>
 #include <boost/beast/http/message.hpp>
-#include <boost/beast/http/string_body.hpp>
 #include <boost/beast/http/verb.hpp>
 
+#include <expected>
 #include <functional>
 #include <optional>
 #include <string>
@@ -28,22 +29,27 @@
 namespace eros::server::http {
 
 struct Request {
-  boost::beast::http::request<boost::beast::http::string_body> message;
+  boost::beast::http::request_header<> head;
   // The route's parameters by name, each the path segment it matched, still percent-encoded.
   std::vector<std::pair<std::string, std::string>> params;
-  // The body was longer than the 2 MiB axum's body extractors read (`DefaultBodyLimit`), so
-  // `message.body()` holds only part of it; a body extractor answers `payload_too_large()`.
-  bool body_over_limit = false;
+  // axum's `Bytes` extractor under its 2 MiB `DefaultBodyLimit`: the whole body, read off the
+  // connection now, after `HTTP/1.1 100 Continue` if the client waits for one. The rejection is
+  // `payload_too_large()` once more than 2 MiB has come, whatever the length declared, and
+  // `body_read_failed()` for a body that ends early or is not well framed. A request's body is read
+  // once; a second call gives it empty. The body of a request no handler reads is never asked for.
+  std::function<boost::asio::awaitable<std::expected<std::string, Rejection>>()> read_body;
 
   // The parameter `name`, if the route has one.
   [[nodiscard]] const std::string* param(std::string_view name) const;
 };
 
-// A handler or a layered stack of them. A handler's captures live in the router, which outlives
-// every request.
+// A handler or a layered stack of them. A handler's captures live in the `std::function` that calls
+// it: the router's own for an unlayered route, else the copy a layer is given as `next`.
 using Handler = std::function<boost::asio::awaitable<Response>(Request)>;
 
-// `middleware::from_fn`: the request, and the handler it wraps, to call or not.
+// `middleware::from_fn`: the request, and the handler it wraps, to call or not. A layer must
+// `co_await next(...)` inside its own coroutine frame: `next` dies with that frame, and the
+// handler's captures with it.
 using Layer = std::function<boost::asio::awaitable<Response>(Request, Handler)>;
 
 // Outermost first: the first runs first. Upstream's `.layer(a).layer(b)` is `{b, a}`.

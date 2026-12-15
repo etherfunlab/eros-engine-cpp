@@ -39,4 +39,11 @@ Rejection payload_too_large() {
   };
 }
 
+Rejection body_read_failed() {
+  return Rejection{
+      .status = 400,
+      .body = "Failed to buffer the request body: error reading a body from connection",
+  };
+}
+
 } // namespace eros::server::http

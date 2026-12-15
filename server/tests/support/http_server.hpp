@@ -17,10 +17,12 @@
 #include <boost/asio/write.hpp>
 #include <boost/system/system_error.hpp>
 
+#include <poll.h>
 #include <sys/socket.h>
 #include <sys/time.h>
 
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -119,6 +121,18 @@ public:
 
   // A chunked body, as written, through its last chunk.
   std::string read_chunked() { return read_until("\r\n0\r\n\r\n"); }
+
+  // Whether the server stays silent, neither writing nor closing, for `wait`.
+  [[nodiscard]] bool quiet_for(std::chrono::milliseconds wait) {
+    if (!buffered_.empty()) {
+      return false;
+    }
+    pollfd watched{.fd = socket_.native_handle(), .events = POLLIN, .revents = 0};
+    return poll(&watched, 1, static_cast<int>(wait.count())) == 0;
+  }
+
+  // Ends what the client sends; it still reads.
+  void finish() { socket_.shutdown(asio::ip::tcp::socket::shutdown_send); }
 
   void close() { socket_.close(); }
 

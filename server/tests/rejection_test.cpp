@@ -138,4 +138,14 @@ TEST_CASE("rejection::over_2_mib_is_413") {
   CHECK(payload_too_large() == expected(golden_case(lines, "limit.over_2_mib")));
 }
 
+// `FailedToBufferBody::UnknownBodyError` over hyper's `Kind::Body` error, whose Display is its
+// description alone.
+TEST_CASE("rejection::unreadable_body_is_400") {
+  CHECK(body_read_failed() ==
+        Rejection{
+            .status = 400,
+            .body = "Failed to buffer the request body: error reading a body from connection",
+        });
+}
+
 } // namespace eros::server::http

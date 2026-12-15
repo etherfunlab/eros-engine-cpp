@@ -14,8 +14,9 @@ Third-party code
 
 Parts of core/, llm/, store/ and server/ translate into C++ the code of Rust
 crates that eros-engine depends on, so that the port behaves as those crates
-do. Each crate below is used under the MIT licence; a crate offered under "MIT
-OR Apache-2.0" may be used under either. The MIT licence's terms are those in
+do. Each crate below is used under the MIT licence, and matchit also under the
+BSD 3-Clause licence its entry gives; a crate offered under "MIT OR Apache-2.0"
+may be used under either. The MIT licence's terms are those in
 LICENSE; the copyright holders of the translated code are the ones named below.
 
 toml_edit 0.22.27. Copyright (c) Individual contributors. MIT OR Apache-2.0.
@@ -87,11 +88,21 @@ fallbacks, its `allow` header, layers and `HEAD` handling in
 server/src/http/router.hpp and server/src/http/router.cpp; the response bodies
 in server/src/http/response.hpp and server/src/http/response.cpp; `Sse` and
 its keep-alive in server/src/http/sse.hpp, server/src/http/sse.cpp and
-server/src/http/server.cpp; the accept loop of `serve` in
+server/src/http/server.cpp; the accept loop of `serve` and its log line in
 server/src/http/server.cpp.
 
+axum-core 0.5.6. Copyright (c) 2019-2025 axum Contributors. MIT. The rejections
+of a body that could not be buffered, their statuses and texts, in
+server/src/http/rejection.hpp and server/src/http/rejection.cpp.
+
+http-body-util 0.1.5. Copyright (c) 2019-2026 Sean McArthur & Hyper
+Contributors. MIT. `Limited`, which refuses a body once the data read of it
+goes past the limit, in server/src/http/server.cpp, and the text of its
+`LengthLimitError`, in server/src/http/rejection.cpp.
+
 hyper 1.11.1. Copyright (c) 2014-2026 Sean McArthur. MIT. The HTTP/1 server's
-response head, chunked framing, keep-alive, `Expect: 100-continue` and answers
+response head, chunked framing, keep-alive, the reading and draining of request
+bodies, `Expect: 100-continue`, the Display of its body read error and answers
 to requests it cannot parse, in server/src/http/server.hpp and
 server/src/http/server.cpp.
 
@@ -162,10 +173,49 @@ Apache-2.0 OR MIT. The IP address parser of core::net, in
 llm/src/http_proxy.cpp; the Debug format of a string, in
 core/src/debug_str.cpp; the host lookup of `LookupHost` and the error text of
 `cvt_gai`, in store/src/lookup.cpp; `char::is_alphanumeric`, in
-core/src/text.cpp; the Debug format of an `OsStr`, in server/src/config/env.cpp;
+core/src/text.cpp; the Debug format of an `OsStr`, in
+server/src/config/os_str.cpp;
 `ToSocketAddrs` for a string, in server/src/http/server.cpp; the message of
 the `set_var` panic, in server/src/config/dotenv.cpp; the default panic hook's
 report of a panic on the main thread, in server/src/panic.cpp.
+
+matchit 0.8.4. MIT AND BSD-3-Clause: its own code is Copyright (c) 2022
+Ibraheem Ahmed, under the MIT licence; the code it derives from httprouter is
+under the BSD 3-Clause licence that follows. The order in which a path matches
+the routes, a literal segment before a parameter and back to the parameter when
+the literal leads nowhere, in server/src/http/router.hpp and
+server/src/http/router.cpp.
+
+  BSD 3-Clause License
+
+  Copyright (c) 2013, Julien Schmidt
+  All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions are met:
+
+  1. Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+
+  2. Redistributions in binary form must reproduce the above copyright notice,
+     this list of conditions and the following disclaimer in the documentation
+     and/or other materials provided with the distribution.
+
+  3. Neither the name of the copyright holder nor the names of its
+     contributors may be used to endorse or promote products derived from
+     this software without specific prior written permission.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+  ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+  LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+  CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+  SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+  INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+  CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+  POSSIBILITY OF SUCH DAMAGE.
 
 Unicode data. The class tables in llm/src/regex_unicode_tables.inc (Unicode
 16.0.0, through regex-syntax), the escaped ranges in core/src/debug_str.cpp

@@ -34,4 +34,8 @@ Rejection path_uuid_rejection(std::string_view key, std::string_view value,
 // A body over the 2 MiB `DefaultBodyLimit`: 413.
 Rejection payload_too_large();
 
+// A body that could not be read off the connection (it ended early, or was not well framed): 400
+// `Failed to buffer the request body: error reading a body from connection`.
+Rejection body_read_failed();
+
 } // namespace eros::server::http

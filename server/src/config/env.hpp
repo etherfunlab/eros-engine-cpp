@@ -5,6 +5,7 @@
 // upstream's defaults, its fallbacks for values it cannot use, and the errors that refuse boot.
 
 #include "anyhow.hpp"
+#include "config/os_str.hpp"
 #include "eros/core/affinity.hpp"
 #include "eros/core/tz.hpp"
 #include "eros/store/options.hpp"
@@ -34,14 +35,6 @@ std::optional<std::string> var(const store::EnvLookup& env, std::string_view nam
 // unicode: <the value's {:?}>`).
 std::expected<std::string, AnyhowError> required(const store::EnvLookup& env,
                                                  std::string_view name);
-
-// An `OsStr`'s `{:?}` on Unix: the text quoted and escaped as `char::escape_debug` escapes it, each
-// byte that is not UTF-8 written `\xNN`.
-std::string os_str_debug(std::string_view bytes);
-
-// The Display of `VarError::NotUnicode` for a value of `bytes`: `environment variable was not valid
-// unicode: ` and `os_str_debug` of the value.
-std::string not_unicode_text(std::string_view bytes);
 
 // `SnapshotConfig`: `SNAPSHOT_DISABLED` (exactly `1`), `SNAPSHOT_CRON` (validated by the sweeper,
 // not at boot), `SNAPSHOT_TZ` (a name chrono-tz refuses falls back to the default).

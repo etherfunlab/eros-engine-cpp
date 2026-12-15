@@ -19,7 +19,6 @@ add_library(eros_server_cli STATIC
   src/cli.cpp
   src/config/dotenv.cpp
   src/config/env.cpp
-  src/log.cpp
   src/openapi.cpp
   src/panic.cpp
   src/personas.cpp
@@ -31,7 +30,15 @@ add_library(eros_server_cli STATIC
 target_include_directories(eros_server_cli
   PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/include"
   PRIVATE "${PROJECT_SOURCE_DIR}/llm/src")
-target_link_libraries(eros_server_cli PUBLIC eros_store eros_server_http PRIVATE eros_llm eros_warnings)
+target_link_libraries(eros_server_cli PUBLIC eros_store eros_server_http eros_server_log
+  PRIVATE eros_llm eros_warnings)
+
+# The log, which the HTTP server writes to as well as the rest of the executable.
+add_library(eros_server_log STATIC
+  src/config/os_str.cpp
+  src/log.cpp)
+target_include_directories(eros_server_log PUBLIC src PRIVATE "${PROJECT_SOURCE_DIR}/llm/src")
+target_link_libraries(eros_server_log PUBLIC eros_store PRIVATE eros_core eros_llm eros_warnings)
 
 add_library(eros_server_http STATIC
   src/http/rejection.cpp
@@ -40,7 +47,8 @@ add_library(eros_server_http STATIC
   src/http/server.cpp
   src/http/sse.cpp)
 target_include_directories(eros_server_http PUBLIC src)
-target_link_libraries(eros_server_http PUBLIC eros_core Boost::asio Boost::beast PRIVATE eros_warnings)
+target_link_libraries(eros_server_http PUBLIC eros_core Boost::asio Boost::beast
+  PRIVATE eros_server_log eros_warnings)
 
 add_executable(eros-engine-cpp src/main.cpp)
 target_link_libraries(eros-engine-cpp PRIVATE eros_server_cli eros_server_http eros_warnings)

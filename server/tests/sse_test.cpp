@@ -16,6 +16,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <chrono>
+#include <format>
 #include <string>
 #include <thread>
 #include <utility>
@@ -167,4 +168,42 @@ TEST_CASE("sse::frames_after_the_client_left_are_dropped") {
   Client next(server.port());
   next.send("GET /a HTTP/1.1\r\nhost: localhost\r\n\r\n");
   CHECK(next.read_head().starts_with("HTTP/1.1 200 OK\r\n"));
+}
+
+// A stream's head is written while its request is in hand, so it does not show what becomes of the
+// body: one read under `Expect: 100-continue` is answered `100 Continue` first, and the connection
+// goes on; one left unread and not yet arrived ends the connection once the stream is done.
+TEST_CASE("sse::stream_head_is_the_same_whatever_the_body") {
+  http::Router router;
+  router.add(verb::post, "/stream", streams({{.after = 0ms, .json = "{}"}}, 15s));
+  router.add(verb::post, "/read", [](http::Request request) -> asio::awaitable<http::Response> {
+    const auto body = co_await request.read_body();
+    // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): as in `streams`.
+    const auto executor = co_await asio::this_coro::executor;
+    auto [response, sink] = http::sse_response(executor);
+    sink.send(std::format(R"({{"length":{}}})", body.value_or(std::string{}).size()));
+    co_return std::move(response);
+  });
+  const TestServer server(std::move(router));
+  constexpr std::string_view kHead =
+      "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\n"
+      "cache-control: no-cache, no-transform, private\r\nx-accel-buffering: no\r\n"
+      "transfer-encoding: chunked\r\ndate: <date>\r\n\r\n";
+
+  Client reading(server.port());
+  reading.send("POST /read HTTP/1.1\r\nhost: localhost\r\ncontent-length: 3\r\n"
+               "expect: 100-continue\r\n\r\n");
+  CHECK(reading.read_head() == "HTTP/1.1 100 Continue\r\n\r\n");
+  reading.send("abc");
+  CHECK(without_date(reading.read_head()) == kHead);
+  CHECK(dechunk(reading.read_chunked()) == "data: {\"length\":3}\n\n");
+  reading.send(kStreamRequest);
+  CHECK(without_date(reading.read_head()) == kHead);
+  CHECK(dechunk(reading.read_chunked()) == "data: {}\n\n");
+
+  Client unread(server.port());
+  unread.send("POST /stream HTTP/1.1\r\nhost: localhost\r\ncontent-length: 10\r\n\r\nabc");
+  const std::string answer = unread.read_to_end();
+  CHECK(without_date(answer.substr(0, answer.find("\r\n\r\n") + 4)) == kHead);
+  CHECK(dechunk(answer.substr(answer.find("\r\n\r\n") + 4)) == "data: {}\n\n");
 }

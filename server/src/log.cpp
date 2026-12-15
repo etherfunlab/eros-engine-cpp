@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "log.hpp"
 
-#include "config/env.hpp"
+#include "config/os_str.hpp"
 #include "rust_parse.hpp"
 
 #include "eros/core/debug_str.hpp"

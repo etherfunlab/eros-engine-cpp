@@ -3,6 +3,7 @@
 #include "http/response.hpp"
 #include "http/router.hpp"
 #include "http/server.hpp"
+#include "log.hpp"
 #include "support/http_server.hpp"
 
 #include <boost/asio/awaitable.hpp>
@@ -12,13 +13,29 @@
 #include <boost/beast/http/verb.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <sys/resource.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <cerrno>
+#include <chrono>
 #include <cstddef>
 #include <format>
 #include <iostream>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <system_error>
+#include <thread>
+#include <tuple>
 #include <utility>
+#include <vector>
 
 namespace {
 
@@ -226,53 +243,198 @@ TEST_CASE("http::handler_exception_closes_connection_without_response") {
   CHECK(panics.str().contains("thrown later"));
 }
 
-// A body over axum's 2 MiB is not read past the limit: the handler sees it marked, its body
-// extractor answers 413, and the connection ends. A body of exactly 2 MiB is read whole.
+namespace {
+
+// The body's length, read as axum's `Bytes` extractor reads it, or its rejection.
+asio::awaitable<http::Response> body_length(http::Request request) {
+  const auto body = co_await request.read_body();
+  if (!body) {
+    co_return http::rejection_response(body.error());
+  }
+  co_return http::text_response(200, std::to_string(body->size()));
+}
+
+std::string post(std::string_view target, std::size_t length, std::string_view extra = "") {
+  return std::format("POST {} HTTP/1.1\r\nhost: localhost\r\ncontent-length: {}\r\n{}\r\n", target,
+                     length, extra);
+}
+
+constexpr std::string_view kTooLarge =
+    "HTTP/1.1 413 Payload Too Large\r\ncontent-type: text/plain; charset=utf-8\r\n"
+    "content-length: 56\r\ndate: <date>\r\n\r\n"
+    "Failed to buffer the request body: length limit exceeded";
+
+} // namespace
+
+// `http_body_util::Limited` under axum's 2 MiB: the declared length is not looked at; the body is
+// read until more than 2 MiB of it has come, and only then refused. A body of exactly 2 MiB is read
+// whole. The refusal says nothing of the connection, which ends when the rest of the body has not
+// already arrived; so does the answer of a route that never reads the body.
 TEST_CASE("http::over_2_mib_body_is_413") {
   http::Router router;
-  router.add(verb::post, "/echo", [](http::Request request) -> asio::awaitable<http::Response> {
-    if (request.body_over_limit) {
-      co_return http::rejection_response(http::payload_too_large());
-    }
-    co_return http::text_response(200, std::to_string(request.message.body().size()));
-  });
+  router.add(verb::post, "/echo", body_length);
+  router.add(verb::post, "/ignore", says("ignored"));
   const TestServer server(std::move(router));
-  const std::string too_large =
-      "HTTP/1.1 413 Payload Too Large\r\ncontent-type: text/plain; charset=utf-8\r\n"
-      "content-length: 56\r\nconnection: close\r\ndate: <date>\r\n\r\n"
-      "Failed to buffer the request body: length limit exceeded";
 
   Client exact(server.port());
-  exact.send(std::format("POST /echo HTTP/1.1\r\nhost: localhost\r\ncontent-length: {}\r\n\r\n",
-                         http::kBodyLimit) +
-             std::string(http::kBodyLimit, 'x'));
+  exact.send(post("/echo", http::kBodyLimit) + std::string(http::kBodyLimit, 'x'));
   CHECK(without_date(exact.read_head()) == plain_ok(7));
   CHECK(exact.read(7) == "2097152");
-  exact.send("POST /echo HTTP/1.1\r\nhost: localhost\r\ncontent-length: 2\r\n\r\nxy");
+  exact.send(post("/echo", 2) + "xy");
   CHECK(without_date(exact.read_head()) == plain_ok(1));
   CHECK(exact.read(1) == "2");
 
-  // The declared length alone is over.
   Client declared(server.port());
-  declared.send(std::format("POST /echo HTTP/1.1\r\nhost: localhost\r\ncontent-length: {}\r\n\r\n",
-                            http::kBodyLimit + 1));
-  CHECK(without_date(declared.read_to_end()) == too_large);
+  declared.send(post("/echo", 3 * http::kBodyLimit));
+  CHECK(declared.quiet_for(std::chrono::milliseconds(200)));
+  declared.send(std::string(http::kBodyLimit, 'x'));
+  CHECK(declared.quiet_for(std::chrono::milliseconds(200)));
+  declared.send("x");
+  CHECK(without_date(declared.read_to_end()) == kTooLarge);
 
-  // Chunks: the second takes the total over.
+  // Chunks: the last byte of the second takes the total over.
   Client chunked(server.port());
   chunked.send("POST /echo HTTP/1.1\r\nhost: localhost\r\ntransfer-encoding: chunked\r\n\r\n"
                "100000\r\n" +
-               std::string(std::size_t{1} << 20U, 'x') + "\r\n100001\r\n");
-  CHECK(without_date(chunked.read_to_end()) == too_large);
+               std::string(std::size_t{1} << 20U, 'x') + "\r\n100001\r\n" +
+               std::string((std::size_t{1} << 20U) + 1, 'x'));
+  CHECK(without_date(chunked.read_to_end()) == kTooLarge);
 
-  // `Expect: 100-continue` is answered before the body is read.
+  Client ignoring(server.port());
+  ignoring.send(post("/ignore", 3 * http::kBodyLimit) + "abc");
+  CHECK(without_date(ignoring.read_to_end()) == plain_ok(7) + "ignored");
+}
+
+// hyper drains what a handler left of a body when it has already arrived, and then keeps the
+// connection: after a refusal whose last read crossed the limit, and on a route that never reads
+// its body.
+TEST_CASE("http::over_limit_body_drained_keeps_the_connection") {
+  http::Router router;
+  router.add(verb::post, "/echo", body_length);
+  router.add(verb::post, "/ignore", says("ignored"));
+  const TestServer server(std::move(router));
+
+  Client client(server.port());
+  client.send(post("/echo", http::kBodyLimit + 1) + std::string(http::kBodyLimit + 1, 'x'));
+  CHECK(without_date(client.read_head()) == kTooLarge.substr(0, kTooLarge.find("Failed")));
+  CHECK(client.read(56) == kTooLarge.substr(kTooLarge.find("Failed")));
+  client.send(post("/echo", 2) + "xy");
+  CHECK(without_date(client.read_head()) == plain_ok(1));
+  CHECK(client.read(1) == "2");
+  client.send(post("/ignore", 3) + "abc");
+  CHECK(without_date(client.read_head()) == plain_ok(7));
+  CHECK(client.read(7) == "ignored");
+  client.send(post("/echo", 1) + "z");
+  CHECK(without_date(client.read_head()) == plain_ok(1));
+  CHECK(client.read(1) == "1");
+}
+
+// `Expect: 100-continue` is answered when a handler starts to read the body, and only then. Where
+// none does (no route, a method the path lacks, a layer that refuses first), the answer comes at
+// once, and the connection ends without the body.
+TEST_CASE("http::continue_only_when_a_handler_reads_the_body") {
+  http::Router router;
+  router.add(verb::post, "/echo", body_length);
+  router.add(verb::post, "/guarded", body_length, {refuse});
+  router.add(verb::get, "/a", says("a"));
+  const TestServer server(std::move(router));
+  constexpr std::string_view kExpect = "expect: 100-continue\r\n";
+
   Client expecting(server.port());
-  expecting.send("POST /echo HTTP/1.1\r\nhost: localhost\r\ncontent-length: 3\r\nexpect: "
-                 "100-continue\r\n\r\n");
+  expecting.send(post("/echo", 3, kExpect));
   CHECK(expecting.read_head() == "HTTP/1.1 100 Continue\r\n\r\n");
   expecting.send("abc");
   CHECK(without_date(expecting.read_head()) == plain_ok(1));
   CHECK(expecting.read(1) == "3");
+
+  for (const auto& [target, answer] : {
+           std::pair{"/nowhere", "HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n"},
+           std::pair{"/a", "HTTP/1.1 405 Method Not Allowed\r\nallow: GET,HEAD\r\n"
+                           "content-length: 0\r\n"},
+           std::pair{"/guarded", "HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\n"},
+       }) {
+    INFO(target);
+    Client client(server.port());
+    client.send(post(target, 3, kExpect));
+    CHECK(without_date(client.read_to_end()) == std::string{answer} + "date: <date>\r\n\r\n");
+  }
+}
+
+// A body that ends early: where a handler reads it, axum's 400 for a body it could not buffer, and
+// the connection ends; where none does, the route answers as ever, and the connection ends.
+TEST_CASE("http::mid_body_eof_is_400_where_the_body_is_read") {
+  http::Router router;
+  router.add(verb::post, "/echo", body_length);
+  router.add(verb::post, "/ignore", says("ignored"));
+  const TestServer server(std::move(router));
+  constexpr std::string_view kFailed =
+      "Failed to buffer the request body: error reading a body from connection";
+
+  Client reading(server.port());
+  reading.send(post("/echo", 10) + "abc");
+  reading.finish();
+  CHECK(without_date(reading.read_to_end()) ==
+        std::format("HTTP/1.1 400 Bad Request\r\ncontent-type: text/plain; charset=utf-8\r\n"
+                    "content-length: {}\r\ndate: <date>\r\n\r\n{}",
+                    kFailed.size(), kFailed));
+
+  Client ignoring(server.port());
+  ignoring.send(post("/ignore", 10) + "abc");
+  ignoring.finish();
+  CHECK(without_date(ignoring.read_to_end()) == plain_ok(7) + "ignored");
+}
+
+// axum's accept loop: an error other than a connection's own is logged, and accepting resumes a
+// second later. The connection whose accept failed is the system's to keep or drop: Linux keeps it
+// queued, macOS drops it.
+TEST_CASE("http::accept_error_is_logged_and_retried") {
+  // The log keeps a pointer to its stream until the next `init`.
+  static std::ostringstream lines;
+  static std::ostringstream after;
+  const auto no_variables = [](std::string_view) { return std::optional<std::string>{}; };
+  eros::server::log::init(no_variables, lines, std::cerr);
+
+  http::Router router;
+  router.add(verb::get, "/a", says("a"));
+  const TestServer server(std::move(router));
+
+  // A socket made before the descriptors run out, connected after: the server's accept finds none.
+  const int peer = socket(AF_INET, SOCK_STREAM, 0);
+  REQUIRE(peer >= 0);
+  sockaddr_in address{};
+  address.sin_family = AF_INET;
+  address.sin_port = htons(server.port());
+  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  rlimit limit{};
+  REQUIRE(getrlimit(RLIMIT_NOFILE, &limit) == 0);
+  rlimit lowered = limit;
+  lowered.rlim_cur = std::min<rlim_t>(limit.rlim_cur, 256);
+  std::vector<int> held{open("/dev/null", O_RDONLY)};
+  REQUIRE(held.front() >= 0);
+  REQUIRE(setrlimit(RLIMIT_NOFILE, &lowered) == 0);
+  for (int fd = dup(held.front()); fd >= 0; fd = dup(held.front())) {
+    held.push_back(fd);
+  }
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the sockets API takes a sockaddr.
+  const int connected = connect(peer, reinterpret_cast<const sockaddr*>(&address), sizeof address);
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  for (const int fd : held) {
+    close(fd);
+  }
+  std::ignore = setrlimit(RLIMIT_NOFILE, &limit);
+  close(peer);
+  REQUIRE(connected == 0);
+
+  const auto start = std::chrono::steady_clock::now();
+  Client next(server.port());
+  next.send(get("/a"));
+  CHECK(without_date(next.read_head()) == plain_ok(1));
+  CHECK(std::chrono::steady_clock::now() - start >= std::chrono::milliseconds(500));
+
+  eros::server::log::init(no_variables, after, std::cerr);
+  CHECK(lines.str().contains(
+      std::format(" ERROR axum::serve::listener: accept error: {} (os error {})\n",
+                  std::generic_category().message(EMFILE), EMFILE)));
 }
 
 // `BIND_ADDR` as Rust reads a socket address, and the errors it gives.
