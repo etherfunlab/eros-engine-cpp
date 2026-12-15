@@ -101,4 +101,18 @@ TEST_CASE("error::chain") {
   CHECK(
       error_chain(Error{.kind = ErrorKind::ColumnDecode, .message = "3: bad: value"}) ==
       std::vector<std::string>{"error occurred while decoding column 3: bad: value", "bad: value"});
+  // `Configuration(#[source] BoxDynError)` with a plain message: the message is the last link.
+  CHECK(error_chain(Error{.kind = ErrorKind::Configuration, .message = "invalid port number"}) ==
+        std::vector<std::string>{"error with configuration: invalid port number",
+                                 "invalid port number"});
+  // `Error::config(Error::Configuration(..))`: the inner sqlx error is a link of its own, and its
+  // message one more.
+  CHECK(error_chain(Error{.kind = ErrorKind::Configuration,
+                          .message = "error with configuration: unknown value \"bogus\" for "
+                                     "`ssl_mode`"}) ==
+        std::vector<std::string>{
+            "error with configuration: error with configuration: unknown value \"bogus\" for "
+            "`ssl_mode`",
+            "error with configuration: unknown value \"bogus\" for `ssl_mode`",
+            "unknown value \"bogus\" for `ssl_mode`"});
 }

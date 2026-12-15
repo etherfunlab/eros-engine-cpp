@@ -70,7 +70,9 @@ std::string to_string(const Error& error);
 
 // What anyhow prints for the error: its Display, then the Display of its `#[source]`, for the
 // variants that have one. The source of `Database` is the server's message; of `ColumnDecode`, the
-// decode error's text; of every other such variant, its `{0}` text.
+// decode error's text; of every other such variant, its `{0}` text. A `Configuration` message that
+// is itself a `Configuration` error's text, as `Error::config` wrapping a `sqlx::Error` gives, adds
+// that inner error's message as one more link.
 std::vector<std::string> error_chain(const Error& error);
 
 } // namespace eros::store

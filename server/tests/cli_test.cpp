@@ -434,6 +434,17 @@ TEST_CASE("cli::migrate_unparsable_url") {
   REQUIRE(got.err == "Error: failed to connect to DATABASE_URL\n\nCaused by:\n"
                      "    0: error with configuration: invalid port number\n"
                      "    1: invalid port number\n");
+  // `PgSslMode::from_str` returns a `sqlx::Error`, which `Error::config` wraps again.
+  const auto ssl =
+      call({"migrate"}, variables({{"DATABASE_URL", "postgres://u@h/db?sslmode=bogus"}}));
+  REQUIRE(ssl.status == 1);
+  REQUIRE(ssl.out.empty());
+  REQUIRE(ssl.err ==
+          "Error: failed to connect to DATABASE_URL\n\nCaused by:\n"
+          "    0: error with configuration: error with configuration: unknown value \"bogus\" for "
+          "`ssl_mode`\n"
+          "    1: error with configuration: unknown value \"bogus\" for `ssl_mode`\n"
+          "    2: unknown value \"bogus\" for `ssl_mode`\n");
 }
 
 TEST_CASE("cli::migrate_fresh", "[db]") {

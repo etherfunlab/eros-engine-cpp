@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace eros::store {
@@ -78,7 +79,18 @@ std::string column_decode_source(const std::string& message) {
 std::vector<std::string> error_chain(const Error& error) {
   std::vector<std::string> chain{to_string(error)};
   switch (error.kind) {
-  case ErrorKind::Configuration:
+  case ErrorKind::Configuration: {
+    // A message that is itself a `Configuration` error's text came from `Error::config` wrapping
+    // that error, which is then a link of its own.
+    constexpr std::string_view prefix = "error with configuration: ";
+    std::string_view source = error.message;
+    chain.emplace_back(source);
+    while (source.starts_with(prefix)) {
+      source.remove_prefix(prefix.size());
+      chain.emplace_back(source);
+    }
+    break;
+  }
   case ErrorKind::Database:
   case ErrorKind::Io:
   case ErrorKind::Tls:
