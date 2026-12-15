@@ -10,8 +10,12 @@
 # well: that tests the script and the C++ half without Docker, not the interop.
 #
 # Environment:
-#   DATABASE_URL  A database on a Postgres server on which the user can create databases; the
-#                 script creates a to f beside it, dropping any that exist. Never printed.
+#   DATABASE_URL  A postgres:// or postgresql:// URL of a database on a Postgres server on which
+#                 the user can create databases. The script creates six databases beside it,
+#                 eros_interop_<8 random hex digits>_a to _f, and drops them when it ends; it
+#                 touches no other database. A URL whose query names a database (`dbname=`) or a
+#                 service file entry (`service=`), or that has a fragment, is refused: the script
+#                 could not point it at its own databases. Never printed.
 #   PSQL          The psql command line, default `psql`.
 #   PG_DUMP       The pg_dump command line, default `pg_dump`. pg_dump refuses a server newer than
 #                 itself and its output varies with its version, so where the host's clients are
@@ -42,8 +46,40 @@ read -r -a psql_cmd <<<"${PSQL:-psql}"
 read -r -a dump_cmd <<<"${PG_DUMP:-pg_dump}"
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 baseline=$root/carried/crates/eros-engine-store/migrations/0000_baseline.sql
+# The forms url_of rewrites safely: a URL whose query cannot name another database. libpq
+# percent-decodes a parameter's name, so a name holding `%` is refused as well.
+refuse_url() {
+  echo "DATABASE_URL $1; refused" >&2
+  exit 2
+}
+case $DATABASE_URL in
+postgres://* | postgresql://*) ;;
+*) refuse_url "is not a postgres:// or postgresql:// URL" ;;
+esac
+[[ $DATABASE_URL != *'#'* ]] || refuse_url "has a fragment"
+if [[ $DATABASE_URL == *'?'* ]]; then
+  IFS='&' read -r -a parameters <<<"${DATABASE_URL#*\?}"
+  for parameter in ${parameters[@]+"${parameters[@]}"}; do
+    case ${parameter%%=*} in
+    dbname | service | *%*) refuse_url "names a database or a service in its query" ;;
+    esac
+  done
+fi
+
+# The databases of this run: a fixed prefix and a random suffix, so that no other database's name
+# can match.
+run_id=$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')
+prefix=eros_interop_${run_id}
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+created=()
+cleanup() {
+  local db
+  for db in ${created[@]+"${created[@]}"}; do
+    psql_at "$DATABASE_URL" -c "DROP DATABASE IF EXISTS $db WITH (FORCE)" >/dev/null 2>&1 || true
+  done
+  rm -rf "$work"
+}
+trap cleanup EXIT
 
 current=setup
 trap 'echo "FAIL check $current: a command failed at line $LINENO" >&2' ERR
@@ -58,9 +94,9 @@ begin() {
   echo "check $1"
 }
 
-# DATABASE_URL with its database replaced by $1.
+# DATABASE_URL with its database replaced by this run's database $1 (a to f).
 url_of() {
-  sed -E "s#^([a-z]+://[^/?]*)(/[^?]*)?(\\?.*)?\$#\\1/$1\\3#" <<<"$DATABASE_URL"
+  sed -E "s#^([a-z]+://[^/?]*)(/[^?]*)?(\\?.*)?\$#\\1/${prefix}_$1\\3#" <<<"$DATABASE_URL"
 }
 
 # psql on the URL $1, quiet, unaligned and tuples only, stopping at the first error and showing
@@ -160,6 +196,21 @@ schema() {
   [ -s "$2" ] || fail "the schema of database $1 is empty"
 }
 
+# Writes the rows of every table of database $1 but the bookkeeping table to the file $2. A seeded
+# row's `now()` differs between two runs, so every timestamp with a time zone reads as one. pg_dump
+# warns about the circular foreign keys of a data-only dump; its stderr is shown only if it fails.
+data() {
+  { "${dump_cmd[@]}" "$(url_of "$1")" --data-only --no-owner \
+    --exclude-table=public._sqlx_migrations 2>"$work/pg_dump.err" |
+    sed -E -e '/^\\(un)?restrict /d' \
+      -e 's/[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?[+-][0-9]{2}(:[0-9]{2})?/<timestamptz>/g' \
+      >"$2"; } || {
+    cat "$work/pg_dump.err" >&2
+    fail "cannot dump the data of database $1"
+  }
+  [ -s "$2" ] || fail "the data dump of database $1 is empty"
+}
+
 # Fails the check unless the files $1 and $2 are identical; $3 says what they hold.
 same() {
   if ! cmp -s "$1" "$2"; then
@@ -169,7 +220,8 @@ same() {
 }
 
 for db in a b c d e f; do
-  psql_at "$DATABASE_URL" -c "DROP DATABASE IF EXISTS $db WITH (FORCE)" -c "CREATE DATABASE $db"
+  psql_at "$DATABASE_URL" -c "CREATE DATABASE ${prefix}_$db"
+  created+=("${prefix}_$db")
 done
 
 if [ -z "$image" ]; then
@@ -199,6 +251,9 @@ same "$work/3-cpp-rows" "$work/3-upstream-rows" "the bookkeeping rows of C++ and
 schema c "$work/3-cpp-schema"
 schema d "$work/3-upstream-schema"
 same "$work/3-cpp-schema" "$work/3-upstream-schema" "the schemas of C++ and upstream"
+data c "$work/3-cpp-data"
+data d "$work/3-upstream-data"
+same "$work/3-cpp-data" "$work/3-upstream-data" "the rows of C++ and upstream"
 
 begin "4, collapsing a v2.3.1 history"
 fabricate_v2_3_1 e
@@ -208,6 +263,9 @@ migrate upstream f
 rows e "$work/4-cpp-rows"
 rows f "$work/4-upstream-rows"
 same "$work/4-cpp-rows" "$work/4-upstream-rows" "the bookkeeping rows of C++ and upstream"
+schema e "$work/4-cpp-schema"
+schema f "$work/4-upstream-schema"
+same "$work/4-cpp-schema" "$work/4-upstream-schema" "the schemas of C++ and upstream"
 
 begin "5, refusing a failed migration"
 psql_db a -c "UPDATE _sqlx_migrations SET success = false WHERE version = 90"
