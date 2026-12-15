@@ -385,7 +385,8 @@ bool is_inline_pem(std::string_view value) {
 }
 
 // libpq reads certificates and keys from files only. The PEM text of an environment variable is
-// written to a private file, one per distinct text; the files are removed when the process ends.
+// written to a private file, one per distinct text; the files are removed when the process ends, or
+// by `remove_pem_files`.
 class PemFiles {
 public:
   static PemFiles& instance() {
@@ -394,10 +395,15 @@ public:
   }
   PemFiles(const PemFiles&) = delete;
   PemFiles& operator=(const PemFiles&) = delete;
-  ~PemFiles() {
+  ~PemFiles() { remove_all(); }
+
+  // Removes every file; the next `path_for` writes a new one.
+  void remove_all() {
+    const std::scoped_lock lock(mutex_);
     for (const auto& [text, path] : paths_) {
       unlink(path.c_str());
     }
+    paths_.clear();
   }
 
   // The path of a file that holds exactly `text`; the reason it cannot be made, when it cannot.
@@ -948,6 +954,8 @@ std::vector<std::pair<std::string, std::string>> libpq_params(const ConnectOptio
   add("load_balance_hosts", "disable");
   return params;
 }
+
+void remove_pem_files() { PemFiles::instance().remove_all(); }
 
 void clear_libpq_environment() {
   // Every variable libpq 18 reads that sqlx 0.8.6 does not.

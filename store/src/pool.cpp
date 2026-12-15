@@ -662,6 +662,11 @@ asio::awaitable<std::expected<Pool, Error>> build(asio::any_io_executor executor
   if (!options) {
     co_return std::unexpected(std::move(options.error()));
   }
+  co_return co_await build(std::move(executor), std::move(*options));
+}
+
+asio::awaitable<std::expected<Pool, Error>> build(asio::any_io_executor executor,
+                                                  ConnectOptions options) {
   // Upstream's `PING_AFTER_IDLE`.
   constexpr std::chrono::seconds PING_AFTER_IDLE{60};
   PoolOptions pool_options;
@@ -669,7 +674,7 @@ asio::awaitable<std::expected<Pool, Error>> build(asio::any_io_executor executor
   pool_options.acquire_timeout = std::chrono::seconds(5);
   pool_options.test_before_acquire = false;
   pool_options.ping_after_idle = PING_AFTER_IDLE;
-  co_return co_await Pool::connect(std::move(executor), std::move(*options), pool_options);
+  co_return co_await Pool::connect(std::move(executor), std::move(options), pool_options);
 }
 
 } // namespace eros::store

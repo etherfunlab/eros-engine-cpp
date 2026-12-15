@@ -2,20 +2,60 @@
 #include "cli.hpp"
 #include "eros/server/build_info.hpp"
 
-#include <catch2/catch_test_macros.hpp>
+#include "eros/store/connection.hpp"
+#include "eros/store/options.hpp"
+#include "eros/store/query.hpp"
+#include "support/test_database.hpp"
 
+#include <boost/asio/awaitable.hpp>
+#include <boost/asio/io_context.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <spawn.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <cerrno>
+#include <chrono>
+#include <csignal>
+#include <cstdint>
+#include <cstdlib>
+#include <filesystem>
 #include <format>
+#include <functional>
 #include <initializer_list>
+#include <iterator>
+#include <map>
+#include <optional>
 #include <regex>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <string_view>
+#include <thread>
+#include <utility>
 #include <vector>
+
+extern char** environ; // NOLINT(readability-redundant-declaration,misc-use-internal-linkage)
 
 namespace {
 
+namespace asio = boost::asio;
 using eros::server::build_info::kUpstreamTag;
 using eros::server::build_info::kVersion;
+using eros::store::ConnectOptions;
+using eros::store::EnvLookup;
+using eros::store::testing::run_script;
+using eros::store::testing::TestDatabase;
 
 struct Outcome {
   int status;
@@ -23,15 +63,226 @@ struct Outcome {
   std::string err;
 };
 
-Outcome call(std::initializer_list<std::string_view> words) {
+using Variables = std::map<std::string, std::string, std::less<>>;
+
+// An environment that holds exactly `values`.
+EnvLookup variables(Variables values) {
+  return [values = std::move(values)](std::string_view name) -> std::optional<std::string> {
+    const auto found = values.find(name);
+    if (found == values.end()) {
+      return std::nullopt;
+    }
+    return found->second;
+  };
+}
+
+Outcome call(std::initializer_list<std::string_view> words, const EnvLookup& env = variables({})) {
   const std::vector<std::string_view> args(words);
   std::ostringstream out;
   std::ostringstream err;
-  const int status = eros::server::run(args, out, err);
+  const int status = eros::server::run(args, out, err, env);
   return {.status = status, .out = out.str(), .err = err.str()};
 }
 
-constexpr std::string_view kUsage = "usage: eros-engine-cpp --version\n";
+constexpr std::string_view kUsage = "usage: eros-engine-cpp [--version|migrate]\n";
+
+asio::awaitable<std::int64_t> count_rows(ConnectOptions options, std::string table) {
+  auto connection = (co_await eros::store::Connection::connect(std::move(options))).value();
+  co_return (co_await eros::store::query_scalar<std::int64_t>("SELECT count(*) FROM " + table)
+                 .fetch_one(connection))
+      .value();
+}
+
+// The rows of `_sqlx_migrations`.
+std::int64_t bookkeeping_rows(const ConnectOptions& options) {
+  asio::io_context io;
+  return eros::store::testing::run(io, count_rows(options, "_sqlx_migrations"));
+}
+
+// `postgres://user:password@host:port/database` for the settings of a test database, with the host
+// replaced.
+std::string url_with_host(const ConnectOptions& options, std::string_view host) {
+  const auto encode = [](std::string_view text) {
+    std::string encoded;
+    for (const char c : text) {
+      if (std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '-' || c == '.' || c == '_' ||
+          c == '~') {
+        encoded += c;
+      } else {
+        encoded += std::format("%{:02X}", static_cast<unsigned char>(c));
+      }
+    }
+    return encoded;
+  };
+  std::string url = "postgres://" + encode(options.username);
+  if (options.password) {
+    url += ":" + encode(*options.password);
+  }
+  return std::format("{}@{}:{}/{}", url, host, options.port,
+                     encode(options.database.value_or(options.username)));
+}
+
+// A process the test starts: `eros-engine-cpp` with the parent's environment, then `extra`.
+class Child {
+public:
+  struct Exit {
+    bool exited = false;
+    int code = 0;
+    bool signalled = false;
+    int signal = 0;
+    std::string err;
+  };
+
+  Child(std::string_view subcommand, const Variables& extra) {
+    std::vector<std::string> entries;
+    for (char** entry = environ; *entry != nullptr; ++entry) {
+      const std::string_view text = *entry;
+      const std::string name{text.substr(0, text.find('='))};
+      if (!extra.contains(name)) {
+        entries.emplace_back(text);
+      }
+    }
+    for (const auto& [name, value] : extra) {
+      entries.push_back(std::format("{}={}", name, value));
+    }
+    std::vector<char*> envp;
+    envp.reserve(entries.size() + 1);
+    for (std::string& entry : entries) {
+      envp.push_back(entry.data());
+    }
+    envp.push_back(nullptr);
+
+    std::string program = EROS_ENGINE_CPP_EXE;
+    std::string word{subcommand};
+    std::vector<char*> argv{program.data(), word.data(), nullptr};
+
+    std::array<int, 2> pipe_ends{};
+    if (pipe(pipe_ends.data()) != 0) {
+      throw std::runtime_error("pipe");
+    }
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
+    posix_spawn_file_actions_adddup2(&actions, pipe_ends.at(1), STDERR_FILENO);
+    posix_spawn_file_actions_addclose(&actions, pipe_ends.at(0));
+    posix_spawn_file_actions_addclose(&actions, pipe_ends.at(1));
+    const int started =
+        posix_spawn(&pid_, program.c_str(), &actions, nullptr, argv.data(), envp.data());
+    posix_spawn_file_actions_destroy(&actions);
+    close(pipe_ends.at(1));
+    stderr_ = pipe_ends.at(0);
+    if (started != 0) {
+      close(stderr_);
+      throw std::runtime_error("posix_spawn");
+    }
+  }
+  Child(const Child&) = delete;
+  Child& operator=(const Child&) = delete;
+  ~Child() {
+    if (!reaped_) {
+      kill(pid_, SIGKILL);
+      waitpid(pid_, nullptr, 0);
+    }
+    close(stderr_);
+  }
+
+  void send(int number) const { kill(pid_, number); }
+
+  // Reads what the child wrote to stderr until it closes it, then reaps it.
+  Exit wait() {
+    Exit done;
+    std::array<char, 4096> buffer{};
+    while (true) {
+      const ssize_t count = read(stderr_, buffer.data(), buffer.size());
+      if (count <= 0) {
+        break;
+      }
+      done.err.append(buffer.data(), static_cast<std::size_t>(count));
+    }
+    int status = 0;
+    waitpid(pid_, &status, 0);
+    reaped_ = true;
+    done.exited = WIFEXITED(status);
+    done.code = done.exited ? WEXITSTATUS(status) : 0;
+    done.signalled = WIFSIGNALED(status);
+    done.signal = done.signalled ? WTERMSIG(status) : 0;
+    return done;
+  }
+
+private:
+  pid_t pid_ = 0;
+  int stderr_ = -1;
+  bool reaped_ = false;
+};
+
+// A TCP port on the loopback that accepts connections and never answers.
+class Silent {
+public:
+  Silent() : listener_(socket(AF_INET, SOCK_STREAM, 0)) {
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    socklen_t length = sizeof address;
+    if (listener_ < 0 || bind(listener_, reinterpret_cast<sockaddr*>(&address), length) != 0 ||
+        listen(listener_, 1) != 0 ||
+        getsockname(listener_, reinterpret_cast<sockaddr*>(&address), &length) != 0) {
+      throw std::runtime_error("loopback listener");
+    }
+    port_ = ntohs(address.sin_port);
+  }
+  Silent(const Silent&) = delete;
+  Silent& operator=(const Silent&) = delete;
+  ~Silent() {
+    if (accepted_ >= 0) {
+      close(accepted_);
+    }
+    close(listener_);
+  }
+
+  [[nodiscard]] std::uint16_t port() const { return port_; }
+
+  // Waits up to `timeout` for one connection.
+  bool accept_within(std::chrono::milliseconds timeout) {
+    pollfd waiting{.fd = listener_, .events = POLLIN, .revents = 0};
+    if (poll(&waiting, 1, static_cast<int>(timeout.count())) != 1) {
+      return false;
+    }
+    accepted_ = accept(listener_, nullptr, nullptr);
+    return accepted_ >= 0;
+  }
+
+private:
+  int listener_;
+  int accepted_ = -1;
+  std::uint16_t port_ = 0;
+};
+
+// A directory of its own, which the child uses as its temporary directory.
+class ScratchDirectory {
+public:
+  ScratchDirectory() {
+    std::string pattern = (std::filesystem::temp_directory_path() / "eros-cli-XXXXXX").string();
+    if (mkdtemp(pattern.data()) == nullptr) {
+      throw std::runtime_error("mkdtemp");
+    }
+    path_ = pattern;
+  }
+  ScratchDirectory(const ScratchDirectory&) = delete;
+  ScratchDirectory& operator=(const ScratchDirectory&) = delete;
+  ~ScratchDirectory() {
+    std::error_code ignored;
+    std::filesystem::remove_all(path_, ignored);
+  }
+
+  [[nodiscard]] const std::filesystem::path& path() const { return path_; }
+  [[nodiscard]] std::size_t entries() const {
+    return static_cast<std::size_t>(std::distance(std::filesystem::directory_iterator(path_),
+                                                  std::filesystem::directory_iterator{}));
+  }
+
+private:
+  std::filesystem::path path_;
+};
 
 } // namespace
 
@@ -61,9 +312,121 @@ TEST_CASE("an unknown subcommand is named") {
   REQUIRE(got.err == std::string{"unknown subcommand: frobnicate\n"} + std::string{kUsage});
 }
 
+TEST_CASE("the subcommands the port does not have yet are unknown") {
+  for (const std::string_view name : {"serve", "seed-personas", "print-openapi"}) {
+    const auto got = call({name});
+    REQUIRE(got.status == 2);
+    REQUIRE(got.err == std::format("unknown subcommand: {}\n{}", name, kUsage));
+  }
+}
+
 TEST_CASE("the version flag takes no further arguments") {
   const auto got = call({"--version", "x"});
   REQUIRE(got.status == 2);
   REQUIRE(got.out.empty());
   REQUIRE(got.err == kUsage);
+}
+
+// anyhow's `{:?}` of `context("DATABASE_URL is required")` over `VarError::NotPresent`, which
+// `main` prints after `Error: `.
+TEST_CASE("cli::migrate_without_database_url") {
+  const auto got = call({"migrate"});
+  REQUIRE(got.status == 1);
+  REQUIRE(got.out.empty());
+  REQUIRE(got.err ==
+          "Error: DATABASE_URL is required\n\nCaused by:\n    environment variable not found\n");
+}
+
+TEST_CASE("cli::migrate_connect_failure_hides_password", "[db]") {
+  const auto got =
+      call({"migrate"}, variables({{"DATABASE_URL", "postgres://u:s3cret@localhost:1/db"}}));
+  REQUIRE(got.status == 1);
+  REQUIRE(got.out.empty());
+  REQUIRE(got.err.starts_with("Error: failed to connect to DATABASE_URL\n\nCaused by:\n"));
+  REQUIRE_FALSE(got.err.contains("s3cret"));
+}
+
+// A URL sqlx refuses fails inside `pool::build`, so it carries the same context; its two causes are
+// numbered.
+TEST_CASE("cli::migrate_unparsable_url") {
+  const auto got = call({"migrate"}, variables({{"DATABASE_URL", "postgres://u@h:99999/db"}}));
+  REQUIRE(got.status == 1);
+  REQUIRE(got.out.empty());
+  REQUIRE(got.err == "Error: failed to connect to DATABASE_URL\n\nCaused by:\n"
+                     "    0: error with configuration: invalid port number\n"
+                     "    1: invalid port number\n");
+}
+
+TEST_CASE("cli::migrate_fresh", "[db]") {
+  const TestDatabase database;
+  const auto got = call({"migrate"}, variables({{"DATABASE_URL", database.url()}}));
+  REQUIRE(got.err.empty());
+  REQUIRE(got.status == 0);
+  // tracing-subscriber's default format: an RFC 3339 UTC time in microseconds, the level padded to
+  // five, the target, and the message.
+  const std::regex logged(
+      R"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z  INFO eros_engine_cpp: running migrations…\n)"
+      R"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z  INFO eros_engine_cpp: migrations applied\n)");
+  REQUIRE(std::regex_match(got.out, logged));
+  REQUIRE(bookkeeping_rows(database.options()) == 22);
+  // A second run finds nothing to do.
+  const auto again = call({"migrate"}, variables({{"DATABASE_URL", database.url()}}));
+  REQUIRE(again.err.empty());
+  REQUIRE(again.status == 0);
+  REQUIRE(bookkeeping_rows(database.options()) == 22);
+}
+
+TEST_CASE("cli::migrate_dirty", "[db]") {
+  const TestDatabase database;
+  const auto env = variables({{"DATABASE_URL", database.url()}});
+  REQUIRE(call({"migrate"}, env).status == 0);
+  REQUIRE(run_script(database.options(),
+                     "UPDATE _sqlx_migrations SET success = false WHERE version = 90"));
+  const auto got = call({"migrate"}, env);
+  REQUIRE(got.status == 1);
+  REQUIRE(got.err ==
+          "Error: migrate failed\n\nCaused by:\n    migration 90 is partially applied; fix and "
+          "remove row from `_sqlx_migrations` table\n");
+}
+
+// libpq reads `PGHOSTADDR` and then connects to that address whatever the URL names; sqlx uses it
+// only where the URL names no host. 192.0.2.1 is reserved for documentation: nothing answers.
+TEST_CASE("cli::executable_ignores_pghostaddr_for_a_url_host", "[db]") {
+  const TestDatabase database;
+  if (database.options().host.starts_with('/')) {
+    SKIP("DATABASE_URL names a socket directory");
+  }
+  const Variables environment = {
+      {"DATABASE_URL", url_with_host(database.options(), "127.0.0.1")},
+      {"PGHOSTADDR", "192.0.2.1"},
+  };
+  Child child("migrate", environment);
+  const auto done = child.wait();
+  INFO(done.err);
+  REQUIRE(done.exited);
+  REQUIRE(done.code == 0);
+  REQUIRE(bookkeeping_rows(database.options()) == 22);
+}
+
+// The executable removes the files it wrote for PEM text, and still dies by the signal.
+TEST_CASE("cli::executable_removes_pem_files_when_signalled") {
+  const int number = GENERATE(SIGTERM, SIGINT);
+  INFO("signal " << number);
+  Silent server;
+  const ScratchDirectory directory;
+  const Variables environment = {
+      {"DATABASE_URL", std::format("postgres://u@127.0.0.1:{}/db", server.port())},
+      {"PGSSLROOTCERT", "-----BEGIN CERTIFICATE-----\nMIIBsignal\n-----END CERTIFICATE-----"},
+      {"TMPDIR", directory.path().string()},
+  };
+  Child child("migrate", environment);
+  // The child is connecting, so it has parsed the URL and its event loop runs.
+  REQUIRE(server.accept_within(std::chrono::seconds(10)));
+  REQUIRE(directory.entries() == 1);
+  child.send(number);
+  const auto done = child.wait();
+  INFO(done.err);
+  CHECK(done.signalled);
+  CHECK(done.signal == number);
+  CHECK(directory.entries() == 0);
 }

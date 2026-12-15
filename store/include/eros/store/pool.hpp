@@ -119,4 +119,9 @@ private:
 boost::asio::awaitable<std::expected<Pool, Error>> build(boost::asio::any_io_executor executor,
                                                          std::string database_url);
 
+// The same pool for options that `parse_url` has already given, read from an environment of the
+// caller's choosing.
+boost::asio::awaitable<std::expected<Pool, Error>> build(boost::asio::any_io_executor executor,
+                                                         ConnectOptions options);
+
 } // namespace eros::store

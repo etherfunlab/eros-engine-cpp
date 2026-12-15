@@ -122,6 +122,25 @@ asio::awaitable<KillOutcome> kill_idle(ConnectOptions options, std::chrono::mill
   co_return outcome;
 }
 
+struct BuiltOutcome {
+  std::expected<Row, Error> row =
+      std::unexpected(Error{.kind = ErrorKind::RowNotFound, .message = {}});
+  std::size_t size = 0;
+  std::size_t num_idle = 0;
+};
+
+// `build` from options already parsed: the pool starts with the one connection that proved the
+// settings, idle.
+asio::awaitable<BuiltOutcome> built_from_options(ConnectOptions options) {
+  const auto executor = co_await asio::this_coro::executor;
+  const Pool pool = (co_await build(executor, std::move(options))).value();
+  BuiltOutcome outcome;
+  outcome.size = pool.size();
+  outcome.num_idle = pool.num_idle();
+  outcome.row = co_await fetch_one_on(pool, "SELECT 1");
+  co_return outcome;
+}
+
 struct TimeoutOutcome {
   std::expected<void, Error> second;
   Clock::duration took{};
@@ -438,6 +457,16 @@ asio::awaitable<CancelOutcome> connect_silent() {
 }
 
 } // namespace
+
+TEST_CASE("pool::build_from_options", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  const auto outcome = run(io, built_from_options(database.options()));
+  REQUIRE(outcome.row);
+  CHECK(outcome.row->get<std::int32_t>(0).value() == 1);
+  CHECK(outcome.size == 1);
+  CHECK(outcome.num_idle == 1);
+}
 
 TEST_CASE("pool::hot_connection_not_pinged", "[db]") {
   const TestDatabase database;

@@ -58,8 +58,8 @@ EnvLookup process_environment();
 // (`PGSSLROOTCERT`, `PGSSLCERT`, `PGSSLKEY`) that starts with `-----BEGIN` and ends with `-----`,
 // white space aside, as PEM text; here that text is written to a file, readable by its owner only,
 // in the directory `std::filesystem::temp_directory_path()` gives, and the field holds the file's
-// name. There is one file per distinct text; the files are removed when the process ends normally.
-// A URL value
+// name. There is one file per distinct text; the files are removed when the process ends normally,
+// or by `remove_pem_files`. A URL value
 // (`sslrootcert`, `sslcert`, `sslkey` and their aliases) is always a file name, as in sqlx. When
 // the file cannot be written the result is a `Configuration` error.
 std::expected<ConnectOptions, Error> parse_url(std::string_view url, const EnvLookup& env);
@@ -78,10 +78,15 @@ std::vector<std::pair<std::string, std::string>> libpq_params(const ConnectOptio
 // (`PGTZ`, `PGDATESTYLE`, `PGGEQO`, `PGSERVICE`, `PGSERVICEFILE`, `PGSSLCRL`, `PGREQUIREAUTH` and
 // the rest), so that libpq applies nothing on top of `libpq_params`: its session variables are sent
 // as startup parameters that override the `options` of `libpq_params`. The variables sqlx reads
-// stay, for `parse_url`. `PGHOSTADDR` is one of them: when it is set and the URL names another
-// host, libpq connects to the address; a caller that sets it should unset it after `parse_url`.
+// stay, for `parse_url`. `PGHOSTADDR` is one of them: when it is set, libpq connects to the
+// address whatever host the URL names, a socket directory included. A caller that has it set
+// unsets it, once before any thread starts, and gives `parse_url` an `EnvLookup` that still answers
+// with its value.
 //
 // It calls `unsetenv`: call it once, before any thread starts.
 void clear_libpq_environment();
+
+// Removes the files `parse_url` has written for PEM text; a later `parse_url` writes them again.
+void remove_pem_files();
 
 } // namespace eros::store

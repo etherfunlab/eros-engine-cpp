@@ -1161,6 +1161,26 @@ TEST_CASE("options::inline_pem") {
   }
 }
 
+// A caller that is about to end the process without running static destructors removes the files
+// itself.
+TEST_CASE("options::remove_pem_files") {
+  const std::string text = "-----BEGIN CERTIFICATE-----\nMIIBremove\n-----END CERTIFICATE-----";
+  Vars vars = plain_vars();
+  vars["PGSSLROOTCERT"] = text;
+  const auto before = parsed("postgres://h/db", vars);
+  const std::string path = required(before.ssl_root_cert);
+  REQUIRE(std::filesystem::exists(path));
+
+  remove_pem_files();
+  CHECK_FALSE(std::filesystem::exists(path));
+
+  // The next parse writes the text again rather than naming the file that is gone.
+  const auto after = parsed("postgres://h/db", vars);
+  CHECK(read_whole_file(required(after.ssl_root_cert)) == text);
+  remove_pem_files();
+  CHECK_FALSE(std::filesystem::exists(required(after.ssl_root_cert)));
+}
+
 TEST_CASE("options::clear_libpq_environment") {
   // The variables sqlx 0.8.6 reads, which `parse_url` still needs.
   const std::set<std::string> sqlx_reads = {
