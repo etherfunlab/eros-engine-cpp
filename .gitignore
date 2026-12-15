@@ -1,4 +1,5 @@
 /build/
+/tools/emoji-golden/target/
 /tools/json-golden/target/
 /tools/llm-golden/target/
 /tools/tz-golden/target/

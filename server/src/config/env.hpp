@@ -8,6 +8,7 @@
 #include "eros/core/affinity.hpp"
 #include "eros/core/tz.hpp"
 #include "eros/store/options.hpp"
+#include "reaction.hpp"
 
 #include <chrono>
 #include <cstddef>
@@ -115,9 +116,8 @@ struct Env {
   bool chat_noise_cancellation_disabled = false;
   WorldConfig world;
   ChatQueueConfig chat_queue;
-  // `CHAT_REACTION_EMOJI` as given. The allowlist it names is not read yet, so an entry that is not
-  // one standard emoji does not refuse boot as it does upstream.
-  std::optional<std::string> reaction_emoji;
+  // `CHAT_REACTION_EMOJI`; none allows every standard emoji.
+  std::optional<reaction::ReactionAllowlist> reaction_emoji;
   std::optional<std::string> byok_caller_secret;
   bool byok_allow_private_network = false;
   std::optional<std::string> byoc_caller_secret;

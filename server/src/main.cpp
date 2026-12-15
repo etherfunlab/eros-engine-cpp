@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 #include "cli.hpp"
 #include "config/dotenv.hpp"
+#include "panic.hpp"
 
 #include "eros/core/json_read.hpp"
 #include "eros/store/options.hpp"
 
 #include <csignal>
+#include <cstdlib>
 #include <exception>
 #include <iostream>
 #include <span>
@@ -26,6 +28,11 @@ int main(int argc, char** argv) {
     const std::span<char*> words(argv, static_cast<std::size_t>(argc));
     const std::vector<std::string_view> args(words.begin() + 1, words.end());
     return eros::server::run(args, std::cout, std::cerr, env);
+  } catch (const eros::server::RustPanic& panic) {
+    // NOLINTNEXTLINE(concurrency-mt-unsafe): the panic leaves only this thread running.
+    std::cerr << eros::server::panic_report(panic, eros::server::current_os_thread_id(),
+                                            std::getenv("RUST_BACKTRACE"));
+    return eros::server::kPanicExitStatus;
   } catch (const std::exception& e) {
     std::cerr << "eros-engine-cpp: " << e.what() << '\n';
   } catch (...) {

@@ -7,6 +7,7 @@
 #include "eros/core/json.hpp"
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <format>
@@ -75,21 +76,27 @@ core::Value to_value(const core::Json& value) {
 } // namespace
 
 std::expected<core::PersonaGenome, std::string> parse_persona(std::string_view text) {
-  auto document = llm::detail::parse_toml(text);
-  if (!document) {
-    return std::unexpected(std::move(document.error()));
+  auto parsed = llm::detail::parse_toml_spanned(text);
+  if (!parsed) {
+    return std::unexpected(std::move(parsed.error()));
   }
+  // toml frames a field's error at its entry, a missing field at the whole document.
+  const auto failure = [text](llm::detail::TomlSpan span, std::string_view message) {
+    return std::unexpected(llm::detail::toml_error_text(text, span, message));
+  };
+  const llm::detail::TomlSpan whole{.start = 0, .end = text.size()};
   // serde's derive visits the keys in document order, then reports the first required field
   // missing in declaration order.
   std::optional<std::string> name;
   std::optional<std::string> tip_personality;
   std::optional<std::string> system_prompt;
   core::Value art_metadata;
-  for (const auto& [key, value] : document->items()) {
+  std::size_t entry = 0;
+  for (const auto& [key, value] : parsed->document.items()) {
+    const llm::detail::TomlSpan span = parsed->spans.at(entry++);
     const bool text_field = key == "name" || key == "tip_personality" || key == "system_prompt";
     if (text_field && !value.is_string()) {
-      return std::unexpected(
-          std::format("invalid type: {}, expected a string\n", unexpected(value)));
+      return failure(span, std::format("invalid type: {}, expected a string", unexpected(value)));
     }
     if (key == "name") {
       name = value.get<std::string>();
@@ -102,10 +109,10 @@ std::expected<core::PersonaGenome, std::string> parse_persona(std::string_view t
     }
   }
   if (!name) {
-    return std::unexpected(std::string{"missing field `name`\n"});
+    return failure(whole, "missing field `name`");
   }
   if (!system_prompt) {
-    return std::unexpected(std::string{"missing field `system_prompt`\n"});
+    return failure(whole, "missing field `system_prompt`");
   }
   return core::PersonaGenome{
       .id = std::nullopt,

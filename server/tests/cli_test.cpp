@@ -907,8 +907,14 @@ TEST_CASE("cli::seed_personas_reports_the_file_it_cannot_use", "[db]") {
   std::ofstream(directory.path() / "bad.toml") << "name = \"Nameless\"\n";
   const auto got = call({"seed-personas", directory.path().string()}, env);
   REQUIRE(got.status == 1);
-  REQUIRE(got.err == std::format("Error: parse \"{}\"\n\nCaused by:\n    missing field "
-                                 "`system_prompt`\n    \n",
+  // toml's text, every line of it indented under `Caused by:`.
+  REQUIRE(got.err == std::format("Error: parse \"{}\"\n\nCaused by:\n"
+                                 "    TOML parse error at line 1, column 1\n"
+                                 "      |\n"
+                                 "    1 | name = \"Nameless\"\n"
+                                 "      | ^^^^^^^^^^^^^^^^^\n"
+                                 "    missing field `system_prompt`\n"
+                                 "    \n",
                                  (directory.path() / "bad.toml").string()));
 
   const auto missing = call({"seed-personas", (directory.path() / "absent").string()}, env);
@@ -949,6 +955,44 @@ TEST_CASE("cli::executable_loads_dotenv_first") {
   REQUIRE(process_wins.exited);
   CHECK(process_wins.code == 1);
   CHECK(process_wins.err.contains("unknown value \"bogus\" for `ssl_mode`"));
+}
+
+// A NUL byte in a `.env` value panics in `set_var` before anything else runs, and the process
+// exits as a Rust process whose main thread panics.
+TEST_CASE("cli::dotenv_nul_panics_as_set_var_does") {
+  const ScratchDirectory directory;
+  std::ofstream(directory.path() / ".env") << std::string_view{"EROS_CLI_RAW=a\0b\n", 17};
+  const std::string head =
+      R"(\nthread 'main' \(\d+\) panicked at )"
+      R"(/rustc/48a229ceaefd4985c50990b14116b6d856af0985/library/std/src/env\.rs:362:9:\n)"
+      R"(failed to set environment variable `"EROS_CLI_RAW"` to `"a\\0b"`: file name contained )"
+      R"(an unexpected NUL byte\n)";
+  const std::string note =
+      "note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n";
+
+  Child plain("migrate", {
+                             .environment = {},
+                             .ignored = {},
+                             .closed_stdout = false,
+                             .unset = {"EROS_CLI_RAW", "RUST_BACKTRACE"},
+                             .directory = directory.path(),
+                         });
+  const auto noted = plain.wait();
+  REQUIRE(noted.exited);
+  CHECK(noted.code == 101);
+  CHECK(std::regex_match(noted.err, std::regex(head + note)));
+
+  Child traced("migrate", {
+                              .environment = {{"RUST_BACKTRACE", "full"}},
+                              .ignored = {},
+                              .closed_stdout = false,
+                              .unset = {"EROS_CLI_RAW"},
+                              .directory = directory.path(),
+                          });
+  const auto bare = traced.wait();
+  REQUIRE(bare.exited);
+  CHECK(bare.code == 101);
+  CHECK(std::regex_match(bare.err, std::regex(head)));
 }
 
 // `serve` connects first, as upstream's `build_state` does, so a missing `DATABASE_URL` refuses

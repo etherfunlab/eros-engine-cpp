@@ -52,8 +52,8 @@ private:
 
 // `let _ = dotenvy::dotenv();`: loads the `.env` found from the current directory upwards, if
 // any. Every error is ignored; a file that fails part-way leaves the variables of the lines before
-// the failure set. A value holding a NUL byte cannot be set, and throws `std::runtime_error` with
-// the text of Rust's `set_var` panic. Call it before any thread starts: it calls `setenv`.
+// the failure set. A value holding a NUL byte cannot be set, and throws the `RustPanic` of Rust's
+// `set_var`. Call it before any thread starts: it calls `setenv`.
 void load_dotenv();
 
 // The same, searching from `directory` instead of the current directory.

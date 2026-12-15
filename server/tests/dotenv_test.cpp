@@ -2,6 +2,7 @@
 // dotenvy 0.15.7's own parse cases (`src/parse.rs`), and its search and load rules
 // (`src/find.rs`, `src/iter.rs`).
 #include "config/dotenv.hpp"
+#include "panic.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -413,5 +414,16 @@ TEST_CASE("dotenv::load_refuses_a_nul_in_a_value_as_set_var_panics") {
   const std::string name = unique_name("NUL");
   const ScopedVariable unset(name, std::nullopt);
   tree.write(".env", name + "=a" + std::string(1, '\0') + "b\n");
-  CHECK_THROWS_AS(load_dotenv_from(tree.root()), std::runtime_error);
+  try {
+    load_dotenv_from(tree.root());
+    FAIL("no panic");
+  } catch (const eros::server::RustPanic& panic) {
+    CHECK(std::string_view{panic.what()} ==
+          std::format("failed to set environment variable `\"{}\"` to `\"a\\0b\"`: file name "
+                      "contained an unexpected NUL byte",
+                      name));
+    CHECK(panic.location() ==
+          "/rustc/48a229ceaefd4985c50990b14116b6d856af0985/library/std/src/env.rs:362:9");
+  }
+  CHECK_FALSE(getenv_text(name).has_value());
 }

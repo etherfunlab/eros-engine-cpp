@@ -21,7 +21,9 @@ add_library(eros_server_cli STATIC
   src/config/env.cpp
   src/log.cpp
   src/openapi.cpp
+  src/panic.cpp
   src/personas.cpp
+  src/reaction.cpp
   src/routes/health.cpp
   src/routes/router.cpp
   "${embedded_openapi_cpp}")
@@ -50,6 +52,8 @@ add_executable(eros_server_tests
   tests/health_test.cpp
   tests/http_test.cpp
   tests/log_test.cpp
+  tests/personas_test.cpp
+  tests/reaction_test.cpp
   tests/rejection_test.cpp
   tests/sse_test.cpp)
 target_include_directories(eros_server_tests PRIVATE tests "${PROJECT_SOURCE_DIR}/store/tests")

@@ -2,6 +2,7 @@
 #include "config/dotenv.hpp"
 
 #include "config/env.hpp"
+#include "panic.hpp"
 
 #include "eros/core/text.hpp"
 
@@ -15,7 +16,6 @@
 #include <fstream>
 #include <iterator>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -448,11 +448,12 @@ void load_dotenv_from(const std::filesystem::path& directory) {
       continue;
     }
     if (value.contains('\0')) {
-      // `std::env::set_var`'s panic.
-      throw std::runtime_error(std::format(
-          "failed to set environment variable `{}` to `{}`: file name contained an unexpected NUL "
-          "byte",
-          os_str_debug(key), os_str_debug(value)));
+      // `std::env::set_var`'s panic, at its place in the toolchain upstream's image is built with.
+      throw RustPanic(
+          std::format("failed to set environment variable `{}` to `{}`: file name contained an "
+                      "unexpected NUL byte",
+                      os_str_debug(key), os_str_debug(value)),
+          "/rustc/48a229ceaefd4985c50990b14116b6d856af0985/library/std/src/env.rs:362:9");
     }
     // NOLINTNEXTLINE(concurrency-mt-unsafe): no thread has started yet.
     ::setenv(key.c_str(), value.c_str(), 1);

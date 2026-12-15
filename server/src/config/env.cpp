@@ -286,7 +286,11 @@ std::expected<Env, AnyhowError> read_env(const store::EnvLookup& env) {
   }
   out.chat_queue.generation_timeout = at_least_one(u64_of(get("CHAT_QUEUE_GEN_TIMEOUT_SECS")), 300);
 
-  out.reaction_emoji = get("CHAT_REACTION_EMOJI");
+  auto reaction_emoji = reaction::ReactionAllowlist::parse(get("CHAT_REACTION_EMOJI"));
+  if (!reaction_emoji) {
+    return std::unexpected(AnyhowError{.context = std::move(reaction_emoji.error()), .causes = {}});
+  }
+  out.reaction_emoji = std::move(*reaction_emoji);
 
   auto byok = secret("BYOK_CALLER_SECRET", get("BYOK_CALLER_SECRET"));
   if (!byok) {

@@ -204,7 +204,9 @@ TEST_CASE("env::text_values") {
   CHECK(env.prompt_log_dir == "/tmp/prompts");
   CHECK(env.snapshot.cron == "bogus");
   CHECK(env.snapshot.tz.name() == "Europe/Dublin");
-  CHECK(env.reaction_emoji == "❤,👍");
+  CHECK(env.reaction_emoji.transform([](const auto& allowlist) {
+    return std::vector<std::string_view>(allowlist.listing().begin(), allowlist.listing().end());
+  }) == std::vector<std::string_view>{"\u2764\uFE0F", "👍"});
   // An empty directory is no directory; a zone chrono-tz refuses keeps the default.
   CHECK_FALSE(env_of({{"PROMPT_LOG_DIR", ""}}).prompt_log_dir.has_value());
   CHECK(env_of({{"SNAPSHOT_TZ", "europe/dublin"}}).snapshot.tz.name() == "Asia/Singapore");
@@ -259,6 +261,27 @@ TEST_CASE("env::secrets_that_refuse_boot") {
         "CALLER_SECRET entries must each be at least 32 bytes");
   CHECK(refusal({{"ADMIN_SECRET", "short"}, {"GENOME_WRITE_SECRET", "short"}}) ==
         "GENOME_WRITE_SECRET must be at least 32 bytes");
+}
+
+// `ReactionAllowlist::parse` refuses boot with the entry's `{:?}`; a value that is not UTF-8 is
+// unset, and allows every emoji.
+TEST_CASE("env::reaction_emoji_that_refuses_boot") {
+  CHECK(refusal({{"CHAT_REACTION_EMOJI", "👍, nope"}}) ==
+        R"(CHAT_REACTION_EMOJI: "nope" is not a single standard emoji)");
+  CHECK(refusal({{"CHAT_REACTION_EMOJI", "👍👍"}}) ==
+        R"(CHAT_REACTION_EMOJI: "👍👍" is not a single standard emoji)");
+  CHECK(refusal({{"CHAT_REACTION_EMOJI", "👍\u200D,🔥"}}) ==
+        R"(CHAT_REACTION_EMOJI: "👍\u{200d}" is not a single standard emoji)");
+  CHECK_FALSE(env_of({{"CHAT_REACTION_EMOJI", "\xff"}}).reaction_emoji.has_value());
+  CHECK_FALSE(env_of({{"CHAT_REACTION_EMOJI", " , ,"}}).reaction_emoji.has_value());
+}
+
+// The allowlist is read after the chat queue and before BYOK, so it refuses first.
+TEST_CASE("env::reaction_emoji_refuses_before_byok") {
+  CHECK(refusal({{"BYOK_CALLER_SECRET", "short"}, {"CHAT_REACTION_EMOJI", "nope"}}) ==
+        R"(CHAT_REACTION_EMOJI: "nope" is not a single standard emoji)");
+  CHECK(refusal({{"BYOK_CALLER_SECRET", "short"}, {"CHAT_REACTION_EMOJI", "👍"}}) ==
+        "BYOK_CALLER_SECRET must be at least 32 bytes");
 }
 
 TEST_CASE("env::keys_follow_the_gate_rule") {

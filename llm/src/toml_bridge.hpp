@@ -6,11 +6,38 @@
 
 #include "eros/core/json.hpp"
 
+#include <cstddef>
 #include <expected>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace eros::llm::detail {
+
+// A range of bytes of the text.
+struct TomlSpan {
+  std::size_t start = 0;
+  std::size_t end = 0;
+
+  bool operator==(const TomlSpan&) const = default;
+};
+
+// A document and where toml's deserializer places each entry of its root table, in the order of
+// `document`'s members: a value's text; for a table, the header that defines it or else the key
+// in the path or dotted key that made it; for an array of tables, its first header.
+struct SpannedToml {
+  core::Json document;
+  std::vector<TomlSpan> spans;
+};
+
+// `parse_toml` with the places of the root table's entries.
+std::expected<SpannedToml, std::string> parse_toml_spanned(std::string_view text);
+
+// toml 0.8.23's Display of an error at `span` of `text` (toml_edit's `TomlError`): `TOML parse
+// error at line L, column C`, the line under a gutter as wide as its number, carets under the span
+// (at least one, at most to one past the line), then `message` and a new line. A deserializer's
+// error about the whole document has the span `{0, text.size()}`.
+std::string toml_error_text(std::string_view text, TomlSpan span, std::string_view message);
 
 // The document `text` holds, or the error text on a document `toml` refuses.
 //

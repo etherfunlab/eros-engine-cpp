@@ -19,8 +19,9 @@ OR Apache-2.0" may be used under either. The MIT licence's terms are those in
 LICENSE; the copyright holders of the translated code are the ones named below.
 
 toml_edit 0.22.27. Copyright (c) Individual contributors. MIT OR Apache-2.0.
-The TOML parser and table rules in llm/src/toml_bridge.hpp and
-llm/src/toml_bridge.cpp, and the value serializer in llm/src/toml_display.cpp.
+The TOML parser, its table rules and the Display of its errors in
+llm/src/toml_bridge.hpp and llm/src/toml_bridge.cpp, and the value serializer
+in llm/src/toml_display.cpp.
 
 toml_write 0.1.2. Copyright (c) Individual contributors. MIT OR Apache-2.0.
 The string and key encodings in llm/src/toml_display.cpp.
@@ -143,6 +144,14 @@ search for `.env`, its line reader and parser, their errors, and the loading
 of the variables, in server/src/config/dotenv.hpp and
 server/src/config/dotenv.cpp.
 
+emojis 0.9.0. Its licence file names no copyright holder; its author is Ross
+MacArthur. MIT OR Apache-2.0. The lookup of an emoji and its base skin tone in
+server/src/reaction.hpp and server/src/reaction.cpp. The table in
+server/src/emoji_table.inc is generated through the crate by
+tools/emoji-golden from its emoji data, which derives from Unicode's emoji
+data files (Unicode 17.0). Copyright (c) 1991-2023 Unicode, Inc. Unicode
+License v3 (https://www.unicode.org/license.txt).
+
 tracing-subscriber 0.3.23. Copyright (c) 2019 Tokio Contributors. MIT. The
 `Targets` filter, its directive parser and error texts, the reading of
 `RUST_LOG` by `fmt::init` and the default line format, in server/src/log.hpp
@@ -154,7 +163,9 @@ llm/src/http_proxy.cpp; the Debug format of a string, in
 core/src/debug_str.cpp; the host lookup of `LookupHost` and the error text of
 `cvt_gai`, in store/src/lookup.cpp; `char::is_alphanumeric`, in
 core/src/text.cpp; the Debug format of an `OsStr`, in server/src/config/env.cpp;
-`ToSocketAddrs` for a string, in server/src/http/server.cpp.
+`ToSocketAddrs` for a string, in server/src/http/server.cpp; the message of
+the `set_var` panic, in server/src/config/dotenv.cpp; the default panic hook's
+report of a panic on the main thread, in server/src/panic.cpp.
 
 Unicode data. The class tables in llm/src/regex_unicode_tables.inc (Unicode
 16.0.0, through regex-syntax), the escaped ranges in core/src/debug_str.cpp
