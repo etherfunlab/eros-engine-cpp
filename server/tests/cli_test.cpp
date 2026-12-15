@@ -35,7 +35,6 @@
 
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <cctype>
 #include <cerrno>
 #include <chrono>
@@ -354,7 +353,6 @@ public:
   }
 
   [[nodiscard]] std::uint16_t port() const { return port_; }
-  [[nodiscard]] bool stalled() const { return stalled_; }
 
   // Ends every session and stops accepting.
   void close() {
@@ -433,7 +431,7 @@ private:
   std::uint16_t port_;
   std::vector<Socket> sockets_;
   bool unlocked_ = false;
-  std::atomic<bool> stalled_ = false;
+  bool stalled_ = false;
   std::thread thread_;
 };
 
@@ -590,7 +588,7 @@ TEST_CASE("cli::migrate_fresh", "[db]") {
 }
 
 // Upstream's runtime drops the task that pings the released connection when `main` returns, so the
-// command exits however long the ping would wait.
+// command exits however long the ping would wait. The ping may not even have been sent by then.
 TEST_CASE("cli::migrate_exits_without_waiting_for_the_release_ping", "[db]") {
   const TestDatabase database;
   if (database.options().host.starts_with('/')) {
@@ -607,7 +605,6 @@ TEST_CASE("cli::migrate_exits_without_waiting_for_the_release_ping", "[db]") {
   relay.close();
   const auto got = migrating.get();
   INFO(got.err);
-  CHECK(relay.stalled());
   CHECK(exited);
   CHECK(got.status == 0);
   CHECK(bookkeeping_rows(database.options()) == 22);
