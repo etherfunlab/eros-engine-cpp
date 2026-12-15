@@ -60,6 +60,7 @@ The rule: the same `DATABASE_URL` and the same `PG*` environment give the same s
   - SQL text is carried verbatim from upstream.
 - **Statements are unnamed.** sqlx prepares each query as a named, cached statement (`sqlx_s_1`, …). `PQsendQueryParams` uses the unnamed one. Two known differences follow, and upstream's queries reach neither. A server error that names the statement, such as a bind count mismatch, says `prepared statement ""` where sqlx's says `"sqlx_s_1"`. And sqlx can fail with `cached plan must not change result type` after DDL alters a table it has cached a statement for; the port never does.
 - **Results:** read in a format chosen by the builder, provided every value reads exactly as sqlx reads it. Binary format for floats and timestamps avoids text-format rounding.
+- **Type lookups run after execution.** A column type sqlx does not know (a domain, an array of a custom type, `vector`) is looked up in `pg_type` when its first result arrives; sqlx looks it up while preparing. If that lookup fails or is cancelled, the caller gets an error for a statement that has already run, where sqlx fails before running it. No stage 3 caller reaches this; stage 4 resolves it before execution if a ported writer returns such a column on a fresh connection under a deadline.
 - **Errors** keep the server's SQLSTATE, message, detail, constraint and table. Upstream branches on SQLSTATE (unique violations, foreign keys) and on constraint names.
 - **Cancellation:** a query whose coroutine is cancelled sends a cancel request. The connection is then discarded, not returned to the pool.
 
@@ -123,6 +124,8 @@ Upstream prints these as an `anyhow` error chain (`Error: migrate failed` follow
 
 `eros-engine-cpp migrate` reads `DATABASE_URL`, builds the pool, runs the steps above and exits 0. A missing `DATABASE_URL` fails as upstream does.
 
+Upstream loads a `.env` file (`dotenvy::dotenv()`) before it reads the environment. This stage reads the process environment only; `.env` loading is ported in stage 4 together with the server's configuration, and covers every subcommand from then on.
+
 ## Tests
 
 - **Unit tests.** C++ unit tests run against a real Postgres with pgvector, given by `DATABASE_URL`, each in its own fresh database. They cover:
@@ -138,7 +141,7 @@ Upstream prints these as an `anyhow` error chain (`Error: migrate failed` follow
   - Two fresh databases, one migrated by each server, have identical `pg_dump --schema-only` output. Their `_sqlx_migrations` rows are identical apart from `installed_on` and `execution_time`.
   - A fabricated v2.3.1 history collapses identically under each server.
   - A database that one server leaves dirty is refused by the other with the same message.
-- **Local runs.** Use Homebrew's `postgresql@17` and `pgvector`. Where `DATABASE_URL` is unset, the database tests are skipped with a message. CI always sets it.
+- **Local runs.** Use a local Postgres 17 or later with `pgvector`. Homebrew's `pgvector` bottle is built for `postgresql@18` and later, which is what CI's macOS leg uses. Where `DATABASE_URL` is unset, the database tests are skipped with a message. CI always sets it.
 
 ## Left to the builder
 
