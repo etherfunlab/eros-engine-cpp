@@ -7,6 +7,7 @@
 
 #include <ada.h>
 
+#include <fcntl.h>
 #include <pwd.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -19,11 +20,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <fstream>
 #include <limits>
 #include <map>
 #include <mutex>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -343,20 +342,35 @@ std::optional<std::string> load_password_from_file(const std::filesystem::path& 
                                                    std::string_view host, std::uint16_t port,
                                                    std::string_view username,
                                                    std::optional<std::string_view> database) {
-  std::ifstream in(path, std::ios::binary);
-  if (!in) {
+  const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+  if (fd < 0) {
     return std::nullopt;
   }
+  bool trusted = true;
 #ifdef __linux__
-  // sqlx checks the file's permissions on Linux only.
+  // sqlx checks the permissions on Linux only, of the file opened (`File::metadata`), whatever the
+  // path names by now.
   struct stat info{};
-  if (stat(path.c_str(), &info) != 0 || (info.st_mode & 077U) != 0) {
+  trusted = ::fstat(fd, &info) == 0 && (info.st_mode & 077U) == 0;
+#endif
+  // `read_line` stops at the first error; what was read before it is still searched.
+  std::string contents;
+  std::array<char, 4096> buffer{};
+  while (trusted) {
+    const ssize_t count = ::read(fd, buffer.data(), buffer.size());
+    if (count < 0 && errno == EINTR) {
+      continue;
+    }
+    if (count <= 0) {
+      break;
+    }
+    contents.append(buffer.data(), static_cast<std::size_t>(count));
+  }
+  ::close(fd);
+  if (!trusted) {
     return std::nullopt;
   }
-#endif
-  std::ostringstream contents;
-  contents << in.rdbuf();
-  return detail::load_password_from_reader(contents.str(), host, port, username, database);
+  return detail::load_password_from_reader(contents, host, port, username, database);
 }
 
 // `pgpass::load_password`: the file `PGPASSFILE` names, then `~/.pgpass`.
