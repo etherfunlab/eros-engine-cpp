@@ -209,8 +209,9 @@ jobs:
       - run: tools/check-carried.sh
 
   # The goldens in llm/tests/golden are what upstream's eros-engine-llm answers at the UPSTREAM
-  # tag, and those in core/tests/goldens/json what the serde_json, serde, axum and uuid versions
-  # upstream locks there answer; regenerating them must change nothing.
+  # tag, those in core/tests/goldens/json what the serde_json, serde, axum and uuid versions
+  # upstream locks there answer, and the time-zone table and goldens what its chrono-tz answers;
+  # regenerating them must change nothing.
   goldens:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -228,7 +229,8 @@ jobs:
             ~/.cargo/git
             tools/llm-golden/target
             tools/json-golden/target
-          key: goldens-${{ runner.os }}-${{ hashFiles('tools/llm-golden/Cargo.lock', 'tools/llm-golden/rust-toolchain.toml', 'tools/json-golden/Cargo.lock', 'tools/json-golden/rust-toolchain.toml') }}
+            tools/tz-golden/target
+          key: goldens-${{ runner.os }}-${{ hashFiles('tools/llm-golden/Cargo.lock', 'tools/llm-golden/rust-toolchain.toml', 'tools/json-golden/Cargo.lock', 'tools/json-golden/rust-toolchain.toml', 'tools/tz-golden/Cargo.lock', 'tools/tz-golden/rust-toolchain.toml') }}
       - run: python3 tools/llm_golden_pins.py
       - name: Unit tests of the generator
         working-directory: tools/llm-golden
@@ -256,6 +258,19 @@ jobs:
         run: |
           git add --intent-to-add -- core/tests/goldens/json
           git diff --exit-code -- core/tests/goldens/json
+      - name: Install the time-zone generator's toolchain
+        working-directory: tools/tz-golden
+        run: rustup toolchain install
+      - name: Unit tests of the time-zone generator
+        working-directory: tools/tz-golden
+        run: cargo test --release --locked
+      - name: Regenerate the time-zone table and goldens
+        working-directory: tools/tz-golden
+        run: cargo run --release --locked -- --check-twice
+      - name: The time-zone table and goldens are what the pinned chrono-tz gives
+        run: |
+          git add --intent-to-add -- core/src/tz_table.inc core/tests/goldens/tz
+          git diff --exit-code -- core/src/tz_table.inc core/tests/goldens/tz
       # Like the pins check above, this clones upstream at the UPSTREAM tag.
       - name: The cases cover every public item and test of upstream
         run: python3 tools/llm_coverage.py

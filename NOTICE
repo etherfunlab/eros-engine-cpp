@@ -68,6 +68,17 @@ uuid 1.26.1. Copyright (c) 2014 The Rust Project Developers; Copyright (c)
 Apache-2.0 OR MIT. The parser and its error texts in
 core/include/eros/core/uuid.hpp and core/src/uuid.cpp.
 
+chrono 0.4.45. Copyright (c) 2014--2026, Kang Seonghoon and contributors. MIT
+OR Apache-2.0. `NaiveDate`, its range, its day arithmetic and its Display in
+core/include/eros/core/time.hpp and core/src/time.cpp; the local reading of an
+instant and the panic message of `date_naive` in core/src/tz.cpp.
+
+chrono-tz 0.10.4. Copyright (c) 2016-2024 Benjamin Sago & the chronotope
+maintainers. MIT OR Apache-2.0. The span lookup and the
+`ParseError` text in core/src/tz.cpp. The table in core/src/tz_table.inc is
+generated through the crate by tools/tz-golden from the IANA time zone
+database 2025b, which is in the public domain.
+
 axum 0.8.9. Copyright (c) 2019 axum Contributors. MIT. The statuses and texts
 of the rejections of its `Json` and `Path` extractors and of its body limit in
 server/src/http/rejection.hpp and server/src/http/rejection.cpp.

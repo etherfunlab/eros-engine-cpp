@@ -22,6 +22,7 @@ add_library(eros_core STATIC
   src/time.cpp
   src/tone.cpp
   src/types.cpp
+  src/tz.cpp
   src/uuid.cpp)
 target_include_directories(eros_core PUBLIC include)
 target_link_libraries(eros_core PUBLIC nlohmann_json::nlohmann_json PRIVATE eros_warnings)
@@ -44,6 +45,7 @@ add_executable(eros_core_tests
   tests/text_test.cpp
   tests/tone_test.cpp
   tests/types_test.cpp
+  tests/tz_test.cpp
   tests/support/sorted_dump.cpp)
 # The tests of a module that call its private items include `src/<m>_internal.hpp`; the test
 # support code is included as `support/<name>.hpp`.

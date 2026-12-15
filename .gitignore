@@ -1,6 +1,7 @@
 /build/
 /tools/json-golden/target/
 /tools/llm-golden/target/
+/tools/tz-golden/target/
 /vcpkg_installed/
 .DS_Store
 __pycache__/

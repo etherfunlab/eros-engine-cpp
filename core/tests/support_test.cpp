@@ -64,6 +64,24 @@ Timestamp ymd_hms(std::int32_t year, std::uint32_t month, std::uint32_t day, std
 
 Timestamp base_time() { return ymd_hms(2026, 12, 13, 6, 35, 31); }
 
+// `DateTime::from_timestamp(secs, 0).unwrap()`.
+Timestamp from_secs(std::int64_t secs) {
+  const auto value = Timestamp::from_timestamp(secs);
+  if (!value) {
+    throw std::logic_error("test instant out of range");
+  }
+  return *value;
+}
+
+// `NaiveDate::from_ymd_opt(...).unwrap()`.
+eros::core::NaiveDate ymd(std::int32_t year, std::uint32_t month, std::uint32_t day) {
+  const auto value = eros::core::NaiveDate::from_ymd_opt(year, month, day);
+  if (!value) {
+    throw std::logic_error("test date does not exist");
+  }
+  return *value;
+}
+
 // `text` read and printed again, or "rejected".
 std::string reprint(std::string_view text) {
   const auto parsed = eros::core::parse_rfc3339(text);
@@ -449,6 +467,83 @@ TEST_CASE("support::timestamp arithmetic past chrono's range throws chrono's mes
   REQUIRE(format_rfc3339(last_leap - Duration::days(1)) == "+262142-12-31T00:00:00Z");
 }
 
+TEST_CASE("support::from_timestamp and timestamp read whole seconds as chrono") {
+  using eros::core::format_rfc3339;
+  REQUIRE(Timestamp::from_timestamp(0) == Timestamp{});
+  REQUIRE(format_rfc3339(from_secs(-1)) == "1969-12-31T23:59:59Z");
+  REQUIRE(format_rfc3339(from_secs(-8'334'601'228'800)) == "-262143-01-01T00:00:00Z");
+  REQUIRE(format_rfc3339(from_secs(8'210'266'876'799)) == "+262142-12-31T23:59:59Z");
+  REQUIRE(Timestamp::from_timestamp(-8'334'601'228'801) == std::nullopt);
+  REQUIRE(Timestamp::from_timestamp(8'210'266'876'800) == std::nullopt);
+  REQUIRE(Timestamp::from_timestamp(std::numeric_limits<std::int64_t>::min()) == std::nullopt);
+  REQUIRE(at("1969-12-31T23:59:59.5Z").timestamp() == -1);
+  REQUIRE(at("-262143-01-01T00:00:00Z").timestamp() == -8'334'601'228'800);
+  // A leap second reads as the second it extends.
+  REQUIRE(at("2016-12-31T23:59:60.5Z").timestamp() == 1'483'228'799);
+}
+
+TEST_CASE("support::naive date takes the dates chrono takes") {
+  using eros::core::NaiveDate;
+  REQUIRE(NaiveDate::from_ymd_opt(2024, 2, 29).has_value());
+  REQUIRE(NaiveDate::from_ymd_opt(2023, 2, 29) == std::nullopt);
+  REQUIRE(NaiveDate::from_ymd_opt(2026, 13, 1) == std::nullopt);
+  REQUIRE(NaiveDate::from_ymd_opt(2026, 4, 31) == std::nullopt);
+  REQUIRE(NaiveDate::from_ymd_opt(2026, 4, 0) == std::nullopt);
+  REQUIRE(NaiveDate::from_ymd_opt(-262'143, 1, 1).has_value());
+  REQUIRE(NaiveDate::from_ymd_opt(-262'144, 12, 31) == std::nullopt);
+  REQUIRE(NaiveDate::from_ymd_opt(262'142, 12, 31).has_value());
+  REQUIRE(NaiveDate::from_ymd_opt(262'143, 1, 1) == std::nullopt);
+  const NaiveDate date = ymd(2005, 9, 10);
+  REQUIRE(date.year() == 2005);
+  REQUIRE(date.month() == 9);
+  REQUIRE(date.day() == 10);
+}
+
+TEST_CASE("support::naive date counts epoch days as chrono") {
+  using eros::core::NaiveDate;
+  REQUIRE(NaiveDate::from_epoch_days(0) == NaiveDate::from_ymd_opt(1970, 1, 1));
+  REQUIRE(NaiveDate::from_epoch_days(-1) == NaiveDate::from_ymd_opt(1969, 12, 31));
+  REQUIRE(NaiveDate::from_epoch_days(-719'162) == NaiveDate::from_ymd_opt(1, 1, 1));
+  REQUIRE(NaiveDate::from_epoch_days(13'036) == NaiveDate::from_ymd_opt(2005, 9, 10));
+  REQUIRE(NaiveDate::from_epoch_days(100'000'000) == std::nullopt);
+  REQUIRE(NaiveDate::from_epoch_days(-100'000'000) == std::nullopt);
+  REQUIRE(NaiveDate::from_epoch_days(std::numeric_limits<std::int32_t>::max()) == std::nullopt);
+  REQUIRE(ymd(2005, 9, 10).to_epoch_days() == 13'036);
+  REQUIRE(ymd(-262'143, 1, 1).to_epoch_days() == -96'465'292);
+  REQUIRE(NaiveDate::from_epoch_days(-96'465'293) == std::nullopt);
+}
+
+TEST_CASE("support::naive date prints chrono's Display") {
+  using eros::core::NaiveDate;
+  const auto text = [](std::int32_t year, std::uint32_t month, std::uint32_t day) {
+    return ymd(year, month, day).to_string();
+  };
+  REQUIRE(text(2026, 3, 8) == "2026-03-08");
+  REQUIRE(text(5, 1, 1) == "0005-01-01");
+  REQUIRE(text(0, 6, 15) == "0000-06-15");
+  REQUIRE(text(9999, 12, 31) == "9999-12-31");
+  REQUIRE(text(-1, 6, 15) == "-0001-06-15");
+  REQUIRE(text(10'000, 1, 1) == "+10000-01-01");
+  REQUIRE(text(-262'143, 1, 1) == "-262143-01-01");
+  REQUIRE(text(262'142, 12, 31) == "+262142-12-31");
+}
+
+TEST_CASE("support::naive date adds and subtracts days as chrono") {
+  REQUIRE(ymd(2022, 2, 20).checked_sub_days(6) == ymd(2022, 2, 14));
+  REQUIRE(ymd(2022, 2, 20).checked_add_days(9) == ymd(2022, 3, 1));
+  REQUIRE(ymd(2024, 2, 28).checked_add_days(1) == ymd(2024, 2, 29));
+  REQUIRE(ymd(2022, 7, 31).checked_add_days(1'000'000'000'000) == std::nullopt);
+  REQUIRE(ymd(2022, 7, 31).checked_sub_days(1'000'000'000'000) == std::nullopt);
+  REQUIRE(ymd(262'142, 12, 31).checked_add_days(1) == std::nullopt);
+  REQUIRE(ymd(-262'143, 1, 1).checked_sub_days(1) == std::nullopt);
+  REQUIRE(ymd(-262'143, 1, 1).checked_add_days(191'491'528) == ymd(262'142, 12, 31));
+  REQUIRE(ymd(2014, 1, 1).signed_duration_since(ymd(2010, 1, 1)) == Duration::days(1'461));
+  REQUIRE(ymd(2014, 1, 1).signed_duration_since(ymd(1614, 1, 1)) ==
+          Duration::days((365 * 400) + 97));
+  REQUIRE(ymd(2010, 1, 1).signed_duration_since(ymd(2014, 1, 1)).num_days() == -1'461);
+  REQUIRE(ymd(2026, 3, 8) < ymd(2026, 3, 9));
+}
+
 TEST_CASE("support::duration factories and order follow chrono's TimeDelta") {
   constexpr std::int64_t kMax = std::numeric_limits<std::int64_t>::max();
   constexpr std::int64_t kMin = std::numeric_limits<std::int64_t>::min();
@@ -469,6 +564,11 @@ TEST_CASE("support::duration factories and order follow chrono's TimeDelta") {
   // Whole minutes truncate toward zero.
   REQUIRE(Duration::microseconds(-60'000'001).num_minutes() == -1);
   REQUIRE(Duration::seconds(-59).num_minutes() == 0);
+  // So do whole days.
+  REQUIRE(Duration::days(106'751'991'167).num_days() == 106'751'991'167);
+  REQUIRE(Duration::hours(-47).num_days() == -1);
+  REQUIRE(Duration::microseconds(-86'400'000'001).num_days() == -1);
+  REQUIRE(Duration::microseconds(-86'399'999'999).num_days() == 0);
   REQUIRE(Duration::hours(24) == Duration::days(1));
   REQUIRE(Duration::microseconds(-1) < Duration{});
   REQUIRE(Duration::microseconds(999'999) < Duration::seconds(1));
