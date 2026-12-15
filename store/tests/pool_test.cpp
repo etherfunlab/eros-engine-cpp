@@ -17,6 +17,7 @@
 #include <boost/asio/detached.hpp>
 #include <boost/asio/experimental/parallel_group.hpp>
 #include <boost/asio/io_context.hpp>
+#include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/steady_timer.hpp>
 #include <boost/asio/this_coro.hpp>
 #include <boost/asio/use_awaitable.hpp>
@@ -28,6 +29,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <csignal>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -343,6 +345,98 @@ asio::awaitable<bool> reaped(ConnectOptions options, Expiry expiry) {
   co_return co_await emptied(pool);
 }
 
+// Stops a server process until destroyed.
+class Stopped {
+public:
+  explicit Stopped(std::int32_t pid) : pid_(pid) { REQUIRE(::kill(pid_, SIGSTOP) == 0); }
+  Stopped(const Stopped&) = delete;
+  Stopped& operator=(const Stopped&) = delete;
+  Stopped(Stopped&&) = delete;
+  Stopped& operator=(Stopped&&) = delete;
+  ~Stopped() { ::kill(pid_, SIGCONT); }
+
+private:
+  std::int32_t pid_;
+};
+
+struct CancelOutcome {
+  bool thrown = false;
+  std::expected<void, Error> acquired;
+  std::size_t size_before = 0;
+  std::size_t size_after = 0;
+};
+
+// The pool's one idle connection, its server process stopped, then acquired with a ping that cannot
+// answer before `acquire_timeout`.
+asio::awaitable<CancelOutcome> ping_stalled(ConnectOptions options) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto executor = co_await asio::this_coro::executor;
+  PoolOptions pool_options;
+  pool_options.max_connections = 1;
+  pool_options.acquire_timeout = 300ms;
+  const Pool pool = (co_await Pool::connect(executor, std::move(options), pool_options)).value();
+  const auto pid = co_await backend_pid(pool);
+  REQUIRE(co_await settled(pool));
+  CancelOutcome outcome;
+  outcome.size_before = pool.size();
+  {
+    const Stopped stopped{pid};
+    auto [thrown, acquired] =
+        co_await asio::co_spawn(executor, pool.acquire(), asio::as_tuple(asio::use_awaitable));
+    outcome.thrown = static_cast<bool>(thrown);
+    if (!thrown && !acquired) {
+      outcome.acquired = std::unexpected(std::move(acquired.error()));
+    }
+  }
+  outcome.size_after = pool.size();
+  co_return outcome;
+}
+
+// An acquire waiting on a full pool, cancelled by its caller.
+asio::awaitable<CancelOutcome> cancel_waiting(ConnectOptions options) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto executor = co_await asio::this_coro::executor;
+  PoolOptions pool_options;
+  pool_options.max_connections = 1;
+  const Pool pool = (co_await Pool::connect(executor, std::move(options), pool_options)).value();
+  auto held = (co_await pool.acquire()).value();
+  CancelOutcome outcome;
+  outcome.size_before = pool.size();
+  auto [thrown, acquired] = co_await asio::co_spawn(
+      executor, pool.acquire(), asio::cancel_after(50ms, asio::as_tuple(asio::use_awaitable)));
+  outcome.thrown = static_cast<bool>(thrown);
+  if (!thrown && !acquired) {
+    outcome.acquired = std::unexpected(std::move(acquired.error()));
+  }
+  outcome.size_after = pool.size();
+  co_return outcome;
+}
+
+// `Pool::connect` to a listener that never answers.
+asio::awaitable<CancelOutcome> connect_silent() {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto executor = co_await asio::this_coro::executor;
+  asio::ip::tcp::acceptor silent(executor, {asio::ip::make_address("127.0.0.1"), 0});
+  ConnectOptions options;
+  options.host = "127.0.0.1";
+  options.port = silent.local_endpoint().port();
+  options.username = "nobody";
+  PoolOptions pool_options;
+  pool_options.acquire_timeout = 200ms;
+  auto [thrown, pool] =
+      co_await asio::co_spawn(executor, Pool::connect(executor, options, pool_options),
+                              asio::as_tuple(asio::use_awaitable));
+  CancelOutcome outcome;
+  outcome.thrown = static_cast<bool>(thrown);
+  if (!thrown && !pool) {
+    outcome.acquired = std::unexpected(std::move(pool.error()));
+  }
+  co_return outcome;
+}
+
 } // namespace
 
 TEST_CASE("pool::hot_connection_not_pinged", "[db]") {
@@ -434,4 +528,37 @@ TEST_CASE("pool::idle_reaped", "[db]") {
   CAPTURE(static_cast<int>(expiry));
   asio::io_context io;
   CHECK(run(io, reaped(database.options(), expiry)));
+}
+
+TEST_CASE("pool::timeout_during_idle_ping", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  const auto outcome = run(io, ping_stalled(database.options()));
+  REQUIRE(!outcome.thrown);
+  REQUIRE(!outcome.acquired);
+  CHECK(outcome.acquired.error().kind == ErrorKind::PoolTimedOut);
+  CHECK(to_string(outcome.acquired.error()) ==
+        "pool timed out while waiting for an open connection");
+  // The connection whose ping was abandoned is closed.
+  CHECK(outcome.size_before == 1);
+  CHECK(outcome.size_after == 0);
+}
+
+TEST_CASE("pool::caller_cancelled_acquire", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  const auto outcome = run(io, cancel_waiting(database.options()));
+  REQUIRE(!outcome.thrown);
+  REQUIRE(!outcome.acquired);
+  CHECK(outcome.acquired.error().kind == ErrorKind::Io);
+  CHECK(to_string(outcome.acquired.error()) == to_string(detail::cancelled_error()));
+  CHECK(outcome.size_after == outcome.size_before);
+}
+
+TEST_CASE("pool::connect_timeout") {
+  asio::io_context io;
+  const auto outcome = run(io, connect_silent());
+  REQUIRE(!outcome.thrown);
+  REQUIRE(!outcome.acquired);
+  CHECK(outcome.acquired.error().kind == ErrorKind::PoolTimedOut);
 }

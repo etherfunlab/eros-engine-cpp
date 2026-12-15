@@ -239,12 +239,12 @@ bool is_cancelled(const Error& error) {
   return error.kind == ErrorKind::Io && error.message == detail::cancelled_error().message;
 }
 
-// Whether the running coroutine has been cancelled; Asio would throw at its next operation.
-asio::awaitable<bool> cancelled() {
-  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
-  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
-  const auto cancellation = co_await asio::this_coro::cancellation_state;
-  co_return cancellation.cancelled() != asio::cancellation_type::none;
+// Whether the coroutine whose `this_coro::cancellation_state` this is has been cancelled. Once it
+// has, Asio throws at its next `co_await` of an operation or of another awaitable, so each such
+// await that may follow a cancellation is guarded by this check. Reading the state is itself no
+// such await.
+bool cancelled(const asio::cancellation_state& cancellation) {
+  return cancellation.cancelled() != asio::cancellation_type::none;
 }
 
 bool beyond_max_lifetime(const PoolOptions& options, const Live& live) {
@@ -266,16 +266,15 @@ asio::awaitable<std::expected<T, Error>> within(Clock::duration timeout,
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   const auto strand = co_await asio::this_coro::executor;
+  const auto cancellation = co_await asio::this_coro::cancellation_state;
   auto [thrown, done] = co_await asio::co_spawn(
       strand, std::move(task), asio::cancel_after(timeout, asio::as_tuple(asio::use_awaitable)));
   if (thrown) {
     std::rethrow_exception(thrown);
   }
-  if (!done && is_cancelled(done.error())) {
-    const bool by_caller = co_await cancelled();
-    if (!by_caller) {
-      co_return std::unexpected(timed_out());
-    }
+  // Cancelled by the timeout rather than by the caller.
+  if (!done && is_cancelled(done.error()) && !cancelled(cancellation)) {
+    co_return std::unexpected(timed_out());
   }
   co_return std::move(done);
 }
@@ -335,6 +334,7 @@ asio::awaitable<std::expected<Live, Error>> open(std::shared_ptr<PoolState> stat
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   const auto executor = co_await asio::this_coro::executor;
+  const auto cancellation = co_await asio::this_coro::cancellation_state;
   if (Clock::now() >= deadline) {
     co_return std::unexpected(timed_out());
   }
@@ -345,6 +345,9 @@ asio::awaitable<std::expected<Live, Error>> open(std::shared_ptr<PoolState> stat
     if (Clock::now() >= deadline) {
       co_return std::unexpected(timed_out());
     }
+    if (cancelled(cancellation)) {
+      co_return std::unexpected(detail::cancelled_error());
+    }
     auto connected = co_await Connection::connect(state->connect_options);
     if (connected) {
       co_return Live{.connection = std::move(*connected), .created_at = Clock::now()};
@@ -352,7 +355,7 @@ asio::awaitable<std::expected<Live, Error>> open(std::shared_ptr<PoolState> stat
     if (!retryable(connected.error())) {
       co_return std::unexpected(std::move(connected.error()));
     }
-    if (co_await cancelled()) {
+    if (cancelled(cancellation)) {
       co_return std::unexpected(detail::cancelled_error());
     }
     timer.expires_after(backoff);
@@ -389,12 +392,16 @@ asio::awaitable<std::expected<PoolConnection, Error>> acquire_on(std::shared_ptr
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   const auto executor = co_await asio::this_coro::executor;
+  const auto cancellation = co_await asio::this_coro::cancellation_state;
   while (true) {
+    if (cancelled(cancellation)) {
+      co_return std::unexpected(detail::cancelled_error());
+    }
     if (auto failed = co_await take_permit(state)) {
       co_return std::unexpected(std::move(*failed));
     }
     Hold hold{state, false};
-    if (co_await cancelled()) {
+    if (cancelled(cancellation)) {
       co_return std::unexpected(detail::cancelled_error());
     }
     if (auto idle = state->pop_idle()) {
@@ -403,7 +410,7 @@ asio::awaitable<std::expected<PoolConnection, Error>> acquire_on(std::shared_ptr
       if (live) {
         co_return PoolAccess::connection(hold.take(), std::move(*live));
       }
-      if (co_await cancelled()) {
+      if (cancelled(cancellation)) {
         co_return std::unexpected(detail::cancelled_error());
       }
     } else if (state->try_increment_size()) {
@@ -414,9 +421,6 @@ asio::awaitable<std::expected<PoolConnection, Error>> acquire_on(std::shared_ptr
         const Hold given_back = std::move(hold);
       }
       co_await asio::post(executor, asio::use_awaitable);
-      if (co_await cancelled()) {
-        co_return std::unexpected(detail::cancelled_error());
-      }
       continue;
     }
     auto live = co_await open(state, deadline);
@@ -430,6 +434,12 @@ asio::awaitable<std::expected<PoolConnection, Error>> acquire_on(std::shared_ptr
 // `PoolInner::acquire`: the body within `acquire_timeout`.
 asio::awaitable<std::expected<PoolConnection, Error>>
 acquire_within(std::shared_ptr<PoolState> state) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto cancellation = co_await asio::this_coro::cancellation_state;
+  if (cancelled(cancellation)) {
+    co_return std::unexpected(detail::cancelled_error());
+  }
   const Clock::duration timeout = state->options.acquire_timeout;
   const auto deadline = Clock::now() + timeout;
   co_return co_await within(timeout, acquire_on(state, deadline));
@@ -439,7 +449,13 @@ acquire_within(std::shared_ptr<PoolState> state) {
 // `min_connections`, without waiting for a permit.
 asio::awaitable<std::expected<void, Error>> top_up(std::shared_ptr<PoolState> state,
                                                    Clock::time_point deadline) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto cancellation = co_await asio::this_coro::cancellation_state;
   while (state->current_size() < state->options.min_connections) {
+    if (cancelled(cancellation)) {
+      co_return std::unexpected(detail::cancelled_error());
+    }
     if (!state->try_take_permit()) {
       co_return std::expected<void, Error>{};
     }
@@ -605,6 +621,9 @@ Pool::Pool(std::shared_ptr<detail::PoolState> state) : state_(std::move(state)) 
 
 asio::awaitable<std::expected<Pool, Error>>
 Pool::connect(asio::any_io_executor executor, ConnectOptions options, PoolOptions pool_options) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto cancellation = co_await asio::this_coro::cancellation_state;
   auto state = std::make_shared<PoolState>(executor, std::move(options), pool_options);
   start_reaper(state);
   if (pool_options.min_connections > 0) {
@@ -614,6 +633,9 @@ Pool::connect(asio::any_io_executor executor, ConnectOptions options, PoolOption
                                           asio::use_awaitable);
     if (!filled) {
       co_return std::unexpected(std::move(filled.error()));
+    }
+    if (cancelled(cancellation)) {
+      co_return std::unexpected(detail::cancelled_error());
     }
   }
   auto connection = co_await asio::co_spawn(asio::make_strand(executor), acquire_within(state),
