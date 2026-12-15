@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "cli.hpp"
+#include "config/dotenv.hpp"
 
 #include "eros/core/json_read.hpp"
 #include "eros/store/options.hpp"
@@ -16,9 +17,11 @@ int main(int argc, char** argv) {
   std::signal(SIGPIPE, SIG_IGN);
   // Cargo builds every crate of upstream's executable with serde_json's `raw_value` feature.
   eros::core::json::set_raw_value_key_default(true);
-  // libpq must read no PG* variable of its own. Nothing may read the environment while they go, so
-  // this runs before any thread exists.
+  // `.env` first, so that its variables are taken with the rest; libpq must read no PG* variable of
+  // its own. Nothing may read the environment while it changes, so this runs before any thread
+  // exists.
   try {
+    eros::server::config::load_dotenv();
     const eros::store::EnvLookup env = eros::store::take_environment();
     const std::span<char*> words(argv, static_cast<std::size_t>(argc));
     const std::vector<std::string_view> args(words.begin() + 1, words.end());

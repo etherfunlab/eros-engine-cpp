@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // The goldens `tools/json-golden` writes from serde_json 1.0.151, serde 1.0.229,
-// serde_path_to_error 0.1.20, zmij 1.0.23 and uuid 1.26.1, read back and compared one area at a
-// time. The probe types of `read.typed` mirror the generator's (`tools/json-golden/src/
-// read_typed.rs`): each reader below does what serde's derive does for that type.
+// serde_path_to_error 0.1.20, zmij 1.0.23, uuid 1.26.1 and Rust 1.98.1's `char`, read back and
+// compared one area at a time. The probe types of `read.typed` mirror the generator's
+// (`tools/json-golden/src/read_typed.rs`): each reader below does what serde's derive does for that
+// type.
 
 #include "eros/core/debug_str.hpp"
 #include "eros/core/json.hpp"
@@ -11,6 +12,7 @@
 #include "eros/core/json_read.hpp"
 #include "eros/core/json_struct_write.hpp"
 #include "eros/core/json_write.hpp"
+#include "eros/core/text.hpp"
 #include "eros/core/uuid.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -1547,6 +1549,27 @@ TEST_CASE("json_golden::uuid parse") {
       CHECK(parsed.error().to_string() == line["err"].get<std::string>());
     }
   }
+}
+
+// Every code point, in the ranges `is_alphanumeric` accepts.
+TEST_CASE("json_golden::char alphanumeric") {
+  const auto lines = golden("char.alphanumeric");
+  REQUIRE(lines.size() == 1);
+  Line ranges = Line::array();
+  bool open = false;
+  for (char32_t c = 0; c <= 0x10FFFF; ++c) {
+    if (!is_alphanumeric(c)) {
+      open = false;
+      continue;
+    }
+    if (open) {
+      ranges.back()[1] = static_cast<std::uint32_t>(c);
+    } else {
+      ranges.push_back(Line::array({static_cast<std::uint32_t>(c), static_cast<std::uint32_t>(c)}));
+      open = true;
+    }
+  }
+  CHECK(ranges == lines[0]["ranges"]);
 }
 
 } // namespace eros::core::json

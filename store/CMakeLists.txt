@@ -27,6 +27,7 @@ add_library(eros_store STATIC
   src/options.cpp
   src/pool.cpp
   src/query.cpp
+  src/repo/persona.cpp
   src/types.cpp
   "${embedded_migrations_cpp}")
 target_include_directories(eros_store PUBLIC include PRIVATE src)
@@ -48,7 +49,8 @@ add_executable(eros_store_tests
   tests/migrations_test.cpp
   tests/options_test.cpp
   tests/pool_test.cpp
-  tests/query_test.cpp)
+  tests/query_test.cpp
+  tests/repo_persona_test.cpp)
 target_include_directories(eros_store_tests PRIVATE src tests)
 target_compile_definitions(eros_store_tests PRIVATE EROS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_link_libraries(eros_store_tests PRIVATE eros_store eros_warnings PostgreSQL::PostgreSQL

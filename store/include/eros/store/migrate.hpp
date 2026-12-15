@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -57,7 +58,12 @@ std::vector<std::string> error_chain(const MigrateFailure& failure);
 // sqlx-postgres's `generate_lock_id`: `0x3d32ad9e * CRC-32/ISO-HDLC(database_name)`, in i64.
 std::int64_t sqlx_lock_id(std::string_view database_name);
 
-// `eros_engine_store::migrate(&pool)`. Precondition: runs on the pool's execution context.
-boost::asio::awaitable<std::expected<void, MigrateFailure>> migrate(Pool pool);
+// Receives the events upstream's migration logs with `tracing::info!`: the target, upstream's
+// module path, and the message followed by its fields.
+using MigrateLog = std::function<void(std::string_view target, std::string_view message)>;
+
+// `eros_engine_store::migrate(&pool)`, its events given to `log` when there is one. Precondition:
+// runs on the pool's execution context.
+boost::asio::awaitable<std::expected<void, MigrateFailure>> migrate(Pool pool, MigrateLog log = {});
 
 } // namespace eros::store

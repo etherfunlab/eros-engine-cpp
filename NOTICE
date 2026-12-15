@@ -121,16 +121,28 @@ migration lock id in store/src/migrate.cpp.
 
 anyhow 1.0.104. Its licence files name no copyright holder; its author is
 David Tolnay. MIT OR Apache-2.0. The `Indented` writer of its Debug format, in
-server/src/cli.cpp.
+server/src/anyhow.cpp.
+
+dotenvy 0.15.7. Copyright (c) 2014 Santiago Lapresta and contributors. MIT. The
+search for `.env`, its line reader and parser, their errors, and the loading
+of the variables, in server/src/config/dotenv.hpp and
+server/src/config/dotenv.cpp.
+
+tracing-subscriber 0.3.23. Copyright (c) 2019 Tokio Contributors. MIT. The
+`Targets` filter, its directive parser and error texts, the reading of
+`RUST_LOG` by `fmt::init` and the default line format, in server/src/log.hpp
+and server/src/log.cpp.
 
 The Rust Standard Library 1.98.1. Copyright: The Rust Project Developers.
 Apache-2.0 OR MIT. The IP address parser of core::net, in
 llm/src/http_proxy.cpp; the Debug format of a string, in
 core/src/debug_str.cpp; the host lookup of `LookupHost` and the error text of
-`cvt_gai`, in store/src/lookup.cpp.
+`cvt_gai`, in store/src/lookup.cpp; `char::is_alphanumeric`, in
+core/src/text.cpp; the Debug format of an `OsStr`, in server/src/config/env.cpp.
 
 Unicode data. The class tables in llm/src/regex_unicode_tables.inc (Unicode
-16.0.0, through regex-syntax) and the escaped ranges in
-core/src/debug_str.cpp (Unicode 17.0.0, through Rust 1.98.1) are
+16.0.0, through regex-syntax), the escaped ranges in core/src/debug_str.cpp
+and the alphanumeric ranges in core/src/text.cpp (Unicode 17.0.0, through Rust
+1.98.1) are
 derived from the Unicode Character Database. Copyright (c) 1991-2025 Unicode,
 Inc. Unicode License v3 (https://www.unicode.org/license.txt).

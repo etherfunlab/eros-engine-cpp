@@ -23,6 +23,7 @@
 #include <boost/system/error_code.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
+#include <nlohmann/json.hpp>
 
 #include <arpa/inet.h>
 #include <fcntl.h>
@@ -43,6 +44,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <format>
+#include <fstream>
 #include <functional>
 #include <future>
 #include <initializer_list>
@@ -99,7 +101,9 @@ Outcome call(std::initializer_list<std::string_view> words, const EnvLookup& env
   return {.status = status, .out = out.str(), .err = err.str()};
 }
 
-constexpr std::string_view kUsage = "usage: eros-engine-cpp [--version|migrate]\n";
+constexpr std::string_view kUsage =
+    "usage: eros-engine-cpp [serve|migrate|seed-personas <dir>|print-openapi|backfill-dreaming "
+    "[--dry-run] [--min-rows N] [--limit N] [--instance UUID]|--version]\n";
 
 asio::awaitable<std::int64_t> count_rows(ConnectOptions options, std::string table) {
   auto connection = (co_await eros::store::Connection::connect(std::move(options))).value();
@@ -150,6 +154,10 @@ struct Launch {
   std::vector<int> ignored;
   // The child's stdout is a pipe whose reader has gone away, so a write to it raises SIGPIPE.
   bool closed_stdout = false;
+  // Left out of the child's environment.
+  std::vector<std::string> unset;
+  // The child's working directory; the parent's when empty.
+  std::filesystem::path directory;
 };
 
 // A process the test starts: `eros-engine-cpp` with the parent's environment, then the launch's.
@@ -168,7 +176,8 @@ public:
     for (char** entry = environ; *entry != nullptr; ++entry) {
       const std::string_view text = *entry;
       const std::string name{text.substr(0, text.find('='))};
-      if (!launch.environment.contains(name)) {
+      if (!launch.environment.contains(name) &&
+          std::ranges::find(launch.unset, name) == launch.unset.end()) {
         entries.emplace_back(text);
       }
     }
@@ -209,6 +218,14 @@ public:
     posix_spawn_file_actions_adddup2(&actions, pipe_ends.at(1), STDERR_FILENO);
     posix_spawn_file_actions_addclose(&actions, pipe_ends.at(0));
     posix_spawn_file_actions_addclose(&actions, pipe_ends.at(1));
+    if (!launch.directory.empty()) {
+      // macOS 26 deprecates the `_np` name for `posix_spawn_file_actions_addchdir`, which
+      // macOS 15 and glibc 2.39 do not have yet.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+      posix_spawn_file_actions_addchdir_np(&actions, launch.directory.c_str());
+#pragma GCC diagnostic pop
+    }
 
     // The signals the executable handles start at their default, except those the launch ignores,
     // which the child inherits from this process for the length of the spawn.
@@ -476,26 +493,98 @@ TEST_CASE("the version flag prints name, version and upstream tag") {
   REQUIRE(got.err.empty());
 }
 
-TEST_CASE("no arguments prints usage and fails") {
-  const auto got = call({});
-  REQUIRE(got.status == 2);
-  REQUIRE(got.out.empty());
-  REQUIRE(got.err == kUsage);
-}
-
-TEST_CASE("an unknown subcommand is named") {
+// Upstream's line word for word, with the program's own name and `--version`.
+TEST_CASE("cli::usage_line_is_upstreams_with_identity") {
   const auto got = call({"frobnicate"});
-  REQUIRE(got.status == 2);
-  REQUIRE(got.out.empty());
-  REQUIRE(got.err == std::string{"unknown subcommand: frobnicate\n"} + std::string{kUsage});
+  REQUIRE(got.err ==
+          "unknown subcommand: frobnicate\nusage: eros-engine-cpp [serve|migrate|seed-personas "
+          "<dir>|print-openapi|backfill-dreaming [--dry-run] [--min-rows N] [--limit N] "
+          "[--instance UUID]|--version]\n");
 }
 
-TEST_CASE("the subcommands the port does not have yet are unknown") {
-  for (const std::string_view name : {"serve", "seed-personas", "print-openapi"}) {
-    const auto got = call({name});
+TEST_CASE("cli::unknown_subcommand_exits_2") {
+  // `backfill-dreaming` is not ported yet; upstream has no `--help`.
+  for (const std::string_view name : {"frobnicate", "backfill-dreaming", "--help", ""}) {
+    const auto got = call({name, "ignored"});
+    INFO(name);
     REQUIRE(got.status == 2);
+    REQUIRE(got.out.empty());
     REQUIRE(got.err == std::format("unknown subcommand: {}\n{}", name, kUsage));
   }
+}
+
+// No subcommand is `serve`, which reads its configuration before anything else and refuses boot
+// with the first variable it cannot use.
+TEST_CASE("cli::serve_boot_error_is_anyhow_text") {
+  for (const auto& words : {
+           std::initializer_list<std::string_view>{},
+           std::initializer_list<std::string_view>{"serve"},
+       }) {
+    const auto got = call(words, variables({{"BYOK_CALLER_SECRET", "short"}}));
+    REQUIRE(got.status == 1);
+    REQUIRE(got.out.empty());
+    REQUIRE(got.err == "Error: BYOK_CALLER_SECRET must be at least 32 bytes\n");
+  }
+}
+
+// The carried document, with only `info.title`, `info.version` and `info.license` replaced: as
+// upstream prints it, two-space pretty JSON and one new line, and nothing else on stdout.
+TEST_CASE("cli::print_openapi_replaces_only_identity") {
+  const auto got = call({"print-openapi"}, variables({{"BYOK_CALLER_SECRET", "short"}}));
+  REQUIRE(got.status == 0);
+  REQUIRE(got.err.empty());
+  const auto carried_path = std::filesystem::path{EROS_REPO_ROOT} / "carried" / "crates" /
+                            "eros-engine-server" / "openapi.json";
+  std::ifstream in(carried_path, std::ios::binary);
+  const std::string carried{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+  REQUIRE(carried.starts_with("{\n  \"openapi\": \"3.1.0\",\n  \"info\": {\n"));
+
+  // Line for line, the four lines of the identity differ and nothing else.
+  const auto lines = [](std::string_view text) {
+    std::vector<std::string> out;
+    std::size_t start = 0;
+    for (std::size_t end = text.find('\n'); end != std::string_view::npos;
+         start = end + 1, end = text.find('\n', start)) {
+      out.emplace_back(text.substr(start, end - start));
+    }
+    out.emplace_back(text.substr(start));
+    return out;
+  };
+  const auto printed = lines(got.out);
+  const auto upstream = lines(carried);
+  REQUIRE(printed.size() == upstream.size());
+  REQUIRE(upstream[3] == "    \"title\": \"eros-engine API\",");
+  REQUIRE(upstream[6] == "      \"name\": \"AGPL-3.0-only\",");
+  REQUIRE(upstream[7] == "      \"identifier\": \"AGPL-3.0-only\"");
+  REQUIRE(upstream[9] == std::format("    \"version\": \"{}\"", kUpstreamTag.substr(1)));
+  for (std::size_t i = 0; i < printed.size(); ++i) {
+    INFO("line " << i + 1);
+    if (i == 3) {
+      CHECK(printed[i] == "    \"title\": \"eros-engine-cpp API\",");
+    } else if (i == 6) {
+      CHECK(printed[i] == "      \"name\": \"MIT\",");
+    } else if (i == 7) {
+      CHECK(printed[i] == "      \"identifier\": \"MIT\"");
+    } else if (i == 9) {
+      CHECK(printed[i] == std::format("    \"version\": \"{}\"", kVersion));
+    } else {
+      CHECK(printed[i] == upstream[i]);
+    }
+  }
+  // Read as documents, everything outside the identity is equal.
+  auto printed_document = nlohmann::ordered_json::parse(got.out);
+  auto upstream_document = nlohmann::ordered_json::parse(carried);
+  CHECK(printed_document["info"]["title"] == "eros-engine-cpp API");
+  CHECK(printed_document["info"]["version"] == kVersion);
+  CHECK(printed_document["info"]["license"] ==
+        nlohmann::ordered_json({{"name", "MIT"}, {"identifier", "MIT"}}));
+  for (auto* document : {&printed_document, &upstream_document}) {
+    for (const char* key : {"title", "version", "license"}) {
+      (*document)["info"].erase(key);
+    }
+  }
+  CHECK(printed_document == upstream_document);
+  CHECK(got.out.ends_with("}\n"));
 }
 
 TEST_CASE("the version flag takes no further arguments") {
@@ -634,7 +723,13 @@ TEST_CASE("cli::executable_ignores_pghostaddr_for_a_url_host", "[db]") {
       {"DATABASE_URL", url_with_host(database.options(), "127.0.0.1")},
       {"PGHOSTADDR", "192.0.2.1"},
   };
-  Child child("migrate", {.environment = environment, .ignored = {}, .closed_stdout = false});
+  Child child("migrate", {
+                             .environment = environment,
+                             .ignored = {},
+                             .closed_stdout = false,
+                             .unset = {},
+                             .directory = {},
+                         });
   const auto done = child.wait();
   INFO(done.err);
   REQUIRE(done.exited);
@@ -653,7 +748,13 @@ TEST_CASE("cli::executable_removes_pem_files_when_signalled") {
       {"PGSSLROOTCERT", "-----BEGIN CERTIFICATE-----\nMIIBsignal\n-----END CERTIFICATE-----"},
       {"TMPDIR", directory.path().string()},
   };
-  Child child("migrate", {.environment = environment, .ignored = {}, .closed_stdout = false});
+  Child child("migrate", {
+                             .environment = environment,
+                             .ignored = {},
+                             .closed_stdout = false,
+                             .unset = {},
+                             .directory = {},
+                         });
   // The child is connecting, so it has parsed the URL and its event loop runs.
   REQUIRE(server.accept_within(std::chrono::seconds(10)));
   REQUIRE(directory.entries() == 1);
@@ -703,8 +804,13 @@ TEST_CASE("cli::executable_keeps_ignored_signals_ignored") {
       {"PGSSLROOTCERT", "-----BEGIN CERTIFICATE-----\nMIIBignored\n-----END CERTIFICATE-----"},
       {"TMPDIR", directory.path().string()},
   };
-  Child child("migrate",
-              {.environment = environment, .ignored = {SIGINT, SIGTERM}, .closed_stdout = false});
+  Child child("migrate", {
+                             .environment = environment,
+                             .ignored = {SIGINT, SIGTERM},
+                             .closed_stdout = false,
+                             .unset = {},
+                             .directory = {},
+                         });
   REQUIRE(server.accept_within(std::chrono::seconds(10)));
   REQUIRE(directory.entries() == 1);
   child.send(SIGINT);
@@ -723,11 +829,124 @@ TEST_CASE("cli::executable_keeps_ignored_signals_ignored") {
 TEST_CASE("cli::executable_survives_a_closed_stdout", "[db]") {
   const TestDatabase database;
   const Variables environment = {{"DATABASE_URL", database.url()}};
-  Child child("migrate", {.environment = environment, .ignored = {}, .closed_stdout = true});
+  Child child("migrate", {
+                             .environment = environment,
+                             .ignored = {},
+                             .closed_stdout = true,
+                             .unset = {},
+                             .directory = {},
+                         });
   const auto done = child.wait();
   INFO(done.err);
   CHECK_FALSE(done.signalled);
   REQUIRE(done.exited);
   CHECK(done.code == 0);
   CHECK(bookkeeping_rows(database.options()) == 22);
+}
+
+// `seed-personas` connects first, so a missing variable is the first thing it reports.
+TEST_CASE("cli::seed_personas_without_database_url") {
+  const auto got = call({"seed-personas", "/nowhere"});
+  REQUIRE(got.status == 1);
+  REQUIRE(got.out.empty());
+  REQUIRE(got.err ==
+          "Error: DATABASE_URL is required\n\nCaused by:\n    environment variable not found\n");
+}
+
+asio::awaitable<std::vector<std::tuple<std::string, std::string>>> genomes(ConnectOptions options) {
+  auto connection = (co_await eros::store::Connection::connect(std::move(options))).value();
+  co_return (co_await eros::store::query_as<std::tuple<std::string, std::string>>(
+                 "SELECT name, id::text FROM engine.persona_genomes ORDER BY name")
+                 .fetch_all(connection))
+      .value();
+}
+
+// Upserts by name: a second run refreshes the same rows in place.
+TEST_CASE("cli::seed_personas_upserts_by_name", "[db]") {
+  const TestDatabase database;
+  const auto env = variables({{"DATABASE_URL", database.url()}});
+  REQUIRE(call({"migrate"}, env).status == 0);
+  const std::string directory =
+      (std::filesystem::path{EROS_REPO_ROOT} / "carried" / "examples" / "personas").string();
+
+  const auto first = call({"seed-personas", directory}, env);
+  INFO(first.err);
+  REQUIRE(first.status == 0);
+  REQUIRE(first.err.empty());
+  asio::io_context io;
+  const auto seeded = eros::store::testing::run(io, genomes(database.options()));
+  REQUIRE(seeded.size() == 3);
+  CHECK(std::get<0>(seeded[0]) == "Aria");
+  CHECK(std::get<0>(seeded[1]) == "Kenji");
+  CHECK(std::get<0>(seeded[2]) == "Miel");
+  for (const auto& [name, id] : seeded) {
+    CHECK(first.out.contains(
+        std::format("  INFO eros_engine_cpp: persona inserted name={} id={}\n", name, id)));
+  }
+  CHECK(
+      first.out.ends_with("  INFO eros_engine_cpp: seed-personas complete inserted=3 skipped=0\n"));
+
+  const auto second = call({"seed-personas", directory}, env);
+  REQUIRE(second.status == 0);
+  REQUIRE(eros::store::testing::run(io, genomes(database.options())) == seeded);
+  for (const auto& [name, id] : seeded) {
+    CHECK(second.out.contains(
+        std::format("  INFO eros_engine_cpp: persona refreshed name={} id={}\n", name, id)));
+  }
+  CHECK(second.out.ends_with(
+      "  INFO eros_engine_cpp: seed-personas complete inserted=0 skipped=3\n"));
+}
+
+// Only `*.toml` files count; a file that does not parse names its path, as Rust's `{:?}` writes it.
+TEST_CASE("cli::seed_personas_reports_the_file_it_cannot_use", "[db]") {
+  const TestDatabase database;
+  const auto env = variables({{"DATABASE_URL", database.url()}});
+  REQUIRE(call({"migrate"}, env).status == 0);
+  const ScratchDirectory directory;
+  std::ofstream(directory.path() / "notes.txt") << "not a persona";
+  std::ofstream(directory.path() / "bad.toml") << "name = \"Nameless\"\n";
+  const auto got = call({"seed-personas", directory.path().string()}, env);
+  REQUIRE(got.status == 1);
+  REQUIRE(got.err == std::format("Error: parse \"{}\"\n\nCaused by:\n    missing field "
+                                 "`system_prompt`\n    \n",
+                                 (directory.path() / "bad.toml").string()));
+
+  const auto missing = call({"seed-personas", (directory.path() / "absent").string()}, env);
+  REQUIRE(missing.status == 1);
+  REQUIRE(missing.err ==
+          std::format("Error: read_dir({}) failed\n\nCaused by:\n    No such file or "
+                      "directory (os error 2)\n",
+                      (directory.path() / "absent").string()));
+}
+
+// The executable loads the `.env` it finds from its working directory upwards before it reads
+// anything else, and never over a variable the process already has.
+TEST_CASE("cli::executable_loads_dotenv_first") {
+  const ScratchDirectory directory;
+  std::filesystem::create_directories(directory.path() / "work");
+  std::ofstream(directory.path() / ".env")
+      << "DATABASE_URL=postgres://u@h:99999/db\nBYOK_CALLER_SECRET=short\n";
+  Child from_file("migrate", {
+                                 .environment = {},
+                                 .ignored = {},
+                                 .closed_stdout = false,
+                                 .unset = {"DATABASE_URL"},
+                                 .directory = directory.path() / "work",
+                             });
+  const auto loaded = from_file.wait();
+  REQUIRE(loaded.exited);
+  CHECK(loaded.code == 1);
+  CHECK(loaded.err.contains("invalid port number"));
+
+  Child kept("migrate", {
+                            .environment = {{"DATABASE_URL", "postgres://u@h/db?sslmode=bogus"}},
+                            .ignored = {},
+                            .closed_stdout = false,
+                            .unset = {},
+                            .directory = directory.path() / "work",
+                        });
+  const auto process_wins = kept.wait();
+  REQUIRE(process_wins.exited);
+  CHECK(process_wins.code == 1);
+  CHECK(process_wins.err.contains("unknown value \"bogus\" for `ssl_mode`"));
 }

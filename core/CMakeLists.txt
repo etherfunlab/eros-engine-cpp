@@ -19,6 +19,7 @@ add_library(eros_core STATIC
   src/persona.cpp
   src/relationship.cpp
   src/scope.cpp
+  src/text.cpp
   src/time.cpp
   src/tone.cpp
   src/types.cpp

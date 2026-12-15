@@ -1,11 +1,19 @@
 // SPDX-License-Identifier: MIT
 #include "cli.hpp"
 
+#include "anyhow.hpp"
+#include "config/env.hpp"
+#include "log.hpp"
+#include "openapi.hpp"
+#include "personas.hpp"
+
+#include "eros/core/text.hpp"
 #include "eros/server/build_info.hpp"
 #include "eros/store/error.hpp"
 #include "eros/store/migrate.hpp"
 #include "eros/store/options.hpp"
 #include "eros/store/pool.hpp"
+#include "eros/store/repo/persona.hpp"
 
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/co_spawn.hpp>
@@ -13,15 +21,22 @@
 #include <boost/asio/signal_set.hpp>
 #include <boost/asio/this_coro.hpp>
 
+#include <fcntl.h>
 #include <unistd.h>
 
-#include <chrono>
+#include <array>
+#include <cerrno>
 #include <csignal>
-#include <ctime>
+#include <cstddef>
+#include <cstdint>
 #include <exception>
+#include <expected>
+#include <filesystem>
 #include <format>
+#include <functional>
 #include <optional>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -31,7 +46,12 @@ namespace {
 
 namespace asio = boost::asio;
 
-constexpr std::string_view kUsage = "usage: eros-engine-cpp [--version|migrate]\n";
+constexpr std::string_view kUsage =
+    "usage: eros-engine-cpp [serve|migrate|seed-personas <dir>|print-openapi|backfill-dreaming "
+    "[--dry-run] [--min-rows N] [--limit N] [--instance UUID]|--version]\n";
+
+// Where `seed-personas` reads when no directory is given.
+constexpr std::string_view kDefaultPersonaDirectory = "/etc/eros-engine/personas";
 
 // Upstream's exit status for a command line it cannot run.
 constexpr int kUsageError = 2;
@@ -39,69 +59,144 @@ constexpr int kUsageError = 2;
 // What Rust's `main` exits with when it returns `Err`.
 constexpr int kFailed = 1;
 
-// An `anyhow::Error`: the outermost context, then what it wraps, each of which is the `source()` of
-// the one before.
-struct Failure {
-  std::string context;
-  std::vector<std::string> causes;
-};
+using log::kTarget;
 
-// What Rust's `main` prints for `Err(error)`: `Error: ` and anyhow's `{:?}`. The causes follow a
-// `Caused by:` line, indented, and numbered from 0 when there is more than one; the lines of a
-// cause that has several line up under its first.
-std::string render(const Failure& failure) {
-  std::string text = "Error: " + failure.context;
-  if (!failure.causes.empty()) {
-    text += "\n\nCaused by:";
-    const bool numbered = failure.causes.size() > 1;
-    for (std::size_t n = 0; n < failure.causes.size(); ++n) {
-      text += '\n';
-      text += numbered ? std::format("{:>5}: ", n) : std::string("    ");
-      for (const char c : failure.causes[n]) {
-        text += c;
-        if (c == '\n') {
-          text += numbered ? "       " : "    ";
-        }
-      }
-    }
+// An operating-system error as Rust's `io::Error` writes it: `<message> (os error <code>)`.
+std::string os_error_text(int code) {
+  return std::format("{} (os error {})", std::generic_category().message(code), code);
+}
+
+// `std::fs::read_to_string`: the whole file, or the text of its I/O error. A file that is not UTF-8
+// is Rust's `InvalidData` error.
+std::expected<std::string, std::string> read_to_string(const std::filesystem::path& path) {
+  const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+  if (fd < 0) {
+    return std::unexpected{os_error_text(errno)};
   }
-  text += '\n';
+  std::string text;
+  std::array<char, 8192> buffer{};
+  for (;;) {
+    const ssize_t count = ::read(fd, buffer.data(), buffer.size());
+    if (count < 0 && errno == EINTR) {
+      continue;
+    }
+    if (count < 0) {
+      const int code = errno;
+      ::close(fd);
+      return std::unexpected{os_error_text(code)};
+    }
+    if (count == 0) {
+      break;
+    }
+    text.append(buffer.data(), static_cast<std::size_t>(count));
+  }
+  ::close(fd);
+  if (!core::is_valid_utf8(text)) {
+    return std::unexpected{std::string{"stream did not contain valid UTF-8"}};
+  }
   return text;
 }
 
-// A `tracing::info!` line in `tracing_subscriber::fmt`'s default format, on stdout: an RFC 3339 UTC
-// time in microseconds, the level padded to five, the target, the message.
-void log_info(std::ostream& out, std::string_view message) {
-  const auto now = std::chrono::floor<std::chrono::microseconds>(std::chrono::system_clock::now());
-  const auto whole = std::chrono::floor<std::chrono::seconds>(now);
-  const std::time_t seconds = std::chrono::system_clock::to_time_t(whole);
-  std::tm utc{};
-  gmtime_r(&seconds, &utc);
-  out << std::format("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:06}Z  INFO eros_engine_cpp: {}\n",
-                     utc.tm_year + 1900, utc.tm_mon + 1, utc.tm_mday, utc.tm_hour, utc.tm_min,
-                     utc.tm_sec, (now - whole).count(), message)
-      << std::flush;
-}
+// A subcommand's work once it has the database's connection options.
+using DatabaseWork =
+    std::function<asio::awaitable<std::optional<AnyhowError>>(store::ConnectOptions)>;
 
-// `run_migrations` after it has the database URL.
-asio::awaitable<std::optional<Failure>> run_migrations(store::ConnectOptions options,
-                                                       std::ostream* out) {
+// `pool::build(&database_url).context("failed to connect to DATABASE_URL")`.
+asio::awaitable<std::expected<store::Pool, AnyhowError>> connect(store::ConnectOptions options) {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   const auto executor = co_await asio::this_coro::executor;
   auto pool = co_await store::build(executor, std::move(options));
   if (!pool) {
-    co_return Failure{
+    co_return std::unexpected(AnyhowError{
         .context = "failed to connect to DATABASE_URL",
         .causes = store::error_chain(pool.error()),
+    });
+  }
+  co_return std::move(*pool);
+}
+
+// Upstream's `run_migrations` after it has the database URL.
+asio::awaitable<std::optional<AnyhowError>> run_migrations(store::ConnectOptions options) {
+  auto pool = co_await connect(std::move(options));
+  if (!pool) {
+    co_return std::move(pool.error());
+  }
+  log::info(kTarget, "running migrations…");
+  auto migrated = co_await store::migrate(
+      *pool, [](std::string_view target, std::string_view message) { log::info(target, message); });
+  if (!migrated) {
+    co_return AnyhowError{
+        .context = "migrate failed",
+        .causes = store::error_chain(migrated.error()),
     };
   }
-  log_info(*out, "running migrations…");
-  auto migrated = co_await store::migrate(*pool);
-  if (!migrated) {
-    co_return Failure{.context = "migrate failed", .causes = store::error_chain(migrated.error())};
+  log::info(kTarget, "migrations applied");
+  co_return std::nullopt;
+}
+
+// Upstream's `run_seed_personas` after it has the database URL: every `*.toml` file of `directory`
+// upserted as a genome by its name.
+asio::awaitable<std::optional<AnyhowError>> seed_personas(std::string directory,
+                                                          store::ConnectOptions options) {
+  auto pool = co_await connect(std::move(options));
+  if (!pool) {
+    co_return std::move(pool.error());
   }
-  log_info(*out, "migrations applied");
+  std::error_code error;
+  std::filesystem::directory_iterator entry(directory, error);
+  if (error) {
+    co_return AnyhowError{
+        .context = std::format("read_dir({}) failed", directory),
+        .causes = {os_error_text(error.value())},
+    };
+  }
+  std::uint32_t inserted = 0;
+  std::uint32_t skipped = 0;
+  // An entry that cannot be read ends the iteration with `error` set: upstream's `entry?`.
+  for (; entry != std::filesystem::directory_iterator{}; entry.increment(error)) {
+    const std::filesystem::path path = entry->path();
+    if (path.extension() != ".toml") {
+      continue;
+    }
+    const std::string shown = config::os_str_debug(path.native());
+    auto text = read_to_string(path);
+    if (!text) {
+      co_return AnyhowError{.context = "read " + shown, .causes = {std::move(text.error())}};
+    }
+    auto genome = personas::parse_persona(*text);
+    if (!genome) {
+      co_return AnyhowError{.context = "parse " + shown, .causes = {std::move(genome.error())}};
+    }
+    // Upstream runs each statement on the pool; one connection per file is the same work.
+    auto connection = co_await pool->acquire();
+    if (!connection) {
+      co_return AnyhowError{
+          .context = "upsert " + genome->name,
+          .causes = store::error_chain(connection.error()),
+      };
+    }
+    auto upserted = co_await store::repo::persona::upsert_genome(**connection, *genome);
+    if (!upserted) {
+      co_return AnyhowError{
+          .context = "upsert " + genome->name,
+          .causes = store::error_chain(upserted.error()),
+      };
+    }
+    const std::string id = upserted->id.to_string();
+    if (upserted->created) {
+      log::info(kTarget, std::format("persona inserted name={} id={}", genome->name, id));
+      ++inserted;
+    } else {
+      log::info(kTarget, std::format("persona refreshed name={} id={}", genome->name, id));
+      ++skipped;
+    }
+  }
+  if (error) {
+    co_return AnyhowError{.context = os_error_text(error.value()), .causes = {}};
+  }
+  log::info(kTarget,
+            std::format("seed-personas complete inserted={} skipped={}", inserted, skipped));
   co_return std::nullopt;
 }
 
@@ -128,13 +223,12 @@ void handle_caught_signal(asio::io_context& io) {
   io.poll();
 }
 
-// Upstream's `run_migrations`.
-int migrate_command(std::ostream& out, std::ostream& err, const store::EnvLookup& env) {
-  const auto database_url = env("DATABASE_URL");
+// A subcommand that reads `DATABASE_URL` and then works on the database: `work` runs once the URL
+// has given its connection options.
+int database_command(std::ostream& err, const store::EnvLookup& env, const DatabaseWork& work) {
+  const auto database_url = config::required(env, "DATABASE_URL");
   if (!database_url) {
-    // `std::env::var`'s `VarError::NotPresent`.
-    err << render(
-        {.context = "DATABASE_URL is required", .causes = {"environment variable not found"}});
+    err << render(database_url.error());
     return kFailed;
   }
 
@@ -165,14 +259,14 @@ int migrate_command(std::ostream& out, std::ostream& err, const store::EnvLookup
     return kFailed;
   }
 
-  // Done once `run_migrations` has finished and its pool is gone. What the pool still has running,
-  // such as the ping that takes the last connection back, is dropped with the context, as
-  // upstream's runtime drops its tasks when `main` returns. The signal wait stays: a signal caught
-  // until the command returns is still handled.
-  std::optional<Failure> failure;
+  // Done once the work has finished and its pool is gone. What the pool still has running, such as
+  // the ping that takes the last connection back, is dropped with the context, as upstream's
+  // runtime drops its tasks when `main` returns. The signal wait stays: a signal caught until the
+  // command returns is still handled.
+  std::optional<AnyhowError> failure;
   std::exception_ptr thrown;
-  asio::co_spawn(io, run_migrations(std::move(*options), &out),
-                 [&](const std::exception_ptr& error, std::optional<Failure> result) {
+  asio::co_spawn(io, work(std::move(*options)),
+                 [&](const std::exception_ptr& error, std::optional<AnyhowError> result) {
                    thrown = error;
                    failure = std::move(result);
                    io.stop();
@@ -189,20 +283,65 @@ int migrate_command(std::ostream& out, std::ostream& err, const store::EnvLookup
   return 0;
 }
 
+// Upstream's `run_server` as far as this executable goes: the configuration read, and its boot
+// errors and log lines. The HTTP service is not part of it.
+int serve_command(std::ostream& err, const store::EnvLookup& env) {
+  const auto cfg = config::read_env(env);
+  if (!cfg) {
+    err << render(cfg.error());
+    return kFailed;
+  }
+  if (!cfg->caller_secrets.empty()) {
+    log::info(kTarget, std::format("caller secret gate ENABLED on the authenticated tree keys={}",
+                                   cfg->caller_secrets.size()));
+  }
+  if (cfg->super_secret || cfg->admin_secret) {
+    log::info(kTarget, std::format("master secrets set: every secret-gated feature they cover is "
+                                   "ON super_secret={} admin_secret={}",
+                                   cfg->super_secret.has_value(), cfg->admin_secret.has_value()));
+  }
+  if (const auto& dir = cfg->prompt_log_dir) {
+    std::error_code error;
+    std::filesystem::create_directories(*dir, error);
+    if (error) {
+      log::warn(kTarget, std::format("prompt logging: could not create PROMPT_LOG_DIR; writes may "
+                                     "fail error={} dir={}",
+                                     os_error_text(error.value()), *dir));
+    }
+    log::info(kTarget, std::format("prompt logging ENABLED — writing raw assembled chat prompts to "
+                                   "disk (operator-only) dir={}",
+                                   *dir));
+  }
+  log::error(kTarget, "the HTTP service is not part of this build");
+  return kFailed;
+}
+
 } // namespace
 
 int run(std::span<const std::string_view> args, std::ostream& out, std::ostream& err,
         const store::EnvLookup& env) {
+  log::init(env, out, err);
   if (args.size() == 1 && args[0] == "--version") {
     out << std::format("eros-engine-cpp {} (eros-engine {})\n", build_info::kVersion,
                        build_info::kUpstreamTag);
     return 0;
   }
-  // Upstream ignores what follows the subcommand.
-  if (!args.empty() && args[0] == "migrate") {
-    return migrate_command(out, err, env);
+  // Upstream ignores what follows the subcommand and its one argument.
+  if (args.empty() || args[0] == "serve") {
+    return serve_command(err, env);
   }
-  if (!args.empty() && args[0] != "--version") {
+  if (args[0] == "migrate") {
+    return database_command(err, env, run_migrations);
+  }
+  if (args[0] == "seed-personas") {
+    const std::string directory{args.size() > 1 ? args[1] : kDefaultPersonaDirectory};
+    return database_command(err, env, std::bind_front(seed_personas, directory));
+  }
+  if (args[0] == "print-openapi") {
+    out << openapi::printed_document() << std::flush;
+    return 0;
+  }
+  if (args[0] != "--version") {
     err << "unknown subcommand: " << args[0] << '\n';
   }
   err << kUsage;
