@@ -13,9 +13,10 @@
 #include <boost/asio/signal_set.hpp>
 #include <boost/asio/this_coro.hpp>
 
+#include <unistd.h>
+
 #include <chrono>
 #include <csignal>
-#include <cstdlib>
 #include <ctime>
 #include <exception>
 #include <format>
@@ -110,9 +111,6 @@ void die_by(int number) {
   store::remove_pem_files();
   std::signal(number, SIG_DFL);
   std::raise(number);
-  // Still here: the kernel drops a signal with the default action for the process that is PID 1 of
-  // its namespace. A terminated process reads as 128 plus the signal.
-  std::_Exit(128 + number);
 }
 
 // Whether the process started with `number` ignored, as a script's background job does; upstream
@@ -136,8 +134,10 @@ int migrate_command(std::ostream& out, std::ostream& err, const store::EnvLookup
   // Watched before anything is written that must not outlive the process, and until the work is
   // done: a pending wait keeps the context running.
   asio::signal_set signals(io);
+  // As PID 1 upstream never dies of these (the kernel drops them), and the container tidies up.
+  const bool pid_one = getpid() == 1;
   for (const int number : {SIGINT, SIGTERM}) {
-    if (!is_ignored(number)) {
+    if (!pid_one && !is_ignored(number)) {
       signals.add(number);
     }
   }
