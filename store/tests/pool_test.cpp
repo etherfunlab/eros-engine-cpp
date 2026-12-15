@@ -11,8 +11,10 @@
 #include <boost/asio/any_io_executor.hpp>
 #include <boost/asio/as_tuple.hpp>
 #include <boost/asio/awaitable.hpp>
+#include <boost/asio/buffer.hpp>
 #include <boost/asio/cancel_after.hpp>
 #include <boost/asio/co_spawn.hpp>
+#include <boost/asio/connect.hpp>
 #include <boost/asio/deferred.hpp>
 #include <boost/asio/detached.hpp>
 #include <boost/asio/experimental/parallel_group.hpp>
@@ -22,20 +24,24 @@
 #include <boost/asio/this_coro.hpp>
 #include <boost/asio/use_awaitable.hpp>
 #include <boost/asio/use_future.hpp>
+#include <boost/asio/write.hpp>
+#include <boost/system/error_code.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <libpq-fe.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
-#include <csignal>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <memory>
 #include <optional>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -364,19 +370,115 @@ asio::awaitable<bool> reaped(ConnectOptions options, Expiry expiry) {
   co_return co_await emptied(pool);
 }
 
-// Stops a server process until destroyed.
-class Stopped {
-public:
-  explicit Stopped(std::int32_t pid) : pid_(pid) { REQUIRE(::kill(pid_, SIGSTOP) == 0); }
-  Stopped(const Stopped&) = delete;
-  Stopped& operator=(const Stopped&) = delete;
-  Stopped(Stopped&&) = delete;
-  Stopped& operator=(Stopped&&) = delete;
-  ~Stopped() { ::kill(pid_, SIGCONT); }
+// A TCP relay to the test server that can hold back what the server sends: to the client, a
+// server that has stopped answering, whether or not the server runs in a container of its own.
+struct Relay {
+  explicit Relay(const asio::any_io_executor& executor)
+      : acceptor(executor, {asio::ip::make_address("127.0.0.1"), 0}),
+        release(executor, asio::steady_timer::time_point::max()) {}
 
-private:
-  std::int32_t pid_;
+  // Ends every session and stops accepting.
+  void close() {
+    closed = true;
+    release.cancel();
+    boost::system::error_code ignored;
+    std::ignore = acceptor.close(ignored);
+    for (const auto& socket : sockets) {
+      std::ignore = socket->close(ignored);
+    }
+  }
+
+  asio::ip::tcp::acceptor acceptor;
+  // Waited on while `stalled`; it never expires, and `close` cancels the waits.
+  asio::steady_timer release;
+  std::vector<std::shared_ptr<asio::ip::tcp::socket>> sockets;
+  bool stalled = false;
+  bool closed = false;
 };
+
+// Closes the relay when the test's coroutine ends, however it ends, so that the context runs out
+// of work.
+struct RelayGuard {
+  explicit RelayGuard(std::shared_ptr<Relay> relay) : relay(std::move(relay)) {}
+  RelayGuard(const RelayGuard&) = delete;
+  RelayGuard& operator=(const RelayGuard&) = delete;
+  RelayGuard(RelayGuard&&) = delete;
+  RelayGuard& operator=(RelayGuard&&) = delete;
+  // Only cancelling the timer can throw, and in a test that ends the run.
+  // NOLINTNEXTLINE(bugprone-exception-escape)
+  ~RelayGuard() { relay->close(); }
+
+  std::shared_ptr<Relay> relay;
+};
+
+// Copies `from` to `to` until either ends. From the server, nothing is passed on while the relay
+// is stalled.
+asio::awaitable<void> pump(std::shared_ptr<Relay> relay,
+                           std::shared_ptr<asio::ip::tcp::socket> from,
+                           std::shared_ptr<asio::ip::tcp::socket> to, bool from_server) {
+  // clang-tidy's analyzer reads the first await of an awaitable as a call through an uninitialised
+  // pointer. Awaiting the executor first, which completes at once, keeps it from that path; the
+  // analyzer does not model the frame of that await either.
+  // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  co_await asio::this_coro::executor;
+  std::array<char, 8192> buffer{};
+  boost::system::error_code ignored;
+  while (true) {
+    auto [read_error, size] =
+        co_await from->async_read_some(asio::buffer(buffer), asio::as_tuple(asio::use_awaitable));
+    if (read_error) {
+      std::ignore = to->close(ignored);
+      co_return;
+    }
+    while (from_server && relay->stalled && !relay->closed) {
+      auto [released] = co_await relay->release.async_wait(asio::as_tuple(asio::use_awaitable));
+      std::ignore = released;
+    }
+    if (relay->closed) {
+      co_return;
+    }
+    auto [write_error, written] = co_await asio::async_write(*to, asio::buffer(buffer.data(), size),
+                                                             asio::as_tuple(asio::use_awaitable));
+    if (write_error) {
+      std::ignore = from->close(ignored);
+      co_return;
+    }
+  }
+}
+
+// Accepts each client and joins it to a new connection to `server`.
+asio::awaitable<void> serve(std::shared_ptr<Relay> relay, ConnectOptions server) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto executor = co_await asio::this_coro::executor;
+  asio::ip::tcp::resolver resolver(executor);
+  while (true) {
+    auto client = std::make_shared<asio::ip::tcp::socket>(executor);
+    auto [accept_error] =
+        co_await relay->acceptor.async_accept(*client, asio::as_tuple(asio::use_awaitable));
+    if (accept_error) {
+      co_return;
+    }
+    auto [resolve_error, endpoints] = co_await resolver.async_resolve(
+        server.host, std::to_string(server.port), asio::as_tuple(asio::use_awaitable));
+    if (resolve_error || relay->closed) {
+      co_return;
+    }
+    auto upstream = std::make_shared<asio::ip::tcp::socket>(executor);
+    auto [connect_error, endpoint] =
+        co_await asio::async_connect(*upstream, endpoints, asio::as_tuple(asio::use_awaitable));
+    if (relay->closed) {
+      co_return;
+    }
+    if (connect_error) {
+      continue;
+    }
+    relay->sockets.push_back(client);
+    relay->sockets.push_back(upstream);
+    asio::co_spawn(executor, pump(relay, client, upstream, false), asio::detached);
+    asio::co_spawn(executor, pump(relay, upstream, client, true), asio::detached);
+  }
+}
 
 struct CancelOutcome {
   bool thrown = false;
@@ -385,28 +487,33 @@ struct CancelOutcome {
   std::size_t size_after = 0;
 };
 
-// The pool's one idle connection, its server process stopped, then acquired with a ping that cannot
-// answer before `acquire_timeout`.
-asio::awaitable<CancelOutcome> ping_stalled(ConnectOptions options) {
+// The pool's one idle connection, reached through a relay that then holds back what the server
+// sends, acquired with a ping that cannot be answered before `acquire_timeout`.
+asio::awaitable<CancelOutcome> ping_stalled(ConnectOptions server) {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   const auto executor = co_await asio::this_coro::executor;
+  REQUIRE(!server.host.starts_with('/'));
+  const RelayGuard guard{std::make_shared<Relay>(executor)};
+  asio::co_spawn(executor, serve(guard.relay, server), asio::detached);
+  ConnectOptions options = server;
+  options.host = "127.0.0.1";
+  options.port = guard.relay->acceptor.local_endpoint().port();
   PoolOptions pool_options;
   pool_options.max_connections = 1;
   pool_options.acquire_timeout = 300ms;
   const Pool pool = (co_await Pool::connect(executor, std::move(options), pool_options)).value();
-  const auto pid = co_await backend_pid(pool);
-  REQUIRE(co_await settled(pool));
+  std::ignore = co_await backend_pid(pool);
+  const bool parked = co_await settled(pool);
+  REQUIRE(parked);
   CancelOutcome outcome;
   outcome.size_before = pool.size();
-  {
-    const Stopped stopped{pid};
-    auto [thrown, acquired] =
-        co_await asio::co_spawn(executor, pool.acquire(), asio::as_tuple(asio::use_awaitable));
-    outcome.thrown = static_cast<bool>(thrown);
-    if (!thrown && !acquired) {
-      outcome.acquired = std::unexpected(std::move(acquired.error()));
-    }
+  guard.relay->stalled = true;
+  auto [thrown, acquired] =
+      co_await asio::co_spawn(executor, pool.acquire(), asio::as_tuple(asio::use_awaitable));
+  outcome.thrown = static_cast<bool>(thrown);
+  if (!thrown && !acquired) {
+    outcome.acquired = std::unexpected(std::move(acquired.error()));
   }
   outcome.size_after = pool.size();
   co_return outcome;
