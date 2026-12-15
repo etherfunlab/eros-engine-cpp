@@ -37,6 +37,12 @@ case $2 in
 *) image=$2 ;;
 esac
 : "${DATABASE_URL:?DATABASE_URL is required}"
+# A line break would hide the rest of the URL from the checks below, which read one line, while
+# url_of and the clients still use it.
+if [[ $DATABASE_URL == *$'\n'* || $DATABASE_URL == *$'\r'* ]]; then
+  echo "DATABASE_URL holds a line break; refused" >&2
+  exit 2
+fi
 [ -x "$cpp" ] || {
   echo "not an executable: $cpp" >&2
   exit 2

@@ -46,7 +46,10 @@ for url in \
   'postgres://u@localhost/postgres?service=shared' \
   'postgres://u@localhost/postgres?db%6Eame=shared' \
   'postgres://u@localhost/postgres#x' \
-  'host=localhost dbname=shared'; do
+  'host=localhost dbname=shared' \
+  $'postgres://u@localhost/postgres?application_name=x\n&dbname=shared' \
+  $'postgres://u@localhost/postgres?application_name=x\r&dbname=shared' \
+  $'postgres://u@localhost/postgres\n'; do
   run "$url"
   [ "$status" -eq 2 ] || failed "$url: exit $status, not 2"
   [[ $err == *refused* ]] || failed "$url: no refusal on stderr: $err"
