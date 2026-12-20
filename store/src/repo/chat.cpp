@@ -2,6 +2,7 @@
 #include "eros/store/repo/chat.hpp"
 
 #include "eros/core/json.hpp"
+#include "eros/core/scope.hpp"
 #include "eros/core/time.hpp"
 #include "eros/core/uuid.hpp"
 #include "eros/store/connection.hpp"
@@ -18,6 +19,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -449,6 +451,58 @@ insert_assistant_batch(Pool pool, core::Uuid session_id, core::Uuid user_message
     co_return std::unexpected(std::move(bumped.error()));
   }
   co_return co_await commit(**connection);
+}
+
+asio::awaitable<std::expected<std::optional<ChatMessage>, Error>>
+latest_user_message(Pool pool, core::Uuid session_id) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  co_return co_await query_as<ChatMessage>(
+      "SELECT * FROM engine.chat_messages WHERE session_id = $1 AND role = 'user' ORDER BY "
+      "sent_at DESC, id DESC LIMIT 1")
+      .bind(session_id)
+      .fetch_optional(**connection);
+}
+
+asio::awaitable<
+    std::expected<std::optional<std::pair<core::MemoryScope, core::AffinityScope>>, Error>>
+latest_scopes(Pool pool, core::Uuid session_id) {
+  using Scopes = std::optional<std::pair<core::MemoryScope, core::AffinityScope>>;
+  std::string sql = std::format(
+      "SELECT x.memory_scope, x.affinity_scope FROM {} s(id) CROSS JOIN LATERAL ( SELECT "
+      "m.metadata->'memory_scope' AS memory_scope, m.metadata->'affinity_scope' AS "
+      "affinity_scope, m.sent_at, m.id FROM engine.chat_messages m WHERE m.session_id = s.id AND "
+      "m.role = 'assistant' AND m.metadata ? 'memory_scope' AND m.metadata ? 'affinity_scope' AND "
+      "m.metadata->>'proactive' IS DISTINCT FROM 'life_choice' ORDER BY m.sent_at DESC, m.id DESC "
+      "LIMIT 1) x ORDER BY x.sent_at DESC, x.id DESC LIMIT 1",
+      WITH_SUB_SESSIONS);
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  auto row = co_await query_as<std::tuple<core::Value, core::Value>>(std::move(sql))
+                 .bind(session_id)
+                 .fetch_optional(**connection);
+  if (!row) {
+    co_return std::unexpected(std::move(row.error()));
+  }
+  if (!*row) {
+    co_return Scopes{};
+  }
+  // `serde_json::from_value(..).ok()?` for each.
+  try {
+    auto memory = core::Json(std::get<0>(**row)).get<core::MemoryScope>();
+    auto affinity = core::Json(std::get<1>(**row)).get<core::AffinityScope>();
+    co_return Scopes{std::pair{memory, affinity}};
+  } catch (const core::Json::exception&) {
+    co_return Scopes{};
+  }
 }
 
 } // namespace eros::store::repo::chat

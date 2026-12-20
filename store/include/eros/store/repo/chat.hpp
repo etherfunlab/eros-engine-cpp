@@ -7,6 +7,7 @@
 // Each runs on the pool's or the connection's execution context, which must outlive it.
 
 #include "eros/core/json.hpp"
+#include "eros/core/scope.hpp"
 #include "eros/core/time.hpp"
 #include "eros/core/uuid.hpp"
 #include "eros/store/connection.hpp"
@@ -21,6 +22,7 @@
 #include <optional>
 #include <string>
 #include <type_traits>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -213,5 +215,16 @@ has_user_message(Pool pool, core::Uuid session_id, std::string client_msg_id);
 boost::asio::awaitable<std::expected<void, Error>>
 insert_assistant_batch(Pool pool, core::Uuid session_id, core::Uuid user_message_id,
                        std::vector<AssistantInsert> rows);
+
+// `latest_user_message`: the session's newest user row.
+boost::asio::awaitable<std::expected<std::optional<ChatMessage>, Error>>
+latest_user_message(Pool pool, core::Uuid session_id);
+
+// `latest_scopes`: the scopes recorded on the newest assistant row of the session or of its dates'
+// sub-sessions that carries both, her life-choice rows skipped; none when there is none or either
+// fails to parse.
+boost::asio::awaitable<
+    std::expected<std::optional<std::pair<core::MemoryScope, core::AffinityScope>>, Error>>
+latest_scopes(Pool pool, core::Uuid session_id);
 
 } // namespace eros::store::repo::chat
