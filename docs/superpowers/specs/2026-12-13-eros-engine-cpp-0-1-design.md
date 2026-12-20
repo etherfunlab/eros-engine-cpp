@@ -186,7 +186,7 @@ The benchmark reuses the differential rig: the same database image, the same fak
 
 ## Release
 
-A `v*` tag on `main` triggers the release workflow. The tag must be reachable from `main`, and must be the tag in `UPSTREAM`, or that tag with a `-dev.N` suffix for a pre-release. `UPSTREAM` is the one authority for the version: CMake reads the project version from it.
+A `v*` tag on `main` triggers the release workflow. The tag must be reachable from `main`, and must be the tag in `UPSTREAM`, alone or with one suffix: `-N` for a C++-only fix, `-dev.N` for a pre-release. `UPSTREAM` is the one authority for the version: CMake reads the project version from it.
 
 | Platform | Runner | Artefact |
 |---|---|---|
@@ -230,9 +230,11 @@ Pre-release tags (`v3.0.3-dev.N`) may be cut from stage 4 onwards.
 
 Each release pins exactly one upstream tag, ports the difference between the previous pin and the new one, and takes that tag's version. Intermediate upstream tags may be skipped.
 
+A fix on the C++ side released between two upstream tags keeps the tag's version and appends a counter: `v3.0.3-1`, then `v3.0.3-2`.
+
 ## Decided by the owner
 
-- The first release follows eros-engine v3.0.3 and is numbered v3.0.3. Every release takes the version of the upstream tag it follows.
+- The first release follows eros-engine v3.0.3 and is numbered v3.0.3. Every release takes the version of the upstream tag it follows; a C++-only fix between two upstream tags is `vX.Y.Z-1`, `-2` and so on.
 - MIT.
 - The workflow is adopted; plans are not committed.
 - README in English with Irish spelling, pointing to eros-engine.
