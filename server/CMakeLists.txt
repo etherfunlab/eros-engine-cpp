@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 find_package(boost_asio CONFIG REQUIRED)
 find_package(boost_beast CONFIG REQUIRED)
+find_package(OpenSSL REQUIRED)
 
 configure_file(src/build_info.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/include/eros/server/build_info.hpp" @ONLY)
 
@@ -16,6 +17,8 @@ add_custom_command(
 
 add_library(eros_server_cli STATIC
   src/anyhow.cpp
+  src/auth/jwt.cpp
+  src/auth/middleware.cpp
   src/cli.cpp
   src/config/dotenv.cpp
   src/config/env.cpp
@@ -31,7 +34,7 @@ target_include_directories(eros_server_cli
   PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/include"
   PRIVATE "${PROJECT_SOURCE_DIR}/llm/src")
 target_link_libraries(eros_server_cli PUBLIC eros_store eros_server_http eros_server_log
-  PRIVATE eros_llm eros_warnings)
+  PRIVATE eros_llm eros_warnings OpenSSL::Crypto)
 
 # The log, which the HTTP server writes to as well as the rest of the executable.
 add_library(eros_server_log STATIC
@@ -54,6 +57,7 @@ add_executable(eros-engine-cpp src/main.cpp)
 target_link_libraries(eros-engine-cpp PRIVATE eros_server_cli eros_server_http eros_warnings)
 
 add_executable(eros_server_tests
+  tests/auth_test.cpp
   tests/cli_test.cpp
   tests/dotenv_test.cpp
   tests/env_test.cpp
@@ -70,7 +74,7 @@ target_compile_definitions(eros_server_tests PRIVATE
   EROS_REPO_ROOT="${PROJECT_SOURCE_DIR}")
 add_dependencies(eros_server_tests eros-engine-cpp)
 target_link_libraries(eros_server_tests PRIVATE eros_server_cli eros_server_http eros_warnings
-  Catch2::Catch2WithMain)
+  OpenSSL::Crypto Catch2::Catch2WithMain)
 catch_discover_tests(eros_server_tests)
 
 add_test(NAME version_line COMMAND eros-engine-cpp --version)

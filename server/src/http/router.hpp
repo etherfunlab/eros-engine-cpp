@@ -14,6 +14,8 @@
 #include "http/rejection.hpp"
 #include "http/response.hpp"
 
+#include "eros/core/uuid.hpp"
+
 #include <boost/asio/awaitable.hpp>
 #include <boost/beast/http/message.hpp>
 #include <boost/beast/http/verb.hpp>
@@ -38,6 +40,9 @@ struct Request {
   // `body_read_failed()` for a body that ends early or is not well framed. A request's body is read
   // once; a second call gives it empty. The body of a request no handler reads is never asked for.
   std::function<boost::asio::awaitable<std::expected<std::string, Rejection>>()> read_body;
+  // Upstream's `Extension<AuthUser>`: the user id `require_auth` verified, on the authenticated
+  // tree.
+  std::optional<core::Uuid> user;
 
   // The parameter `name`, if the route has one.
   [[nodiscard]] const std::string* param(std::string_view name) const;

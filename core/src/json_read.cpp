@@ -1135,8 +1135,10 @@ core::Value JsonReader::read_raw_value() {
 
 // `ignore_value`: one value checked for syntax and dropped, iteratively, with a stack of the open
 // containers instead of the recursion limit.
-void JsonReader::skip_value() {
+std::string_view JsonReader::skip_value() {
   consume_colon();
+  parse_whitespace();
+  const std::size_t start = index_;
   std::string frames;
   std::optional<char> enclosing;
   while (true) {
@@ -1195,7 +1197,7 @@ void JsonReader::skip_value() {
       frame = frames.back();
       frames.pop_back();
     } else {
-      return;
+      return text_.substr(start, index_ - start);
     }
 
     while (true) {
@@ -1216,7 +1218,7 @@ void JsonReader::skip_value() {
       }
       eat_char();
       if (frames.empty()) {
-        return;
+        return text_.substr(start, index_ - start);
       }
       frame = frames.back();
       frames.pop_back();

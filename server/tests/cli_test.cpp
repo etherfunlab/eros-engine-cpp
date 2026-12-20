@@ -1040,6 +1040,7 @@ TEST_CASE("cli::serve_bind_error_is_anyhow_text", "[db]") {
   const auto on = call({"serve"}, variables({
                                       {"DATABASE_URL", database.url()},
                                       {"BIND_ADDR", address},
+                                      {"SUPABASE_JWT_SECRET", "s"},
                                   }));
   INFO(on.out);
   REQUIRE(on.status == 1);
@@ -1062,6 +1063,7 @@ TEST_CASE("cli::serve_bind_error_is_anyhow_text", "[db]") {
   const auto off = call({"serve"}, variables({
                                        {"DATABASE_URL", database.url()},
                                        {"BIND_ADDR", address},
+                                       {"SUPABASE_JWT_SECRET", "s"},
                                        {"DREAMING_DISABLED", "1"},
                                        {"SNAPSHOT_DISABLED", "1"},
                                        {"WORLD_TOWN_DISABLED", "1"},
@@ -1089,6 +1091,7 @@ TEST_CASE("cli::serve_bind_error_is_anyhow_text", "[db]") {
   const auto world_off = call({"serve"}, variables({
                                              {"DATABASE_URL", database.url()},
                                              {"BIND_ADDR", address},
+                                             {"SUPABASE_JWT_SECRET", "s"},
                                              {"WORLD_DISABLED", "1"},
                                          }));
   CHECK(world_off.out.contains(
@@ -1099,9 +1102,26 @@ TEST_CASE("cli::serve_bind_error_is_anyhow_text", "[db]") {
   const auto unreadable = call({"serve"}, variables({
                                               {"DATABASE_URL", database.url()},
                                               {"BIND_ADDR", "8080"},
+                                              {"SUPABASE_JWT_SECRET", "s"},
                                           }));
   CHECK(unreadable.status == 1);
   CHECK(unreadable.err == "Error: invalid socket address\n");
+}
+
+// The JWT verifier is built once the pool is up, before the background tasks: with no source the
+// database is reached first and boot is refused before any task logs.
+TEST_CASE("cli::serve_without_jwt_source_after_pool", "[db]") {
+  const TestDatabase database;
+  const auto got = call({"serve"}, variables({{"DATABASE_URL", database.url()}}));
+  INFO(got.out);
+  REQUIRE(got.status == 1);
+  CHECK(got.err == "Error: no JWT validation source configured: set SUPABASE_URL (preferred) or "
+                   "SUPABASE_JWKS_URL for asymmetric JWT validation, and/or SUPABASE_JWT_SECRET "
+                   "for the legacy HS256 path\n");
+  CHECK_FALSE(got.out.contains("pipeline"));
+  const auto unreachable =
+      call({"serve"}, variables({{"DATABASE_URL", "postgres://u@127.0.0.1:1/db"}}));
+  CHECK(unreachable.err.starts_with("Error: failed to connect to DATABASE_URL\n"));
 }
 
 // The executable serves `/healthz` once it listens, and a signal ends it at once.
@@ -1113,6 +1133,7 @@ TEST_CASE("cli::serve_answers_healthz_until_signalled", "[db]") {
                                {
                                    {"DATABASE_URL", database.url()},
                                    {"BIND_ADDR", std::format("127.0.0.1:{}", port)},
+                                   {"SUPABASE_JWT_SECRET", "s"},
                                },
                            .ignored = {},
                            .closed_stdout = false,

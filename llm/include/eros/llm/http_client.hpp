@@ -100,6 +100,8 @@ public:
 
   [[nodiscard]] std::uint16_t status() const;
   [[nodiscard]] const HeaderMap& headers() const;
+  // `url()`: the URL the response came from, after any redirects, as `url::Url` writes it.
+  [[nodiscard]] const std::string& url() const;
 
   // `text()`: the rest of the body as `String::from_utf8_lossy` decodes it. A failed read is a
   // `Decode` error without a URL.

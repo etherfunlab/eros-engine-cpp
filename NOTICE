@@ -123,7 +123,8 @@ reqwest 0.12.28. Copyright (c) 2016-2025 Sean McArthur. MIT OR Apache-2.0. The
 client, its redirect policy, its proxy use and its error texts in
 llm/src/http_client.cpp, llm/include/eros/llm/http_error.hpp and
 llm/src/http_error.cpp, and the request builder steps in
-llm/src/http_request.hpp and llm/src/http_request.cpp.
+llm/src/http_request.hpp and llm/src/http_request.cpp; `get`,
+`error_for_status` and `json` in server/src/auth/jwt.cpp.
 
 tower-http 0.6.11. Copyright (c) 2019-2021 Tower Contributors. MIT. The
 redirect-following rules in llm/src/http_client.cpp.
@@ -149,6 +150,19 @@ migration lock id in store/src/migrate.cpp.
 anyhow 1.0.104. Its licence files name no copyright holder; its author is
 David Tolnay. MIT OR Apache-2.0. The `Indented` writer of its Debug format, in
 server/src/anyhow.cpp.
+
+jsonwebtoken 10.4.0. Copyright (c) 2015 Vincent Prouillet. MIT. The decoding
+of a token, its order of checks and its claim validation, the reading of its
+header, JWKs and JWK sets, and the key checks and signature schemes of its
+`rust_crypto` verifiers, in server/src/auth/jwt.hpp and server/src/auth/jwt.cpp.
+
+base64 0.22.1. Copyright (c) 2015 Alice Maz. MIT OR Apache-2.0. The URL-safe
+decoder without padding, its order of checks and the Display of its errors, in
+server/src/auth/jwt.cpp.
+
+rsa 0.9.10. Its licence files name no copyright holder; its authors are the
+RustCrypto Developers and dignifiedquire. MIT OR Apache-2.0. The checks of
+`RsaPublicKey::new` on a modulus and an exponent, in server/src/auth/jwt.cpp.
 
 dotenvy 0.15.7. Copyright (c) 2014 Santiago Lapresta and contributors. MIT. The
 search for `.env`, its line reader and parser, their errors, and the loading

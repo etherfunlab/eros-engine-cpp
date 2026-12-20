@@ -369,6 +369,7 @@ asio::awaitable<void> serve_connection(tcp::socket socket, std::shared_ptr<const
         .head = parser.get().base(),
         .params = {},
         .read_body = [connection] { return read_body(connection); },
+        .user = std::nullopt,
     };
     const bhttp::verb method = request.head.method();
     const unsigned version = request.head.version();

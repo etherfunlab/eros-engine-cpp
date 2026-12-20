@@ -133,8 +133,8 @@ public:
   // back for another reader to try each variant on.
   std::string_view buffer_value();
   // `IgnoredAny`, as an unknown field is skipped: the value is checked for syntax only, and
-  // without the recursion limit.
-  void skip_value();
+  // without the recursion limit. The text of the value.
+  std::string_view skip_value();
   // `Option<T>`: true (and the `null` consumed) for none; false leaves a value for the read of T.
   bool read_null();
   // The first character of the next value, with white space skipped and nothing read; nothing at

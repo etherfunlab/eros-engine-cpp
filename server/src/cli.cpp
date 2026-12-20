@@ -3,6 +3,7 @@
 
 #include "anyhow.hpp"
 #include "app_state.hpp"
+#include "auth/jwt.hpp"
 #include "config/env.hpp"
 #include "http/router.hpp"
 #include "http/server.hpp"
@@ -343,15 +344,20 @@ void start_background_tasks(const config::Env& cfg) {
             "fact-group sweeper disabled (FACT_GROUPING_DISABLED=1 or tick=0)"));
 }
 
-// Upstream's `run_server` from `build_state` on: the pool, the routes, the background tasks, the
-// bind, and the service, which never ends. What refuses boot is the result.
+// Upstream's `run_server` from `build_state` on: the pool, the JWT verifier, the routes, the
+// background tasks, the bind, and the service, which never ends. What refuses boot is the result.
 asio::awaitable<std::optional<AnyhowError>> run_server(std::shared_ptr<const config::Env> cfg,
+                                                       auth::AuthSources auth_sources,
                                                        store::ConnectOptions options) {
   auto pool = co_await connect(std::move(options));
   if (!pool) {
     co_return std::move(pool.error());
   }
-  const AppState state{.config = cfg, .pool = std::move(*pool)};
+  auto verifier = co_await auth::build_verifier(std::move(auth_sources));
+  if (!verifier) {
+    co_return std::move(verifier.error());
+  }
+  const AppState state{.config = cfg, .pool = std::move(*pool), .auth = std::move(*verifier)};
   auto router = std::make_shared<const http::Router>(routes::router(state));
   start_background_tasks(*cfg);
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
@@ -419,13 +425,15 @@ int serve_command(std::ostream& err, const store::EnvLookup& env) {
 
   std::optional<AnyhowError> failure;
   std::exception_ptr thrown;
-  asio::co_spawn(
-      io, run_server(std::make_shared<const config::Env>(std::move(*cfg)), std::move(*options)),
-      [&](const std::exception_ptr& error, std::optional<AnyhowError> result) {
-        thrown = error;
-        failure = std::move(result);
-        io.stop();
-      });
+  // `build_auth` reads its variables once the pool is up; nothing changes them before.
+  asio::co_spawn(io,
+                 run_server(std::make_shared<const config::Env>(std::move(*cfg)),
+                            auth::auth_sources(env), std::move(*options)),
+                 [&](const std::exception_ptr& error, std::optional<AnyhowError> result) {
+                   thrown = error;
+                   failure = std::move(result);
+                   io.stop();
+                 });
   std::vector<std::thread> workers;
   for (unsigned i = 1; i < std::max(1U, std::thread::hardware_concurrency()); ++i) {
     workers.emplace_back([&io] { io.run(); });

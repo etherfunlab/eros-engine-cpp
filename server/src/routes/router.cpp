@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "routes/router.hpp"
 
+#include "auth/middleware.hpp"
 #include "routes/health.hpp"
 
 namespace eros::server::routes {
@@ -10,6 +11,10 @@ http::Router router(const AppState& /*state*/) {
   http::Router router;
   health(router);
   return router;
+}
+
+http::Layers authenticated(const AppState& state) {
+  return {auth::require_caller_secret(state.config), auth::require_auth(state.auth)};
 }
 
 } // namespace eros::server::routes
