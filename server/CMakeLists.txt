@@ -53,6 +53,17 @@ target_include_directories(eros_server_http PUBLIC src)
 target_link_libraries(eros_server_http PUBLIC eros_core Boost::asio Boost::beast
   PRIVATE eros_server_log eros_warnings)
 
+# The chat prompt and the pure helpers around it, a library of its own so tests link it.
+add_library(eros_server_prompt STATIC
+  src/prompt/anniversary.cpp
+  src/prompt/birthday.cpp
+  src/prompt/history_window.cpp
+  src/prompt/memory_hygiene.cpp
+  src/prompt/prompt.cpp
+  src/prompt/relationship_context.cpp)
+target_include_directories(eros_server_prompt PUBLIC src)
+target_link_libraries(eros_server_prompt PUBLIC eros_core eros_store PRIVATE eros_warnings)
+
 add_executable(eros-engine-cpp src/main.cpp)
 target_link_libraries(eros-engine-cpp PRIVATE eros_server_cli eros_server_http eros_warnings)
 
@@ -65,6 +76,7 @@ add_executable(eros_server_tests
   tests/http_test.cpp
   tests/log_test.cpp
   tests/personas_test.cpp
+  tests/prompt_test.cpp
   tests/reaction_test.cpp
   tests/rejection_test.cpp
   tests/sse_test.cpp)
@@ -73,7 +85,8 @@ target_compile_definitions(eros_server_tests PRIVATE
   EROS_ENGINE_CPP_EXE="$<TARGET_FILE:eros-engine-cpp>"
   EROS_REPO_ROOT="${PROJECT_SOURCE_DIR}")
 add_dependencies(eros_server_tests eros-engine-cpp)
-target_link_libraries(eros_server_tests PRIVATE eros_server_cli eros_server_http eros_warnings
+target_link_libraries(eros_server_tests PRIVATE eros_server_cli eros_server_http eros_server_prompt
+  eros_warnings
   OpenSSL::Crypto Catch2::Catch2WithMain)
 catch_discover_tests(eros_server_tests)
 
