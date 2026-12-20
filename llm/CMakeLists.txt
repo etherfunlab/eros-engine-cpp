@@ -36,7 +36,6 @@ add_library(eros_llm STATIC
   src/regex_match.cpp
   src/regex_parse.cpp
   src/regex_size.cpp
-  src/rust_format.cpp
   src/sse.cpp
   src/stream_clean.cpp
   src/stream_scrub.cpp
@@ -76,7 +75,6 @@ add_executable(eros_llm_tests
   tests/regex_match_test.cpp
   tests/regex_parse_test.cpp
   tests/regex_size_test.cpp
-  tests/rust_format_test.cpp
   tests/sse_test.cpp
   tests/stream_clean_test.cpp
   tests/stream_scrub_test.cpp

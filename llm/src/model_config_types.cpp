@@ -2,11 +2,11 @@
 #include "eros/llm/model_config.hpp"
 
 #include "model_config_internal.hpp"
-#include "rust_format.hpp"
 #include "rust_parse.hpp"
 
 #include "eros/core/json.hpp"
 #include "eros/core/json_read.hpp"
+#include "eros/core/rust_format.hpp"
 #include "eros/core/text.hpp"
 #include "eros/llm/http_types.hpp"
 
@@ -616,8 +616,8 @@ void from_json(const Json& j, InputFilterTrigger& value) {
   const double x =
       j.is_number_float() ? j.get<double>() : static_cast<double>(j.get<std::int64_t>());
   if (!std::isfinite(x) || x < 0.0 || x > 1.0) {
-    bad_value(j, "input_filter probability must be between 0.0 and 1.0, got " +
-                     detail::f64_display(x));
+    bad_value(j,
+              "input_filter probability must be between 0.0 and 1.0, got " + core::f64_display(x));
   }
   value = InputFilterTrigger{x};
 }

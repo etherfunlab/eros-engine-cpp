@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-#include "rust_format.hpp"
+#include "eros/core/rust_format.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -7,15 +7,7 @@
 #include <limits>
 #include <string>
 
-namespace eros::llm {
-
-namespace {
-
-using detail::f32_display;
-using detail::f32_fixed6;
-using detail::f64_display;
-
-} // namespace
+namespace eros::core {
 
 TEST_CASE("rust_format::f64_display writes a whole number without a point") {
   CHECK(f64_display(1.0) == "1");
@@ -112,4 +104,4 @@ TEST_CASE("rust_format::f32_fixed6 carries into the whole part") {
   CHECK(f32_fixed6(9.9999995F) == "9.999999");
 }
 
-} // namespace eros::llm
+} // namespace eros::core

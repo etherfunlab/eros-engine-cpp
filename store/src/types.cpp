@@ -5,6 +5,7 @@
 #include "eros/core/json.hpp"
 #include "eros/core/json_read.hpp"
 #include "eros/core/json_write.hpp"
+#include "eros/core/rust_format.hpp"
 #include "eros/core/text.hpp"
 #include "eros/core/time.hpp"
 #include "eros/core/uuid.hpp"
@@ -330,8 +331,13 @@ std::optional<std::string> utf8_error(std::string_view text) {
   return std::nullopt;
 }
 
-// 2000-01-01T00:00:00Z, 10957 days after the Unix epoch.
-core::Timestamp postgres_epoch() { return core::Timestamp{} + core::Duration::days(10957); }
+// 2000-01-01, in days after the Unix epoch.
+constexpr std::int32_t POSTGRES_EPOCH_DAYS = 10957;
+
+// 2000-01-01T00:00:00Z.
+core::Timestamp postgres_epoch() {
+  return core::Timestamp{} + core::Duration::days(POSTGRES_EPOCH_DAYS);
+}
 
 // `Vec<T>::decode` in binary: a one-dimensional array starting at 1, its elements read by
 // `element`.
@@ -454,6 +460,20 @@ std::shared_ptr<const TypeInfo> builtin_type(Oid oid) {
 }
 
 bool has_oid(const TypeInfo& type, Oid oid) { return type.oid == oid; }
+
+std::string_view json_text(std::string_view bytes, const TypeInfo& type) {
+  if (type.oid != JSONB) {
+    return bytes;
+  }
+  if (bytes.empty()) {
+    throw std::out_of_range("index out of bounds: the len is 0 but the index is 0");
+  }
+  if (bytes[0] != '\1') {
+    throw std::logic_error(std::format("unsupported JSONB format version {}; please open an issue",
+                                       static_cast<std::uint8_t>(bytes[0])));
+  }
+  return bytes.substr(1);
+}
 
 std::expected<void, std::string> value_size_checked(std::size_t size) {
   constexpr auto MAX = static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max());
@@ -606,6 +626,29 @@ PgType<core::Timestamp>::decode(std::string_view bytes, const TypeInfo& /*type*/
   return postgres_epoch() + core::Duration::microseconds(*micros);
 }
 
+std::expected<void, std::string> PgType<core::NaiveDate>::encode(const core::NaiveDate& value,
+                                                                 std::string& out) {
+  // chrono's whole range is within `i32` days of 2000-01-01, where sqlx's encode error lies beyond.
+  put_be(out, static_cast<std::uint32_t>(value.to_epoch_days() - POSTGRES_EPOCH_DAYS));
+  return {};
+}
+
+std::expected<core::NaiveDate, std::string>
+PgType<core::NaiveDate>::decode(std::string_view bytes, const TypeInfo& /*type*/) {
+  const auto days = narrow_int<std::int32_t>(bytes);
+  if (!days) {
+    return std::unexpected(days.error());
+  }
+  const std::int64_t epoch_days = std::int64_t{*days} + POSTGRES_EPOCH_DAYS;
+  const auto date = std::in_range<std::int32_t>(epoch_days)
+                        ? core::NaiveDate::from_epoch_days(static_cast<std::int32_t>(epoch_days))
+                        : std::nullopt;
+  if (!date) {
+    throw std::logic_error("`NaiveDate + TimeDelta` overflowed");
+  }
+  return *date;
+}
+
 bool PgType<core::Value>::compatible(const TypeInfo& type) {
   return type.oid == JSON || type.oid == JSONB;
 }
@@ -619,24 +662,26 @@ std::expected<void, std::string> PgType<core::Value>::encode(const core::Value& 
 
 std::expected<core::Value, std::string> PgType<core::Value>::decode(std::string_view bytes,
                                                                     const TypeInfo& type) {
-  if (type.oid == JSONB) {
-    if (bytes.empty()) {
-      throw std::out_of_range("index out of bounds: the len is 0 but the index is 0");
-    }
-    if (bytes[0] != '\1') {
-      throw std::logic_error(
-          std::format("unsupported JSONB format version {}; please open an issue",
-                      static_cast<std::uint8_t>(bytes[0])));
-    }
-    bytes.remove_prefix(1);
-  }
   // sqlx asks for serde_json's `raw_value` feature, so the store's reads have its key rule.
-  auto value =
-      core::json::parse_value_slice(bytes, core::json::JsonReader::Options{.raw_value_key = true});
+  auto value = core::json::parse_value_slice(
+      detail::json_text(bytes, type), core::json::JsonReader::Options{.raw_value_key = true});
   if (!value) {
     return std::unexpected(to_string(value.error()));
   }
   return std::move(*value);
+}
+
+std::expected<void, std::string> PgType<std::vector<float>>::encode(const std::vector<float>& value,
+                                                                    std::string& out) {
+  out.push_back('[');
+  for (std::size_t i = 0; i < value.size(); ++i) {
+    if (i > 0) {
+      out.push_back(',');
+    }
+    out += core::f32_display(value[i]);
+  }
+  out.push_back(']');
+  return {};
 }
 
 bool PgType<std::vector<std::string>>::compatible(const TypeInfo& type) {

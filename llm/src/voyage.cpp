@@ -2,9 +2,9 @@
 #include "eros/llm/voyage.hpp"
 
 #include "http_request.hpp"
-#include "rust_format.hpp"
 
 #include "eros/core/json_read.hpp"
+#include "eros/core/rust_format.hpp"
 #include "eros/core/text.hpp"
 #include "eros/llm/error.hpp"
 #include "eros/llm/http_client.hpp"
@@ -288,7 +288,7 @@ std::string format_vector(std::span<const float> embedding) {
     if (i != 0) {
       out += ',';
     }
-    out += detail::f32_fixed6(embedding[i]);
+    out += core::f32_fixed6(embedding[i]);
   }
   return out + "]";
 }

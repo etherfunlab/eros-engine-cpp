@@ -25,10 +25,14 @@
 //
 // The Rust types and their C++ counterparts: `bool`, `i16`, `i32`, `i64`, `f32`, `f64`, `String`
 // (`std::string`; `std::string_view` binds as `&str`), `Vec<u8>` (`std::vector<std::uint8_t>`),
-// `Uuid` (`core::Uuid`), `DateTime<Utc>` (`core::Timestamp`), `serde_json::Value`
-// (`core::Value`), `Vec<String>`, `Vec<Uuid>`, and `Option` of each (`std::optional`).
+// `Uuid` (`core::Uuid`), `DateTime<Utc>` (`core::Timestamp`), `NaiveDate` (`core::NaiveDate`),
+// `serde_json::Value` (`core::Value`), `sqlx::types::Json<T>` (`Json<T>`), `Vec<String>`,
+// `Vec<Uuid>`, and `Option` of each (`std::optional`). `std::vector<float>` binds as upstream's
+// `format_vector` text.
 
 #include "eros/core/json.hpp"
+#include "eros/core/json_read.hpp"
+#include "eros/core/json_struct_write.hpp"
 #include "eros/core/time.hpp"
 #include "eros/core/uuid.hpp"
 #include "eros/store/connection.hpp"
@@ -37,6 +41,8 @@
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/this_coro.hpp>
 
+#include <algorithm>
+#include <array>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -83,6 +89,10 @@ Error column_decode(std::string index, std::string_view source);
 // sqlx's `value_size_int4_checked`: a value's length is an `i32` in the protocol, and a longer one
 // is refused with this text.
 std::expected<void, std::string> value_size_checked(std::size_t size);
+
+// A JSON or JSONB value's JSON text: past JSONB's version byte, 1. A JSONB value without one
+// throws `std::out_of_range` and one of another version `std::logic_error`, where sqlx panics.
+std::string_view json_text(std::string_view bytes, const TypeInfo& type);
 
 // `UnexpectedNullError`'s Display text.
 inline constexpr std::string_view UNEXPECTED_NULL = "unexpected null; try decoding as an `Option`";
@@ -191,6 +201,16 @@ template <> struct PgType<core::Timestamp> : detail::ByOid<1184> {
                                                             const detail::TypeInfo& type);
 };
 
+template <> struct PgType<core::NaiveDate> : detail::ByOid<1082> {
+  static constexpr std::string_view RUST_NAME = "chrono::naive::date::NaiveDate";
+  static constexpr std::string_view SQL_NAME = "DATE";
+  // Days since 2000-01-01, an `i32`. Decoding a date outside chrono's range, `infinity` included,
+  // throws `std::logic_error`, where chrono panics.
+  static std::expected<void, std::string> encode(const core::NaiveDate& value, std::string& out);
+  static std::expected<core::NaiveDate, std::string> decode(std::string_view bytes,
+                                                            const detail::TypeInfo& type);
+};
+
 template <> struct PgType<core::Value> {
   static constexpr Oid OID = 3802;
   static constexpr std::string_view RUST_NAME = "serde_json::value::Value";
@@ -222,6 +242,74 @@ template <> struct PgType<std::vector<core::Uuid>> : detail::ByOid<2951> {
                                                  std::string& out);
   static std::expected<std::vector<core::Uuid>, std::string> decode(std::string_view bytes,
                                                                     const detail::TypeInfo& type);
+};
+
+// Upstream's `format_vector(&v)`, bound as a `String` for a `$n::vector` cast: pgvector's text,
+// `[`, each float in Rust's `Display` (`core::f32_display`), `,` between them, `]`. Upstream binds
+// no `Vec<f32>` itself, which sqlx would send as `FLOAT4[]`, and reads no vector column, so this
+// type binds only.
+template <> struct PgType<std::vector<float>> {
+  static constexpr Oid OID = 25;
+  static std::expected<void, std::string> encode(const std::vector<float>& value, std::string& out);
+};
+
+// `sqlx::types::Json<T>`: `T` as JSON, through serde's derived `Serialize` and `Deserialize`.
+template <class T> struct Json {
+  T _0;
+
+  bool operator==(const Json&) const = default;
+};
+
+// What `Json<T>` asks of `T`, specialised for each `T`:
+//   `RUST_NAME`: `type_name::<T>()`, for the error text;
+//   `static void write(core::json::StructWriter&, const T&)`: serde's derived `Serialize`;
+//   `static T read(core::json::JsonReader&)`: serde's derived `Deserialize`.
+template <class T> struct JsonCodec {};
+
+namespace detail {
+
+// `type_name::<Json<T>>()`, its characters joined at compile time.
+template <class T>
+inline constexpr auto JSON_RUST_NAME = [] {
+  constexpr std::string_view prefix = "sqlx_core::types::json::Json<";
+  constexpr std::string_view inner = JsonCodec<T>::RUST_NAME;
+  std::array<char, prefix.size() + inner.size() + 1> name{};
+  std::ranges::copy(prefix, name.begin());
+  std::ranges::copy(inner, name.begin() + static_cast<std::ptrdiff_t>(prefix.size()));
+  name.back() = '>';
+  return name;
+}();
+
+} // namespace detail
+
+// `Json<T>` binds as JSONB: the version byte 1, then `serde_json::to_writer`'s text of `T`, its
+// fields in declaration order. It reads JSON and JSONB with `serde_json::from_slice::<T>`, whose
+// error is the decode error.
+template <class T> struct PgType<Json<T>> {
+  static constexpr Oid OID = 3802;
+  static constexpr std::string_view RUST_NAME =
+      std::string_view(detail::JSON_RUST_NAME<T>.data(), detail::JSON_RUST_NAME<T>.size());
+  static constexpr std::string_view SQL_NAME = "JSONB";
+  static bool compatible(const detail::TypeInfo& type) {
+    return detail::has_oid(type, 114) || detail::has_oid(type, OID);
+  }
+  static std::expected<void, std::string> encode(const Json<T>& value, std::string& out) {
+    core::json::StructWriter writer;
+    JsonCodec<T>::write(writer, value._0);
+    out.push_back('\1');
+    out += std::move(writer).text();
+    return {};
+  }
+  static std::expected<Json<T>, std::string> decode(std::string_view bytes,
+                                                    const detail::TypeInfo& type) {
+    // sqlx asks for serde_json's `raw_value` feature, so the store's reads have its key rule.
+    auto value = core::json::from_slice(detail::json_text(bytes, type), &JsonCodec<T>::read,
+                                        core::json::JsonReader::Options{.raw_value_key = true});
+    if (!value) {
+      return std::unexpected(to_string(value.error()));
+    }
+    return Json<T>{std::move(*value)};
+  }
 };
 
 // A type `PgType` covers.

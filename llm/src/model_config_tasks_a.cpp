@@ -5,8 +5,8 @@
 #include "eros/llm/model_config.hpp"
 
 #include "model_config_internal.hpp"
-#include "rust_format.hpp"
 
+#include "eros/core/rust_format.hpp"
 #include "eros/core/text.hpp"
 
 #include <chrono>
@@ -381,7 +381,7 @@ std::expected<void, std::string> ModelConfig::validate_reaction() const {
   if (!std::isfinite(probability) || probability < 0.0 || probability > 1.0) {
     return std::unexpected("[tasks]." + std::string{REACTION_TASK} +
                            ".probability: must be in [0.0, 1.0], got " +
-                           detail::f64_display(probability));
+                           core::f64_display(probability));
   }
   return {};
 }

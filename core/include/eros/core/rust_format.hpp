@@ -5,7 +5,7 @@
 
 #include <string>
 
-namespace eros::llm::detail {
+namespace eros::core {
 
 // `format!("{}", x)` of an `f64`: the shortest decimal that reads back to `x`, never in scientific
 // notation and with no `.0` on a whole number (`1.5`, `-0.1`, `1000000000000000000000`,
@@ -22,4 +22,4 @@ std::string f32_display(float x);
 // and `-inf` for the values that are not finite.
 std::string f32_fixed6(float x);
 
-} // namespace eros::llm::detail
+} // namespace eros::core

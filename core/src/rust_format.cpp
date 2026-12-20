@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-#include "rust_format.hpp"
+#include "eros/core/rust_format.hpp"
 
 #include <array>
 #include <bit>
@@ -11,7 +11,7 @@
 #include <string_view>
 #include <vector>
 
-namespace eros::llm::detail {
+namespace eros::core {
 
 namespace {
 
@@ -130,4 +130,4 @@ std::string f64_display(double x) { return shortest_display(x); }
 
 std::string f32_display(float x) { return shortest_display(x); }
 
-} // namespace eros::llm::detail
+} // namespace eros::core

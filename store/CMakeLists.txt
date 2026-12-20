@@ -27,6 +27,8 @@ add_library(eros_store STATIC
   src/options.cpp
   src/pool.cpp
   src/query.cpp
+  src/repo/chat.cpp
+  src/repo/chat_queue.cpp
   src/repo/persona.cpp
   src/types.cpp
   "${embedded_migrations_cpp}")
@@ -50,6 +52,8 @@ add_executable(eros_store_tests
   tests/options_test.cpp
   tests/pool_test.cpp
   tests/query_test.cpp
+  tests/repo_chat_queue_test.cpp
+  tests/repo_chat_test.cpp
   tests/repo_persona_test.cpp)
 target_include_directories(eros_store_tests PRIVATE src tests)
 target_compile_definitions(eros_store_tests PRIVATE EROS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

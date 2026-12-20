@@ -3,11 +3,11 @@
 
 #include "anyhow.hpp"
 #include "log.hpp"
-#include "rust_format.hpp"
 #include "rust_parse.hpp"
 
 #include "eros/core/affinity.hpp"
 #include "eros/core/debug_str.hpp"
+#include "eros/core/rust_format.hpp"
 #include "eros/core/text.hpp"
 #include "eros/core/tz.hpp"
 #include "eros/store/options.hpp"
@@ -101,7 +101,7 @@ core::AffinityTuning affinity_tuning(const store::EnvLookup& env) {
       slot = *v;
     } else {
       log::warn(kTarget, std::format("invalid {}={}; keeping default {}", name,
-                                     core::json::debug_str(*raw), llm::detail::f64_display(slot)));
+                                     core::json::debug_str(*raw), core::f64_display(slot)));
     }
   };
   const auto non_negative = [](double v) { return v >= 0.0; };

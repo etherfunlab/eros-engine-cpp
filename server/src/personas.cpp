@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 #include "personas.hpp"
 
-#include "rust_format.hpp"
 #include "toml_bridge.hpp"
 
 #include "eros/core/json.hpp"
+#include "eros/core/rust_format.hpp"
 
 #include <cmath>
 #include <cstddef>
@@ -32,7 +32,7 @@ std::string unexpected(const core::Json& value) {
   if (value.is_number_float()) {
     // serde's `WithDecimalPoint`: Rust's `Display`, a point added to a finite whole number.
     const auto x = value.get<double>();
-    std::string text = llm::detail::f64_display(x);
+    std::string text = core::f64_display(x);
     if (std::isfinite(x) && !text.contains('.')) {
       text += ".0";
     }

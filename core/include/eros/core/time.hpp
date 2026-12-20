@@ -101,9 +101,12 @@ private:
   std::uint32_t frac_ = 0; // nanoseconds
 };
 
-// chrono's `NaiveDate`: a proleptic Gregorian date from -262143-01-01 to +262142-12-31.
+// chrono's `NaiveDate`: a proleptic Gregorian date from -262143-01-01 to +262142-12-31. Default:
+// 1970-01-01, as chrono's `Default`.
 class NaiveDate {
 public:
+  constexpr NaiveDate() = default;
+
   // nullopt for a date chrono rejects.
   static std::optional<NaiveDate> from_ymd_opt(std::int32_t year, std::uint32_t month,
                                                std::uint32_t day);
@@ -134,7 +137,7 @@ public:
 private:
   constexpr explicit NaiveDate(std::int32_t days) : days_(days) {}
 
-  std::int32_t days_; // since 1970-01-01
+  std::int32_t days_ = 0; // since 1970-01-01
 };
 
 // The current instant: chrono's `Utc::now()`, never a leap second.

@@ -18,6 +18,7 @@ add_library(eros_core STATIC
   src/pde.cpp
   src/persona.cpp
   src/relationship.cpp
+  src/rust_format.cpp
   src/scope.cpp
   src/text.cpp
   src/time.cpp
@@ -41,6 +42,7 @@ add_executable(eros_core_tests
   tests/pde_test.cpp
   tests/persona_test.cpp
   tests/relationship_test.cpp
+  tests/rust_format_test.cpp
   tests/scope_test.cpp
   tests/support_test.cpp
   tests/text_test.cpp

@@ -29,7 +29,7 @@ add_library(eros_server_cli STATIC
   src/routes/health.cpp
   src/routes/router.cpp
   "${embedded_openapi_cpp}")
-# llm's TOML bridge and its Rust number parsing and formatting are internal headers of llm.
+# llm's TOML bridge and its Rust number parsing are internal headers of llm.
 target_include_directories(eros_server_cli
   PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/include"
   PRIVATE "${PROJECT_SOURCE_DIR}/llm/src")

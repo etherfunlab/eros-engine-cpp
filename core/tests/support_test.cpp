@@ -502,6 +502,7 @@ TEST_CASE("support::naive date takes the dates chrono takes") {
 TEST_CASE("support::naive date counts epoch days as chrono") {
   using eros::core::NaiveDate;
   REQUIRE(NaiveDate::from_epoch_days(0) == NaiveDate::from_ymd_opt(1970, 1, 1));
+  REQUIRE(NaiveDate{} == NaiveDate::from_ymd_opt(1970, 1, 1));
   REQUIRE(NaiveDate::from_epoch_days(-1) == NaiveDate::from_ymd_opt(1969, 12, 31));
   REQUIRE(NaiveDate::from_epoch_days(-719'162) == NaiveDate::from_ymd_opt(1, 1, 1));
   REQUIRE(NaiveDate::from_epoch_days(13'036) == NaiveDate::from_ymd_opt(2005, 9, 10));
