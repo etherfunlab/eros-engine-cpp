@@ -143,7 +143,7 @@ Large sweeps are compared by seed and digest, not by checked-in files. The C++ s
     - HS256 with `SUPABASE_JWT_SECRET`;
     - or keys from a JWKS fetched once at boot from `SUPABASE_URL` or `SUPABASE_JWKS_URL`, for RS256, ES256 and EdDSA;
     - audience not checked;
-    - `exp` required and checked;
+    - `exp` checked when present: a token whose `exp` is before now is refused, with no leeway (upstream's own check after jsonwebtoken's). No claim is required, so a token without `exp` never expires;
     - `sub` must parse as a UUID.
 
     Any failure answers 401 with an empty body and no content type.
