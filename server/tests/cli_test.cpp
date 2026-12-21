@@ -501,6 +501,8 @@ Variables boot_variables(const ScratchDirectory& directory, Variables more) {
 TEST_CASE("build info carries a bare upstream tag") {
   REQUIRE(std::regex_match(std::string{kUpstreamTag}, std::regex{R"(v\d+\.\d+\.\d+)"}));
   REQUIRE(std::regex_match(std::string{kVersion}, std::regex{R"(\d+\.\d+\.\d+)"}));
+  // A release takes the version of the upstream tag it follows.
+  REQUIRE(kVersion == kUpstreamTag.substr(1));
 }
 
 TEST_CASE("the version flag prints name, version and upstream tag") {
