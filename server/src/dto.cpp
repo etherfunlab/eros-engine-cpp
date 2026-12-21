@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <format>
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -49,6 +50,14 @@ void read_struct(core::json::JsonReader& reader, std::string_view expecting,
     seen[i] = true;
     field(i);
   }
+}
+
+std::optional<std::string> read_optional_string(core::json::JsonReader& reader) {
+  return optional(reader, [](core::json::JsonReader& r) { return r.read_string(); });
+}
+
+std::optional<bool> read_optional_bool(core::json::JsonReader& reader) {
+  return optional(reader, [](core::json::JsonReader& r) { return r.read_bool(); });
 }
 
 } // namespace eros::server::dto

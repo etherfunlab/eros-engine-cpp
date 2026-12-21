@@ -40,28 +40,8 @@ std::optional<core::Uuid> read_optional_uuid(JsonReader& r) {
   return dto::optional(r, core::json::read_uuid);
 }
 
-std::optional<bool> read_optional_bool(JsonReader& r) {
-  return dto::optional(r, [](JsonReader& v) { return v.read_bool(); });
-}
-
-std::optional<std::string> read_optional_string(JsonReader& r) {
-  return dto::optional(r, [](JsonReader& v) { return v.read_string(); });
-}
-
 // `char::is_control`: the C0 and C1 controls and DEL.
 bool is_control(char32_t c) { return c < 0x20 || (c >= 0x7F && c <= 0x9F); }
-
-// A control, or the line and paragraph separators, which start a new line too.
-bool breaks_line(std::string_view text) {
-  std::size_t pos = 0;
-  while (pos < text.size()) {
-    const char32_t c = core::next_char(text, pos);
-    if (is_control(c) || c == U'\u2028' || c == U'\u2029') {
-      return true;
-    }
-  }
-  return false;
-}
 
 // `POST /comp/chat/start`.
 asio::awaitable<http::Response> start_chat(AppState state, http::Request request) {
@@ -112,13 +92,13 @@ StartChatRequest read_start_chat_request(JsonReader& reader) {
                        genome_id = read_optional_uuid(reader);
                        break;
                      case 2:
-                       is_demo = read_optional_bool(reader);
+                       is_demo = dto::read_optional_bool(reader);
                        break;
                      case 3:
-                       channel = read_optional_string(reader);
+                       channel = dto::read_optional_string(reader);
                        break;
                      default:
-                       force_new = read_optional_bool(reader);
+                       force_new = dto::read_optional_bool(reader);
                        break;
                      }
                    });
@@ -174,9 +154,9 @@ LlmAuditDto read_llm_audit_dto(JsonReader& reader) {
   std::optional<std::optional<std::map<std::string, core::Value>>> metadata;
   dto::read_struct(reader, "struct LlmAuditDto", kFields, kDefaults, false, [&](std::size_t i) {
     if (i == 0) {
-      user = read_optional_string(reader);
+      user = dto::read_optional_string(reader);
     } else if (i == 1) {
-      session_id = read_optional_string(reader);
+      session_id = dto::read_optional_string(reader);
     } else {
       // `serde_json::Map`: a later duplicate key replaces the earlier.
       metadata = dto::optional(reader, [](JsonReader& r) {
@@ -210,6 +190,17 @@ core::Value to_value(const LlmAuditDto& dto) {
     out["metadata"] = nullptr;
   }
   return out;
+}
+
+bool breaks_line(std::string_view text) {
+  std::size_t pos = 0;
+  while (pos < text.size()) {
+    const char32_t c = core::next_char(text, pos);
+    if (is_control(c) || c == U'\u2028' || c == U'\u2029') {
+      return true;
+    }
+  }
+  return false;
 }
 
 std::expected<std::vector<core::PromptTrait>, AppError>

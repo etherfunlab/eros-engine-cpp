@@ -13,6 +13,7 @@
 #include "http/extract.hpp"
 #include "http/rejection.hpp"
 #include "http/response.hpp"
+#include "prompt/holiday.hpp"
 #include "routes/companion.hpp"
 #include "routes/companion_async.hpp"
 #include "routes/companion_stream.hpp"

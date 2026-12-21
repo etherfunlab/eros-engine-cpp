@@ -223,38 +223,8 @@ core::Value name_of(E value, const std::array<std::string_view, N>& names) {
   return core::Value(std::string{names.at(static_cast<std::size_t>(value))});
 }
 
-std::optional<std::string> read_optional_string(JsonReader& r) {
-  return dto::optional(r, [](JsonReader& v) { return v.read_string(); });
-}
-
-std::optional<bool> read_optional_bool(JsonReader& r) {
-  return dto::optional(r, [](JsonReader& v) { return v.read_bool(); });
-}
-
 template <class T> core::Value or_null(const std::optional<T>& value) {
   return value ? core::Value(*value) : core::Value(nullptr);
-}
-
-// An untagged enum's variants, tried in order on the buffered value; none when no variant takes
-// it.
-template <class T, class... Reads>
-std::optional<T> first_variant(std::string_view content, Reads... reads) {
-  const auto attempt = [content](auto read) -> std::optional<T> {
-    JsonReader sub(content, JsonReader::Source::Str, {.raw_value_key = false});
-    try {
-      return T{.value = read(sub)};
-    } catch (const core::json::DecodeFailure&) {
-      return std::nullopt;
-    }
-  };
-  std::optional<T> out;
-  const auto next = [&](auto read) {
-    if (!out) {
-      out = attempt(read);
-    }
-  };
-  (next(reads), ...);
-  return out;
 }
 
 // ── The action's parts ───────────────────────────────────────────────────────────────────────
@@ -291,7 +261,7 @@ ClothingSidesDto read_clothing_sides(JsonReader& r) {
 
 RemainClothingDto read_remain_clothing(JsonReader& r) {
   const std::string_view content = r.buffer_value();
-  auto remain = first_variant<RemainClothingDto>(
+  auto remain = dto::first_variant<RemainClothingDto>(
       content, [](JsonReader& sub) { return sub.read_bool(); }, read_clothing_sides);
   if (!remain) {
     r.fail_unplaced("data did not match any variant of untagged enum RemainClothingDto");
@@ -367,13 +337,13 @@ UserActionDto read_user_action(JsonReader& r) {
       out.item_kind = read_optional_enum<ItemKindDto>(r, ITEM_KIND_NAMES);
       break;
     case 3:
-      out.name = read_optional_string(r);
+      out.name = dto::read_optional_string(r);
       break;
     case 4:
-      out.style = read_optional_string(r);
+      out.style = dto::read_optional_string(r);
       break;
     case 5:
-      out.name_base64 = read_optional_string(r);
+      out.name_base64 = dto::read_optional_string(r);
       break;
     case 6:
       out.active = read_optional_enum<PartyDto>(r, PARTY_NAMES);
@@ -382,16 +352,16 @@ UserActionDto read_user_action(JsonReader& r) {
       out.remain_clothing = dto::optional(r, read_remain_clothing);
       break;
     case 8:
-      out.ignore_orientation = read_optional_bool(r);
+      out.ignore_orientation = dto::read_optional_bool(r);
       break;
     case 9:
-      out.protection = read_optional_bool(r);
+      out.protection = dto::read_optional_bool(r);
       break;
     case 10:
       out.quantity = dto::optional(r, [](JsonReader& v) { return v.read_u32(); });
       break;
     case 11:
-      out.text = read_optional_string(r);
+      out.text = dto::read_optional_string(r);
       break;
     case 12:
       out.amount_usd = dto::optional(r, [](JsonReader& v) { return v.read_f64(); });
@@ -400,13 +370,13 @@ UserActionDto read_user_action(JsonReader& r) {
       out.duration = read_optional_enum<DateDurationDto>(r, DATE_DURATION_NAMES);
       break;
     case 14:
-      out.place = read_optional_string(r);
+      out.place = dto::read_optional_string(r);
       break;
     case 15:
-      out.content = read_optional_string(r);
+      out.content = dto::read_optional_string(r);
       break;
     case 16:
-      out.fkk = read_optional_bool(r);
+      out.fkk = dto::read_optional_bool(r);
       break;
     default:
       out.accessory = read_optional_enum<AccessoryDto>(r, ACCESSORY_NAMES);
@@ -438,10 +408,10 @@ ImageReplyParams read_image_params(JsonReader& r) {
       out.style = read_optional_enum<llm::model_config::StyleKey>(r, STYLE_KEY_NAMES);
       break;
     case 2:
-      out.aspect_ratio = read_optional_string(r);
+      out.aspect_ratio = dto::read_optional_string(r);
       break;
     default:
-      out.prompt_variant = read_optional_string(r);
+      out.prompt_variant = dto::read_optional_string(r);
       break;
     }
   });
@@ -450,7 +420,7 @@ ImageReplyParams read_image_params(JsonReader& r) {
 
 AffinityScopeDto read_affinity_scope(JsonReader& r) {
   const std::string_view content = r.buffer_value();
-  auto scope = first_variant<AffinityScopeDto>(
+  auto scope = dto::first_variant<AffinityScopeDto>(
       content,
       [](JsonReader& sub) { return read_enum<AffinityScopeName>(sub, AFFINITY_SCOPE_NAMES); },
       [](JsonReader& sub) {
@@ -468,21 +438,6 @@ AffinityScopeDto read_affinity_scope(JsonReader& r) {
 }
 
 // ── Validation helpers ───────────────────────────────────────────────────────────────────────
-
-// `char::is_control`: the C0 and C1 controls and DEL.
-bool is_control(char32_t c) { return c < 0x20 || (c >= 0x7F && c <= 0x9F); }
-
-// A control, or the line and paragraph separators.
-bool breaks_line(std::string_view text) {
-  std::size_t pos = 0;
-  while (pos < text.size()) {
-    const char32_t c = core::next_char(text, pos);
-    if (is_control(c) || c == U'\u2028' || c == U'\u2029') {
-      return true;
-    }
-  }
-  return false;
-}
 
 AppError unprocessable(std::string message, std::string_view user_message) {
   return AppError::stream_pre(StreamPreError{
@@ -1037,7 +992,7 @@ StreamSendRequest read_stream_send_request(JsonReader& reader) {
           out.audit = dto::optional(reader, read_llm_audit_dto);
           break;
         case 4:
-          out.tier = read_optional_string(reader);
+          out.tier = dto::read_optional_string(reader);
           break;
         case 5:
           out.memory_scope = read_optional_enum<core::MemoryScope>(reader, MEMORY_SCOPE_NAMES);
@@ -1046,7 +1001,7 @@ StreamSendRequest read_stream_send_request(JsonReader& reader) {
           out.affinity_scope = dto::optional(reader, read_affinity_scope);
           break;
         case 7:
-          out.image_url = read_optional_string(reader);
+          out.image_url = dto::read_optional_string(reader);
           break;
         case 8:
           out.image = dto::optional(reader, read_image_params);
@@ -1055,13 +1010,13 @@ StreamSendRequest read_stream_send_request(JsonReader& reader) {
           out.reply_to_message_id = dto::optional(reader, core::json::read_uuid);
           break;
         case 10:
-          out.user_timezone = read_optional_string(reader);
+          out.user_timezone = dto::read_optional_string(reader);
           break;
         case 11:
-          out.user_country = read_optional_string(reader);
+          out.user_country = dto::read_optional_string(reader);
           break;
         case 12:
-          out.user_region = read_optional_string(reader);
+          out.user_region = dto::read_optional_string(reader);
           break;
         case 13:
           out.user_gender = dto::optional(reader, [](JsonReader& r) { return r.read_value(); });
@@ -1070,13 +1025,13 @@ StreamSendRequest read_stream_send_request(JsonReader& reader) {
           out.action = dto::optional(reader, read_user_action);
           break;
         case 15:
-          out.outfit = read_optional_string(reader);
+          out.outfit = dto::read_optional_string(reader);
           break;
         case 16:
           out.byok = dto::optional(reader, byok::read_byok_request);
           break;
         default:
-          out.character = read_optional_string(reader);
+          out.character = dto::read_optional_string(reader);
           break;
         }
       });

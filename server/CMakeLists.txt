@@ -42,7 +42,7 @@ target_include_directories(eros_server_cli
   PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/include"
   PRIVATE "${PROJECT_SOURCE_DIR}/llm/src")
 target_link_libraries(eros_server_cli PUBLIC eros_store eros_llm eros_server_http eros_server_log
-  PRIVATE eros_warnings OpenSSL::Crypto)
+  eros_server_prompt PRIVATE eros_warnings OpenSSL::Crypto)
 
 # The log, which the HTTP server writes to as well as the rest of the executable.
 add_library(eros_server_log STATIC
@@ -67,6 +67,7 @@ add_library(eros_server_prompt STATIC
   src/prompt/anniversary.cpp
   src/prompt/birthday.cpp
   src/prompt/history_window.cpp
+  src/prompt/holiday.cpp
   src/prompt/memory_hygiene.cpp
   src/prompt/prompt.cpp
   src/prompt/relationship_context.cpp
@@ -84,6 +85,7 @@ add_executable(eros_server_tests
   tests/dotenv_test.cpp
   tests/env_test.cpp
   tests/health_test.cpp
+  tests/holiday_test.cpp
   tests/http_test.cpp
   tests/log_test.cpp
   tests/personas_test.cpp

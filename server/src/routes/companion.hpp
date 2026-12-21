@@ -21,6 +21,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace eros::server::routes {
@@ -83,6 +84,11 @@ struct LlmAuditDto {
 
 LlmAuditDto read_llm_audit_dto(core::json::JsonReader& reader);
 core::Value to_value(const LlmAuditDto& dto);
+
+// Whether `text` holds a character that would break a single-line rendering: a control
+// (`char::is_control`: C0, DEL, C1) or the line or paragraph separator. The check of a prompt
+// trait's text, an item name, an outfit and an action's free text.
+bool breaks_line(std::string_view text);
 
 // `validate_prompt_traits`: the traits as the prompt takes them, each text trimmed. Every refusal
 // is a `BadRequest` naming the first offence.

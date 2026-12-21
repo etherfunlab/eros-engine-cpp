@@ -89,30 +89,9 @@ std::map<std::string, ByokProvider> read_providers(JsonReader& r) {
   return out;
 }
 
-// An untagged enum's variants, tried in order on the buffered value.
-template <class T, class... Reads>
-std::optional<T> first_variant(std::string_view content, Reads... reads) {
-  const auto attempt = [content](auto read) -> std::optional<T> {
-    JsonReader sub(content, JsonReader::Source::Str, {.raw_value_key = false});
-    try {
-      return T{.value = read(sub)};
-    } catch (const core::json::DecodeFailure&) {
-      return std::nullopt;
-    }
-  };
-  std::optional<T> out;
-  const auto next = [&](auto read) {
-    if (!out) {
-      out = attempt(read);
-    }
-  };
-  (next(reads), ...);
-  return out;
-}
-
 ByokModel read_model(JsonReader& r) {
   const std::string_view content = r.buffer_value();
-  auto model = first_variant<ByokModel>(
+  auto model = dto::first_variant<ByokModel>(
       content, [](JsonReader& sub) { return sub.read_string(); }, read_strings,
       [](JsonReader& sub) {
         sub.begin_object("a map");
@@ -130,7 +109,7 @@ ByokModel read_model(JsonReader& r) {
 
 ByokFallback read_fallback(JsonReader& r) {
   const std::string_view content = r.buffer_value();
-  auto fallback = first_variant<ByokFallback>(
+  auto fallback = dto::first_variant<ByokFallback>(
       content, [](JsonReader& sub) { return sub.read_string(); }, read_strings);
   if (!fallback) {
     r.fail_unplaced("data did not match any variant of untagged enum ByokFallback");
@@ -148,7 +127,7 @@ ByokRegexRule read_rule(JsonReader& r) {
     if (i == 0) {
       pattern = r.read_string();
     } else if (i == 1) {
-      replacement = dto::optional(r, [](JsonReader& v) { return v.read_string(); });
+      replacement = dto::read_optional_string(r);
     } else {
       models = dto::optional(r, read_strings);
     }

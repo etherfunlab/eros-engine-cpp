@@ -16,14 +16,6 @@
 #include <string>
 #include <vector>
 
-namespace eros::server::holiday {
-
-// Upstream's `holiday::bounded_raw`: a raw locale value trimmed, none when absent, blank, or
-// longer than 64 bytes.
-std::optional<std::string> bounded_raw(const std::optional<std::string>& value);
-
-} // namespace eros::server::holiday
-
 namespace eros::server::routes {
 
 // `QueuedTurnParams`: field for field the optional tail of `StreamSendRequest`.
