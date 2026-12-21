@@ -47,6 +47,9 @@ class StepRng final : public eros::server::Rng {
 public:
   StepRng(std::uint64_t initial, std::uint64_t increment) : v_(initial), increment_(increment) {}
 
+  // rand's `StepRng::next_u32`: the low half of `next_u64`.
+  std::uint32_t next_u32() override { return static_cast<std::uint32_t>(next_u64()); }
+
   std::uint64_t next_u64() override {
     const std::uint64_t out = v_;
     v_ += increment_;
@@ -63,8 +66,10 @@ class ScriptedRng final : public eros::server::Rng {
 public:
   explicit ScriptedRng(std::initializer_list<std::uint64_t> draws) : draws_(draws) {}
 
+  std::uint32_t next_u32() override { return static_cast<std::uint32_t>(next_u64()); }
+
   std::uint64_t next_u64() override {
-    REQUIRE_FALSE(draws_.empty());
+    REQUIRE(!draws_.empty());
     const std::uint64_t out = draws_.front();
     draws_.pop_front();
     ++made_;
@@ -1664,6 +1669,22 @@ TEST_CASE("prompt::upstream_prompt_tests_hold") {
           std::tuple{std::optional<bool>{true}, true, greedy});
     CHECK(read(R"({"setting": ["modern", "fantasy", "dream"]})") ==
           std::tuple{std::optional<bool>{}, false, plain});
+
+    // A world without clothes among them leaves her with nothing on, in either order; without it
+    // the engine writes no line.
+    for (const std::string_view bare : {
+             R"(["shang", "unclothed"])",
+             R"(["unclothed", "shang"])",
+             R"(["modern", "battle_maidens", "unclothed"])",
+         }) {
+      CHECK(prompt::world_clothing(with_art(R"({"setting": )" + std::string{bare} + "}")) ==
+            std::optional<std::string>{prompt::NOTHING_ON});
+    }
+    for (const std::string_view clothed :
+         {R"(["shang", "modern"])", R"(["unclothed_", "modern"])"}) {
+      CHECK(prompt::world_clothing(with_art(R"({"setting": )" + std::string{clothed} + "}")) ==
+            std::nullopt);
+    }
   }
 
   SECTION("persona_traits_read_hygienic_and_employed") {
@@ -2494,6 +2515,159 @@ TEST_CASE("prompt::upstream_prompt_tests_hold") {
     t = prompt::persona_traits(with_art("{}"));
     CHECK(std::tuple{t.reading, t.bet} == std::tuple{Taste::Neutral, Taste::Neutral});
     CHECK_FALSE((t.loves_money || t.fear_cold || t.fear_heat || t.narcissistic));
+  }
+
+  // The default and focused prompts of the focused-tone tests. A focused prompt is upstream's
+  // `focused_template`: `render_prompt` with no emotional context, no nudges and the work line.
+  const std::string_view focused_clause = "我现在很想跟他多聊几句。";
+  const std::string_view work_line = "你手上有工作，心思在工作上：回得简短利落，先顾手上的事";
+  const std::string_view work_bullet = "- 你手上有工作，心思在工作上：回得简短利落，先顾手上的事";
+  const std::string_view lowest_tier = "[reply_length]\n最多 1 句，不超过 40 字";
+  const std::string_view top_tier = "[reply_length]\n最多 3 句，不超过 120 字";
+  const std::array<std::optional<core::ReplyMode>, 5> focused_modes = {
+      std::nullopt,         core::ReplyMode::Follow, core::ReplyMode::Listen,
+      core::ReplyMode::Ask, core::ReplyMode::Judge,
+  };
+  const auto focused_warm_affinity = [&focused_clause] {
+    Affinity a = make_affinity(0.8, 0.8, 0.8, 0.8, 0.8, 0.8);
+    a.feeling_clause = std::string{focused_clause};
+    return a;
+  };
+  const std::vector<prompt::ProfileGroup> focused_profile = {{"基础画像", {"住在上海"}}};
+  const std::vector<std::string> fact_line = {"FACT-LINE"};
+  const std::vector<std::string> focused_hints = {"HINT-LINE"};
+  const auto default_prompt_of = [&](const Affinity& a, std::optional<core::ReplyMode> reply_mode,
+                                     std::span<const std::string> emotional_context,
+                                     core::TurnNudges nudges) {
+    return build_prompt({
+        .persona = fixture,
+        .profile_groups = focused_profile,
+        .relationship_facts = fact_line,
+        .affinity = &a,
+        .hints = focused_hints,
+        .reply_mode = reply_mode,
+        .affinity_scope = AffinityScope::full(),
+        .emotional_context = emotional_context,
+        .nudges = nudges,
+        .now = DEFAULT_NOW,
+    });
+  };
+  const auto focused_prompt_of = [&](const Affinity& a, std::optional<core::ReplyMode> reply_mode) {
+    return prompt::render_prompt(
+        {
+            .persona = fixture,
+            .profile_groups = focused_profile,
+            .relationship_facts = fact_line,
+            .affinity = &a,
+            .hints = focused_hints,
+            .reply_mode = reply_mode,
+            .affinity_scope = AffinityScope::full(),
+            .now = DEFAULT_NOW,
+        },
+        true, work_line);
+  };
+
+  SECTION("every_prompt_with_the_relationship_block_carries_the_ex_lines") {
+    Affinity a = lines(0.40, 0.20);
+    a.relationship.status = RelationshipStatus::Ex;
+    const std::string block =
+        "\n\n[relationship]\n你是用户的前任\n论感情，你们现在是余情未了的故人\n"
+        "你们在一起过，已经分手：那段日子你都记得，如今你把对方当旧人相处，分寸由你此刻的心意定";
+    CHECK(prompt::relationship_ground(&a, AffinityScope::full(), fixture) == block);
+    CHECK(contains(default_prompt_of(a, std::nullopt, {}, {}), block));
+    CHECK(contains(focused_prompt_of(a, std::nullopt), block));
+  }
+
+  SECTION("a_focused_prompt_keeps_the_relationship_and_drops_the_feelings") {
+    const std::vector<std::string> reason = {"REASON-LINE"};
+    const Affinity warm = focused_warm_affinity();
+    const std::string d = default_prompt_of(
+        warm, std::nullopt, reason, {.affirm = true, .share_slice = true, .open_question = true});
+    for (const std::string_view carried : {
+             std::string_view{"[feelings]"},
+             std::string_view{"[emotional_context]"},
+             focused_clause,
+             std::string_view{"REASON-LINE"},
+             top_tier,
+         }) {
+      CHECK(contains(d, carried));
+    }
+    std::string f = focused_prompt_of(warm, std::nullopt);
+    for (const std::string_view kept : {
+             "[user_profile]\n[基础画像]\n- 住在上海",
+             "[shared_memories]\n- FACT-LINE",
+             "[relationship]",
+             "[mood]",
+             "[inner_state]\n- HINT-LINE",
+             "[now]",
+             "[iron_rules",
+             "[output]",
+         }) {
+      CHECK(contains(f, kept));
+    }
+    for (const std::string_view gone : {
+             std::string_view{"[feelings]"},
+             std::string_view{"[emotional_context]"},
+             focused_clause,
+             std::string_view{"REASON-LINE"},
+             top_tier,
+         }) {
+      CHECK_FALSE(contains(f, gone));
+    }
+    CHECK(contains(f, lowest_tier));
+    Affinity cold = make_affinity(0.1, 0.5, 0.5, 0.5, 0.2, 0.5);
+    cold.feeling_clause = std::string{focused_clause};
+    f = focused_prompt_of(cold, std::nullopt);
+    CHECK(contains(f, "[mood]"));
+    CHECK(contains(f, "语气冷淡，不主动延伸话题"));
+    CHECK(contains(f, "你有点不耐烦了，回复可以更敷衍"));
+    CHECK_FALSE((contains(f, "[feelings]") || contains(f, focused_clause)));
+  }
+
+  SECTION("a_focused_prompt_holds_the_work_line_in_every_reply_mode") {
+    const std::string block =
+        "\n\n[this_turn]（这一轮自然融入，别刻意）\n" + std::string{work_bullet};
+    const Affinity a = focused_warm_affinity();
+    for (const auto mode : focused_modes) {
+      const std::string p = focused_prompt_of(a, mode);
+      CHECK(count(p, "[this_turn]") == 1);
+      CHECK(contains(p, block + "\n\n---\n[iron_rules"));
+      CHECK(contains(p, "① " + std::string{prompt::rule_one(mode)}));
+      CHECK(contains(p, lowest_tier));
+    }
+  }
+
+  SECTION("a_focused_prompt_differs_from_the_default_only_in_the_feelings_the_tier_and_this_turn") {
+    const Affinity a = focused_warm_affinity();
+    const std::string d = default_prompt_of(a, std::nullopt, {}, {});
+    const std::string feelings =
+        "\n[feelings]（你此刻对他的真实感觉，这是内心状态，绝对不要复述）\n" +
+        std::string{focused_clause};
+    const std::string work =
+        "\n\n[this_turn]（这一轮自然融入，别刻意）\n" + std::string{work_bullet};
+    CHECK((contains(d, feelings) && contains(d, top_tier)));
+    std::string expected = replace_first(d, feelings);
+    expected.replace(expected.find(top_tier), top_tier.size(), lowest_tier);
+    expected.insert(expected.find("\n\n---\n[iron_rules"), work);
+    CHECK(focused_prompt_of(a, std::nullopt) == expected);
+  }
+
+  SECTION("the_default_and_emotional_prompts_do_not_move") {
+    const std::vector<std::string> reason = {"REASON-LINE"};
+    const Affinity a = focused_warm_affinity();
+    for (const auto mode : focused_modes) {
+      const std::string d = default_prompt_of(a, mode, reason, {});
+      CHECK_FALSE(contains(d, "你手上有工作"));
+      CHECK_FALSE(contains(d, "[this_turn]"));
+      for (const std::string_view carried : {"[feelings]", "[emotional_context]"}) {
+        CHECK(contains(d, carried));
+      }
+      const std::string_view tier =
+          mode == core::ReplyMode::Listen
+              ? std::string_view{"[reply_length]\n最多 2 句，不超过 80 字"}
+              : top_tier;
+      CHECK(contains(d, tier));
+    }
   }
 
   // birthday.rs
@@ -3471,4 +3645,1285 @@ TEST_CASE("prompt::memory_hygiene_lowercases_as_rust") {
   CHECK(normalize("AI：ΣΑΣ") == "σασ");
   CHECK(normalize("用户：AI：x") == "ai：x");
   CHECK(normalize(" \t ").empty());
+}
+
+namespace {
+
+using eros::store::repo::events::CurrentEvents;
+using eros::store::repo::events::CycleEvent;
+using eros::store::repo::events::EventRecord;
+using K = core::EventKind;
+
+// An event of `kind` that started `started_mins_ago` minutes before 2026-10-13T12:00:00Z and ends
+// `ends_in_mins` minutes after it, and that moment.
+std::pair<EventRecord, Timestamp> event_at(K kind, std::int64_t started_mins_ago,
+                                           std::int64_t ends_in_mins) {
+  const auto parsed = core::parse_rfc3339("2026-10-13T12:00:00Z");
+  if (!parsed) {
+    FAIL("not a time");
+  }
+  const Timestamp at = *parsed;
+  // A distinct id per event, as upstream's `Uuid::new_v4()`.
+  static std::uint8_t next = 0;
+  std::array<std::uint8_t, 16> bytes{};
+  bytes.at(0) = 0xE7;
+  bytes.at(15) = ++next;
+  EventRecord e;
+  e.id = core::Uuid::from_bytes(bytes);
+  e.kind = kind;
+  e.started_at = at - core::Duration::minutes(started_mins_ago);
+  e.ends_at = at + core::Duration::minutes(ends_in_mins);
+  return {e, at};
+}
+
+// `e` as the cycle slot holds it.
+CycleEvent cycle_event(const EventRecord& e) {
+  return CycleEvent{
+      .kind = e.kind,
+      .started_at = e.started_at,
+      .ends_at = e.ends_at,
+      .message_id = e.message_id,
+  };
+}
+
+// The current events holding only `e`, in its slot.
+CurrentEvents only(const std::pair<EventRecord, Timestamp>& event) {
+  const auto& [e, at] = event;
+  CurrentEvents c = CurrentEvents::none(at);
+  switch (core::slot(e.kind)) {
+  case core::Slot::Foreground:
+    c.foreground = e;
+    break;
+  case core::Slot::Background:
+    c.background = e;
+    break;
+  case core::Slot::Cycle:
+    c.cycle = cycle_event(e);
+    break;
+  }
+  return c;
+}
+
+core::ActiveEffect effect(core::GivenItem item, std::optional<std::string> name,
+                          std::uint8_t quantity, std::uint8_t level, core::EffectPhase phase) {
+  return core::ActiveEffect{
+      .item = item,
+      .name = std::move(name),
+      .quantity = quantity,
+      .level = level,
+      .phase = phase,
+      .step = 1,
+      .steps = 1,
+  };
+}
+
+prompt::WaterWear wear(bool romance_compatible, prompt::Wearer wearer, bool virgin,
+                       double chemistry, bool coin) {
+  return prompt::WaterWear{
+      .romance_compatible = romance_compatible,
+      .wearer = wearer,
+      .virgin = virgin,
+      .chemistry = chemistry,
+      .coin = coin,
+      .cold = false,
+      .decorum = core::Taste_default(),
+  };
+}
+
+// What `WaterWear::of` reads for a pair of `scope` at `chemistry`.
+prompt::WaterWear wear_read(AffinityScope scope, double chemistry, prompt::Wearer wearer,
+                            bool virgin) {
+  const core::PairRead pair = core::pair_read(scope, chemistry);
+  return wear(pair.compatible, wearer, virgin, pair.chemistry, true);
+}
+
+constexpr std::string_view NAVY = "navy one-piece swimsuit with name patch and a front drain flap";
+
+// A user action from its stored JSON.
+core::UserAction action(std::string_view json) {
+  return core::Json::parse(json).get<core::UserAction>();
+}
+
+} // namespace
+
+// Upstream's tests of the texts of her state a plain turn renders (`prompt.rs`), translated case by
+// case; assertions on functions a plain turn does not reach are left out (see the report).
+TEST_CASE("prompt::upstream_state_tests_hold") {
+  using prompt::body_state;
+  using prompt::doing_label;
+  using prompt::event_label;
+  using prompt::events_judge_text;
+  using prompt::events_reply_text;
+  using prompt::events_reply_text_starting;
+  using prompt::just_now_text;
+  using prompt::water_clothing;
+  using prompt::Wearer;
+  using std::nullopt;
+  using O = std::optional<std::string>;
+
+  SECTION("facts_user_message_embeds_both_turns_verbatim") {
+    const std::string p = prompt::facts_user_message("我住在上海", "嗯嗯，魔都人");
+    CHECK(contains(p, "用户: 我住在上海"));
+    CHECK(contains(p, "AI:   嗯嗯，魔都人"));
+  }
+
+  SECTION("singing_and_disco_carry_her_music_taste") {
+    const std::optional<std::string_view> taste = "独立摇滚";
+    for (const auto& [kind, label] : {
+             std::pair{K::SingingTogether, "和对方一起唱歌"},
+             std::pair{K::DiscoTogether, "和对方一起蹦迪"},
+         }) {
+      const CurrentEvents c = only(event_at(kind, 0, 60));
+      const std::string plain = events_reply_text(c, false, nullopt).value();
+      CHECK(plain.starts_with(std::string{label} + "（"));
+      CHECK(events_reply_text(c, false, taste).value() ==
+            std::string{core::trim_end_matches(plain, [](char32_t ch) { return ch == U'）'; })} +
+                "；你的音乐品味：独立摇滚）");
+      CurrentEvents nothing = c;
+      nothing.foreground = nullopt;
+      CHECK(
+          events_reply_text_starting(nothing, prompt::Doing{.kind = kind}, false, taste).value() ==
+          std::string{label} + "（刚开始；你的音乐品味：独立摇滚）");
+      CHECK_FALSE(contains(events_judge_text(c, nullptr, nullptr, nullptr, nullptr, false).value(),
+                           "音乐品味"));
+      CHECK(prompt::current_state(nullopt, nullopt, prompt::Doing{.kind = kind}) == O{label});
+    }
+  }
+
+  SECTION("no_other_event_carries_the_music_taste") {
+    for (const K kind : {K::DancingTogether, K::WalkingTogether, K::TempWork}) {
+      const CurrentEvents c = only(event_at(kind, 0, 60));
+      CHECK(events_reply_text(c, false, "独立摇滚") == events_reply_text(c, false, nullopt));
+      CurrentEvents nothing = c;
+      nothing.foreground = nullopt;
+      CHECK(events_reply_text_starting(nothing, prompt::Doing{.kind = kind}, false, "独立摇滚") ==
+            events_reply_text_starting(nothing, prompt::Doing{.kind = kind}, false, nullopt));
+    }
+  }
+
+  SECTION("event_texts_name_the_event_and_its_hours") {
+    CurrentEvents c = only(event_at(K::TempWork, 120, 120));
+    CHECK(events_judge_text(c, nullptr, nullptr, nullptr, nullptr, false) ==
+          O{"临时接到工作（2 小时前开始，约 2 小时后结束）"});
+    CHECK(events_reply_text(c, false, nullopt) == O{"临时接到工作（约 2 小时后结束）"});
+    c = only(event_at(K::AnimalEncounter, 20, 40));
+    CHECK(events_judge_text(c, nullptr, nullptr, nullptr, nullptr, false) ==
+          O{"路上遇到小动物（不到 1 小时前开始，不到 1 小时后结束）"});
+    CHECK(events_reply_text(c, false, nullopt) == O{"路上遇到小动物（不到 1 小时后结束）"});
+    c = only(event_at(K::TempWork, 89, 151));
+    CHECK(events_judge_text(c, nullptr, nullptr, nullptr, nullptr, false) ==
+          O{"临时接到工作（1 小时前开始，约 3 小时后结束）"});
+    for (const auto& [kind, label] : {
+             std::pair{K::ExMessage, "前任发来消息"},
+             std::pair{K::PoliceEncounter, "被警察拦下问话"},
+         }) {
+      CHECK(events_reply_text(only(event_at(kind, 61, 61)), false, nullopt)
+                .value()
+                .starts_with(label));
+    }
+  }
+
+  SECTION("both_events_render_the_background_first") {
+    const auto [trip, at] = event_at(K::LongTrip, 2L * 24 * 60, 3L * 24 * 60);
+    const EventRecord reading = event_at(K::Reading, 30, 90).first;
+    CurrentEvents c = CurrentEvents::none(at);
+    c.foreground = reading;
+    c.background = trip;
+    CHECK(events_judge_text(c, nullptr, nullptr, nullptr, nullptr, false) ==
+          O{"长途旅游（2 天前开始，约 3 天后结束）；在看书（不到 1 小时前开始，约 2 小时后结束）"});
+    CHECK(events_reply_text(c, false, nullopt) ==
+          O{"长途旅游（约 3 天后结束）；在看书（约 2 小时后结束）"});
+    const CurrentEvents nothing = CurrentEvents::none(at);
+    CHECK(events_judge_text(nothing, nullptr, nullptr, nullptr, nullptr, false) == nullopt);
+    CHECK(events_reply_text(nothing, false, nullopt) == nullopt);
+  }
+
+  SECTION("a_starting_event_takes_its_slot_and_has_no_end") {
+    const auto [trip, at] = event_at(K::ShortTrip, 30, 90);
+    CurrentEvents c = CurrentEvents::none(at);
+    c.background = trip;
+    const std::string text =
+        events_reply_text_starting(c, prompt::Doing{.kind = K::HotSpringTogether}, false, nullopt)
+            .value();
+    CHECK(text.starts_with(events_reply_text(c, false, nullopt).value()));
+    CHECK(text.ends_with(doing_label(K::HotSpringTogether, nullopt, nullopt) + "（刚开始）"));
+    CHECK(events_reply_text_starting(CurrentEvents::none(at),
+                                     prompt::Doing{.kind = K::HotSpringTogether}, false,
+                                     nullopt) == O{"和对方一起泡温泉（刚开始）"});
+  }
+
+  SECTION("a_starting_event_replaces_the_stored_one_of_its_slot") {
+    const auto [reading, at] = event_at(K::Reading, 30, 90);
+    CurrentEvents c = CurrentEvents::none(at);
+    c.foreground = reading;
+    const std::string text =
+        events_reply_text_starting(c, prompt::Doing{.kind = K::HotSpringTogether}, false, nullopt)
+            .value();
+    CHECK_FALSE(contains(text, doing_label(c.foreground->kind, nullopt, nullopt)));
+    CHECK(text == "和对方一起泡温泉（刚开始）");
+  }
+
+  SECTION("a_starting_event_reads_in_its_slots_position") {
+    const auto [reading, at] = event_at(K::Reading, 30, 90);
+    CurrentEvents c = CurrentEvents::none(at);
+    c.foreground = reading;
+    CHECK(events_reply_text_starting(c, prompt::Doing{.kind = K::LongTrip}, false, nullopt) ==
+          O{std::string{event_label(K::LongTrip)} + "（刚开始）；" +
+            std::string{event_label(K::Reading)} + "（" +
+            prompt::ends_text(core::Duration::minutes(90)) + "）"});
+    CHECK(events_reply_text_starting(c,
+                                     prompt::Doing{.kind = K::CustomTogether, .text = "去放烟花"},
+                                     false, nullopt) == O{"和对方一起：「去放烟花」（刚开始）"});
+  }
+
+  SECTION("seven_more_labels") {
+    for (const auto& [k, label] : {
+             std::pair{K::AdmiringScenery, "在看风景"},
+             std::pair{K::AdmiringArt, "在看展"},
+             std::pair{K::TakingSelfie, "刚拍了张自拍"},
+             std::pair{K::OnTheRoad, "在路上"},
+             std::pair{K::WatchingShow, "在看表演"},
+             std::pair{K::HavingSex, "在做爱"},
+         }) {
+      CHECK(event_label(k) == label);
+    }
+  }
+
+  SECTION("rain_snow_and_the_two_rides_have_labels") {
+    for (const auto& [k, label] : {
+             std::pair{K::Raining, "外面在下雨"},
+             std::pair{K::Snowing, "外面在下雪"},
+             std::pair{K::OnATaxi, "在出租车上"},
+             std::pair{K::OnACarriage, "在马车上"},
+         }) {
+      CHECK(event_label(k) == label);
+    }
+  }
+
+  SECTION("having_sex_judge_suffix") {
+    const auto [sex, at] = event_at(K::HavingSex, 180, -120);
+    CHECK(events_judge_text(CurrentEvents::none(at), &sex, nullptr, nullptr, nullptr, false) ==
+          O{"在做爱（2 小时前结束，期间对方的消息你没有回）"});
+  }
+
+  SECTION("an_unexplained_away_stretch_is_the_last_judge_item") {
+    const auto [trip, at] = event_at(K::BusinessTrip, 600, 840);
+    const EventRecord away = event_at(K::AwayFromPhone, 70, -10).first;
+    CurrentEvents c = CurrentEvents::none(at);
+    c.background = trip;
+    CHECK(events_judge_text(c, &away, nullptr, nullptr, nullptr, false) ==
+          O{"出差（10 小时前开始，约 14 小时后结束）；没看手机（不到 1 "
+            "小时前结束，期间对方的消息你没有回）"});
+    const EventRecord long_ago = event_at(K::AwayFromPhone, 240, -120).first;
+    CHECK(events_judge_text(CurrentEvents::none(at), &long_ago, nullptr, nullptr, nullptr, false) ==
+          O{"没看手机（2 小时前结束，期间对方的消息你没有回）"});
+  }
+
+  SECTION("a_false_alarm_under_way_is_its_bare_label") {
+    const auto [trip, at] = event_at(K::BusinessTrip, 600, 840);
+    const EventRecord scare = event_at(K::PeriodScare, 30, 90).first;
+    CurrentEvents c = CurrentEvents::none(at);
+    c.background = trip;
+    c.cycle = cycle_event(scare);
+    CHECK(events_reply_text(c, false, nullopt) == O{"出差（约 14 小时后结束）；月经没来"});
+    CHECK(events_judge_text(c, nullptr, nullptr, nullptr, nullptr, false) ==
+          O{"出差（10 小时前开始，约 14 小时后结束）；月经没来"});
+    const CurrentEvents p = only(event_at(K::PregnancyScare, 30, 90));
+    CHECK(events_reply_text(p, false, nullopt) == O{"验出怀孕"});
+    CHECK(events_judge_text(p, nullptr, nullptr, nullptr, nullptr, false) == O{"验出怀孕"});
+  }
+
+  SECTION("the_cycle_reads_between_background_and_foreground") {
+    const auto m = core::Duration::minutes;
+    const auto days = core::Duration::days;
+    const auto [trip, at] = event_at(K::LongTrip, 2L * 24 * 60, 3L * 24 * 60);
+    const EventRecord period = event_at(K::Period, 60, 3L * 24 * 60).first;
+    const EventRecord reading = event_at(K::Reading, 30, 90).first;
+    CurrentEvents c = CurrentEvents::none(at);
+    c.foreground = reading;
+    c.background = trip;
+    c.cycle = cycle_event(period);
+    CHECK(events_judge_text(c, nullptr, nullptr, nullptr, nullptr, false) ==
+          O{std::format(
+              "{}（{}前开始，{}）；{}（{}前开始，{}）；{}（{}前开始，{}）",
+              event_label(K::LongTrip), prompt::span_text(days(2)), prompt::ends_text(days(3)),
+              event_label(K::Period), prompt::span_text(m(60)), prompt::ends_text(days(3)),
+              event_label(K::Reading), prompt::span_text(m(30)), prompt::ends_text(m(90)))});
+    CHECK(events_reply_text(c, false, nullopt) ==
+          O{std::format("{}（{}）；{}（{}）；{}（{}）", event_label(K::LongTrip),
+                        prompt::ends_text(days(3)), event_label(K::Period),
+                        prompt::ends_text(days(3)), event_label(K::Reading),
+                        prompt::ends_text(m(90)))});
+    const CurrentEvents late = only(event_at(K::PeriodScare, 10, 2L * 24 * 60));
+    CHECK(event_label(K::PeriodScare) == "月经没来");
+    CHECK(events_judge_text(late, nullptr, nullptr, nullptr, nullptr, false) ==
+          O{std::string{event_label(K::PeriodScare)}});
+    CHECK(events_reply_text(late, false, nullopt) == O{std::string{event_label(K::PeriodScare)}});
+  }
+
+  SECTION("every_offline_and_false_alarm_kind_has_an_aftermath") {
+    for (const K kind : core::EventKind_ALL) {
+      const EventRecord rec = event_at(kind, 70, -10).first;
+      const auto text = just_now_text(&rec, nullptr, nullptr, nullptr);
+      if (core::may_be_offline(kind) || core::is_false_alarm(kind)) {
+        CHECK(text.has_value());
+      } else if (kind == K::TempWork) {
+        CHECK(text == nullopt);
+      }
+    }
+  }
+
+  const auto rec = [](K kind) { return event_at(kind, 70, -10).first; };
+
+  SECTION("each_aftermath_has_its_words") {
+    for (const auto& [kind, text] : {
+             std::pair{K::AwayFromPhone, "有段时间没看手机，对方那时发来的消息你现在才看到"},
+             std::pair{K::Busy, "一直在忙，对方那时发来的消息你现在才看到"},
+             std::pair{K::InBattle, "在打一场硬仗，对方那时发来的消息你现在才看到"},
+             std::pair{K::Asleep, "睡着了，对方那时发来的消息你现在才看到"},
+             std::pair{K::HavingSex, "在做爱，对方那时发来的消息你现在才看到"},
+             std::pair{K::TakenAway, "被带走关了一阵，对方那时发来的消息你现在才看到"},
+         }) {
+      const EventRecord e = rec(kind);
+      CHECK(just_now_text(&e, nullptr, nullptr, nullptr) == O{text});
+    }
+    const EventRecord period = rec(K::PeriodScare);
+    const EventRecord pregnancy = rec(K::PregnancyScare);
+    const EventRecord asleep = rec(K::Asleep);
+    CHECK(just_now_text(nullptr, nullptr, &period, nullptr) ==
+          O{"以为月经没来，后来来了，是虚惊一场"});
+    CHECK(just_now_text(nullptr, nullptr, &pregnancy, nullptr) ==
+          O{"验出两条杠，后来复查是虚惊一场"});
+    CHECK(just_now_text(&asleep, nullptr, &period, nullptr) ==
+          O{"睡着了，对方那时发来的消息你现在才看到；以为月经没来，后来来了，是虚惊一场"});
+    CHECK(just_now_text(nullptr, nullptr, nullptr, nullptr) == nullopt);
+  }
+
+  SECTION("new_labels_and_aftermaths") {
+    for (const auto& [kind, label] : {
+             std::pair{K::SawBag, "看中了一个包"},
+             std::pair{K::SawClothes, "看中了一件衣服"},
+             std::pair{K::OutShopping, "在逛街"},
+             std::pair{K::BrosGathering, "兄弟聚会"},
+             std::pair{K::SisGathering, "姐妹聚会"},
+             std::pair{K::TakingSpace, "说好暂时分开"},
+             std::pair{K::FellOut, "为分开的事闹得不愉快"},
+             std::pair{K::TakenAway, "被带走了"},
+         }) {
+      CHECK(event_label(kind) == label);
+    }
+    for (const auto& [kind, text] : {
+             std::pair{K::OutShopping, "在逛街，对方那时发来的消息你现在才看到"},
+             std::pair{K::BrosGathering, "去了兄弟聚会，对方那时发来的消息你现在才看到"},
+             std::pair{K::SisGathering, "去了姐妹聚会，对方那时发来的消息你现在才看到"},
+             std::pair{K::TakingSpace,
+                       "你们之前说好分开一阵，现在时间到了；对方那时发来的消息你现在才看到"},
+         }) {
+      const EventRecord e = rec(kind);
+      CHECK(just_now_text(&e, nullptr, nullptr, nullptr) == O{text});
+    }
+    for (const K kind : {K::SawBag, K::SawClothes, K::FellOut}) {
+      const EventRecord e = rec(kind);
+      CHECK(just_now_text(&e, nullptr, nullptr, nullptr) == nullopt);
+    }
+  }
+
+  SECTION("the_judge_hears_both_aftermaths") {
+    const auto [asleep, at] = event_at(K::Asleep, 180, -120);
+    const EventRecord scare = event_at(K::PregnancyScare, 70, -10).first;
+    CHECK(events_judge_text(CurrentEvents::none(at), &asleep, nullptr, &scare, nullptr, false) ==
+          O{"睡着了（2 小时前结束，期间对方的消息你没有回）；验出怀孕（不到 1 "
+            "小时前结束，结果是虚惊一场）"});
+  }
+
+  SECTION("a_returned_separation_has_two_wordings") {
+    const auto [space, at] = event_at(K::TakingSpace, 480, -120);
+    const CurrentEvents none = CurrentEvents::none(at);
+    const std::pair wrote{space, true};
+    const std::pair honoured{space, false};
+    CHECK(just_now_text(nullptr, &wrote, nullptr, nullptr) ==
+          O{"你们之前说好分开一阵，现在时间到了；对方那时发来的消息你现在才看到"});
+    CHECK(just_now_text(nullptr, &honoured, nullptr, nullptr) ==
+          O{"你们之前说好分开一阵，现在时间到了，你们重新开始联系"});
+    CHECK(events_judge_text(none, nullptr, &wrote, nullptr, nullptr, false) ==
+          O{"说好暂时分开（2 小时前结束，期间对方的消息你没有回）"});
+    CHECK(events_judge_text(none, nullptr, &honoured, nullptr, nullptr, false) ==
+          O{"说好暂时分开（2 小时前结束，对方等到了约定之后）"});
+    CHECK(just_now_text(nullptr, &wrote, nullptr, nullptr) ==
+          just_now_text(&wrote.first, nullptr, nullptr, nullptr));
+  }
+
+  SECTION("the_separation_speaks_for_itself_and_beside_other_entries") {
+    const auto [space, at] = event_at(K::TakingSpace, 480, -120);
+    const EventRecord asleep = event_at(K::Asleep, 100, -20).first;
+    const EventRecord scare = event_at(K::PregnancyScare, 70, -10).first;
+    const CurrentEvents none = CurrentEvents::none(at);
+    const std::pair honoured{space, false};
+    CHECK(just_now_text(&space, &honoured, nullptr, nullptr) ==
+          O{"你们之前说好分开一阵，现在时间到了，你们重新开始联系"});
+    CHECK(events_judge_text(none, &space, &honoured, nullptr, nullptr, false) ==
+          O{"说好暂时分开（2 小时前结束，对方等到了约定之后）"});
+    CHECK(just_now_text(&asleep, &honoured, &scare, nullptr) ==
+          O{"睡着了，对方那时发来的消息你现在才看到；你们之前说好分开一阵，现在时间到了，你们重新开"
+            "始联系；验出两条杠，后来复查是虚惊一场"});
+    CHECK(events_judge_text(none, &asleep, &honoured, &scare, nullptr, false) ==
+          O{"睡着了（不到 1 小时前结束，期间对方的消息你没有回）；说好暂时分开（2 "
+            "小时前结束，对方等到了约定之后）；验出怀孕（不到 1 小时前结束，结果是虚惊一场）"});
+  }
+
+  SECTION("back_from_a_date_names_the_place_and_when_it_ended") {
+    const auto [asleep, at] = event_at(K::Asleep, 400, -300);
+    const Timestamp ended = at - core::Duration::minutes(130);
+    eros::store::repo::activity::ActivityRecord date;
+    date.duration = "mid";
+    date.place = "海边";
+    date.content = "看海";
+    date.started_at = ended - core::Duration::hours(4);
+    date.ends_at = ended;
+    date.settled_at = ended;
+    date.created_at = ended - core::Duration::hours(4);
+    const CurrentEvents none = CurrentEvents::none(at);
+    CHECK(just_now_text(nullptr, nullptr, nullptr, &date) == O{"你们刚约会回来（海边，看海）"});
+    CHECK(events_judge_text(none, nullptr, nullptr, nullptr, &date, false) ==
+          O{"和对方约会（2 小时前结束）"});
+    CHECK(just_now_text(&asleep, nullptr, nullptr, &date) ==
+          O{"睡着了，对方那时发来的消息你现在才看到；你们刚约会回来（海边，看海）"});
+    CHECK(events_judge_text(none, &asleep, nullptr, nullptr, &date, false) ==
+          O{"睡着了（5 小时前结束，期间对方的消息你没有回）；和对方约会（2 小时前结束）"});
+  }
+
+  SECTION("span_text_reads_hours_then_days") {
+    const auto m = core::Duration::minutes;
+    CHECK(prompt::span_text(m(59)) == "不到 1 小时");
+    CHECK(prompt::span_text(m(60)) == "1 小时");
+    CHECK(prompt::span_text(m(89)) == "1 小时");
+    CHECK(prompt::span_text(m(90)) == "2 小时");
+    CHECK(prompt::span_text(m(47L * 60)) == "47 小时");
+    CHECK(prompt::span_text(m(48L * 60)) == "2 天");
+    CHECK(prompt::span_text(m(60L * 60)) == "3 天");
+    CHECK(prompt::span_text(m(168L * 60)) == "7 天");
+  }
+
+  SECTION("the_sauna_reads_negative_chemistry_as_tier_one") {
+    CHECK(prompt::sauna_line(wear_read(AffinityScope::full(), -0.3, Wearer::Female, false)) ==
+          "身上只穿着一件浴袍");
+  }
+
+  SECTION("the_sauna_ladder_by_pair_and_chemistry_tier") {
+    constexpr std::string_view ROBE = "身上只穿着一件浴袍";
+    constexpr std::string_view TOWEL = "身上只裹着一条浴巾";
+    constexpr std::string_view LOOSE = "身上只松松地裹着一条浴巾";
+    constexpr std::string_view NAKED = "什么都没穿";
+    const std::array<std::tuple<std::uint8_t, std::string_view, std::string_view>, 5> table = {
+        {
+            {1, ROBE, ROBE},
+            {2, TOWEL, ROBE},
+            {3, LOOSE, TOWEL},
+            {4, LOOSE, TOWEL},
+            {5, NAKED, LOOSE},
+        },
+    };
+    for (const Wearer w : {Wearer::Female, Wearer::Male, Wearer::Other}) {
+      for (const auto& [tier, compatible, other] : table) {
+        const double top =
+            tier == 5 ? 1.0 : core::tier_floor(static_cast<std::uint8_t>(tier + 1)) - 1e-9;
+        for (const double chemistry : {core::tier_floor(tier), top}) {
+          for (const bool virgin : {false, true}) {
+            CHECK(water_clothing(K::SaunaTogether, wear_read(AffinityScope::full(), chemistry, w,
+                                                             virgin)) == compatible);
+            CHECK(water_clothing(K::SaunaTogether,
+                                 wear_read(AffinityScope::bond(), chemistry, w, virgin)) == other);
+          }
+        }
+      }
+    }
+  }
+
+  SECTION("an_incompatible_pair_at_tier_five_is_dressed_as_compatible_tier_three") {
+    const AffinityScope bond = AffinityScope::bond();
+    const double below = core::tier_floor(5) - 1e-9;
+    const auto at = [bond](K k, double chemistry, Wearer w, bool virgin) {
+      return water_clothing(k, wear_read(bond, chemistry, w, virgin));
+    };
+    for (const K k : {
+             K::SwimmingTogether,
+             K::ScubaDivingTogether,
+             K::SurfingTogether,
+             K::WindsurfingTogether,
+             K::HotSpringTogether,
+         }) {
+      for (const double chemistry : {core::tier_floor(5), 0.97, 1.0}) {
+        CHECK(at(k, chemistry, Wearer::Female, false) == "Bandeau bikini");
+        CHECK(at(k, chemistry, Wearer::Female, true) == NAVY);
+        CHECK(at(k, chemistry, Wearer::Male, false) == "swim trunks");
+      }
+      CHECK(at(k, below, Wearer::Female, true) == "plain one-piece swimsuit");
+      CHECK(at(k, below, Wearer::Male, false) == "board shorts");
+    }
+    CHECK(at(K::HotSpringTogether, core::tier_floor(5), Wearer::Other, false) ==
+          "身上只松松地裹着一条浴巾");
+    CHECK(at(K::HotSpringTogether, below, Wearer::Other, false) == "身上只裹着一条浴巾");
+  }
+
+  SECTION("water_clothing_by_kind_wearer_and_chemistry") {
+    constexpr std::string_view LOOSE = "身上只松松地裹着一条浴巾";
+    constexpr std::string_view TOWEL = "身上只裹着一条浴巾";
+    for (const Wearer w : {Wearer::Female, Wearer::Male, Wearer::Other}) {
+      for (const K k : {
+               K::ShoweringTogether,
+               K::BathingTogether,
+               K::HavingSexTogether,
+               K::StreakingTogether,
+               K::SkinnyDippingTogether,
+               K::NakedHorseRidingTogether,
+               K::NakedYogaTogether,
+               K::NakedHikingTogether,
+               K::NakedHotSpringTogether,
+               K::NakedCatchingFishTogether,
+           }) {
+        for (const bool compatible : {true, false}) {
+          CHECK(water_clothing(k, wear(compatible, w, false, 0.0, true)) == "什么都没穿");
+        }
+      }
+      CHECK(water_clothing(K::SaunaTogether, wear(true, w, false, 0.5, true)) == LOOSE);
+      CHECK(water_clothing(K::SaunaTogether, wear(false, w, false, 0.5, true)) == TOWEL);
+    }
+    for (const K k : {K::Bathing, K::Showering}) {
+      CHECK(water_clothing(k, wear(true, Wearer::Female, false, 0.5, true)) == nullopt);
+    }
+    CHECK(water_clothing(nullopt, wear(true, Wearer::Female, false, 0.5, true)) == nullopt);
+
+    for (const K k : {K::SwimmingTogether, K::HotSpringTogether}) {
+      const auto swim = [k](const prompt::WaterWear& w) { return water_clothing(k, w); };
+      const auto her = [&swim](double c, bool coin) {
+        return swim(wear(true, Wearer::Female, false, c, coin));
+      };
+      CHECK(her(0.0, true) == "Tankini top");
+      CHECK(her(0.0, false) == "Bralette bikini");
+      CHECK(her(0.149, false) == "Bralette bikini");
+      CHECK(her(0.15, true) == "Triangle bikini");
+      CHECK(her(0.349, true) == "Triangle bikini");
+      CHECK(her(0.35, true) == "Bandeau bikini");
+      CHECK(her(0.62, true) == "Halter bikini");
+      CHECK(her(0.899, true) == "Halter bikini");
+      CHECK(her(0.9, true) == "String bikini");
+      CHECK(her(0.949, true) == "String bikini");
+      CHECK(her(0.95, true) == "什么都没穿");
+      CHECK(her(1.0, true) == "什么都没穿");
+      const auto virgin = [&swim](double c) {
+        return swim(wear(true, Wearer::Female, true, c, true));
+      };
+      CHECK(virgin(0.0) == NAVY);
+      CHECK(virgin(0.2) == NAVY);
+      CHECK(virgin(0.5) == NAVY);
+      CHECK(virgin(0.62) == "Halter bikini");
+      CHECK(virgin(0.9) == "String bikini");
+      CHECK(virgin(0.95) == "什么都没穿");
+      for (const bool v : {true, false}) {
+        for (const double c : {0.0, 0.97}) {
+          CHECK(swim(wear(false, Wearer::Female, v, c, true)) == "plain one-piece swimsuit");
+        }
+      }
+      for (const bool v : {true, false}) {
+        const auto him = [&swim, v](double c) {
+          return swim(wear(true, Wearer::Male, v, c, false));
+        };
+        CHECK(him(0.0) == "rash guard with board shorts");
+        CHECK(him(0.15) == "board shorts");
+        CHECK(him(0.35) == "swim trunks");
+        CHECK(him(0.62) == "square-cut swim trunks");
+        CHECK(him(0.9) == "swim briefs");
+        CHECK(him(0.95) == "什么都没穿");
+        CHECK(swim(wear(false, Wearer::Male, v, 0.97, true)) == "board shorts");
+      }
+    }
+    for (const double c : {0.0, 0.97}) {
+      for (const bool compatible : {true, false}) {
+        CHECK(water_clothing(K::SwimmingTogether,
+                             wear(compatible, Wearer::Other, false, c, true)) == nullopt);
+      }
+      CHECK(water_clothing(K::HotSpringTogether, wear(true, Wearer::Other, false, c, true)) ==
+            LOOSE);
+      CHECK(water_clothing(K::HotSpringTogether, wear(false, Wearer::Other, false, c, true)) ==
+            TOWEL);
+    }
+  }
+
+  SECTION("swimsuit_without_the_naked_top") {
+    prompt::WaterWear w = wear(true, Wearer::Female, false, 0.97, true);
+    CHECK(prompt::swimsuit(w, true) == "什么都没穿");
+    CHECK(prompt::swimsuit(w, false) == "String bikini");
+    w = wear(true, Wearer::Female, false, 0.5, true);
+    CHECK(prompt::swimsuit(w, true) == prompt::swimsuit(w, false));
+    CHECK(prompt::swimsuit(w, false) == "Bandeau bikini");
+  }
+
+  SECTION("virginity_matters_only_where_it_can_change_the_line") {
+    const std::optional<K> swim = K::SwimmingTogether;
+    CHECK(wear(true, Wearer::Female, true, 0.5, true).virginity_matters(swim));
+    CHECK_FALSE(wear(true, Wearer::Female, true, 0.62, true).virginity_matters(swim));
+    CHECK_FALSE(wear(true, Wearer::Male, true, 0.5, true).virginity_matters(swim));
+    CHECK_FALSE(wear(false, Wearer::Female, true, 0.5, true).virginity_matters(swim));
+    CHECK_FALSE(wear(true, Wearer::Female, false, 0.5, true).virginity_matters(swim));
+    CHECK(wear(true, Wearer::Female, true, 0.5, true).virginity_matters(K::HotSpringTogether));
+    CHECK_FALSE(wear(true, Wearer::Female, true, 0.5, true).virginity_matters(K::SaunaTogether));
+    CHECK_FALSE(wear(true, Wearer::Female, true, 0.5, true).virginity_matters(nullopt));
+  }
+
+  SECTION("wearer_reads_female_and_male_only") {
+    CHECK(prompt::wearer(persona_with_gender("female")) == Wearer::Female);
+    CHECK(prompt::wearer(persona_with_gender("male")) == Wearer::Male);
+    for (const std::string_view g : {"Female", " female", "non-binary"}) {
+      CHECK(prompt::wearer(persona_with_gender(g)) == Wearer::Other);
+    }
+    CHECK(prompt::wearer(fixture_persona()) == Wearer::Other);
+  }
+
+  SECTION("the_picture_state_names_her_period") {
+    CHECK(prompt::current_state(K::LongTrip, K::Period, prompt::Doing{.kind = K::Reading}) ==
+          O{std::string{event_label(K::LongTrip)} + "；" + std::string{event_label(K::Period)} +
+            "；" + std::string{event_label(K::Reading)}});
+    CHECK(prompt::current_state(nullopt, K::Period, nullopt) == O{"月经中"});
+  }
+
+  SECTION("every_kind_has_its_label") {
+    const std::vector<std::string_view> want = {
+        "被警察拦下问话", "路上遇到小动物", "打了路人",     "打了上级",     "打了客户",
+        "突然很想要",     "洗澡中",         "泡澡中",       "赶路中",       "月经没来",
+        "验出怀孕",       "被撞了",         "想跟对方吵架", "想跟路人吵架", "想跟上级吵架",
+        "想跟客户吵架",   "被路人骂了",     "被上级骂了",   "被客户骂了",   "看中了一个包",
+        "看中了一件衣服", "在看风景",       "在看展",       "刚拍了张自拍", "临时接到工作",
+        "前任发来消息",   "被路人打了",     "被上级打了",   "被客户打了",   "刚分手",
+        "在健身",         "在看书",         "在打游戏",     "没看手机",     "不舒服",
+        "烦躁",           "正在忙",         "在打一场硬仗", "睡着了",       "在逛街",
+        "兄弟聚会",       "姐妹聚会",       "在路上",       "在看表演",     "在做爱",
+        "想出门",         "想回家",         "生病中",       "月经中",       "住院",
+        "刚做完手术",     "出差",           "短途旅游",     "长途旅游",     "回老家",
+        "刚脱了衣服",     "遇到一只鸟",     "前任来求复合", "想辞职",       "在思考人生",
+        "刚裸奔了一圈",   "想去看海",       "想去泡温泉",   "想去洗桑拿",   "迷路了",
+        "在喝酒",         "在抽烟",         "在抽大麻",     "刚做完爱",     "自慰中",
+        "没赶上车",       "在船上",         "在游轮上",     "在坐大巴",     "在坐火车",
+        "在飞机上",       "在开车",         "在出租车上",   "在马车上",     "上厕所中",
+        "外面在下雨",     "外面在下雪",     "在化妆",       "在换衣服",     "外面在打雷",
+        "灵光一闪",       "在创作",         "在看电视",     "在听广播",     "在看报纸",
+        "想去玩水",       "想去游泳",
+    };
+    std::vector<std::string_view> labels;
+    labels.reserve(core::EventKind_ALL.size());
+    for (const K k : core::EventKind_ALL) {
+      labels.push_back(event_label(k));
+    }
+    CHECK(labels == want);
+  }
+
+  SECTION("a_named_act_reads_in_the_marker_and_the_label") {
+    CHECK(doing_label(K::HavingSexTogether, nullopt, nullopt) == "和对方上床");
+    CHECK(doing_label(K::HavingSexTogether, "姿势甲", nullopt) == "和对方上床：「姿势甲」");
+  }
+
+  SECTION("an_unprotected_ask_says_so_wherever_the_phrase_is_read") {
+    CHECK(doing_label(K::HavingSexTogether, nullopt, nullopt) == "和对方上床");
+  }
+
+  SECTION("hot_spring_fight_challenge_and_bet_read_as_the_spec_says") {
+    CHECK(event_label(K::HotSpringTogether) == "和对方一起泡温泉");
+    CHECK(event_label(K::FightingTogether) == "和对方并肩作战");
+  }
+
+  const auto label_of = [](std::string_view stored) {
+    const auto kind = core::together_kind(action(stored));
+    REQUIRE(kind);
+    return event_label(*kind);
+  };
+
+  SECTION("six_more_together_actions_read_their_markers_and_labels") {
+    for (const auto& [stored, label] : {
+             std::pair{R"({"type": "dance_together"})", "和对方一起跳舞"},
+             std::pair{R"({"type": "adventure_together"})", "和对方一起冒险"},
+             std::pair{R"({"type": "play_with_fire_together"})", "和对方一起玩火"},
+             std::pair{R"({"type": "sing_together"})", "和对方一起唱歌"},
+             std::pair{R"({"type": "skinny_dip_together"})", "和对方一起裸泳"},
+             std::pair{R"({"type": "commit_crime_together"})", "和对方一起犯罪"},
+         }) {
+      CHECK(label_of(stored) == label);
+    }
+  }
+
+  SECTION("custom_together_marker_and_judge_line") {
+    CHECK(label_of(R"({"type": "custom_together", "text": "去海边放烟花"})") ==
+          "和对方一起做一件事");
+  }
+
+  SECTION("doing_label_prints_the_custom_text") {
+    CHECK(doing_label(K::CustomTogether, "去海边放烟花", nullopt) ==
+          "和对方一起：「去海边放烟花」");
+    CHECK(doing_label(K::CustomTogether, nullopt, nullopt) == "和对方一起做一件事");
+    CHECK(doing_label(K::HikingTogether, "x", nullopt) == "和对方一起爬山");
+  }
+
+  SECTION("doing_label_appends_the_fkk_suffix") {
+    CHECK(doing_label(K::JoggingTogether, nullopt, core::Undress::Naked) ==
+          "和对方一起慢跑" + std::string{prompt::FKK_NAKED});
+    CHECK(doing_label(K::CustomTogether, "放风筝", core::Undress::Naked) ==
+          "和对方一起：「放风筝」" + std::string{prompt::FKK_NAKED});
+    CHECK(doing_label(K::JoggingTogether, nullopt, nullopt) == "和对方一起慢跑");
+    CHECK(prompt::current_state(
+              nullopt, nullopt,
+              prompt::Doing{.kind = K::JoggingTogether, .undress = core::Undress::Naked}) ==
+          O{"和对方一起慢跑" + std::string{prompt::FKK_NAKED}});
+  }
+
+  SECTION("incompatible_counterpart_fkk_reads_plain") {
+    auto [swim, at] = event_at(K::SwimmingTogether, 0, 60);
+    swim.fkk = true;
+    CurrentEvents c = only({swim, at});
+    const std::string plain = events_reply_text(c, false, nullopt).value();
+    CHECK(plain == "和对方一起游泳（约 1 小时后结束）");
+    CHECK_FALSE(contains(plain, prompt::FKK_HALF));
+    CHECK(events_reply_text(c, true, nullopt) ==
+          O{"和对方一起游泳" + std::string{prompt::FKK_HALF} + "（约 1 小时后结束）"});
+    auto walk = event_at(K::WalkingTogether, 0, 60).first;
+    walk.fkk = true;
+    c = only({walk, at});
+    for (const bool compatible : {false, true}) {
+      CHECK(events_reply_text(c, compatible, nullopt) ==
+            O{"和对方一起散步" + std::string{prompt::FKK_NAKED} + "（约 1 小时后结束）"});
+    }
+    CHECK(events_reply_text_starting(
+              CurrentEvents::none(at),
+              prompt::Doing{.kind = K::WalkingTogether, .undress = core::Undress::Naked}, false,
+              nullopt) == O{"和对方一起散步" + std::string{prompt::FKK_NAKED} + "（刚开始）"});
+  }
+
+  SECTION("the_judge_event_line_words_an_fkk_event") {
+    auto [walk, at] = event_at(K::WalkingTogether, 30, 60);
+    walk.fkk = true;
+    CurrentEvents c = only({walk, at});
+    for (const bool compatible : {false, true}) {
+      CHECK(events_judge_text(c, nullptr, nullptr, nullptr, nullptr, compatible) ==
+            O{"和对方一起散步" + std::string{prompt::FKK_NAKED} +
+              "（不到 1 小时前开始，约 1 小时后结束）"});
+    }
+    auto swim = event_at(K::SwimmingTogether, 30, 60).first;
+    swim.fkk = true;
+    c = only({swim, at});
+    CHECK(events_judge_text(c, nullptr, nullptr, nullptr, nullptr, false) ==
+          O{"和对方一起游泳（不到 1 小时前开始，约 1 小时后结束）"});
+    CHECK(events_judge_text(c, nullptr, nullptr, nullptr, nullptr, true) ==
+          O{"和对方一起游泳" + std::string{prompt::FKK_HALF_ASKED} +
+            "（不到 1 小时前开始，约 1 小时后结束）"});
+  }
+
+  SECTION("a_half_undress_is_worded_by_its_reader") {
+    const std::optional<core::Undress> half = core::Undress::Half;
+    CHECK(prompt::FKK_HALF == "（天体）");
+    CHECK(prompt::FKK_HALF_ASKED == "（天体，衣服还穿着，只解开一半）");
+    CHECK(doing_label(K::JoggingTogether, nullopt, half) == "和对方一起慢跑（天体）");
+    auto [swim, at] = event_at(K::SwimmingTogether, 30, 60);
+    swim.fkk = true;
+    const CurrentEvents c = only({swim, at});
+    CHECK(events_reply_text(c, true, nullopt) == O{"和对方一起游泳（天体）（约 1 小时后结束）"});
+    CHECK(
+        events_judge_text(c, nullptr, nullptr, nullptr, nullptr, true) ==
+        O{"和对方一起游泳（天体，衣服还穿着，只解开一半）（不到 1 小时前开始，约 1 小时后结束）"});
+    CHECK(prompt::current_state(nullopt, nullopt,
+                                prompt::Doing{.kind = K::JoggingTogether, .undress = half}) ==
+          O{"和对方一起慢跑"});
+  }
+
+  SECTION("a_naked_undress_reads_the_same_for_every_reader") {
+    CHECK(prompt::current_state(
+              nullopt, nullopt,
+              prompt::Doing{.kind = K::WalkingTogether, .undress = core::Undress::Naked}) ==
+          O{"和对方一起散步" + std::string{prompt::FKK_NAKED}});
+  }
+
+  SECTION("a_custom_together_under_way_prints_its_text") {
+    auto [e, at] = event_at(K::CustomTogether, 0, 60);
+    e.text = "去海边放烟花";
+    const CurrentEvents c = only({e, at});
+    CHECK(events_reply_text(c, false, nullopt) ==
+          O{"和对方一起：「去海边放烟花」（约 1 小时后结束）"});
+    CHECK(events_judge_text(c, nullptr, nullptr, nullptr, nullptr, false) ==
+          O{"和对方一起：「去海边放烟花」（不到 1 小时前开始，约 1 小时后结束）"});
+    CHECK(prompt::current_state(K::ShortTrip, nullopt,
+                                prompt::Doing{.kind = K::CustomTogether, .text = "去海边放烟花"}) ==
+          O{"短途旅游；和对方一起：「去海边放烟花」"});
+  }
+
+  SECTION("workout_swim_cycle_and_hike_read_as_the_spec_says") {
+    for (const auto& [stored, label] : {
+             std::pair{R"({"type": "workout_together"})", "和对方一起健身"},
+             std::pair{R"({"type": "swim_together"})", "和对方一起游泳"},
+             std::pair{R"({"type": "cycle_together"})", "和对方一起骑单车"},
+             std::pair{R"({"type": "hike_together"})", "和对方一起爬山"},
+             std::pair{R"({"type": "fish_together"})", "和对方一起钓鱼"},
+             std::pair{R"({"type": "ride_horse_naked_together"})", "和对方一起裸体骑马"},
+             std::pair{R"({"type": "yoga_naked_together"})", "和对方一起裸体做瑜伽"},
+             std::pair{R"({"type": "hike_naked_together"})", "和对方一起裸体爬山"},
+             std::pair{R"({"type": "hot_spring_naked_together"})", "和对方一起裸体泡温泉"},
+         }) {
+      CHECK(label_of(stored) == label);
+    }
+    CHECK(prompt::current_state(K::ShortTrip, nullopt, prompt::Doing{.kind = K::HikingTogether}) ==
+          O{"短途旅游；和对方一起爬山"});
+  }
+
+  SECTION("a_together_action_reads_as_an_ask_and_its_event_as_her_state") {
+    for (const auto& [stored, label] : {
+             std::pair{R"({"type": "shower_together"})", "和对方一起淋浴"},
+             std::pair{R"({"type": "bath_together"})", "和对方一起洗澡"},
+             std::pair{R"({"type": "sauna_together"})", "和对方一起蒸桑拿"},
+             std::pair{R"({"type": "toilet_together"})", "和对方一起上厕所"},
+             std::pair{R"({"type": "smoke_together"})", "和对方一起抽烟"},
+             std::pair{R"({"type": "fall_asleep_together"})", "和对方睡在一起"},
+             std::pair{R"({"type": "sex_together"})", "和对方上床"},
+             std::pair{R"({"type": "walk_together"})", "和对方一起散步"},
+             std::pair{R"({"type": "smoke_weed_together"})", "和对方一起抽大麻"},
+             std::pair{R"({"type": "jog_together"})", "和对方一起慢跑"},
+             std::pair{R"({"type": "yoga_together"})", "和对方一起做瑜伽"},
+             std::pair{R"({"type": "stargaze_together"})", "和对方一起看星星"},
+             std::pair{R"({"type": "ride_horse_together"})", "和对方一起骑马"},
+             std::pair{R"({"type": "streak_together"})", "和对方一起裸奔"},
+             std::pair{R"({"type": "drink_together"})", "和对方一起喝酒"},
+         }) {
+      CHECK(label_of(stored) == label);
+    }
+    CHECK(prompt::current_state(K::ShortTrip, nullopt, prompt::Doing{.kind = K::SaunaTogether}) ==
+          O{"短途旅游；和对方一起蒸桑拿"});
+  }
+
+  SECTION("a_date_reads_as_an_invitation_with_its_length") {
+    CHECK(event_label(K::OnADate) == "和对方约会");
+  }
+
+  SECTION("the_six_together_actions_of_this_batch_read_as_the_spec_says") {
+    for (const auto& [k, label] : {
+             std::pair{K::SparringTogether, "和对方切磋"},
+             std::pair{K::QuarrelingTogether, "和对方吵架"},
+             std::pair{K::CarBuyingTogether, "和对方一起买车"},
+             std::pair{K::CampingTogether, "和对方一起露营"},
+             std::pair{K::BarbecuingTogether, "和对方一起烧烤"},
+             std::pair{K::HuntingTogether, "和对方一起打猎"},
+             std::pair{K::Thundering, "外面在打雷"},
+             std::pair{K::DoingMakeup, "在化妆"},
+             std::pair{K::ChangingClothes, "在换衣服"},
+             std::pair{K::FlashOfInspiration, "灵光一闪"},
+             std::pair{K::Creating, "在创作"},
+             std::pair{K::WatchingTv, "在看电视"},
+             std::pair{K::ListeningToRadio, "在听广播"},
+             std::pair{K::ReadingNewspaper, "在看报纸"},
+             std::pair{K::WantToPlayWater, "想去玩水"},
+             std::pair{K::WantToSwim, "想去游泳"},
+         }) {
+      CHECK(event_label(k) == label);
+    }
+  }
+
+  SECTION("the_seven_actions_of_v2_11_3_read_as_the_spec_says") {
+    for (const auto& [k, label] : {
+             std::pair{K::FarmingTogether, "和对方一起种田"},
+             std::pair{K::CatchingFishTogether, "和对方一起捕鱼"},
+             std::pair{K::NakedCatchingFishTogether, "和对方一起裸身捕鱼"},
+             std::pair{K::EatingSeafoodTogether, "和对方一起吃海鲜"},
+         }) {
+      CHECK(event_label(k) == label);
+    }
+  }
+
+  SECTION("dance_and_massage_markers_and_labels") {
+    for (const auto& [k, label] : {
+             std::pair{K::NakedDancingTogether, "和对方一起裸舞"},
+             std::pair{K::MassagingTogether, "让对方给自己按摩"},
+             std::pair{K::NakedMassagingTogether, "和对方脱了衣服互相按摩"},
+             std::pair{K::DiscoTogether, "和对方一起蹦迪"},
+             std::pair{K::RockClimbingTogether, "和对方一起攀岩"},
+             std::pair{K::EatingMushroomsTogether, "和对方一起吃迷幻蘑菇"},
+             std::pair{K::SunbathingTogether, "和对方一起晒日光浴"},
+             std::pair{K::HouseViewingTogether, "和对方一起看房"},
+             std::pair{K::EatingHotpotTogether, "和对方一起吃火锅"},
+             std::pair{K::OnHighSpeedRailTogether, "和对方一起坐高铁"},
+             std::pair{K::EatingTogether, "和对方一起吃饭"},
+             std::pair{K::DrinkingMilkTeaTogether, "和对方一起喝奶茶"},
+             std::pair{K::CookingTogether, "和对方一起下厨"},
+             std::pair{K::FormalDinnerTogether, "和对方一起吃正式大餐"},
+         }) {
+      CHECK(event_label(k) == label);
+    }
+  }
+
+  SECTION("a_dance_names_its_style_in_every_phrase") {
+    CHECK(doing_label(K::DancingTogether, nullopt, nullopt) == "和对方一起跳舞");
+    CHECK(doing_label(K::NakedDancingTogether, nullopt, nullopt) == "和对方一起裸舞");
+    CHECK(doing_label(K::DancingTogether, "探戈", nullopt) == "和对方一起跳探戈");
+    CHECK(doing_label(K::NakedDancingTogether, "探戈", nullopt) == "和对方一起裸着跳探戈");
+    CHECK(doing_label(K::DancingTogether, "「机械舞」", nullopt) == "和对方一起跳「机械舞」");
+    CHECK(doing_label(K::NakedDancingTogether, "「机械舞」", nullopt) ==
+          "和对方一起裸着跳「机械舞」");
+  }
+
+  SECTION("the_dives_the_ski_and_the_surf_have_their_words_and_their_wear") {
+    for (const auto& [kind, label] : {
+             std::pair{K::ScubaDivingTogether, "和对方一起水肺潜水"},
+             std::pair{K::SurfingTogether, "和对方一起冲浪"},
+             std::pair{K::WindsurfingTogether, "和对方一起玩帆板"},
+             std::pair{K::SkiingTogether, "和对方一起滑雪"},
+             std::pair{K::FreeDivingTogether, "和对方一起裸体自由潜水"},
+             std::pair{K::NakedSurfingTogether, "和对方一起裸体冲浪"},
+             std::pair{K::NakedSkiingTogether, "和对方一起裸体滑雪"},
+         }) {
+      CHECK(event_label(kind) == label);
+      CHECK(doing_label(kind, nullopt, nullopt) == label);
+    }
+    for (const double chemistry : {0.05, 0.2, 0.5, 0.7, 0.92, 0.97}) {
+      for (const auto& [compatible, virgin] :
+           {std::pair{true, false}, std::pair{true, true}, std::pair{false, false}}) {
+        const prompt::WaterWear w = wear(compatible, Wearer::Female, virgin, chemistry, false);
+        for (const K k : {
+                 K::ScubaDivingTogether,
+                 K::SurfingTogether,
+                 K::WindsurfingTogether,
+                 K::SunbathingTogether,
+             }) {
+          CHECK(water_clothing(k, w) == water_clothing(K::SwimmingTogether, w));
+          CHECK(w.virginity_matters(k) == w.virginity_matters(K::SwimmingTogether));
+        }
+        for (const K k : {K::FreeDivingTogether, K::NakedSurfingTogether, K::NakedSkiingTogether}) {
+          CHECK(water_clothing(k, w) == "什么都没穿");
+        }
+        CHECK(water_clothing(K::SkiingTogether, w) == nullopt);
+      }
+    }
+  }
+
+  SECTION("reactions_context_renders_quotes_images_and_order") {
+    const std::string_view long_text = "一二三四五六七八九十一二三四五六七八九十多出来";
+    const std::vector<prompt::ReactionLine> lines = {
+        {.content = "今晚想吃什么", .emoji = "❤️"},
+        {.content = "", .is_image = true, .emoji = "🔥"},
+        {.content = long_text, .emoji = "😂"},
+    };
+    CHECK(prompt::reactions_context(lines) ==
+          "\n\n[reactions]\n你说的「今晚想吃什么」，对方回了 ❤️\n你发的照片，对方回了 "
+          "🔥\n你说的「一二三四五六七八九十一二三四五六七八九十…」，对方回了 😂");
+  }
+
+  SECTION("reactions_context_words_her_own") {
+    const auto hers = [](std::string_view content, bool is_image, bool is_action,
+                         std::string_view emoji) {
+      return prompt::ReactionLine{
+          .content = content,
+          .is_image = is_image,
+          .is_action = is_action,
+          .emoji = emoji,
+          .by_her = true,
+      };
+    };
+    const auto one = [](const prompt::ReactionLine& l) {
+      return prompt::reactions_context(std::span{&l, 1});
+    };
+    CHECK(one(hers("我升职了", false, false, "🎉")) ==
+          "\n\n[reactions]\n对方说的「我升职了」，你回了 🎉");
+    CHECK(one(hers("", true, true, "😍")) == "\n\n[reactions]\n对方发的图片，你回了 😍");
+    CHECK(one(hers(" ", false, true, "😳")) == "\n\n[reactions]\n对方的动作，你回了 😳");
+    CHECK(one(hers("", false, false, "😳")).empty());
+    const std::string_view long_text = "一二三四五六七八九十一二三四五六七八九十多出来";
+    CHECK(one(hers(long_text, true, true, "🎉")) ==
+          "\n\n[reactions]\n对方说的「一二三四五六七八九十一二三四五六七八九十…」，你回了 🎉");
+    const std::vector<prompt::ReactionLine> lines = {
+        {.content = "今晚想吃什么", .emoji = "❤️"},
+        hers("我升职了", false, false, "🎉"),
+        {.content = "", .is_image = true, .emoji = "🔥"},
+    };
+    CHECK(prompt::reactions_context(lines) ==
+          "\n\n[reactions]\n你说的「今晚想吃什么」，对方回了 ❤️\n对方说的「我升职了」，你回了 "
+          "🎉\n你发的照片，对方回了 🔥");
+  }
+
+  SECTION("reactions_context_names_another_member") {
+    const auto by = [](std::string_view content, bool is_image, bool is_action,
+                       std::string_view emoji, std::string_view by_other) {
+      return prompt::ReactionLine{
+          .content = content,
+          .is_image = is_image,
+          .is_action = is_action,
+          .emoji = emoji,
+          .by_her = true,
+          .by_other = by_other,
+      };
+    };
+    const auto one = [](const prompt::ReactionLine& l) {
+      return prompt::reactions_context(std::span{&l, 1});
+    };
+    CHECK(one(by("我升职了", false, false, "❤️", "小美")) ==
+          "\n\n[reactions]\n对方说的「我升职了」，小美回了 ❤️");
+    CHECK(one(by("我升职了", false, false, "🎉", "某位群友")) ==
+          "\n\n[reactions]\n对方说的「我升职了」，某位群友回了 🎉");
+    CHECK(one(by("", true, false, "😍", "小美")) == "\n\n[reactions]\n对方发的图片，小美回了 😍");
+    CHECK(one(by("", false, true, "😳", "小美")) == "\n\n[reactions]\n对方的动作，小美回了 😳");
+    const std::vector<prompt::ReactionLine> lines = {
+        {.content = "我升职了", .emoji = "🎉", .by_her = true},
+        by("我升职了", false, false, "❤️", "小美"),
+    };
+    CHECK(prompt::reactions_context(lines) ==
+          "\n\n[reactions]\n对方说的「我升职了」，你回了 🎉\n对方说的「我升职了」，小美回了 ❤️");
+  }
+
+  SECTION("reactions_context_collapses_whitespace_in_the_quote") {
+    const prompt::ReactionLine l{.content = "第一行\n\n第二行", .emoji = "❤️"};
+    CHECK(prompt::reactions_context(std::span{&l, 1}) ==
+          "\n\n[reactions]\n你说的「第一行 第二行」，对方回了 ❤️");
+  }
+
+  SECTION("reactions_context_is_empty_without_reactions_and_skips_blank_text_rows") {
+    CHECK(prompt::reactions_context({}).empty());
+    const prompt::ReactionLine blank{.content = "  ", .emoji = "❤️"};
+    CHECK(prompt::reactions_context(std::span{&blank, 1}).empty());
+    const std::string_view exactly_twenty = "一二三四五六七八九十一二三四五六七八九十";
+    const prompt::ReactionLine twenty{.content = exactly_twenty, .emoji = "❤️"};
+    CHECK(contains(prompt::reactions_context(std::span{&twenty, 1}),
+                   "「" + std::string{exactly_twenty} + "」"));
+  }
+
+  SECTION("a_tip_with_a_malformed_amount_reads_as_no_action") {
+    for (const std::string_view raw : {
+             R"({"action": {"type": "tip", "amount_usd": "twenty"}})",
+             R"({"action": {"type": "tip", "amount_usd": {"usd": 20}}})",
+             R"({"action": {"type": "tip"}})",
+         }) {
+      const core::Value meta = jv(raw);
+      CHECK(prompt::action_from_metadata(&meta) == nullopt);
+    }
+    const core::Value ok =
+        jv(R"({"action": {"type": "tip", "amount_usd": 20.0, "response": "accept"}})");
+    CHECK(prompt::action_from_metadata(&ok) == action(R"({"type": "tip", "amount_usd": 20.0})"));
+  }
+
+  SECTION("action_from_metadata_ignores_the_stored_response") {
+    const core::Value kiss = jv(R"({"action": {"type": "kiss", "response": "refuse"}})");
+    CHECK(prompt::action_from_metadata(&kiss) == action(R"({"type": "kiss"})"));
+    CHECK(prompt::action_response_from_metadata(&kiss) == core::ActionResponse::Refuse);
+    const core::Value g = jv(R"({"action": {"type": "give", "item": "alcohol", "name": "威士忌",
+        "quantity": 2, "response": "accept"}})");
+    CHECK(prompt::action_from_metadata(&g) ==
+          action(R"({"type": "give", "item": "alcohol", "name": "威士忌", "quantity": 2})"));
+    CHECK(prompt::action_response_from_metadata(&g) == core::ActionResponse::Accept);
+    const core::Value undecided = jv(R"({"action": {"type": "kiss"}})");
+    CHECK(prompt::action_response_from_metadata(&undecided) == nullopt);
+    const core::Value tier = jv(R"({"tier": "gold"})");
+    CHECK(prompt::action_from_metadata(&tier) == nullopt);
+    const core::Value bogus = jv(R"({"action": {"type": "bogus"}})");
+    CHECK(prompt::action_from_metadata(&bogus) == nullopt);
+    CHECK(prompt::action_from_metadata(nullptr) == nullopt);
+  }
+
+  SECTION("an_instrument_and_an_album_read_by_word_and_measure") {
+    using core::GivenItem;
+    CHECK(prompt::given_phrase(GivenItem::Instrument, nullopt, 1) == "1 件乐器");
+    CHECK(prompt::given_phrase(GivenItem::Cassette, nullopt, 2) == "2 盒录音带");
+    CHECK(prompt::given_phrase(GivenItem::Cd, nullopt, 3) == "3 张CD");
+    CHECK(prompt::given_phrase(GivenItem::Vinyl, nullopt, 1) == "1 张黑胶唱片");
+    CHECK(prompt::given_phrase(GivenItem::Instrument, "吉他", 1) == "1 件「吉他」");
+  }
+
+  SECTION("a_named_weapon_reads_by_its_name") {
+    CHECK(prompt::given_phrase(core::GivenItem::Gun, "左轮", 1) == "1 把「左轮」");
+    CHECK(prompt::given_phrase(core::GivenItem::Knife, nullopt, 1) == "1 把防身的刀");
+  }
+
+  SECTION("given_phrase_with_and_without_a_name") {
+    CHECK(prompt::given_phrase(core::GivenItem::Alcohol, "威士忌", 3) == "3 杯「威士忌」");
+    CHECK(prompt::given_phrase(core::GivenItem::Cigarette, nullopt, 1) == "1 支烟");
+    CHECK(prompt::given_phrase(core::GivenItem::Medicine, nullopt, 2) == "2 片药");
+  }
+
+  const auto words = [](core::GivenItem item) {
+    std::vector<std::string_view> out;
+    out.reserve(4);
+    for (std::uint8_t l = 1; l <= 4; ++l) {
+      out.push_back(prompt::effect_word(item, l));
+    }
+    return out;
+  };
+  using Words = std::vector<std::string_view>;
+
+  SECTION("a_dessert_and_a_soup_have_their_phrases_and_effect_words") {
+    using core::GivenItem;
+    CHECK(prompt::given_phrase(GivenItem::Dessert, nullopt, 1) == "1 份甜点");
+    CHECK(prompt::given_phrase(GivenItem::Dessert, "提拉米苏", 1) == "1 份「提拉米苏」");
+    CHECK(prompt::given_phrase(GivenItem::Soup, nullopt, 1) == "1 碗汤");
+    CHECK(prompt::given_phrase(GivenItem::Soup, "罗宋汤", 2) == "2 碗「罗宋汤」");
+    CHECK(words(GivenItem::Dessert) ==
+          Words{"嘴里还留着甜", "吃得挺开心", "甜得正满足", "甜得发腻"});
+    CHECK(words(GivenItem::Soup) == Words{"胃里还暖着", "喝得挺舒服", "浑身暖和", "喝得肚子发胀"});
+    CHECK(words(GivenItem::IceTreat) ==
+          Words{"嘴里还凉丝丝的", "吃得挺凉快", "凉得正舒服", "冰得头疼"});
+    CHECK(prompt::given_phrase(GivenItem::IceTreat, "哈根达斯", 1) == "1 份「哈根达斯」");
+    CHECK(words(GivenItem::MilkTea) ==
+          Words{"嘴里还留着奶香", "喝得挺满足", "甜得正舒服", "喝得发腻"});
+    CHECK(prompt::given_phrase(GivenItem::MilkTea, nullopt, 2) == "2 杯奶茶");
+  }
+
+  SECTION("a_dish_has_its_own_effect_words_and_jewelry_none") {
+    CHECK(words(core::GivenItem::Cuisine) == Words{"回味还在", "吃得挺满足", "吃得正香", "吃撑了"});
+    CHECK(prompt::effect_word(core::GivenItem::Jewelry, 2).empty());
+  }
+
+  SECTION("a_vehicle_or_a_horse_has_no_effect_word") {
+    using core::GivenItem;
+    for (const GivenItem item : {
+             GivenItem::Car,
+             GivenItem::Motorcycle,
+             GivenItem::Boat,
+             GivenItem::Horse,
+             GivenItem::Bicycle,
+             GivenItem::SportsCar,
+             GivenItem::OffRoadVehicle,
+             GivenItem::Truck,
+             GivenItem::Necklace,
+             GivenItem::Handbag,
+             GivenItem::Book,
+             GivenItem::Knife,
+             GivenItem::Gun,
+             GivenItem::Instrument,
+             GivenItem::Cassette,
+             GivenItem::Cd,
+             GivenItem::Vinyl,
+             GivenItem::Shoes,
+         }) {
+      for (std::uint8_t level = 1; level <= 4; ++level) {
+        CHECK(prompt::effect_word(item, level).empty());
+      }
+    }
+  }
+
+  SECTION("given_phrase_covers_the_new_categories") {
+    using core::GivenItem;
+    for (const auto& [item, unit, word] : {
+             std::tuple{GivenItem::Food, "份", "吃的"},
+             std::tuple{GivenItem::SoftDrink, "瓶", "饮料"},
+             std::tuple{GivenItem::Tea, "杯", "茶"},
+             std::tuple{GivenItem::Coffee, "杯", "咖啡"},
+             std::tuple{GivenItem::Herb, "包", "药草"},
+             std::tuple{GivenItem::Watch, "块", "手表"},
+             std::tuple{GivenItem::Gem, "颗", "宝石"},
+             std::tuple{GivenItem::Gold, "块", "黄金"},
+             std::tuple{GivenItem::Camera, "台", "相机"},
+             std::tuple{GivenItem::Cash, "张", "钞票"},
+             std::tuple{GivenItem::Antique, "件", "古董"},
+             std::tuple{GivenItem::Artwork, "件", "艺术品"},
+             std::tuple{GivenItem::Handmade, "份", "手作礼物"},
+             std::tuple{GivenItem::CreditCard, "张", "信用卡"},
+             std::tuple{GivenItem::Flower, "朵", "花"},
+             std::tuple{GivenItem::Cuisine, "道", "菜"},
+             std::tuple{GivenItem::Jewelry, "件", "首饰"},
+             std::tuple{GivenItem::Car, "辆", "汽车"},
+             std::tuple{GivenItem::Motorcycle, "辆", "摩托车"},
+             std::tuple{GivenItem::Boat, "艘", "船"},
+             std::tuple{GivenItem::Horse, "匹", "马"},
+             std::tuple{GivenItem::IceTreat, "份", "冰品"},
+             std::tuple{GivenItem::MilkTea, "杯", "奶茶"},
+             std::tuple{GivenItem::Bicycle, "辆", "单车"},
+             std::tuple{GivenItem::SportsCar, "辆", "跑车"},
+             std::tuple{GivenItem::OffRoadVehicle, "辆", "越野车"},
+             std::tuple{GivenItem::Truck, "辆", "货车"},
+             std::tuple{GivenItem::Necklace, "条", "项链"},
+             std::tuple{GivenItem::Handbag, "个", "皮包"},
+             std::tuple{GivenItem::Book, "本", "书"},
+             std::tuple{GivenItem::Knife, "把", "防身的刀"},
+             std::tuple{GivenItem::Gun, "把", "防身的枪"},
+             std::tuple{GivenItem::Instrument, "件", "乐器"},
+             std::tuple{GivenItem::Cassette, "盒", "录音带"},
+             std::tuple{GivenItem::Cd, "张", "CD"},
+             std::tuple{GivenItem::Vinyl, "张", "黑胶唱片"},
+             std::tuple{GivenItem::Shoes, "双", "鞋"},
+         }) {
+      CHECK(prompt::given_phrase(item, nullopt, 2) == std::format("2 {}{}", unit, word));
+      CHECK(prompt::given_phrase(item, "某物", 2) == std::format("2 {}「某物」", unit));
+    }
+  }
+
+  SECTION("body_state_words_follow_item_and_level") {
+    using core::GivenItem;
+    for (const auto& [item, ws] : {
+             std::pair{GivenItem::Cigarette, Words{"余味还在", "还有点飘", "烟劲很足", "抽得头晕"}},
+             std::pair{GivenItem::Alcohol, Words{"有一点酒意", "微醺", "醉意上头", "醉得厉害"}},
+             std::pair{GivenItem::Medicine, Words{"药效轻微", "药效明显", "药效很强", "药劲过猛"}},
+         }) {
+      for (std::size_t i = 0; i < ws.size(); ++i) {
+        const core::ActiveEffect e =
+            effect(item, nullopt, 1, static_cast<std::uint8_t>(i + 1), core::EffectPhase::Peak);
+        CHECK(contains(body_state(std::span{&e, 1}).value(), "，" + std::string{ws.at(i)} + "，"));
+      }
+    }
+  }
+
+  SECTION("body_state_words_for_the_new_consumables") {
+    using core::GivenItem;
+    for (const auto& [item, ws] : {
+             std::pair{GivenItem::Food, Words{"还留着点饱", "挺饱的", "刚吃饱", "吃撑了"}},
+             std::pair{GivenItem::SoftDrink,
+                       Words{"嘴里还有点甜", "挺解渴", "正爽口", "喝得肚子发胀"}},
+             std::pair{GivenItem::Tea, Words{"茶香还在", "心静了些", "神清气爽", "喝得有点心慌"}},
+             std::pair{GivenItem::Coffee,
+                       Words{"提了点神", "精神起来了", "精神很足", "心跳得有点快"}},
+             std::pair{GivenItem::Herb,
+                       Words{"药草劲还轻", "药草见效了", "药草劲很足", "药草劲太冲"}},
+         }) {
+      for (std::size_t i = 0; i < ws.size(); ++i) {
+        const core::ActiveEffect e =
+            effect(item, nullopt, 1, static_cast<std::uint8_t>(i + 1), core::EffectPhase::Peak);
+        CHECK(contains(body_state(std::span{&e, 1}).value(), "，" + std::string{ws.at(i)} + "，"));
+      }
+    }
+  }
+
+  SECTION("body_state_directions") {
+    for (const auto& [phase, word] : {
+             std::pair{core::EffectPhase::Rising, "还在往上走"},
+             std::pair{core::EffectPhase::Peak, "正在劲头上"},
+             std::pair{core::EffectPhase::Fading, "在慢慢退"},
+         }) {
+      const core::ActiveEffect e = effect(core::GivenItem::Alcohol, nullopt, 2, 2, phase);
+      CHECK(body_state(std::span{&e, 1}) == O{"2 杯酒，微醺，" + std::string{word}});
+    }
+  }
+
+  SECTION("body_state_joins_newest_first_and_is_none_when_empty") {
+    CHECK(body_state({}) == nullopt);
+    const std::vector<core::ActiveEffect> effects = {
+        effect(core::GivenItem::Alcohol, "威士忌", 3, 2, core::EffectPhase::Rising),
+        effect(core::GivenItem::Cigarette, nullopt, 1, 3, core::EffectPhase::Peak),
+    };
+    CHECK(body_state(effects) ==
+          O{"3 杯「威士忌」，微醺，还在往上走；1 支烟，烟劲很足，正在劲头上"});
+  }
+
+  SECTION("effects_from_metadata_keeps_only_accepted_gives") {
+    const std::vector<std::optional<core::Value>> rows = {
+        jv(R"({"action": {"type": "give", "item": "cigarette", "quantity": 1, "response": "accept"}})"),
+        jv(R"({"action": {"type": "give", "item": "alcohol", "quantity": 5, "response": "refuse"}})"),
+        jv(R"({"action": {"type": "give", "item": "alcohol", "quantity": 5}})"),
+        nullopt,
+        jv(R"({"action": {"type": "give", "item": "medicine", "quantity": 9, "response": "accept"}})"),
+    };
+    const std::vector<core::ActiveEffect> got = prompt::effects_from_metadata(rows);
+    REQUIRE(got.size() == 2);
+    CHECK(std::tuple{got[0].item, got[0].step, got[0].level, got[0].phase} ==
+          std::tuple{core::GivenItem::Cigarette, std::uint8_t{1}, std::uint8_t{3},
+                     core::EffectPhase::Peak});
+    CHECK(std::tuple{got[1].item, got[1].step, got[1].level, got[1].phase} ==
+          std::tuple{core::GivenItem::Medicine, std::uint8_t{5}, std::uint8_t{1},
+                     core::EffectPhase::Fading});
+  }
+
+  SECTION("effects_from_metadata_ignores_malformed_actions") {
+    const std::vector<std::optional<core::Value>> rows = {
+        jv(R"({"action": {"type": "give", "item": "cigarette", "quantity": 0, "response": "accept"}})"),
+        jv(R"({"action": {"type": "give", "item": "lighter", "quantity": 1, "response": "accept"}})"),
+        jv(R"({"action": "give"})"),
+        jv(R"({"action": {"type": "hug", "response": "accept"}})"),
+    };
+    CHECK(prompt::effects_from_metadata(rows).empty());
+  }
 }

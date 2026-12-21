@@ -231,7 +231,8 @@ jobs:
             tools/json-golden/target
             tools/emoji-golden/target
             tools/tz-golden/target
-          key: goldens-${{ runner.os }}-${{ hashFiles('tools/llm-golden/Cargo.lock', 'tools/llm-golden/rust-toolchain.toml', 'tools/json-golden/Cargo.lock', 'tools/json-golden/rust-toolchain.toml', 'tools/tz-golden/Cargo.lock', 'tools/tz-golden/rust-toolchain.toml', 'tools/emoji-golden/Cargo.lock', 'tools/emoji-golden/rust-toolchain.toml') }}
+            tools/lowercase-golden/target
+          key: goldens-${{ runner.os }}-${{ hashFiles('tools/llm-golden/Cargo.lock', 'tools/llm-golden/rust-toolchain.toml', 'tools/json-golden/Cargo.lock', 'tools/json-golden/rust-toolchain.toml', 'tools/tz-golden/Cargo.lock', 'tools/tz-golden/rust-toolchain.toml', 'tools/emoji-golden/Cargo.lock', 'tools/emoji-golden/rust-toolchain.toml', 'tools/lowercase-golden/Cargo.lock', 'tools/lowercase-golden/rust-toolchain.toml') }}
       - run: python3 tools/llm_golden_pins.py
       - name: Unit tests of the generator
         working-directory: tools/llm-golden
@@ -285,6 +286,19 @@ jobs:
         run: |
           git add --intent-to-add -- server/src/emoji_table.inc
           git diff --exit-code -- server/src/emoji_table.inc
+      - name: Install the lowercase generator's toolchain
+        working-directory: tools/lowercase-golden
+        run: rustup toolchain install
+      - name: Unit tests of the lowercase generator
+        working-directory: tools/lowercase-golden
+        run: cargo test --release --locked
+      - name: Regenerate the lowercase table
+        working-directory: tools/lowercase-golden
+        run: cargo run --release --locked -- --check-twice
+      - name: The lowercase table is what the pinned toolchain gives
+        run: |
+          git add --intent-to-add -- server/src/prompt/lowercase_table.inc
+          git diff --exit-code -- server/src/prompt/lowercase_table.inc
       # Like the pins check above, this clones upstream at the UPSTREAM tag.
       - name: The cases cover every public item and test of upstream
         run: python3 tools/llm_coverage.py

@@ -69,7 +69,8 @@ add_library(eros_server_prompt STATIC
   src/prompt/history_window.cpp
   src/prompt/memory_hygiene.cpp
   src/prompt/prompt.cpp
-  src/prompt/relationship_context.cpp)
+  src/prompt/relationship_context.cpp
+  src/prompt/state.cpp)
 target_include_directories(eros_server_prompt PUBLIC src)
 target_link_libraries(eros_server_prompt PUBLIC eros_core eros_store PRIVATE eros_warnings)
 

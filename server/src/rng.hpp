@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// The random source upstream draws from with `rand` 0.8, reduced to the one raw draw every
-// distribution it uses is built on. A die maps that draw to its result as rand does, so a scripted
-// source drives a test through exactly the values upstream's `StepRng` would.
+// The random source upstream draws from with `rand` 0.8, reduced to the raw draws the distributions
+// it uses are built on. A die maps its draw to its result as rand does, so a scripted source drives
+// a test through exactly the values upstream's `StepRng` would.
 
 #include <cstdint>
 #include <random>
 
 namespace eros::server {
 
-// rand's `RngCore`, as far as upstream reads it: `next_u64`.
+// rand's `RngCore`, as far as upstream reads it: `next_u32` and `next_u64`.
 class Rng {
 public:
   Rng() = default;
@@ -20,6 +20,7 @@ public:
   Rng& operator=(Rng&&) = delete;
   virtual ~Rng() = default;
 
+  virtual std::uint32_t next_u32() = 0;
   virtual std::uint64_t next_u64() = 0;
 };
 
@@ -30,12 +31,16 @@ inline double gen_f64(Rng& rng) {
   return scale * static_cast<double>(rng.next_u64() >> 11U);
 }
 
+// `rng.gen::<bool>()`: rand 0.8's `Standard` for `bool`, the sign bit of one `next_u32`.
+inline bool gen_bool(Rng& rng) { return static_cast<std::int32_t>(rng.next_u32()) < 0; }
+
 // Upstream's `rand::thread_rng()`: an unseeded source. Its stream is not rand's ChaCha stream; what
 // the port keeps is which draws are made, in which order, with which distribution.
 class ThreadRng final : public Rng {
 public:
   ThreadRng() : engine_(std::random_device{}()) {}
 
+  std::uint32_t next_u32() override { return static_cast<std::uint32_t>(engine_() >> 32U); }
   std::uint64_t next_u64() override { return engine_(); }
 
 private:

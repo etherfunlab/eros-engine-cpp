@@ -204,8 +204,9 @@ report of a panic on the main thread, in server/src/panic.cpp;
 server/src/prompt/lowercase_table.inc.
 
 rand 0.8.8. Copyright 2018 Developers of the Rand project; Copyright (c) 2014
-The Rust Project Developers. MIT OR Apache-2.0. The `Standard` distribution of
-an `f64`, from the top 53 bits of one `next_u64`, in server/src/rng.hpp.
+The Rust Project Developers. MIT OR Apache-2.0. The `Standard` distributions
+of an `f64`, from the top 53 bits of one `next_u64`, and of a `bool`, from the
+sign bit of one `next_u32`, in server/src/rng.hpp.
 
 matchit 0.8.4. MIT AND BSD-3-Clause: its own code is Copyright (c) 2022
 Ibraheem Ahmed, under the MIT licence; the code it derives from httprouter is

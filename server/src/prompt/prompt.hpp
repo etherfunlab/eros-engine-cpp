@@ -3,11 +3,14 @@
 
 // Upstream's `prompt.rs`, the part a plain turn reaches: the companion's system prompt
 // (`build_prompt` over `render_prompt`) and its helpers, the persona readers of `art_metadata`, the
-// per-turn nudge dice, and the affinity evaluator's and feeling summariser's prompts.
+// per-turn nudge dice, the affinity evaluator's and feeling summariser's prompts, and the texts of
+// her state the turn renders (lingering gives, events, reactions, the engine's clothing lines),
+// which `prompt/state.cpp` holds.
 
 #include "rng.hpp"
 
 #include "eros/core/affinity.hpp"
+#include "eros/core/effects.hpp"
 #include "eros/core/events.hpp"
 #include "eros/core/needs.hpp"
 #include "eros/core/persona.hpp"
@@ -16,7 +19,9 @@
 #include "eros/core/time.hpp"
 #include "eros/core/types.hpp"
 #include "eros/core/tz.hpp"
+#include "eros/store/repo/activity.hpp"
 #include "eros/store/repo/character_insight.hpp"
+#include "eros/store/repo/events.hpp"
 
 #include <cstdint>
 #include <optional>
@@ -281,5 +286,189 @@ std::string render_prompt(const PromptInputs& in, bool user_profile = true,
 
 // The default tone's system prompt.
 std::string build_prompt(const PromptInputs& in);
+
+// ── Her state (prompt/state.cpp) ──────────────────────────────────────────────────────────────
+
+// What a `give` hands over, without its verb: 「3 杯「威士忌」」「1 支烟」. The user-supplied name
+// is quoted with 「」.
+std::string given_phrase(core::GivenItem item, std::optional<std::string_view> name,
+                         std::uint8_t quantity);
+
+// How strong an effect feels, by item and level 1-4 (clamped); empty for a valuable.
+std::string_view effect_word(core::GivenItem item, std::uint8_t level);
+
+// Which way an effect is going.
+std::string_view effect_direction(core::EffectPhase phase);
+
+// The persona's lingering state: 「3 杯「威士忌」，微醺，还在往上走；1
+// 支烟，烟劲很足，正在劲头上」. nullopt when nothing is at work.
+std::optional<std::string> body_state(std::span<const core::ActiveEffect> effects);
+
+// A row's `metadata.action` without its stored `response`; anything that does not parse reads as
+// no action.
+std::optional<core::UserAction> action_from_metadata(const core::Value* meta);
+
+// The decided response stored on a row's `metadata.action`, if any.
+std::optional<core::ActionResponse> action_response_from_metadata(const core::Value* meta);
+
+// The last turns' `metadata` (newest first) folded into the active effects: a turn counts only
+// with an accepted action.
+std::vector<core::ActiveEffect>
+effects_from_metadata(std::span<const std::optional<core::Value>> rows);
+
+// The suffixes the user's `fkk` adds: naked; half undressed on the reply's lines; half undressed
+// on the judge's lines.
+inline constexpr std::string_view FKK_NAKED = "（天体，两人都不穿衣服）";
+inline constexpr std::string_view FKK_HALF = "（天体）";
+inline constexpr std::string_view FKK_HALF_ASKED = "（天体，衣服还穿着，只解开一半）";
+
+// The words `undress` adds on the reply's lines; empty for nullopt.
+std::string_view fkk_suffix(std::optional<core::Undress> undress);
+
+// The words `undress` adds on the judge's lines; empty for nullopt.
+std::string_view fkk_asked(std::optional<core::Undress> undress);
+
+// The undress a picture's lines word: a naked one only.
+std::optional<core::Undress> picture_undress(std::optional<core::Undress> undress);
+
+// What the persona calls an event.
+std::string_view event_label(core::EventKind kind);
+
+// Upstream's `Doing`: an event as her state reads it, its kind, the user's words, and how far the
+// user's `fkk` undresses the pair. `text` borrows.
+struct Doing {
+  core::EventKind kind;
+  std::optional<std::string_view> text = std::nullopt;
+  std::optional<core::Undress> undress = std::nullopt;
+};
+
+// What she calls an event she is in, with its words when it has them, and the reply's suffix of
+// `undress`.
+std::string doing_label(core::EventKind kind, std::optional<std::string_view> text,
+                        std::optional<core::Undress> undress);
+
+// What she is doing as the image composer reads it: the background, her cycle, then the
+// foreground, joined by `；`; nullopt when none is.
+std::optional<std::string> current_state(std::optional<core::EventKind> background,
+                                         std::optional<core::EventKind> cycle,
+                                         std::optional<Doing> foreground);
+
+// A span: under an hour; whole hours, rounded, under 48; whole days, rounded, from 48.
+std::string span_text(core::Duration d);
+
+// When an event ends: 「不到 1 小时后结束」, 「约 3 小时后结束」.
+std::string ends_text(core::Duration ends_in);
+
+// `[近期事件]`, the judge's line of her events: what is under way, an unexplained offline stretch,
+// a returned separation, a false alarm, the date they are back from. nullopt when nothing is.
+std::optional<std::string>
+events_judge_text(const store::repo::events::CurrentEvents& c,
+                  const store::repo::events::EventRecord* offline,
+                  const std::pair<store::repo::events::EventRecord, bool>* separation,
+                  const store::repo::events::EventRecord* scare,
+                  const store::repo::activity::ActivityRecord* date_back, bool romance_compatible);
+
+// `正在经历`: the background, her cycle, then the foreground under way; nullopt when none.
+std::optional<std::string> events_reply_text(const store::repo::events::CurrentEvents& c,
+                                             bool romance_compatible,
+                                             std::optional<std::string_view> music_taste);
+
+// `events_reply_text` with the event `starting` this moment in its slot, replacing what `c`
+// holds there: 「和对方一起泡温泉（刚开始）」.
+std::optional<std::string> events_reply_text_starting(const store::repo::events::CurrentEvents& c,
+                                                      std::optional<Doing> starting,
+                                                      bool romance_compatible,
+                                                      std::optional<std::string_view> music_taste);
+
+// The `约会` line of a date turn.
+std::string date_line(std::string_view place, std::string_view content);
+
+// What she says of an ended offline stretch or false alarm; nullopt for any other kind.
+std::optional<std::string_view> aftermath_text(core::EventKind kind);
+
+// `刚才`: the offline text, the separation's, the false alarm's, then the date they are back from,
+// joined by `；`; nullopt when there is none.
+std::optional<std::string>
+just_now_text(const store::repo::events::EventRecord* offline,
+              const std::pair<store::repo::events::EventRecord, bool>* separation,
+              const store::repo::events::EventRecord* scare,
+              const store::repo::activity::ActivityRecord* date_back);
+
+// One reacted message as `[reactions]` renders it. The views borrow.
+struct ReactionLine {
+  std::string_view content;
+  // The row carries a picture: hers, or the one the user sent.
+  bool is_image = false;
+  // The row carries a user action. Read on a `by_her` line only.
+  bool is_action = false;
+  std::string_view emoji;
+  // The row is the user's and the reaction hers.
+  bool by_her = false;
+  // On a `by_her` line in a group, the other member who reacted; nullopt reads as her own.
+  std::optional<std::string_view> by_other = std::nullopt;
+};
+
+// The per-turn `[reactions]` fragment; empty when there is nothing to say.
+std::string reactions_context(std::span<const ReactionLine> lines);
+
+// The persona's gender as the swimming clothing reads it.
+enum class Wearer : std::uint8_t { Female, Male, Other };
+
+// `art_metadata.gender` exactly `female` or `male`; anything else is `Other`.
+Wearer wearer(const core::CompanionPersona& persona);
+
+// The chemistry at and above which she swims with nothing on.
+inline constexpr double SWIM_NAKED_CHEMISTRY = 0.95;
+
+// The engine's line for a persona with nothing on.
+inline constexpr std::string_view NOTHING_ON = "什么都没穿";
+
+// The engine's clothing line of her world: `NOTHING_ON` in a world without clothes.
+std::optional<std::string> world_clothing(const core::CompanionPersona& persona);
+
+// What the water clothing reads besides the kind.
+struct WaterWear {
+  bool romance_compatible = false;
+  Wearer wearer = Wearer::Other;
+  bool virgin = false;
+  double chemistry = 0.0;
+  // Picks tier 1's swimsuit.
+  bool coin = false;
+  // The card's `fear_cold`.
+  bool cold = false;
+  // The card's `decorum`.
+  core::Taste decorum = core::Taste_default();
+
+  // The persona's gender, card virginity, `fear_cold` and `decorum`, the pair's compatibility and
+  // chemistry as `pair` reads them, and a fair coin: one `gen_bool` of `rng`.
+  static WaterWear of(const core::CompanionPersona& persona, core::PairRead pair, Rng& rng);
+
+  // How far her foreground of `kind` undresses her, with the user's `fkk` on it.
+  [[nodiscard]] std::optional<core::Undress> undress(core::EventKind kind, bool fkk) const;
+
+  // Whether her sex history can change the line.
+  [[nodiscard]] bool virginity_matters(std::optional<core::EventKind> foreground) const;
+
+  // Whether her sex history can change the swimsuit.
+  [[nodiscard]] bool could_be_virgin() const;
+};
+
+// What `[此刻穿着]` says when the foreground is naked or in the water with the user; nullopt for
+// any other foreground.
+std::optional<std::string_view> water_clothing(std::optional<core::EventKind> foreground,
+                                               const WaterWear& wear);
+
+// The sauna's ladder over the pair's chemistry tier.
+std::string_view sauna_line(const WaterWear& wear);
+
+// The towel she is asked into and the hot spring's fallback: loose for a romance-compatible pair.
+std::string_view towel_line(bool romance_compatible);
+
+// The swim ladder's line; nullopt for a gender it does not dress. Without `naked_top` it never
+// answers 什么都没穿.
+std::optional<std::string_view> swimsuit(const WaterWear& wear, bool naked_top);
+
+// The user message of the facts-extraction call: just the turn, labelled.
+std::string facts_user_message(std::string_view user_msg, std::string_view assistant_msg);
 
 } // namespace eros::server::prompt

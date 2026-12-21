@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "lowercase-golden"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Reads `char::to_lowercase` of every code point from the pinned Rust standard library and writes the lowercase table of the C++ server."
+
+[dependencies]
