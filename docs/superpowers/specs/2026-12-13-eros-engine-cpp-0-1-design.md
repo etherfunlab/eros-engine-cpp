@@ -188,6 +188,8 @@ The benchmark reuses the differential rig: the same database image, the same fak
 
 A `v*` tag on `main` triggers the release workflow. The tag must be reachable from `main`, and must be the tag in `UPSTREAM`, alone or with one suffix: `-N` for a C++-only fix, `-dev.N` for a pre-release. `UPSTREAM` is the one authority for the version: CMake reads the project version from it.
 
+The suffix lives only in the release tag. The release workflow takes it from the tag name and passes it to the build as the CMake variable `EROS_VERSION_SUFFIX`, which is empty by default and accepts only `-N` or `-dev.N`. The version a build reports is the `UPSTREAM` version followed by that suffix: for the tag `v3.0.3-1`, `--version`, `/healthz`, the OpenAPI `info.version`, the start-up log line and the image tag all carry `3.0.3-1`. A build made any other way reports the bare version. Nothing in the repository is edited to cut a fix release or a pre-release, so no file can disagree with the tag.
+
 | Platform | Runner | Artefact |
 |---|---|---|
 | linux/amd64 | `ubuntu-24.04` | Container image, pushed by digest |
