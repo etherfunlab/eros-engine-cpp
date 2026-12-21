@@ -2,6 +2,7 @@
 #include "cli.hpp"
 #include "eros/server/build_info.hpp"
 
+#include "eros/llm/model_config.hpp"
 #include "eros/store/connection.hpp"
 #include "eros/store/options.hpp"
 #include "eros/store/query.hpp"
@@ -478,6 +479,22 @@ public:
 private:
   std::filesystem::path path_;
 };
+
+// A model configuration that passes every boot gate with no key in the process environment: its
+// only task routes embeddings through OpenRouter, whose key `serve` reads from the environment it
+// is given.
+constexpr std::string_view kBootModelConfig =
+    "[tasks.embedding]\nmodel = \"openai/text-embedding-3-small@openrouter\"\n";
+
+// `kBootModelConfig` written into `directory`, and the variables `serve` needs to get past the
+// model configuration: the OpenRouter key and the configuration's path.
+Variables boot_variables(const ScratchDirectory& directory, Variables more) {
+  const std::filesystem::path path = directory.path() / "model_config.toml";
+  std::ofstream(path) << kBootModelConfig;
+  more.emplace("OPENROUTER_API_KEY", "test-key");
+  more.emplace("MODEL_CONFIG_PATH", path.string());
+  return more;
+}
 
 } // namespace
 
@@ -1033,15 +1050,17 @@ std::vector<std::string> lines_from(const std::string& text, std::string_view ma
 // `io::Error` text.
 TEST_CASE("cli::serve_bind_error_is_anyhow_text", "[db]") {
   const TestDatabase database;
+  const ScratchDirectory directory;
   asio::io_context io;
   const asio::ip::tcp::acceptor taken(io, {asio::ip::make_address("127.0.0.1"), 0});
   const std::string address = std::format("127.0.0.1:{}", taken.local_endpoint().port());
 
-  const auto on = call({"serve"}, variables({
-                                      {"DATABASE_URL", database.url()},
-                                      {"BIND_ADDR", address},
-                                      {"SUPABASE_JWT_SECRET", "s"},
-                                  }));
+  const auto on =
+      call({"serve"}, variables(boot_variables(directory, {
+                                                              {"DATABASE_URL", database.url()},
+                                                              {"BIND_ADDR", address},
+                                                              {"SUPABASE_JWT_SECRET", "s"},
+                                                          })));
   INFO(on.out);
   REQUIRE(on.status == 1);
   CHECK(on.err == std::format("Error: {} (os error {})\n",
@@ -1060,18 +1079,19 @@ TEST_CASE("cli::serve_bind_error_is_anyhow_text", "[db]") {
                                               warned("fact_groups", "fact-group sweeper"),
                                           });
 
-  const auto off = call({"serve"}, variables({
-                                       {"DATABASE_URL", database.url()},
-                                       {"BIND_ADDR", address},
-                                       {"SUPABASE_JWT_SECRET", "s"},
-                                       {"DREAMING_DISABLED", "1"},
-                                       {"SNAPSHOT_DISABLED", "1"},
-                                       {"WORLD_TOWN_DISABLED", "1"},
-                                       {"WORLD_TICK_SECS", "0"},
-                                       {"CHAT_QUEUE_DISABLED", "true"},
-                                       {"PROFILE_REBUILD_DISABLED", "1"},
-                                       {"FACT_GROUPING_DISABLED", "1"},
-                                   }));
+  const auto off =
+      call({"serve"}, variables(boot_variables(directory, {
+                                                              {"DATABASE_URL", database.url()},
+                                                              {"BIND_ADDR", address},
+                                                              {"SUPABASE_JWT_SECRET", "s"},
+                                                              {"DREAMING_DISABLED", "1"},
+                                                              {"SNAPSHOT_DISABLED", "1"},
+                                                              {"WORLD_TOWN_DISABLED", "1"},
+                                                              {"WORLD_TICK_SECS", "0"},
+                                                              {"CHAT_QUEUE_DISABLED", "true"},
+                                                              {"PROFILE_REBUILD_DISABLED", "1"},
+                                                              {"FACT_GROUPING_DISABLED", "1"},
+                                                          })));
   INFO(off.out);
   REQUIRE(off.status == 1);
   const auto said = [](std::string_view module, std::string_view line) {
@@ -1088,22 +1108,24 @@ TEST_CASE("cli::serve_bind_error_is_anyhow_text", "[db]") {
                  "profile rebuild sweeper disabled (PROFILE_REBUILD_DISABLED=1 or tick=0)"),
             said("fact_groups", "fact-group sweeper disabled (FACT_GROUPING_DISABLED=1 or tick=0)"),
         });
-  const auto world_off = call({"serve"}, variables({
-                                             {"DATABASE_URL", database.url()},
-                                             {"BIND_ADDR", address},
-                                             {"SUPABASE_JWT_SECRET", "s"},
-                                             {"WORLD_DISABLED", "1"},
-                                         }));
+  const auto world_off =
+      call({"serve"}, variables(boot_variables(directory, {
+                                                              {"DATABASE_URL", database.url()},
+                                                              {"BIND_ADDR", address},
+                                                              {"SUPABASE_JWT_SECRET", "s"},
+                                                              {"WORLD_DISABLED", "1"},
+                                                          })));
   CHECK(world_off.out.contains(
       " INFO eros_engine_cpp::pipeline::world: world sweeper disabled (WORLD_DISABLED)\n"));
   CHECK(world_off.out.contains(" INFO eros_engine_cpp::pipeline::world_town: world_town sweeper "
                                "disabled (WORLD_DISABLED)\n"));
 
-  const auto unreadable = call({"serve"}, variables({
-                                              {"DATABASE_URL", database.url()},
-                                              {"BIND_ADDR", "8080"},
-                                              {"SUPABASE_JWT_SECRET", "s"},
-                                          }));
+  const auto unreadable =
+      call({"serve"}, variables(boot_variables(directory, {
+                                                              {"DATABASE_URL", database.url()},
+                                                              {"BIND_ADDR", "8080"},
+                                                              {"SUPABASE_JWT_SECRET", "s"},
+                                                          })));
   CHECK(unreadable.status == 1);
   CHECK(unreadable.err == "Error: invalid socket address\n");
 }
@@ -1112,7 +1134,8 @@ TEST_CASE("cli::serve_bind_error_is_anyhow_text", "[db]") {
 // database is reached first and boot is refused before any task logs.
 TEST_CASE("cli::serve_without_jwt_source_after_pool", "[db]") {
   const TestDatabase database;
-  const auto got = call({"serve"}, variables({{"DATABASE_URL", database.url()}}));
+  const auto got = call(
+      {"serve"}, variables({{"DATABASE_URL", database.url()}, {"OPENROUTER_API_KEY", "test-key"}}));
   INFO(got.out);
   REQUIRE(got.status == 1);
   CHECK(got.err == "Error: no JWT validation source configured: set SUPABASE_URL (preferred) or "
@@ -1124,17 +1147,88 @@ TEST_CASE("cli::serve_without_jwt_source_after_pool", "[db]") {
   CHECK(unreachable.err.starts_with("Error: failed to connect to DATABASE_URL\n"));
 }
 
+// `build_state` reads `OPENROUTER_API_KEY` once the pool is up, and before the JWT verifier.
+TEST_CASE("cli::serve_needs_openrouter_key_after_pool", "[db]") {
+  const TestDatabase database;
+  const auto got = call({"serve"}, variables({{"DATABASE_URL", database.url()}}));
+  REQUIRE(got.status == 1);
+  CHECK(
+      got.err ==
+      "Error: OPENROUTER_API_KEY is required\n\nCaused by:\n    environment variable not found\n");
+  CHECK_FALSE(got.out.contains("pipeline"));
+  const auto unreachable =
+      call({"serve"}, variables({{"DATABASE_URL", "postgres://u@127.0.0.1:1/db"}}));
+  CHECK(unreachable.err.starts_with("Error: failed to connect to DATABASE_URL\n"));
+}
+
+// The model configuration is loaded after the verifier, then put through upstream's boot gates
+// in upstream's order: the first that refuses is the error.
+TEST_CASE("cli::serve_model_config_boot_errors", "[db]") {
+  const TestDatabase database;
+  const ScratchDirectory directory;
+  const auto serve = [&](Variables more) {
+    more.emplace("DATABASE_URL", database.url());
+    more.emplace("SUPABASE_JWT_SECRET", "s");
+    more.emplace("OPENROUTER_API_KEY", "test-key");
+    return call({"serve"}, variables(std::move(more)));
+  };
+  const std::string path = (directory.path() / "model_config.toml").string();
+
+  const auto both = serve({{"MODEL_CONFIG_PATH", path}, {"MODEL_CONFIG_DIR", path}});
+  CHECK(both.err == "Error: model_config source resolution failed\n\nCaused by:\n    config "
+                    "error: MODEL_CONFIG_PATH and MODEL_CONFIG_DIR are mutually exclusive; set "
+                    "only one\n");
+  const auto missing = serve({{"MODEL_CONFIG_PATH", path}});
+  CHECK(missing.err.starts_with(
+      std::format("Error: model_config load failed: {}\n\nCaused by:\n    config error: ", path)));
+  const auto missing_dir = serve({{"MODEL_CONFIG_DIR", path}});
+  CHECK(missing_dir.err.starts_with(std::format(
+      "Error: model_config load failed from dir: {}\n\nCaused by:\n    config error: ", path)));
+
+  // Two gates refuse: the earlier one, `validate_providers`, answers; then the later, alone.
+  const std::string providers = "[tasks.embedding]\nmodel = \"e@nowhere\"\n";
+  const std::string tones = "[tasks.chat_companion]\ntones = { emotional = 2.0 }\n";
+  const auto expected = [](const std::string& text, auto gate) {
+    const auto config = eros::llm::model_config::ModelConfig::from_toml_str(text).value();
+    const auto checked = gate(config);
+    REQUIRE_FALSE(checked.has_value());
+    return "Error: " + checked.error() + "\n";
+  };
+  std::ofstream(path) << providers << tones;
+  const auto first = serve({{"MODEL_CONFIG_PATH", path}});
+  CHECK(first.err ==
+        expected(providers + tones, [](const auto& c) { return c.validate_providers(); }));
+  std::ofstream(path) << kBootModelConfig << tones;
+  const auto later = serve({{"MODEL_CONFIG_PATH", path}});
+  CHECK(later.err == expected(std::string{kBootModelConfig} + tones,
+                              [](const auto& c) { return c.validate_tones(); }));
+  CHECK_FALSE(later.out.contains("pipeline"));
+
+  // The embedding router takes its key from the environment `serve` was given.
+  std::ofstream(path) << kBootModelConfig;
+  const auto keyless = call({"serve"}, variables({
+                                           {"DATABASE_URL", database.url()},
+                                           {"SUPABASE_JWT_SECRET", "s"},
+                                           {"OPENROUTER_API_KEY", ""},
+                                           {"MODEL_CONFIG_PATH", path},
+                                       }));
+  CHECK(keyless.err == "Error: embedding router construction failed: config error: "
+                       "OPENROUTER_API_KEY is unset but [tasks.embedding] routes to @openrouter\n");
+}
+
 // The executable serves `/healthz` once it listens, and a signal ends it at once.
 TEST_CASE("cli::serve_answers_healthz_until_signalled", "[db]") {
   const TestDatabase database;
+  const ScratchDirectory directory;
   const std::uint16_t port = free_port();
   Child child("serve", {
                            .environment =
-                               {
-                                   {"DATABASE_URL", database.url()},
-                                   {"BIND_ADDR", std::format("127.0.0.1:{}", port)},
-                                   {"SUPABASE_JWT_SECRET", "s"},
-                               },
+                               boot_variables(directory,
+                                              {
+                                                  {"DATABASE_URL", database.url()},
+                                                  {"BIND_ADDR", std::format("127.0.0.1:{}", port)},
+                                                  {"SUPABASE_JWT_SECRET", "s"},
+                                              }),
                            .ignored = {},
                            .closed_stdout = false,
                            .unset = {},

@@ -239,7 +239,41 @@ asio::awaitable<void> companions(std::string url) {
   CHECK(archived == std::nullopt);
 }
 
+asio::awaitable<void> instance_gates(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url));
+  const auto genome = id("00000000-0000-0000-0000-0000000000a1");
+  const auto owner = id("00000000-0000-0000-0000-0000000000c1");
+  const auto instance = id("00000000-0000-0000-0000-0000000000b1");
+  const auto byoc_instance = id("00000000-0000-0000-0000-0000000000b2");
+
+  const auto gate = (co_await repo::load_instance_gate(pool, instance)).value();
+  CHECK(gate == repo::InstanceGate{.instance_id = instance,
+                                   .genome_id = genome,
+                                   .owner_uid = owner,
+                                   .genome_name = "Aria"});
+  // A BYOC instance has no genome.
+  const auto byoc = (co_await repo::load_instance_gate(pool, byoc_instance)).value();
+  CHECK(byoc == repo::InstanceGate{.instance_id = byoc_instance,
+                                   .genome_id = std::nullopt,
+                                   .owner_uid = owner,
+                                   .genome_name = std::nullopt});
+  const auto unknown = (co_await repo::load_instance_gate(pool, genome)).value();
+  CHECK(unknown == std::nullopt);
+  co_await run_script(pool, "UPDATE engine.persona_instances SET status = 'archived' WHERE id = "
+                            "'00000000-0000-0000-0000-0000000000b1'");
+  const auto archived = (co_await repo::load_instance_gate(pool, instance)).value();
+  CHECK(archived == std::nullopt);
+}
+
 } // namespace
+
+TEST_CASE("repo_persona::load_instance_gate_returns_fields_and_filters_active", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, instance_gates(database.url()));
+}
 
 TEST_CASE("repo_persona::upsert_genome_inserts_then_refreshes_in_place", "[db]") {
   const TestDatabase database;

@@ -39,6 +39,19 @@ struct GenomeGate {
 
 std::expected<GenomeGate, Error> from_row(const Row& row, std::type_identity<GenomeGate> type);
 
+// `InstanceGate`: an active instance's owner, and its genome's id and name, which a BYOC instance
+// has none of.
+struct InstanceGate {
+  core::Uuid instance_id;
+  std::optional<core::Uuid> genome_id;
+  core::Uuid owner_uid;
+  std::optional<std::string> genome_name;
+
+  bool operator==(const InstanceGate&) const = default;
+};
+
+std::expected<InstanceGate, Error> from_row(const Row& row, std::type_identity<InstanceGate> type);
+
 // `ByocInstance`: an active BYOC instance, the key that opens its card, and its own item rows.
 struct ByocInstance {
   core::Uuid instance_id;
@@ -62,6 +75,10 @@ upsert_genome(Connection& connection, const core::PersonaGenome& genome);
 // `get_genome_gate`: none for an unknown genome.
 boost::asio::awaitable<std::expected<std::optional<GenomeGate>, Error>>
 get_genome_gate(Pool pool, core::Uuid genome_id);
+
+// `load_instance_gate`: none for an archived instance or an unknown id.
+boost::asio::awaitable<std::expected<std::optional<InstanceGate>, Error>>
+load_instance_gate(Pool pool, core::Uuid instance_id);
 
 // `load_companion`: an active genome instance joined to its genome, with the genome's presets and
 // the instance's own items merged by `core::merge_items`. None for a BYOC instance, an archived one

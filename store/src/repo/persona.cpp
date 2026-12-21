@@ -141,6 +141,17 @@ std::expected<GenomeGate, Error> from_row(const Row& row, std::type_identity<Gen
   return r.finish(GenomeGate{.name = r.get<std::string>("name")});
 }
 
+std::expected<InstanceGate, Error> from_row(const Row& row,
+                                            std::type_identity<InstanceGate> /*type*/) {
+  RowReader r{row};
+  return r.finish(InstanceGate{
+      .instance_id = r.get<core::Uuid>("instance_id"),
+      .genome_id = r.get<std::optional<core::Uuid>>("genome_id"),
+      .owner_uid = r.get<core::Uuid>("owner_uid"),
+      .genome_name = r.get<std::optional<std::string>>("genome_name"),
+  });
+}
+
 asio::awaitable<std::expected<UpsertedGenome, Error>>
 upsert_genome(Connection& connection, const core::PersonaGenome& genome) {
   return upsert(&connection, genome);
@@ -156,6 +167,23 @@ get_genome_gate(Pool pool, core::Uuid genome_id) {
   }
   co_return co_await query_as<GenomeGate>("SELECT name FROM engine.persona_genomes WHERE id = $1")
       .bind(genome_id)
+      .fetch_optional(**connection);
+}
+
+asio::awaitable<std::expected<std::optional<InstanceGate>, Error>>
+load_instance_gate(Pool pool, core::Uuid instance_id) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  co_return co_await query_as<InstanceGate>(
+      "SELECT pi.id        AS instance_id, pi.genome_id AS genome_id, pi.owner_uid AS owner_uid, "
+      "pg.name      AS genome_name FROM engine.persona_instances pi LEFT JOIN "
+      "engine.persona_genomes pg ON pg.id = pi.genome_id WHERE pi.id = $1 AND pi.status = "
+      "'active'")
+      .bind(instance_id)
       .fetch_optional(**connection);
 }
 

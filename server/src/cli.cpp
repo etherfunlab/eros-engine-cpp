@@ -13,6 +13,11 @@
 #include "routes/router.hpp"
 
 #include "eros/core/text.hpp"
+#include "eros/llm/embedding.hpp"
+#include "eros/llm/error.hpp"
+#include "eros/llm/model_config.hpp"
+#include "eros/llm/openrouter.hpp"
+#include "eros/llm/output_regex.hpp"
 #include "eros/server/build_info.hpp"
 #include "eros/store/error.hpp"
 #include "eros/store/migrate.hpp"
@@ -40,12 +45,14 @@
 #include <filesystem>
 #include <format>
 #include <functional>
+#include <initializer_list>
 #include <memory>
 #include <optional>
 #include <string>
 #include <system_error>
 #include <thread>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace eros::server {
@@ -344,21 +351,169 @@ void start_background_tasks(const config::Env& cfg) {
             "fact-group sweeper disabled (FACT_GROUPING_DISABLED=1 or tick=0)"));
 }
 
-// Upstream's `run_server` from `build_state` on: the pool, the JWT verifier, the routes, the
-// background tasks, the bind, and the service, which never ends. What refuses boot is the result.
+// `load_model_config`: `MODEL_CONFIG_PATH` or `MODEL_CONFIG_DIR`, else the example file, parsed
+// only.
+std::expected<llm::model_config::ModelConfig, AnyhowError>
+load_model_config(std::optional<std::string> path, std::optional<std::string> dir) {
+  auto source = llm::model_config::resolve_config_source(std::move(path), std::move(dir));
+  if (!source) {
+    return std::unexpected(AnyhowError{
+        .context = "model_config source resolution failed",
+        .causes = {llm::error::to_string(source.error())},
+    });
+  }
+  if (const auto* file = std::get_if<llm::model_config::ConfigSource::File>(&source->value)) {
+    auto config = llm::model_config::ModelConfig::from_toml_file(file->_0);
+    if (!config) {
+      return std::unexpected(AnyhowError{
+          .context = "model_config load failed: " + file->_0,
+          .causes = {llm::error::to_string(config.error())},
+      });
+    }
+    return std::move(*config);
+  }
+  const auto& directory = std::get<llm::model_config::ConfigSource::Dir>(source->value);
+  auto config = llm::model_config::ModelConfig::from_toml_dir(directory._0);
+  if (!config) {
+    return std::unexpected(AnyhowError{
+        .context = "model_config load failed from dir: " + directory._0,
+        .causes = {llm::error::to_string(config.error())},
+    });
+  }
+  return std::move(*config);
+}
+
+// What `build_state` reads from the environment, read before the context runs: nothing changes the
+// environment in between.
+struct BootInputs {
+  // `std::env::var("OPENROUTER_API_KEY").context("OPENROUTER_API_KEY is required")`.
+  std::expected<std::string, AnyhowError> openrouter_key;
+  auth::AuthSources auth_sources;
+  std::optional<std::string> model_config_path;
+  std::optional<std::string> model_config_dir;
+  store::EnvLookup env;
+};
+
+// Upstream's `build_state` after the pool: the OpenRouter key, the JWT verifier, the model
+// configuration through every boot gate in upstream's order, and the clients built from it. What
+// refuses boot is the error.
+asio::awaitable<std::expected<AppState, AnyhowError>>
+build_state(std::shared_ptr<const config::Env> cfg, store::Pool pool, BootInputs inputs) {
+  if (!inputs.openrouter_key) {
+    co_return std::unexpected(std::move(inputs.openrouter_key.error()));
+  }
+  auto verifier = co_await auth::build_verifier(std::move(inputs.auth_sources));
+  if (!verifier) {
+    co_return std::unexpected(std::move(verifier.error()));
+  }
+  auto loaded =
+      load_model_config(std::move(inputs.model_config_path), std::move(inputs.model_config_dir));
+  if (!loaded) {
+    co_return std::unexpected(std::move(loaded.error()));
+  }
+  auto model_config = std::make_shared<const llm::model_config::ModelConfig>(std::move(*loaded));
+  const llm::model_config::ModelConfig& mc = *model_config;
+  using BootGate = std::expected<void, std::string> (llm::model_config::ModelConfig::*)() const;
+  const auto first_refusal =
+      [&mc](std::initializer_list<BootGate> gates) -> std::optional<AnyhowError> {
+    for (const BootGate gate : gates) {
+      if (auto checked = (mc.*gate)(); !checked) {
+        return AnyhowError{.context = std::move(checked.error()), .causes = {}};
+      }
+    }
+    return std::nullopt;
+  };
+  using llm::model_config::ModelConfig;
+  if (auto refused = first_refusal({
+          &ModelConfig::validate_affinity_prompt_unset,
+          &ModelConfig::validate_structuring_prompt_unset,
+          &ModelConfig::validate_prompt_variants,
+          &ModelConfig::validate_extraction_prompts,
+          &ModelConfig::validate_voice_model,
+          &ModelConfig::validate_speech_model,
+          &ModelConfig::validate_product_qa_prompt,
+          &ModelConfig::validate_providers,
+          &ModelConfig::validate_tier_blocks,
+          &ModelConfig::validate_sampling,
+          &ModelConfig::validate_tones,
+          &ModelConfig::validate_reaction,
+          &ModelConfig::validate_video_prompt_compose,
+      })) {
+    co_return std::unexpected(std::move(*refused));
+  }
+  // The embedding router reads its keys through the environment `serve` was given.
+  auto embed = llm::embedding::EmbeddingRouter::from_config_with(mc, inputs.env);
+  if (!embed) {
+    co_return std::unexpected(AnyhowError{
+        .context = "embedding router construction failed: " + llm::error::to_string(embed.error()),
+        .causes = {},
+    });
+  }
+  if (auto refused = first_refusal({&ModelConfig::validate_removed_tasks})) {
+    co_return std::unexpected(std::move(*refused));
+  }
+  // WORLD_DISABLED isolates a staged world section; the town and stories switches their own.
+  if (!cfg->world.disabled) {
+    if (auto checked =
+            mc.validate_world_prompts(!cfg->world.town_disabled, !cfg->world.stories_disabled);
+        !checked) {
+      co_return std::unexpected(AnyhowError{.context = std::move(checked.error()), .causes = {}});
+    }
+  }
+  if (auto refused = first_refusal(
+          {&ModelConfig::validate_group_director_prompt, &ModelConfig::validate_pde_timeout})) {
+    co_return std::unexpected(std::move(*refused));
+  }
+  if (mc.product_qa_enabled() && !mc.pde_enabled()) {
+    log::warn(kTarget, "model_config: [tasks.chat_product_qa] is configured but the LLM PDE "
+                       "([tasks.pde_decision].filter_prompt) is disabled — product_qa is inert");
+  }
+  if (mc.wardrobe_prompt_set() && !mc.wardrobe_enabled()) {
+    log::warn(kTarget, "model_config: [tasks.pde_wardrobe] is configured but "
+                       "[tasks.chat_image_prompt_compose] is not — the wardrobe steward is inert");
+  }
+  auto output_regex = mc.compile_output_regex();
+  if (!output_regex) {
+    co_return std::unexpected(
+        AnyhowError{.context = std::move(output_regex.error()), .causes = {}});
+  }
+  auto openrouter = std::make_shared<const llm::openrouter::OpenRouterClient>(
+      llm::openrouter::OpenRouterClient(std::move(*inputs.openrouter_key))
+          .with_openrouter_chat_url(mc.openrouter_chat_url())
+          .with_openrouter_headers(mc.openrouter_header_map())
+          .with_providers(mc.build_providers())
+          .with_openrouter_body_rules(mc.openrouter_body_rules()));
+  const bool world_configured = mc.resolve_world_director().has_value();
+  const bool stories_configured = mc.resolve_world_stories_director().has_value();
+  co_return AppState{
+      .config = std::move(cfg),
+      .pool = std::move(pool),
+      .auth = std::move(*verifier),
+      .openrouter = std::move(openrouter),
+      .embed = std::make_shared<const llm::embedding::EmbeddingRouter>(std::move(*embed)),
+      .model_config = std::move(model_config),
+      .output_regex = std::make_shared<const std::vector<llm::model_config::CompiledRegexRule>>(
+          std::move(*output_regex)),
+      .stream_slots = std::make_shared<StreamSlots>(),
+      .world_configured = world_configured,
+      .stories_configured = stories_configured,
+  };
+}
+
+// Upstream's `run_server` from `build_state` on: the state, the routes, the background tasks, the
+// bind, and the service, which never ends. What refuses boot is the result.
 asio::awaitable<std::optional<AnyhowError>> run_server(std::shared_ptr<const config::Env> cfg,
-                                                       auth::AuthSources auth_sources,
+                                                       BootInputs inputs,
                                                        store::ConnectOptions options) {
   auto pool = co_await connect(std::move(options));
   if (!pool) {
     co_return std::move(pool.error());
   }
-  auto verifier = co_await auth::build_verifier(std::move(auth_sources));
-  if (!verifier) {
-    co_return std::move(verifier.error());
+  auto state = co_await build_state(cfg, std::move(*pool), std::move(inputs));
+  if (!state) {
+    co_return std::move(state.error());
   }
-  const AppState state{.config = cfg, .pool = std::move(*pool), .auth = std::move(*verifier)};
-  auto router = std::make_shared<const http::Router>(routes::router(state));
+  auto router = std::make_shared<const http::Router>(routes::router(*state));
   start_background_tasks(*cfg);
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
@@ -425,10 +580,17 @@ int serve_command(std::ostream& err, const store::EnvLookup& env) {
 
   std::optional<AnyhowError> failure;
   std::exception_ptr thrown;
-  // `build_auth` reads its variables once the pool is up; nothing changes them before.
+  // `build_state` reads its variables once the pool is up; nothing changes them before.
+  BootInputs inputs{
+      .openrouter_key = config::required(env, "OPENROUTER_API_KEY"),
+      .auth_sources = auth::auth_sources(env),
+      .model_config_path = config::var(env, "MODEL_CONFIG_PATH"),
+      .model_config_dir = config::var(env, "MODEL_CONFIG_DIR"),
+      .env = env,
+  };
   asio::co_spawn(io,
-                 run_server(std::make_shared<const config::Env>(std::move(*cfg)),
-                            auth::auth_sources(env), std::move(*options)),
+                 run_server(std::make_shared<const config::Env>(std::move(*cfg)), std::move(inputs),
+                            std::move(*options)),
                  [&](const std::exception_ptr& error, std::optional<AnyhowError> result) {
                    thrown = error;
                    failure = std::move(result);

@@ -270,7 +270,18 @@ http::Router authenticated_router(std::vector<std::string> caller_secrets) {
   auto env = std::make_shared<eros::server::config::Env>();
   env->caller_secrets = std::move(caller_secrets);
   auto verifier = std::make_shared<Verifier>(legacy());
-  const eros::server::AppState state{.config = env, .pool = {}, .auth = verifier};
+  const eros::server::AppState state{
+      .config = env,
+      .pool = {},
+      .auth = verifier,
+      .openrouter = nullptr,
+      .embed = nullptr,
+      .model_config = nullptr,
+      .output_regex = nullptr,
+      .stream_slots = nullptr,
+      .world_configured = false,
+      .stories_configured = false,
+  };
   http::Router router;
   router.add(
       verb::post, "/comp/echo",

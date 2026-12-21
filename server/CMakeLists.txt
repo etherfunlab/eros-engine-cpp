@@ -17,15 +17,23 @@ add_custom_command(
 
 add_library(eros_server_cli STATIC
   src/anyhow.cpp
+  src/app_state.cpp
   src/auth/jwt.cpp
   src/auth/middleware.cpp
+  src/byoc.cpp
+  src/byok.cpp
   src/cli.cpp
   src/config/dotenv.cpp
   src/config/env.cpp
+  src/dto.cpp
+  src/error.cpp
   src/openapi.cpp
   src/panic.cpp
   src/personas.cpp
   src/reaction.cpp
+  src/routes/companion.cpp
+  src/routes/companion_async.cpp
+  src/routes/companion_stream.cpp
   src/routes/health.cpp
   src/routes/router.cpp
   "${embedded_openapi_cpp}")
@@ -33,8 +41,8 @@ add_library(eros_server_cli STATIC
 target_include_directories(eros_server_cli
   PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/include"
   PRIVATE "${PROJECT_SOURCE_DIR}/llm/src")
-target_link_libraries(eros_server_cli PUBLIC eros_store eros_server_http eros_server_log
-  PRIVATE eros_llm eros_warnings OpenSSL::Crypto)
+target_link_libraries(eros_server_cli PUBLIC eros_store eros_llm eros_server_http eros_server_log
+  PRIVATE eros_warnings OpenSSL::Crypto)
 
 # The log, which the HTTP server writes to as well as the rest of the executable.
 add_library(eros_server_log STATIC
@@ -44,6 +52,7 @@ target_include_directories(eros_server_log PUBLIC src PRIVATE "${PROJECT_SOURCE_
 target_link_libraries(eros_server_log PUBLIC eros_store PRIVATE eros_core eros_llm eros_warnings)
 
 add_library(eros_server_http STATIC
+  src/http/extract.cpp
   src/http/rejection.cpp
   src/http/response.cpp
   src/http/router.cpp
@@ -70,6 +79,7 @@ target_link_libraries(eros-engine-cpp PRIVATE eros_server_cli eros_server_http e
 add_executable(eros_server_tests
   tests/auth_test.cpp
   tests/cli_test.cpp
+  tests/companion_test.cpp
   tests/dotenv_test.cpp
   tests/env_test.cpp
   tests/health_test.cpp
@@ -79,7 +89,8 @@ add_executable(eros_server_tests
   tests/prompt_test.cpp
   tests/reaction_test.cpp
   tests/rejection_test.cpp
-  tests/sse_test.cpp)
+  tests/sse_test.cpp
+  tests/stream_request_test.cpp)
 target_include_directories(eros_server_tests PRIVATE tests "${PROJECT_SOURCE_DIR}/store/tests")
 target_compile_definitions(eros_server_tests PRIVATE
   EROS_ENGINE_CPP_EXE="$<TARGET_FILE:eros-engine-cpp>"

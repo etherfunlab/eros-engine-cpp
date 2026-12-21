@@ -25,6 +25,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <regex>
 #include <stdexcept>
@@ -42,18 +43,13 @@ namespace asio = boost::asio;
 class TestServer {
 public:
   explicit TestServer(http::Router router, unsigned threads = 4) {
-    auto acceptor = http::bind(io_.get_executor(), "127.0.0.1:0");
-    if (!acceptor) {
-      throw std::runtime_error("bind: " + acceptor.error());
-    }
-    port_ = acceptor->local_endpoint().port();
-    asio::co_spawn(
-        io_,
-        http::serve(std::move(*acceptor), std::make_shared<const http::Router>(std::move(router))),
-        asio::detached);
-    for (unsigned i = 0; i < threads; ++i) {
-      threads_.emplace_back([this] { io_.run(); });
-    }
+    start(std::move(router), threads);
+  }
+  // The server of the router `make` builds on the server's own context, before any thread runs it:
+  // a router whose state holds a pool must be built there, as the pool serves only its own context.
+  explicit TestServer(const std::function<http::Router(asio::io_context&)>& make,
+                      unsigned threads = 4) {
+    start(make(io_), threads);
   }
   TestServer(const TestServer&) = delete;
   TestServer& operator=(const TestServer&) = delete;
@@ -69,6 +65,23 @@ public:
   [[nodiscard]] std::uint16_t port() const { return port_; }
 
 private:
+  void start(http::Router router, unsigned threads) {
+    auto acceptor = http::bind(io_.get_executor(), "127.0.0.1:0");
+    if (!acceptor) {
+      throw std::runtime_error("bind: " + acceptor.error());
+    }
+    port_ = acceptor->local_endpoint().port();
+    asio::co_spawn(
+        io_,
+        http::serve(std::move(*acceptor), std::make_shared<const http::Router>(std::move(router))),
+        asio::detached);
+    // `make` may have run the context to completion, which leaves it stopped.
+    io_.restart();
+    for (unsigned i = 0; i < threads; ++i) {
+      threads_.emplace_back([this] { io_.run(); });
+    }
+  }
+
   asio::io_context io_;
   std::vector<std::thread> threads_;
   std::uint16_t port_ = 0;

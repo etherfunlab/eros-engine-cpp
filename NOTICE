@@ -56,7 +56,8 @@ its derived `Deserialize` (invalid type, value and length; missing, duplicate
 and unknown fields; unknown variants), its untagged and internally tagged
 enums and its buffering for `flatten` in core/src/json_read.cpp; the forms its derived `Serialize` writes in
 core/include/eros/core/json_struct_write.hpp and
-core/src/json_struct_write.cpp.
+core/src/json_struct_write.cpp; a derived struct read from a map or a sequence
+in server/src/dto.hpp and server/src/dto.cpp.
 
 serde_path_to_error 0.1.20. Its licence files name no copyright holder; its
 author is David Tolnay. MIT OR Apache-2.0. The path of an error and its
@@ -91,7 +92,11 @@ server/src/http/router.hpp and server/src/http/router.cpp; the response bodies
 in server/src/http/response.hpp and server/src/http/response.cpp; `Sse` and
 its keep-alive in server/src/http/sse.hpp, server/src/http/sse.cpp and
 server/src/http/server.cpp; the accept loop of `serve` and its log line in
-server/src/http/server.cpp.
+server/src/http/server.cpp; the `Json` extractor's content-type check and its
+order of steps in server/src/http/extract.hpp and server/src/http/extract.cpp.
+
+mime 0.3.17. Copyright (c) 2014 Sean McArthur. MIT OR Apache-2.0. The parser
+of a media type, in server/src/http/extract.cpp.
 
 axum-core 0.5.6. Copyright (c) 2019-2025 axum Contributors. MIT. The rejections
 of a body that could not be buffered, their statuses and texts, in
@@ -160,7 +165,8 @@ header, JWKs and JWK sets, and the key checks and signature schemes of its
 
 base64 0.22.1. Copyright (c) 2015 Alice Maz. MIT OR Apache-2.0. The URL-safe
 decoder without padding, its order of checks and the Display of its errors, in
-server/src/auth/jwt.cpp.
+server/src/auth/jwt.cpp; what the `STANDARD` decoder accepts, in
+server/src/routes/companion_stream.cpp.
 
 rsa 0.9.10. Its licence files name no copyright holder; its authors are the
 RustCrypto Developers and dignifiedquire. MIT OR Apache-2.0. The checks of
