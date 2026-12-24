@@ -6,6 +6,7 @@
 #include "eros/store/query.hpp"
 
 #include "connection_internal.hpp"
+#include "eros/core/debug_str.hpp"
 #include "eros/store/connection.hpp"
 #include "eros/store/error.hpp"
 #include "types_internal.hpp"
@@ -348,7 +349,7 @@ std::expected<detail::ColumnValue, Error> Row::value_named(std::string_view colu
     return std::unexpected(
         Error{.kind = ErrorKind::ColumnNotFound, .message = std::string(column)});
   }
-  return column_value(*data_, row_, found->second, detail::debug_str(column));
+  return column_value(*data_, row_, found->second, core::json::debug_str(column));
 }
 
 Query& Query::operator=(Query&& other) noexcept {

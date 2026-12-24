@@ -14,11 +14,11 @@
 #include "byok_internal.hpp"
 #include "http_request.hpp"
 #include "openrouter_internal.hpp"
-#include "serde_json_reader.hpp"
-#include "serde_json_writer.hpp"
 #include "sse.hpp"
 
 #include "eros/core/json.hpp"
+#include "eros/core/json_read.hpp"
+#include "eros/core/json_write.hpp"
 #include "eros/core/text.hpp"
 #include "eros/llm/byok.hpp"
 #include "eros/llm/error.hpp"
@@ -118,8 +118,8 @@ namespace {
 
 namespace asio = boost::asio;
 using core::Value;
+using core::json::JsonReader;
 using detail::DeltaStreamState;
-using detail::JsonReader;
 namespace sse = detail::sse;
 using model_config::BodyRule;
 
@@ -459,7 +459,7 @@ StreamItem decode_event(const DeltaStreamState& state,
   if (data == "[DONE]") {
     return std::nullopt;
   }
-  auto parsed = detail::from_str<WireStreamFrame>(data, read_frame);
+  auto parsed = core::json::from_str<WireStreamFrame>(data, read_frame);
   if (!parsed) {
     // A BYOK hop scrubs the frame before the cut, so that no prefix of a credential survives it.
     const std::string text = state.redactor ? state.redactor->apply(data) : data;
@@ -726,7 +726,7 @@ OpenRouterClient::open_stream(OpenRouterClient self, ChatRequest req, std::strin
                           [&task](const BodyRule& rule) { return rule_matches(rule, task); })) {
     Value merged = wire.to_value();
     apply_body_rules(merged, rules, task);
-    body = detail::value_text(merged);
+    body = core::json::value_text(merged);
   } else {
     body = wire.json_text();
   }

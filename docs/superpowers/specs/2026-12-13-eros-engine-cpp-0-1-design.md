@@ -1,4 +1,4 @@
-# eros-engine-cpp 0.1 — design
+# eros-engine-cpp — design
 
 ## Intent
 
@@ -9,7 +9,7 @@
 3. **An example project for [etherfunlab/workflow](https://github.com/etherfunlab/workflow).** The repository shows the workflow applied from the first commit: design, spec, plan, implementation.
 4. **A benchmark comparison.** Two implementations of one engine, measured side by side in Rust and C++.
 
-Version 0.1.0 corresponds to eros-engine **v3.0.3**.
+Every release carries the version of the eros-engine tag it follows. The first release is **v3.0.3**.
 
 ## Goals
 
@@ -161,7 +161,7 @@ The Rust engine at the pinned tag is the oracle. Its tests are not ported.
 - **Rig.** A fake model provider (chat completions with streaming, and embeddings) that answers deterministically and records every request it receives; two Postgres databases with pgvector, each migrated by its own server; the upstream image from GHCR; the C++ build.
 - **Run.** One scenario script drives both servers with identical requests and identical configuration.
 - **Compare.** HTTP status and body; SSE frame sequence; **the requests each server sent to the fake provider** (this is where prompt text is checked); the contents of every table once background work has settled. Identifiers and timestamps are normalised before comparison, and the identity fields are excluded.
-- **Coverage bar for 0.1.** Every operation in `openapi.json` has at least one scenario; every PDE action is reached; every background sweeper runs at least once with its tick shortened through the environment.
+- **Coverage bar for the first release.** Every operation in `openapi.json` has at least one scenario; every PDE action is reached; every background sweeper runs at least once with its tick shortened through the environment.
 - **Random outcomes** are compared by structure and invariants (the drawn value lies in the allowed set, the same rows are written), and the drawing logic itself is covered by C++ unit tests.
 
 The differential suite runs on Linux in CI. Components other than `core` also get C++ unit tests wherever the differential suite cannot reach.
@@ -186,7 +186,9 @@ The benchmark reuses the differential rig: the same database image, the same fak
 
 ## Release
 
-A `v*` tag on `main` triggers the release workflow. The tag must be reachable from `main`, and must equal the project version declared in CMake, which is the one authority for the version.
+A `v*` tag on `main` triggers the release workflow. The tag must be reachable from `main`, and must be the tag in `UPSTREAM`, alone or with one suffix: `-N` for a C++-only fix, `-dev.N` for a pre-release. `UPSTREAM` is the one authority for the version: CMake reads the project version from it.
+
+The suffix lives only in the release tag. The release workflow takes it from the tag name and passes it to the build as the CMake variable `EROS_VERSION_SUFFIX`, which is empty by default and accepts only `-N` or `-dev.N`. The version a build reports is the `UPSTREAM` version followed by that suffix: for the tag `v3.0.3-1`, `--version`, `/healthz`, the OpenAPI `info.version`, the start-up log line and the image tag all carry `3.0.3-1`. A build made any other way reports the bare version. Nothing in the repository is edited to cut a fix release or a pre-release, so no file can disagree with the tag.
 
 | Platform | Runner | Artefact |
 |---|---|---|
@@ -210,7 +212,7 @@ A `v*` tag on `main` triggers the release workflow. The tag must be reachable fr
 - **README**: English only. It says what the project is, names the pinned upstream version, links to eros-engine for all documentation, links to the benchmark report, and names the licence. Nothing else.
 - **CI on pull requests**: format; lint; build and unit tests on all three platforms; sanitiser build; differential suite on Linux; carried-file comparison against the pin.
 
-## Stages to 0.1.0
+## Stages to the first release
 
 Each stage gets its own plan. A stage that raises design questions this document does not answer gets its own spec first.
 
@@ -222,17 +224,19 @@ Each stage gets its own plan. A stage that raises design questions this document
 | 3 | `store` | `migrate` produces a database the Rust server accepts, and the reverse |
 | 4 | `server`: one chat turn end to end, and the differential rig | The text-reply scenario matches the oracle, and JSON text is read and written as serde_json does (see "Known hazards") |
 | 5 | `server`: remaining routes, pipelines and sweepers | The coverage bar is met |
-| 6 | Benchmark and release | The report is published and `v0.1.0` is on GHCR |
+| 6 | Benchmark and release | The report is published and `v3.0.3` is on GHCR |
 
-Pre-release tags (`v0.1.0-dev.N`) may be cut from stage 4 onwards.
+Pre-release tags (`v3.0.3-dev.N`) may be cut from stage 4 onwards.
 
-## After 0.1
+## After the first release
 
-Each release pins exactly one upstream tag and ports the difference between the previous pin and the new one. Intermediate upstream tags may be skipped. The C++ version follows its own semantic versioning; `UPSTREAM` and the release notes record the correspondence.
+Each release pins exactly one upstream tag, ports the difference between the previous pin and the new one, and takes that tag's version. Intermediate upstream tags may be skipped.
+
+A fix on the C++ side released between two upstream tags keeps the tag's version and appends a counter: `v3.0.3-1`, then `v3.0.3-2`.
 
 ## Decided by the owner
 
-- 0.1.0 targets eros-engine v3.0.3, after that tag exists.
+- The first release follows eros-engine v3.0.3 and is numbered v3.0.3. Every release takes the version of the upstream tag it follows; a C++-only fix between two upstream tags is `vX.Y.Z-1`, `-2` and so on.
 - MIT.
 - The workflow is adopted; plans are not committed.
 - README in English with Irish spelling, pointing to eros-engine.

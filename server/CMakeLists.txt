@@ -1,18 +1,130 @@
 # SPDX-License-Identifier: MIT
+find_package(boost_asio CONFIG REQUIRED)
+find_package(boost_beast CONFIG REQUIRED)
+find_package(OpenSSL REQUIRED)
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+
 configure_file(src/build_info.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/include/eros/server/build_info.hpp" @ONLY)
 
-add_library(eros_server_cli STATIC src/cli.cpp)
-target_include_directories(eros_server_cli PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/include")
-target_link_libraries(eros_server_cli PUBLIC eros_store PRIVATE eros_warnings)
+# The carried OpenAPI document is embedded into the executable as a byte array.
+set(openapi_json "${PROJECT_SOURCE_DIR}/carried/crates/eros-engine-server/openapi.json")
+set(embedded_openapi_cpp "${CMAKE_CURRENT_BINARY_DIR}/embedded_openapi.cpp")
+add_custom_command(
+  OUTPUT "${embedded_openapi_cpp}"
+  COMMAND "${CMAKE_COMMAND}" "-DINPUT=${openapi_json}" "-DOUTPUT=${embedded_openapi_cpp}"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_openapi.cmake"
+  DEPENDS "${openapi_json}" cmake/embed_openapi.cmake
+  VERBATIM)
+
+add_library(eros_server_cli STATIC
+  src/anyhow.cpp
+  src/app_state.cpp
+  src/auth/jwt.cpp
+  src/auth/middleware.cpp
+  src/byoc.cpp
+  src/byok.cpp
+  src/cli.cpp
+  src/config/dotenv.cpp
+  src/config/env.cpp
+  src/dto.cpp
+  src/error.cpp
+  src/openapi.cpp
+  src/panic.cpp
+  src/personas.cpp
+  src/pipeline/activity.cpp
+  src/pipeline/burst.cpp
+  src/pipeline/chat_queue.cpp
+  src/pipeline/frames.cpp
+  src/pipeline/handlers.cpp
+  src/pipeline/life_choice.cpp
+  src/pipeline/post_process.cpp
+  src/pipeline/reply_request.cpp
+  src/pipeline/signals.cpp
+  src/pipeline/stream.cpp
+  src/pipeline/turn.cpp
+  src/prompt_log.cpp
+  src/reaction.cpp
+  src/routes/companion.cpp
+  src/routes/companion_async.cpp
+  src/routes/companion_stream.cpp
+  src/routes/companion_stream_send.cpp
+  src/routes/health.cpp
+  src/routes/router.cpp
+  src/task.cpp
+  "${embedded_openapi_cpp}")
+# llm's TOML bridge and its Rust number parsing are internal headers of llm.
+target_include_directories(eros_server_cli
+  PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/include"
+  PRIVATE "${PROJECT_SOURCE_DIR}/llm/src")
+target_link_libraries(eros_server_cli PUBLIC eros_store eros_llm eros_server_http eros_server_log
+  eros_server_prompt PRIVATE eros_warnings OpenSSL::Crypto)
+
+# The log, which the HTTP server writes to as well as the rest of the executable.
+add_library(eros_server_log STATIC
+  src/config/os_str.cpp
+  src/log.cpp)
+target_include_directories(eros_server_log PUBLIC src PRIVATE "${PROJECT_SOURCE_DIR}/llm/src")
+target_link_libraries(eros_server_log PUBLIC eros_store PRIVATE eros_core eros_llm eros_warnings)
+
+add_library(eros_server_http STATIC
+  src/http/extract.cpp
+  src/http/rejection.cpp
+  src/http/response.cpp
+  src/http/router.cpp
+  src/http/server.cpp
+  src/http/sse.cpp)
+target_include_directories(eros_server_http PUBLIC src)
+target_link_libraries(eros_server_http PUBLIC eros_core Boost::asio Boost::beast
+  PRIVATE eros_server_log eros_warnings)
+
+# The chat prompt and the pure helpers around it, a library of its own so tests link it.
+add_library(eros_server_prompt STATIC
+  src/prompt/anniversary.cpp
+  src/prompt/birthday.cpp
+  src/prompt/history_window.cpp
+  src/prompt/holiday.cpp
+  src/prompt/memory_hygiene.cpp
+  src/prompt/prompt.cpp
+  src/prompt/relationship_context.cpp
+  src/prompt/repetition.cpp
+  src/prompt/state.cpp)
+target_include_directories(eros_server_prompt PUBLIC src)
+target_link_libraries(eros_server_prompt PUBLIC eros_core eros_store PRIVATE eros_warnings)
 
 add_executable(eros-engine-cpp src/main.cpp)
-target_link_libraries(eros-engine-cpp PRIVATE eros_server_cli eros_warnings)
+target_link_libraries(eros-engine-cpp PRIVATE eros_server_cli eros_server_http eros_warnings)
 
-add_executable(eros_server_tests tests/cli_test.cpp)
-target_include_directories(eros_server_tests PRIVATE "${PROJECT_SOURCE_DIR}/store/tests")
-target_compile_definitions(eros_server_tests PRIVATE EROS_ENGINE_CPP_EXE="$<TARGET_FILE:eros-engine-cpp>")
+add_executable(eros_server_tests
+  tests/auth_test.cpp
+  tests/cli_test.cpp
+  tests/companion_test.cpp
+  tests/dotenv_test.cpp
+  tests/env_test.cpp
+  tests/frames_test.cpp
+  tests/health_test.cpp
+  tests/holiday_test.cpp
+  tests/http_test.cpp
+  tests/log_test.cpp
+  tests/personas_test.cpp
+  tests/prompt_test.cpp
+  tests/reaction_test.cpp
+  tests/rejection_test.cpp
+  tests/repetition_test.cpp
+  tests/reply_request_test.cpp
+  tests/sse_test.cpp
+  tests/stream_request_test.cpp
+  tests/stream_test.cpp
+  "${PROJECT_SOURCE_DIR}/llm/tests/support/fake_provider.cpp")
+target_include_directories(eros_server_tests PRIVATE tests "${PROJECT_SOURCE_DIR}/store/tests"
+  "${PROJECT_SOURCE_DIR}/llm/tests")
+target_compile_definitions(eros_server_tests PRIVATE
+  EROS_PYTHON="${Python3_EXECUTABLE}"
+  EROS_ENGINE_CPP_EXE="$<TARGET_FILE:eros-engine-cpp>"
+  EROS_REPO_ROOT="${PROJECT_SOURCE_DIR}")
 add_dependencies(eros_server_tests eros-engine-cpp)
-target_link_libraries(eros_server_tests PRIVATE eros_server_cli eros_warnings Catch2::Catch2WithMain)
+target_link_libraries(eros_server_tests PRIVATE eros_server_cli eros_server_http eros_server_prompt
+  eros_warnings
+  OpenSSL::Crypto Catch2::Catch2WithMain)
 catch_discover_tests(eros_server_tests)
 
 add_test(NAME version_line COMMAND eros-engine-cpp --version)

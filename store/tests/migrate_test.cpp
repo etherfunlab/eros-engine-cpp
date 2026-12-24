@@ -27,6 +27,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -155,10 +156,23 @@ const char* const SEED_PHRASES =
     "SELECT jsonb_array_length(payload) FROM engine.error_handling_config WHERE kind = "
     "'chat_stream_failure_fallback_phrases'";
 
+// The lines `migrate` logs, as target and message.
+using Logged = std::vector<std::pair<std::string, std::string>>;
+
+MigrateLog collect(Logged* lines) {
+  return [lines](std::string_view target, std::string_view message) {
+    lines->emplace_back(target, message);
+  };
+}
+
 asio::awaitable<void> upgrade_from_v2_3_1(std::string url) {
   const Pool pool = co_await pool_for(std::move(url));
   co_await fabricate_v2_3_1(pool);
-  require_ok(co_await migrate(pool));
+  Logged logged;
+  require_ok(co_await migrate(pool, collect(&logged)));
+  // Upstream's `tracing::info!(folded, ...)`: the 78 rows 0 to 77, then the baseline row.
+  CHECK(logged == Logged{{"eros_engine_store::migrate",
+                          "migration history folded onto the baseline folded=78"}});
 
   const Bookkeeping rows = co_await bookkeeping(pool);
   CHECK(versions(rows) == all_versions());
@@ -212,9 +226,11 @@ asio::awaitable<void> idempotent_after_collapse(std::string url) {
   co_await fabricate_v2_3_1(pool);
   require_ok(co_await migrate(pool));
   const Bookkeeping first = co_await bookkeeping(pool);
-  require_ok(co_await migrate(pool));
+  Logged logged;
+  require_ok(co_await migrate(pool, collect(&logged)));
   const Bookkeeping second = co_await bookkeeping(pool);
   CHECK(first == second);
+  CHECK(logged.empty());
 }
 
 asio::awaitable<void> baseline_guard(std::string url) {

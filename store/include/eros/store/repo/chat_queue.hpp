@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+// Upstream's `ChatQueueRepo` (`chat_queue.rs`): the turn queue. Each function takes the pool and
+// runs its statement, or its transaction, on a connection acquired from it, on the pool's
+// execution context.
+
+#include "eros/core/json.hpp"
+#include "eros/core/uuid.hpp"
+#include "eros/store/error.hpp"
+#include "eros/store/pool.hpp"
+#include "eros/store/repo/chat.hpp"
+
+#include <boost/asio/awaitable.hpp>
+
+#include <expected>
+#include <optional>
+#include <string>
+#include <variant>
+#include <vector>
+
+namespace eros::store::repo::chat_queue {
+
+// `ClaimedEnqueueOutcome`: `UpsertUserOutcome` with the duplicate split by its queue row's status.
+struct ClaimedEnqueueOutcome {
+  // The user row and its queue row, born claimed.
+  struct Claimed {
+    core::Uuid user_message_id;
+    core::Uuid queue_id;
+    bool operator==(const Claimed&) const = default;
+  };
+  struct Replay {
+    core::Uuid user_message_id;
+    bool ghost = false;
+    std::vector<chat::ReplayMessage> assistant_chain;
+    bool operator==(const Replay&) const = default;
+  };
+  // The duplicate's queue row is pending or claimed, or there is none.
+  struct DuplicateInProgress {
+    core::Uuid user_message_id;
+    bool operator==(const DuplicateInProgress&) const = default;
+  };
+  // The duplicate's queue row is terminally `failed`.
+  struct DuplicateFailed {
+    core::Uuid user_message_id;
+    bool operator==(const DuplicateFailed&) const = default;
+  };
+
+  std::variant<Claimed, Replay, DuplicateInProgress, DuplicateFailed> value;
+
+  bool operator==(const ClaimedEnqueueOutcome&) const = default;
+};
+
+// `enqueue_user_message_claimed`: the user row and a queue row born `claimed` (attempt 1), in one
+// transaction; a send already stored is answered from what is stored and writes nothing.
+boost::asio::awaitable<std::expected<ClaimedEnqueueOutcome, Error>> enqueue_user_message_claimed(
+    Pool pool, core::Uuid session_id, std::string content, std::string client_msg_id,
+    std::string role, std::optional<core::Value> metadata, core::Uuid user_id, core::Value params);
+
+// `mark_done`.
+boost::asio::awaitable<std::expected<void, Error>> mark_done(Pool pool, core::Uuid queue_id);
+
+// `mark_failed_with_notice`: the queue row goes `failed` with `error`, and its session gets a
+// `system_error` row bound to the driving message, with a `last_active_at` bump, in one
+// transaction. A queue id that matches nothing writes nothing.
+boost::asio::awaitable<std::expected<void, Error>>
+mark_failed_with_notice(Pool pool, core::Uuid queue_id, std::string error,
+                        std::string notice_content);
+
+} // namespace eros::store::repo::chat_queue

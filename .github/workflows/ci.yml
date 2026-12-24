@@ -10,6 +10,11 @@ on:
 permissions:
   contents: read
 
+# A new push replaces the run of the one before it.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   format:
     runs-on: ubuntu-24.04
@@ -28,6 +33,8 @@ jobs:
       CXX: g++-14
     steps:
       - uses: actions/checkout@v4
+      - name: JSON text only through the core reader and writer
+        run: tools/check-json-text.sh
       - name: Install build tools
         run: sudo apt-get update -q && sudo apt-get install -y -q g++-14 ninja-build pkg-config
       - name: Install the pinned lint tools
@@ -46,7 +53,7 @@ jobs:
           echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
       - run: cmake --preset dev
       - name: clang-tidy
-        run: git ls-files '*.cpp' | xargs "$RUNNER_TEMP/lint/bin/clang-tidy" -p build/dev
+        run: git ls-files '*.cpp' | xargs -n 4 -P "$(nproc)" "$RUNNER_TEMP/lint/bin/clang-tidy" -p build/dev --quiet
 
   build-test:
     strategy:
@@ -105,7 +112,7 @@ jobs:
           "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
           echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
       - run: cmake --preset release
-      - run: cmake --build --preset release
+      - run: cmake --build --preset release -- -k 0
       - run: ctest --preset release
       - name: Test parity with upstream
         if: matrix.runner == 'ubuntu-24.04'
@@ -145,7 +152,7 @@ jobs:
           "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
           echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
       - run: cmake --preset asan
-      - run: cmake --build --preset asan
+      - run: cmake --build --preset asan -- -k 0
       - run: ctest --preset asan
 
   # This port's `migrate` and the one in upstream's published image, at the UPSTREAM tag, leave
@@ -194,6 +201,70 @@ jobs:
       - name: Migrate with each and compare
         run: tools/migrate-interop.sh build/release/server/eros-engine-cpp "$IMAGE"
 
+  # The same scenarios against this port's server and upstream's published image, at the UPSTREAM
+  # tag: the two must answer clients, ask the provider and fill their databases alike.
+  # tools/rig/README.md says how to read a failure.
+  differential:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: differential
+            preset: release
+          - name: differential-asan
+            preset: asan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      CXX: g++-14
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: sudo apt-get update -q && sudo apt-get install -y -q g++-14 ninja-build pkg-config
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json') }}
+      - name: vcpkg at the manifest's baseline
+        run: |
+          git clone -q https://github.com/microsoft/vcpkg "$RUNNER_TEMP/vcpkg"
+          git -C "$RUNNER_TEMP/vcpkg" checkout -q "$(jq -r '."builtin-baseline"' vcpkg.json)"
+          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+          echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
+      - name: Pull upstream's image
+        run: |
+          image="ghcr.io/etherfunlab/eros-engine:$(sed 's/^v//' UPSTREAM)"
+          docker pull "$image"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+      - run: cmake --preset ${{ matrix.preset }}
+      - run: cmake --build --preset ${{ matrix.preset }} --target eros-engine-cpp
+      - name: Run the scenarios on both and compare
+        run: >-
+          RIG_OUT="$RUNNER_TEMP/rig"
+          tools/rig/run.sh build/${{ matrix.preset }}/server/eros-engine-cpp "$IMAGE"
+      # Everything in it is synthetic.
+      - name: Keep the results of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ runner.temp }}/rig
+          if-no-files-found: ignore
+
   carried:
     runs-on: ubuntu-24.04
     steps:
@@ -204,10 +275,15 @@ jobs:
       - run: python3 -m unittest tools/tests/fake_provider_test.py
       - run: python3 -m unittest tools/tests/llm_golden_pins_test.py
       - run: python3 -m unittest tools/tests/llm_coverage_test.py
+      - run: python3 -m unittest tools/tests/rig_normalise_test.py
+      - run: python3 -m unittest tools/tests/rig_compare_test.py
+      - run: python3 -m unittest tools/tests/rig_driver_test.py
       - run: tools/check-carried.sh
 
   # The goldens in llm/tests/golden are what upstream's eros-engine-llm answers at the UPSTREAM
-  # tag; regenerating them must change nothing.
+  # tag, those in core/tests/goldens/json what the serde_json, serde, axum and uuid versions
+  # upstream locks there answer, and the time-zone table and goldens what its chrono-tz answers;
+  # regenerating them must change nothing.
   goldens:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -224,7 +300,11 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             tools/llm-golden/target
-          key: goldens-${{ runner.os }}-${{ hashFiles('tools/llm-golden/Cargo.lock', 'tools/llm-golden/rust-toolchain.toml') }}
+            tools/json-golden/target
+            tools/emoji-golden/target
+            tools/tz-golden/target
+            tools/lowercase-golden/target
+          key: goldens-${{ runner.os }}-${{ hashFiles('tools/llm-golden/Cargo.lock', 'tools/llm-golden/rust-toolchain.toml', 'tools/json-golden/Cargo.lock', 'tools/json-golden/rust-toolchain.toml', 'tools/tz-golden/Cargo.lock', 'tools/tz-golden/rust-toolchain.toml', 'tools/emoji-golden/Cargo.lock', 'tools/emoji-golden/rust-toolchain.toml', 'tools/lowercase-golden/Cargo.lock', 'tools/lowercase-golden/rust-toolchain.toml') }}
       - run: python3 tools/llm_golden_pins.py
       - name: Unit tests of the generator
         working-directory: tools/llm-golden
@@ -239,6 +319,58 @@ jobs:
         run: |
           git add --intent-to-add -- llm/tests/golden llm/src/regex_unicode_tables.inc
           git diff --exit-code -- llm/tests/golden llm/src/regex_unicode_tables.inc
+      - name: Install the JSON generator's toolchain
+        working-directory: tools/json-golden
+        run: rustup toolchain install
+      - name: Unit tests of the JSON generator
+        working-directory: tools/json-golden
+        run: cargo test --release --locked
+      - name: Regenerate the JSON goldens
+        working-directory: tools/json-golden
+        run: cargo run --release --locked -- --check-twice
+      - name: The JSON goldens are what the pinned crates give
+        run: |
+          git add --intent-to-add -- core/tests/goldens/json
+          git diff --exit-code -- core/tests/goldens/json
+      - name: Install the time-zone generator's toolchain
+        working-directory: tools/tz-golden
+        run: rustup toolchain install
+      - name: Unit tests of the time-zone generator
+        working-directory: tools/tz-golden
+        run: cargo test --release --locked
+      - name: Regenerate the time-zone table and goldens
+        working-directory: tools/tz-golden
+        run: cargo run --release --locked -- --check-twice
+      - name: The time-zone table and goldens are what the pinned chrono-tz gives
+        run: |
+          git add --intent-to-add -- core/src/tz_table.inc core/tests/goldens/tz
+          git diff --exit-code -- core/src/tz_table.inc core/tests/goldens/tz
+      - name: Install the emoji generator's toolchain
+        working-directory: tools/emoji-golden
+        run: rustup toolchain install
+      - name: Unit tests of the emoji generator
+        working-directory: tools/emoji-golden
+        run: cargo test --release --locked
+      - name: Regenerate the emoji table
+        working-directory: tools/emoji-golden
+        run: cargo run --release --locked -- --check-twice
+      - name: The emoji table is what the pinned emojis gives
+        run: |
+          git add --intent-to-add -- server/src/emoji_table.inc
+          git diff --exit-code -- server/src/emoji_table.inc
+      - name: Install the lowercase generator's toolchain
+        working-directory: tools/lowercase-golden
+        run: rustup toolchain install
+      - name: Unit tests of the lowercase generator
+        working-directory: tools/lowercase-golden
+        run: cargo test --release --locked
+      - name: Regenerate the lowercase table
+        working-directory: tools/lowercase-golden
+        run: cargo run --release --locked -- --check-twice
+      - name: The lowercase table is what the pinned toolchain gives
+        run: |
+          git add --intent-to-add -- server/src/prompt/lowercase_table.inc
+          git diff --exit-code -- server/src/prompt/lowercase_table.inc
       # Like the pins check above, this clones upstream at the UPSTREAM tag.
       - name: The cases cover every public item and test of upstream
         run: python3 tools/llm_coverage.py

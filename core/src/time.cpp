@@ -2,6 +2,7 @@
 #include "eros/core/time.hpp"
 
 #include "eros/core/text.hpp"
+#include "time_internal.hpp"
 
 #include <array>
 #include <chrono>
@@ -21,22 +22,6 @@ namespace {
 constexpr std::int64_t kNanosPerSecond = 1'000'000'000;
 constexpr std::int64_t kSecondsPerDay = 86'400;
 
-struct DivMod {
-  std::int64_t quotient;
-  std::int64_t remainder;
-};
-
-// Division rounding toward negative infinity, so the remainder is never negative; `divisor` > 0.
-constexpr DivMod floor_divmod(std::int64_t dividend, std::int64_t divisor) {
-  std::int64_t quotient = dividend / divisor;
-  std::int64_t remainder = dividend % divisor;
-  if (remainder < 0) {
-    remainder += divisor;
-    --quotient;
-  }
-  return {.quotient = quotient, .remainder = remainder};
-}
-
 // chrono's `NaiveDate` range.
 constexpr std::int64_t MIN_YEAR = -262'143;
 constexpr std::int64_t MAX_YEAR = 262'142;
@@ -49,28 +34,6 @@ constexpr std::int64_t days_from_civil(std::int64_t year, std::uint32_t month, s
   const std::uint32_t doy = ((((153 * (month > 2 ? month - 3 : month + 9)) + 2) / 5) + day) - 1;
   const std::uint32_t doe = (yoe * 365) + (yoe / 4) - (yoe / 100) + doy;
   return (era * 146'097) + std::int64_t{doe} - 719'468;
-}
-
-struct Civil {
-  std::int64_t year;
-  std::uint32_t month;
-  std::uint32_t day;
-};
-
-// The proleptic Gregorian date `days` after 1970-01-01 (Howard Hinnant's `civil_from_days`).
-constexpr Civil civil_from_days(std::int64_t days) {
-  const std::int64_t z = days + 719'468;
-  const std::int64_t era = (z >= 0 ? z : z - 146'096) / 146'097;
-  const auto doe = static_cast<std::uint32_t>(z - (era * 146'097));
-  const std::uint32_t yoe = (doe - (doe / 1460) + (doe / 36'524) - (doe / 146'096)) / 365;
-  const std::uint32_t doy = doe - ((365 * yoe) + (yoe / 4) - (yoe / 100));
-  const std::uint32_t mp = ((5 * doy) + 2) / 153;
-  const std::uint32_t month = mp < 10 ? mp + 3 : mp - 9;
-  return {
-      .year = std::int64_t{yoe} + (era * 400) + (month <= 2 ? 1 : 0),
-      .month = month,
-      .day = doy - (((153 * mp) + 2) / 5) + 1,
-  };
 }
 
 constexpr std::int64_t MIN_DAYS = days_from_civil(MIN_YEAR, 1, 1);
@@ -421,6 +384,8 @@ Duration Duration::microseconds(std::int64_t microseconds) {
   return Duration{secs, static_cast<std::int32_t>(micros * 1000)};
 }
 
+std::int64_t Duration::num_days() const { return num_seconds() / kSecondsPerDay; }
+
 std::int64_t Duration::num_minutes() const { return num_seconds() / 60; }
 
 std::optional<std::int64_t> Duration::num_microseconds() const {
@@ -457,9 +422,18 @@ std::optional<Timestamp> Timestamp::with_ymd_and_hms(std::int32_t year, std::uin
   return Timestamp{static_cast<std::int32_t>(*days), (hour * 3600) + (min * 60) + sec, 0};
 }
 
+std::optional<Timestamp> Timestamp::from_timestamp(std::int64_t secs) {
+  const auto [days, secs_in_day] = floor_divmod(secs, kSecondsPerDay);
+  if (days < MIN_DAYS || days > MAX_DAYS) {
+    return std::nullopt;
+  }
+  return Timestamp{static_cast<std::int32_t>(days), static_cast<std::uint32_t>(secs_in_day), 0};
+}
+
+std::int64_t Timestamp::timestamp() const { return (std::int64_t{days_} * kSecondsPerDay) + secs_; }
+
 std::int64_t Timestamp::timestamp_micros() const {
-  const std::int64_t timestamp = (std::int64_t{days_} * kSecondsPerDay) + secs_;
-  return (timestamp * 1'000'000) + (frac_ / 1000);
+  return (timestamp() * 1'000'000) + (frac_ / 1000);
 }
 
 std::uint32_t Timestamp::month() const { return civil_from_days(days_).month; }
@@ -571,6 +545,66 @@ std::string format_rfc3339(Timestamp value) {
   }
   text += 'Z';
   return text;
+}
+
+std::optional<NaiveDate> NaiveDate::from_ymd_opt(std::int32_t year, std::uint32_t month,
+                                                 std::uint32_t day) {
+  const auto days = date_days(year, month, day);
+  if (!days) {
+    return std::nullopt;
+  }
+  return NaiveDate{static_cast<std::int32_t>(*days)};
+}
+
+std::optional<NaiveDate> NaiveDate::from_epoch_days(std::int32_t days) {
+  if (days < MIN_DAYS || days > MAX_DAYS) {
+    return std::nullopt;
+  }
+  return NaiveDate{days};
+}
+
+std::int32_t NaiveDate::to_epoch_days() const { return days_; }
+
+std::int32_t NaiveDate::year() const {
+  return static_cast<std::int32_t>(civil_from_days(days_).year);
+}
+
+std::uint32_t NaiveDate::month() const { return civil_from_days(days_).month; }
+
+std::uint32_t NaiveDate::day() const { return civil_from_days(days_).day; }
+
+// chrono refuses more than `i32::MAX` days before it looks at the range.
+std::optional<NaiveDate> NaiveDate::checked_add_days(std::uint64_t days) const {
+  if (days > std::numeric_limits<std::int32_t>::max()) {
+    return std::nullopt;
+  }
+  const std::int64_t sum = std::int64_t{days_} + static_cast<std::int64_t>(days);
+  if (sum > MAX_DAYS) {
+    return std::nullopt;
+  }
+  return NaiveDate{static_cast<std::int32_t>(sum)};
+}
+
+std::optional<NaiveDate> NaiveDate::checked_sub_days(std::uint64_t days) const {
+  if (days > std::numeric_limits<std::int32_t>::max()) {
+    return std::nullopt;
+  }
+  const std::int64_t difference = std::int64_t{days_} - static_cast<std::int64_t>(days);
+  if (difference < MIN_DAYS) {
+    return std::nullopt;
+  }
+  return NaiveDate{static_cast<std::int32_t>(difference)};
+}
+
+Duration NaiveDate::signed_duration_since(NaiveDate rhs) const {
+  return Duration::days(std::int64_t{days_} - rhs.days_);
+}
+
+std::string NaiveDate::to_string() const {
+  const auto [year, month, day] = civil_from_days(days_);
+  const std::string year_text =
+      year >= 0 && year <= 9999 ? std::format("{:04}", year) : std::format("{:+05}", year);
+  return std::format("{}-{:02}-{:02}", year_text, month, day);
 }
 
 Timestamp utc_now() {

@@ -5,7 +5,7 @@
 // the wire request and the body rules. Only the library's sources and tests include it.
 
 #include "eros/core/json.hpp"
-#include "eros/llm/decode_error.hpp"
+#include "eros/core/json_read.hpp"
 #include "eros/llm/error.hpp"
 #include "eros/llm/http_error.hpp"
 #include "eros/llm/model_config.hpp"
@@ -52,7 +52,7 @@ std::string body_preview(std::string_view s);
 // envelope (an object with an `error` key), its scrubbed message as a `Provider` error, so that
 // the candidate chain advances with a useful, redacted reason; otherwise the ordinary `Decode`
 // error, whose text carries only a position, never the body.
-error::LlmError decode_or_api_error(std::string_view body, DecodeError err);
+error::LlmError decode_or_api_error(std::string_view body, core::json::DecodeError err);
 
 // The body of a mid-stream provider error frame (a top-level `error` object on an otherwise-200
 // stream). The `mid-stream error: ` marker is what tells it from a 200-body error envelope, where

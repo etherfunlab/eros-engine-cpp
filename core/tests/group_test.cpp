@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "eros/core/group.hpp"
 #include "eros/core/json.hpp"
+#include "eros/core/json_read.hpp"
 #include "eros/core/types_fwd.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -453,4 +454,60 @@ TEST_CASE("group::parse_verdict reads a verdict written as an array") {
   REQUIRE(verdict == DirectorVerdict{.speakers = {}, .reason = "x"});
   REQUIRE(!parse_verdict("[]"));
   REQUIRE(!parse_verdict("[[],null,null]"));
+}
+
+// `parse_verdict` is `serde_json::from_str::<DirectorVerdict>`: a repeated field is refused, an
+// unknown one is skipped unread, and each error is serde's. Every expected text is what serde_json
+// 1.0.151 with serde 1.0.229's derive reports for the same input.
+TEST_CASE("group::verdict reads as serde does") {
+  const auto error_of = [](std::string_view text) {
+    const auto read = json::from_str(text, read_director_verdict);
+    return read ? std::string{} : to_string(read.error());
+  };
+  const std::string duplicate = R"({"speakers":[],"speakers":[]})";
+  CHECK(error_of(duplicate) == "duplicate field `speakers` at line 1 column 25");
+  CHECK(!parse_verdict(duplicate).has_value());
+  CHECK(error_of(R"({"speakers":[{"member":"m1","member":"m2","action":"reply_text"}]})") ==
+        "duplicate field `member` at line 1 column 36");
+
+  // An unknown field is checked for its form only: a number beyond `f64` and a lone surrogate pass.
+  for (const std::string& text : std::vector<std::string>{
+           R"({"speakers":[{"member":"m1","action":"reply_text"}],"note":1e400})",
+           R"({"speakers":[{"member":"m1","action":"reply_text","x":"\ud800"}]})",
+       }) {
+    CAPTURE(text);
+    CHECK(unwrap(parse_verdict(text)).speakers ==
+          std::vector<DirectorEntry>{entry("m1", DirectorAction::ReplyText)});
+  }
+  const auto tagged = parse_verdict(
+      R"({"speakers":[{"member":"m1","action":{"reply_image":null},"reply_mode":"judge"}],)"
+      R"("reason":"r"})");
+  CHECK(unwrap(tagged).speakers.at(0).action == DirectorAction::ReplyImage);
+  CHECK(unwrap(tagged).speakers.at(0).reply_mode == std::optional{ReplyMode::Judge});
+  CHECK(unwrap(tagged).reason == Title{"r"});
+
+  CHECK(error_of(R"({"speakers":[{"member":"m1","action":"reply_video"}]})") ==
+        "unknown variant `reply_video`, expected one of `reply_text`, `reply_image`, "
+        "`reply_text_image` at line 1 column 50");
+  CHECK(error_of(R"({"speakers":[{"member":"m1","action":"reply_text","reply_mode":"bogus"}]})") ==
+        "unknown variant `bogus`, expected one of `listen`, `follow`, `ask`, `judge` at line 1 "
+        "column 70");
+  CHECK(error_of(R"({"speakers":[{"member":"m1"}]})") ==
+        "missing field `action` at line 1 column 28");
+  CHECK(error_of(R"({"reason":"r"})") == "missing field `speakers` at line 1 column 14");
+  CHECK(error_of("[]") ==
+        "invalid length 0, expected struct DirectorVerdict with 2 elements at line 1 column 2");
+  CHECK(error_of("[[],null,null]") == "trailing characters at line 1 column 10");
+  CHECK(error_of(R"([[["m1"]]])") ==
+        "invalid length 1, expected struct DirectorEntry with 6 elements at line 1 column 8");
+  CHECK(error_of(R"([[["m1","reply_text",null,"ask",null,"m2","x"]]])") ==
+        "trailing characters at line 1 column 43");
+  CHECK(error_of(R"({"speakers":{}})") ==
+        "invalid type: map, expected a sequence at line 1 column 12");
+  CHECK(error_of(R"({"speakers":null})") ==
+        "invalid type: null, expected a sequence at line 1 column 16");
+  CHECK(error_of(R"({"speakers":[],"reason":5})") ==
+        "invalid type: integer `5`, expected a string at line 1 column 25");
+  CHECK(error_of("-0") ==
+        "invalid type: floating point `-0.0`, expected struct DirectorVerdict at line 1 column 2");
 }

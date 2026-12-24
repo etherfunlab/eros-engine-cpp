@@ -16,6 +16,10 @@
 
 namespace eros::core {
 
+namespace json {
+class JsonReader;
+} // namespace json
+
 // A caller-supplied system-prompt fragment. The engine treats `text` as opaque and inserts it
 // verbatim; `tag` is for logging and observability only.
 struct PromptTrait {
@@ -641,6 +645,8 @@ std::string_view as_str(ReplyMode self);
 
 void to_json(Json& j, ReplyMode value);
 void from_json(const Json& j, ReplyMode& value);
+// `ReplyMode` as serde's derived `Deserialize` reads it from JSON text.
+ReplyMode read_reply_mode(json::JsonReader& reader);
 
 // Engine-rolled per-turn nudges, rendered as the prompt's `[this_turn]` block (all false: block
 // omitted).

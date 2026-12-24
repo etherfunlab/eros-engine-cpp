@@ -7,7 +7,8 @@
 #include "eros/llm/model_config.hpp"
 
 #include "model_config_internal.hpp"
-#include "rust_format.hpp"
+
+#include "eros/core/rust_format.hpp"
 
 #include <algorithm>
 #include <array>
@@ -218,7 +219,7 @@ Verdict ModelConfig::validate_sampling() const {
       if (!std::isfinite(v)) {
         return std::unexpected{detail::cat("[tasks].", *name, ".", range.field,
                                            ": must be a finite number, got ",
-                                           detail::f32_display(v))};
+                                           core::f32_display(v))};
       }
 
       const bool low_ok = range.low_inclusive ? v >= range.low : v > range.low;
@@ -226,7 +227,7 @@ Verdict ModelConfig::validate_sampling() const {
         return std::unexpected{detail::cat("[tasks].", *name, ".", range.field, ": must be in ",
                                            range.low_inclusive ? "[" : "(", one_decimal(range.low),
                                            ", ", one_decimal(range.high), "], got ",
-                                           detail::f32_display(v))};
+                                           core::f32_display(v))};
       }
     }
   }
@@ -248,8 +249,7 @@ Verdict ModelConfig::validate_tones() const {
     for (const auto& [key, v] : probabilities) {
       if (!std::isfinite(v) || v < 0.0 || v > 1.0) {
         return std::unexpected{detail::cat("[tasks].", *name, ".tones.", key,
-                                           ": must be in [0.0, 1.0], got ",
-                                           detail::f64_display(v))};
+                                           ": must be in [0.0, 1.0], got ", core::f64_display(v))};
       }
     }
   }

@@ -1,6 +1,6 @@
 # Stage 2: `llm` — design
 
-Stage 2 of [the 0.1 design](2026-12-13-eros-engine-cpp-0-1-design.md): the `llm` component, a port of upstream's `crates/eros-engine-llm` at the tag in `UPSTREAM`. It covers model configuration, the chat and embedding providers, BYOK transport, and the reply cleaners. The 0.1 design asks this stage's spec to fix the regular-expression subset; that is the second half of this document.
+Stage 2 of [the overall design](2026-12-13-eros-engine-cpp-0-1-design.md): the `llm` component, a port of upstream's `crates/eros-engine-llm` at the tag in `UPSTREAM`. It covers model configuration, the chat and embedding providers, BYOK transport, and the reply cleaners. The overall design asks this stage's spec to fix the regular-expression subset; that is the second half of this document.
 
 ## Intent
 
@@ -38,18 +38,18 @@ Done when:
 
 ## Constraints
 
-- Stack from the 0.1 design:
+- Stack from the overall design:
   - Boost.Asio and Boost.Beast for HTTP, on C++20 coroutines;
   - OpenSSL for TLS;
   - nlohmann/json for JSON, using `core`'s `Json` and `Value`;
   - Catch2 for tests;
   - RE2 for matching.
 - The upstream crate versions that fix behaviour, from upstream's `Cargo.lock`: `regex` 1.13.1, `regex-syntax` 0.8.11, `toml` 0.8.23, `reqwest` 0.12.28, `eventsource-stream` 0.2.3.
-- The JSON text-layer differences in the 0.1 design's "Known hazards" stay deferred to stage 4. The golden cases do not exercise them.
+- The JSON text-layer differences in the overall design's "Known hazards" stay deferred to stage 4. The golden cases do not exercise them.
 
 ## Approaches to checking equivalence
 
-The 0.1 design decided that components other than `core` are checked against the Rust engine rather than by porting its tests. Stage 4's server-level rig is not built yet, and most of `llm` is reached by the server only indirectly.
+The overall design decided that components other than `core` are checked against the Rust engine rather than by porting its tests. Stage 4's server-level rig is not built yet, and most of `llm` is reached by the server only indirectly.
 
 | Considered | Trade-off |
 |---|---|
@@ -75,7 +75,7 @@ The 0.1 design decided that components other than `core` are checked against the
   - the requests the fake provider recorded: method, path, the headers upstream sets, and the body.
 
   The Rust side and the C++ side each run against their own fake-provider instance with the same script.
-- **Randomness.** Three things upstream draws at random are checked by structure, not by value, as the 0.1 design's "Equivalence" says. Structure means the drawn value lies in the allowed set, and the weights hold over many draws. The three are:
+- **Randomness.** Three things upstream draws at random are checked by structure, not by value, as the overall design's "Equivalence" says. Structure means the drawn value lies in the allowed set, and the weights hold over many draws. The three are:
   - the weighted `ModelSpec::select`;
   - `DisplayOverride::Random`;
   - the BYOK generation id.
@@ -89,7 +89,7 @@ The 0.1 design decided that components other than `core` are checked against the
 - **Private upstream items** are checked through the public items that use them. Upstream's `head_decision_bound`, for example, is checked through `StreamScrubber` outputs over deltas split at every position. The generator never reimplements upstream logic.
 - **Error text.** Errors are compared in two parts:
   - **Kind and wording.** The kind (variant) always matches. Text that upstream writes from its own format strings matches byte for byte. Text that reqwest writes at its top level also matches byte for byte. That is a fixed set of templates: `error sending request for url (…)`, `error decoding response body`, `error reading a body from connection`, `request or response body error`.
-  - **Detail.** Below that, detail text from serde_json's decode messages and eventsource-stream's transport wrapper is compared after normalisation: only its first clause, up to ` at line`, has to match. That text reaches the `gateway_errors` rows, so a residual difference in it is recorded under the 0.1 design's "Known hazards".
+  - **Detail.** Below that, detail text from serde_json's decode messages and eventsource-stream's transport wrapper is compared after normalisation: only its first clause, up to ` at line`, has to match. That text reaches the `gateway_errors` rows, so a residual difference in it is recorded under the overall design's "Known hazards".
 
 ### C++ unit tests
 

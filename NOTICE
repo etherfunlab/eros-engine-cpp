@@ -12,15 +12,17 @@ in LICENSE.
 
 Third-party code
 
-Parts of llm/, store/ and server/ translate into C++ the code of Rust crates
-that eros-engine depends on, so that the port behaves as those crates do. Each
-crate below is used under the MIT licence; a crate offered under "MIT OR
-Apache-2.0" may be used under either. The MIT licence's terms are those in
+Parts of core/, llm/, store/ and server/ translate into C++ the code of Rust
+crates that eros-engine depends on, so that the port behaves as those crates
+do. Each crate below is used under the MIT licence, and matchit also under the
+BSD 3-Clause licence its entry gives; a crate offered under "MIT OR Apache-2.0"
+may be used under either. The MIT licence's terms are those in
 LICENSE; the copyright holders of the translated code are the ones named below.
 
 toml_edit 0.22.27. Copyright (c) Individual contributors. MIT OR Apache-2.0.
-The TOML parser and table rules in llm/src/toml_bridge.hpp and
-llm/src/toml_bridge.cpp, and the value serializer in llm/src/toml_display.cpp.
+The TOML parser, its table rules and the Display of its errors in
+llm/src/toml_bridge.hpp and llm/src/toml_bridge.cpp, and the value serializer
+in llm/src/toml_display.cpp.
 
 toml_write 0.1.2. Copyright (c) Individual contributors. MIT OR Apache-2.0.
 The string and key encodings in llm/src/toml_display.cpp.
@@ -44,8 +46,76 @@ llm/src/regex_match.cpp.
 serde_json 1.0.151. Its licence files name no copyright holder; its authors
 are Erick Tryzelaar and David Tolnay. MIT OR Apache-2.0. The JSON reader, its
 order of checks, its error messages and its number parsing in
-llm/src/serde_json_reader.hpp and llm/src/serde_json_reader.cpp; the writer in
-llm/src/serde_json_writer.hpp and llm/src/serde_json_writer.cpp.
+core/include/eros/core/json_read.hpp and core/src/json_read.cpp; the writer in
+core/include/eros/core/json_write.hpp and core/src/json_write.cpp, and its
+pretty form in core/src/json_struct_write.cpp.
+
+serde 1.0.229. Its licence files name no copyright holder; its authors are
+Erick Tryzelaar and David Tolnay. MIT OR Apache-2.0. The error messages of
+its derived `Deserialize` (invalid type, value and length; missing, duplicate
+and unknown fields; unknown variants), its untagged and internally tagged
+enums and its buffering for `flatten` in core/src/json_read.cpp; the forms its derived `Serialize` writes in
+core/include/eros/core/json_struct_write.hpp and
+core/src/json_struct_write.cpp; a derived struct read from a map or a sequence
+in server/src/dto.hpp and server/src/dto.cpp.
+
+serde_path_to_error 0.1.20. Its licence files name no copyright holder; its
+author is David Tolnay. MIT OR Apache-2.0. The path of an error and its
+Display in core/include/eros/core/json_path.hpp and core/src/json_path.cpp.
+
+zmij 1.0.23. Its licence file names no copyright holder; its author is David
+Tolnay. MIT. The layout of a float's shortest digits in core/src/json_read.cpp.
+
+uuid 1.26.1. Copyright (c) 2014 The Rust Project Developers; Copyright (c)
+2018 Ashley Mannix, Christopher Armstrong, Dylan DPC, Hunar Roop Kahlon.
+Apache-2.0 OR MIT. The parser and its error texts in
+core/include/eros/core/uuid.hpp and core/src/uuid.cpp.
+
+chrono 0.4.45. Copyright (c) 2014--2026, Kang Seonghoon and contributors. MIT
+OR Apache-2.0. `NaiveDate`, its range, its day arithmetic and its Display in
+core/include/eros/core/time.hpp and core/src/time.cpp; the local reading of an
+instant and the panic message of `date_naive` in core/src/tz.cpp;
+`checked_add_months`, a day past a month's end clamped to its last day, in
+server/src/prompt/anniversary.cpp.
+
+chrono-tz 0.10.4. Copyright (c) 2016-2024 Benjamin Sago & the chronotope
+maintainers. MIT OR Apache-2.0. The span lookup and the
+`ParseError` text in core/src/tz.cpp. The table in core/src/tz_table.inc is
+generated through the crate by tools/tz-golden from the IANA time zone
+database 2025b, which is in the public domain.
+
+axum 0.8.9. Copyright (c) 2019 axum Contributors. MIT. The statuses and texts
+of the rejections of its `Json` and `Path` extractors and of its body limit in
+server/src/http/rejection.hpp and server/src/http/rejection.cpp; the router's
+fallbacks, its `allow` header, layers and `HEAD` handling in
+server/src/http/router.hpp and server/src/http/router.cpp; the response bodies
+in server/src/http/response.hpp and server/src/http/response.cpp; `Sse` and
+its keep-alive in server/src/http/sse.hpp, server/src/http/sse.cpp and
+server/src/http/server.cpp; the accept loop of `serve` and its log line in
+server/src/http/server.cpp; the `Json` extractor's content-type check and its
+order of steps in server/src/http/extract.hpp and server/src/http/extract.cpp.
+
+mime 0.3.17. Copyright (c) 2014 Sean McArthur. MIT OR Apache-2.0. The parser
+of a media type, in server/src/http/extract.cpp.
+
+axum-core 0.5.6. Copyright (c) 2019-2025 axum Contributors. MIT. The rejections
+of a body that could not be buffered, their statuses and texts, in
+server/src/http/rejection.hpp and server/src/http/rejection.cpp.
+
+http-body-util 0.1.5. Copyright (c) 2019-2026 Sean McArthur & Hyper
+Contributors. MIT. `Limited`, which refuses a body once the data read of it
+goes past the limit, in server/src/http/server.cpp, and the text of its
+`LengthLimitError`, in server/src/http/rejection.cpp.
+
+hyper 1.11.1. Copyright (c) 2014-2026 Sean McArthur. MIT. The HTTP/1 server's
+response head, chunked framing, keep-alive, the reading and draining of request
+bodies, `Expect: 100-continue`, the Display of its body read error and answers
+to requests it cannot parse, in server/src/http/server.hpp and
+server/src/http/server.cpp.
+
+tokio 1.53.1 / mio 1.2.3. Copyright (c) Tokio Contributors; Copyright (c) 2014
+Carl Lerche and other MIO contributors. MIT. `TcpListener::bind` over each
+address and the socket options of its listener, in server/src/http/server.cpp.
 
 eventsource-stream 0.2.3. Its package holds no licence file; its author is
 Julian Popescu. MIT OR Apache-2.0. The server-sent events parser in
@@ -60,7 +130,8 @@ reqwest 0.12.28. Copyright (c) 2016-2025 Sean McArthur. MIT OR Apache-2.0. The
 client, its redirect policy, its proxy use and its error texts in
 llm/src/http_client.cpp, llm/include/eros/llm/http_error.hpp and
 llm/src/http_error.cpp, and the request builder steps in
-llm/src/http_request.hpp and llm/src/http_request.cpp.
+llm/src/http_request.hpp and llm/src/http_request.cpp; `get`,
+`error_for_status` and `json` in server/src/auth/jwt.cpp.
 
 tower-http 0.6.11. Copyright (c) 2019-2021 Tower Contributors. MIT. The
 redirect-following rules in llm/src/http_client.cpp.
@@ -85,15 +156,103 @@ migration lock id in store/src/migrate.cpp.
 
 anyhow 1.0.104. Its licence files name no copyright holder; its author is
 David Tolnay. MIT OR Apache-2.0. The `Indented` writer of its Debug format, in
-server/src/cli.cpp.
+server/src/anyhow.cpp.
+
+jsonwebtoken 10.4.0. Copyright (c) 2015 Vincent Prouillet. MIT. The decoding
+of a token, its order of checks and its claim validation, the reading of its
+header, JWKs and JWK sets, and the key checks and signature schemes of its
+`rust_crypto` verifiers, in server/src/auth/jwt.hpp and server/src/auth/jwt.cpp.
+
+base64 0.22.1. Copyright (c) 2015 Alice Maz. MIT OR Apache-2.0. The URL-safe
+decoder without padding, its order of checks and the Display of its errors, in
+server/src/auth/jwt.cpp; what the `STANDARD` decoder accepts, in
+server/src/routes/companion_stream.cpp.
+
+rsa 0.9.10. Its licence files name no copyright holder; its authors are the
+RustCrypto Developers and dignifiedquire. MIT OR Apache-2.0. The checks of
+`RsaPublicKey::new` on a modulus and an exponent, in server/src/auth/jwt.cpp.
+
+dotenvy 0.15.7. Copyright (c) 2014 Santiago Lapresta and contributors. MIT. The
+search for `.env`, its line reader and parser, their errors, and the loading
+of the variables, in server/src/config/dotenv.hpp and
+server/src/config/dotenv.cpp.
+
+emojis 0.9.0. Its licence file names no copyright holder; its author is Ross
+MacArthur. MIT OR Apache-2.0. The lookup of an emoji and its base skin tone in
+server/src/reaction.hpp and server/src/reaction.cpp. The table in
+server/src/emoji_table.inc is generated through the crate by
+tools/emoji-golden from its emoji data, which derives from Unicode's emoji
+data files (Unicode 17.0). Copyright (c) 1991-2023 Unicode, Inc. Unicode
+License v3 (https://www.unicode.org/license.txt).
+
+tracing-subscriber 0.3.23. Copyright (c) 2019 Tokio Contributors. MIT. The
+`Targets` filter, its directive parser and error texts, the reading of
+`RUST_LOG` by `fmt::init` and the default line format, in server/src/log.hpp
+and server/src/log.cpp.
 
 The Rust Standard Library 1.98.1. Copyright: The Rust Project Developers.
 Apache-2.0 OR MIT. The IP address parser of core::net, in
-llm/src/http_proxy.cpp; the host lookup of `LookupHost` and the error text of
-`cvt_gai`, in store/src/lookup.cpp.
+llm/src/http_proxy.cpp; the Debug format of a string, in
+core/src/debug_str.cpp; the host lookup of `LookupHost` and the error text of
+`cvt_gai`, in store/src/lookup.cpp; `char::is_alphanumeric`, in
+core/src/text.cpp; the Debug format of an `OsStr`, in
+server/src/config/os_str.cpp;
+`ToSocketAddrs` for a string, in server/src/http/server.cpp; the message of
+the `set_var` panic, in server/src/config/dotenv.cpp; the default panic hook's
+report of a panic on the main thread, in server/src/panic.cpp;
+`char::to_lowercase`, in server/src/prompt/memory_hygiene.cpp and its table
+server/src/prompt/lowercase_table.inc.
+
+rand 0.8.8. Copyright 2018 Developers of the Rand project; Copyright (c) 2014
+The Rust Project Developers. MIT OR Apache-2.0. The `Standard` distributions
+of an `f64`, from the top 53 bits of one `next_u64`, and of a `bool`, from the
+sign bit of one `next_u32`, in server/src/rng.hpp.
+
+ulid 1.2.1. Copyright (c) 2017 Dylan Hart. MIT. A new identifier's layout, 48
+bits of milliseconds before 80 random ones, and its base32 text, in
+server/src/pipeline/frames.cpp.
+
+matchit 0.8.4. MIT AND BSD-3-Clause: its own code is Copyright (c) 2022
+Ibraheem Ahmed, under the MIT licence; the code it derives from httprouter is
+under the BSD 3-Clause licence that follows. The order in which a path matches
+the routes, a literal segment before a parameter and back to the parameter when
+the literal leads nowhere, in server/src/http/router.hpp and
+server/src/http/router.cpp.
+
+  BSD 3-Clause License
+
+  Copyright (c) 2013, Julien Schmidt
+  All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions are met:
+
+  1. Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+
+  2. Redistributions in binary form must reproduce the above copyright notice,
+     this list of conditions and the following disclaimer in the documentation
+     and/or other materials provided with the distribution.
+
+  3. Neither the name of the copyright holder nor the names of its
+     contributors may be used to endorse or promote products derived from
+     this software without specific prior written permission.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+  ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+  LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+  CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+  SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+  INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+  CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+  POSSIBILITY OF SUCH DAMAGE.
 
 Unicode data. The class tables in llm/src/regex_unicode_tables.inc (Unicode
-16.0.0, through regex-syntax) and the escaped ranges in
-llm/src/serde_json_reader.cpp (Unicode 17.0.0, through Rust 1.98.1) are
+16.0.0, through regex-syntax), the escaped ranges in core/src/debug_str.cpp,
+the alphanumeric ranges in core/src/text.cpp and the lowercase table in
+server/src/prompt/lowercase_table.inc (Unicode 17.0.0, through Rust 1.98.1) are
 derived from the Unicode Character Database. Copyright (c) 1991-2025 Unicode,
 Inc. Unicode License v3 (https://www.unicode.org/license.txt).

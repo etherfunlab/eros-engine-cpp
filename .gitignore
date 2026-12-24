@@ -1,5 +1,9 @@
 /build/
+/tools/emoji-golden/target/
+/tools/json-golden/target/
 /tools/llm-golden/target/
+/tools/lowercase-golden/target/
+/tools/tz-golden/target/
 /vcpkg_installed/
 .DS_Store
 __pycache__/

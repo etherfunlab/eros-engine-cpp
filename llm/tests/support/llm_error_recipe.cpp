@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "support/llm_error_recipe.hpp"
 
-#include "serde_json_reader.hpp"
-
-#include "eros/llm/decode_error.hpp"
+#include "eros/core/json_read.hpp"
 #include "eros/llm/failure.hpp"
 #include "eros/llm/http_error.hpp"
 
@@ -53,9 +51,9 @@ http::HttpError http_error_from_recipe(const Value& recipe) {
 }
 
 // The error of reading `body` as a `u32`.
-DecodeError decode_error_from_recipe(const std::string& body) {
-  const auto read = [](detail::JsonReader& reader) { return reader.read_u32(); };
-  auto decoded = detail::from_str<std::uint32_t>(body, read);
+core::json::DecodeError decode_error_from_recipe(const std::string& body) {
+  const auto read = [](core::json::JsonReader& reader) { return reader.read_u32(); };
+  auto decoded = core::json::from_str<std::uint32_t>(body, read);
   if (decoded) {
     throw std::invalid_argument("the Decode recipe " + body + " is a u32");
   }

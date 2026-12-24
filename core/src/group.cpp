@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "eros/core/group.hpp"
 
+#include "eros/core/json_read.hpp"
 #include "eros/core/text.hpp"
 
 #include <array>
@@ -76,6 +77,116 @@ bool has_control(std::string_view text) {
   return false;
 }
 
+// serde's derive refuses a field read twice, right after its second key.
+void once(json::JsonReader& reader, bool& seen, std::string_view field) {
+  if (seen) {
+    reader.duplicate_field(field);
+  }
+  seen = true;
+}
+
+// `Option<String>`.
+std::optional<std::string> read_optional_string(json::JsonReader& reader) {
+  if (reader.read_null()) {
+    return std::nullopt;
+  }
+  return reader.read_string();
+}
+
+// `Option<ReplyMode>`.
+std::optional<ReplyMode> read_optional_reply_mode(json::JsonReader& reader) {
+  if (reader.read_null()) {
+    return std::nullopt;
+  }
+  return read_reply_mode(reader);
+}
+
+DirectorAction read_director_action(json::JsonReader& reader) {
+  return json::read_unit_enum(reader, DIRECTOR_ACTION_WIRE);
+}
+
+// `DirectorEntry`: `{"member", "action", ...}`, or the sequence of its six fields, of which the
+// last four are defaulted.
+DirectorEntry read_director_entry(json::JsonReader& reader) {
+  DirectorEntry entry{.member = {}, .action = DirectorAction::ReplyText};
+  if (reader.begin_struct("struct DirectorEntry")) {
+    bool member = false;
+    bool action = false;
+    bool inner_state = false;
+    bool reply_mode = false;
+    bool clothing = false;
+    bool with = false;
+    while (const auto key = reader.next_key()) {
+      if (*key == "member") {
+        once(reader, member, "member");
+        entry.member = reader.read_string();
+      } else if (*key == "action") {
+        once(reader, action, "action");
+        entry.action = read_director_action(reader);
+      } else if (*key == "inner_state") {
+        once(reader, inner_state, "inner_state");
+        entry.inner_state = read_optional_string(reader);
+      } else if (*key == "reply_mode") {
+        once(reader, reply_mode, "reply_mode");
+        entry.reply_mode = read_optional_reply_mode(reader);
+      } else if (*key == "clothing") {
+        once(reader, clothing, "clothing");
+        entry.clothing = read_optional_string(reader);
+      } else if (*key == "with") {
+        once(reader, with, "with");
+        entry.with = read_optional_string(reader);
+      } else {
+        reader.skip_value();
+      }
+    }
+    if (!member) {
+      reader.missing_field("member");
+    }
+    if (!action) {
+      reader.missing_field("action");
+    }
+    return entry;
+  }
+  constexpr std::string_view EXPECTED = "struct DirectorEntry with 6 elements";
+  if (!reader.next_element()) {
+    reader.invalid_length(0, EXPECTED);
+  }
+  entry.member = reader.read_string();
+  if (!reader.next_element()) {
+    reader.invalid_length(1, EXPECTED);
+  }
+  entry.action = read_director_action(reader);
+  // The defaulted fields: a sequence that ends early leaves the rest at their defaults.
+  if (!reader.next_element()) {
+    return entry;
+  }
+  entry.inner_state = read_optional_string(reader);
+  if (!reader.next_element()) {
+    return entry;
+  }
+  entry.reply_mode = read_optional_reply_mode(reader);
+  if (!reader.next_element()) {
+    return entry;
+  }
+  entry.clothing = read_optional_string(reader);
+  if (!reader.next_element()) {
+    return entry;
+  }
+  entry.with = read_optional_string(reader);
+  reader.end_array();
+  return entry;
+}
+
+// `Vec<DirectorEntry>`.
+std::vector<DirectorEntry> read_speakers(json::JsonReader& reader) {
+  std::vector<DirectorEntry> speakers;
+  reader.begin_array("a sequence");
+  while (reader.next_element()) {
+    speakers.push_back(read_director_entry(reader));
+  }
+  return speakers;
+}
+
 } // namespace
 
 void to_json(Json& j, DirectorAction value) { enum_to_json(j, value, DIRECTOR_ACTION_WIRE); }
@@ -123,6 +234,38 @@ void from_json(const Json& j, DirectorVerdict& value) {
 
 std::string handle(std::size_t seat) { return "m" + std::to_string(seat + 1); }
 
+DirectorVerdict read_director_verdict(json::JsonReader& reader) {
+  DirectorVerdict verdict;
+  if (reader.begin_struct("struct DirectorVerdict")) {
+    bool speakers = false;
+    bool reason = false;
+    while (const auto key = reader.next_key()) {
+      if (*key == "speakers") {
+        once(reader, speakers, "speakers");
+        verdict.speakers = read_speakers(reader);
+      } else if (*key == "reason") {
+        once(reader, reason, "reason");
+        verdict.reason = read_optional_string(reader);
+      } else {
+        reader.skip_value();
+      }
+    }
+    if (!speakers) {
+      reader.missing_field("speakers");
+    }
+    return verdict;
+  }
+  if (!reader.next_element()) {
+    reader.invalid_length(0, "struct DirectorVerdict with 2 elements");
+  }
+  verdict.speakers = read_speakers(reader);
+  if (reader.next_element()) {
+    verdict.reason = read_optional_string(reader);
+    reader.end_array();
+  }
+  return verdict;
+}
+
 std::optional<DirectorVerdict> parse_verdict(std::string_view text) {
   std::string_view t = trim(text);
   if (t.starts_with("```json")) {
@@ -134,15 +277,11 @@ std::optional<DirectorVerdict> parse_verdict(std::string_view text) {
     t.remove_suffix(3);
   }
   t = trim(t);
-  const Json parsed = Json::parse(t, nullptr, false);
-  if (parsed.is_discarded()) {
+  auto verdict = json::from_str(t, read_director_verdict);
+  if (!verdict) {
     return std::nullopt;
   }
-  try {
-    return parsed.get<DirectorVerdict>();
-  } catch (const Json::exception&) {
-    return std::nullopt;
-  }
+  return std::move(*verdict);
 }
 
 std::vector<Cue> normalize(const DirectorVerdict& v, std::size_t seats, bool image_available) {

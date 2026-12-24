@@ -1,0 +1,270 @@
+// SPDX-License-Identifier: MIT
+#include "eros/store/repo/life_choices.hpp"
+
+#include "eros/core/time.hpp"
+#include "eros/core/uuid.hpp"
+#include "eros/store/connection.hpp"
+#include "eros/store/error.hpp"
+#include "eros/store/pool.hpp"
+#include "eros/store/query.hpp"
+
+#include <boost/asio/awaitable.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <expected>
+#include <format>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <utility>
+
+namespace eros::store::repo::life_choices {
+
+namespace {
+
+namespace asio = boost::asio;
+
+// How long a choice waits for an answer; a choice never stores its expiry.
+constexpr std::int32_t PENDING_HOURS = 24;
+
+// A choice's columns, in `LifeChoiceRecord` order.
+constexpr std::string_view COLUMNS =
+    "id, session_id, kind, status, tier_gap, asked_at, resolved_at, message_id, event_id";
+
+constexpr auto WIRE = std::to_array<std::pair<LifeChoiceKind, std::string_view>>({
+    {LifeChoiceKind::AskForSpace, "ask_for_space"},
+    {LifeChoiceKind::SleepTogether, "sleep_together"},
+    {LifeChoiceKind::FallAsleepTogether, "fall_asleep_together"},
+    {LifeChoiceKind::Propose, "propose"},
+    {LifeChoiceKind::Confess, "confess"},
+    {LifeChoiceKind::PartnerUp, "partner_up"},
+    {LifeChoiceKind::BreakUp, "break_up"},
+    {LifeChoiceKind::TravelTogether, "travel_together"},
+    {LifeChoiceKind::BatheTogether, "bathe_together"},
+    {LifeChoiceKind::EatTogether, "eat_together"},
+    {LifeChoiceKind::FormalDinner, "formal_dinner"},
+    {LifeChoiceKind::BailOut, "bail_out"},
+});
+
+// Upstream's `resolve_in_tx`, inside the transaction `resolve` begins.
+asio::awaitable<std::expected<std::optional<LifeChoiceRecord>, Error>>
+resolve_in_tx(Connection* connection, core::Uuid choice_id, std::string status,
+              core::Timestamp now) {
+  std::string sql = std::format("UPDATE engine.life_choices SET status = $2, resolved_at = $3 "
+                                "WHERE id = $1 AND status = 'pending' AND asked_at > $3 - "
+                                "make_interval(hours => $4) RETURNING {}",
+                                COLUMNS);
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  co_return co_await query_as<LifeChoiceRecord>(std::move(sql))
+      .bind(choice_id)
+      .bind(status)
+      .bind(now)
+      .bind(PENDING_HOURS)
+      .fetch_optional(*connection);
+}
+
+} // namespace
+
+std::string_view as_str(LifeChoiceKind self) {
+  return std::ranges::find(WIRE, self, &std::pair<LifeChoiceKind, std::string_view>::first)->second;
+}
+
+std::optional<LifeChoiceKind> LifeChoiceKind_parse(std::string_view s) {
+  const auto* entry =
+      std::ranges::find(WIRE, s, &std::pair<LifeChoiceKind, std::string_view>::second);
+  if (entry == WIRE.end()) {
+    return std::nullopt;
+  }
+  return entry->first;
+}
+
+std::optional<std::string_view> user_ask(LifeChoiceKind self) {
+  switch (self) {
+  case LifeChoiceKind::SleepTogether:
+    return "sex_together";
+  case LifeChoiceKind::FallAsleepTogether:
+    return "fall_asleep_together";
+  case LifeChoiceKind::Propose:
+    return "propose";
+  default:
+    return std::nullopt;
+  }
+}
+
+std::expected<LifeChoiceRecord, Error> from_row(const Row& row,
+                                                std::type_identity<LifeChoiceRecord> /*type*/) {
+  RowReader r{row};
+  return r.finish(LifeChoiceRecord{
+      .id = r.get<core::Uuid>("id"),
+      .session_id = r.get<core::Uuid>("session_id"),
+      .kind = r.get<std::string>("kind"),
+      .status = r.get<std::string>("status"),
+      .tier_gap = r.get<std::optional<std::int16_t>>("tier_gap"),
+      .asked_at = r.get<core::Timestamp>("asked_at"),
+      .resolved_at = r.get<std::optional<core::Timestamp>>("resolved_at"),
+      .message_id = r.get<std::optional<core::Uuid>>("message_id"),
+      .event_id = r.get<std::optional<core::Uuid>>("event_id"),
+  });
+}
+
+asio::awaitable<std::expected<std::optional<LifeChoiceRecord>, Error>>
+pending(Pool pool, core::Uuid session_id, core::Timestamp now) {
+  std::string sql = std::format("SELECT {} FROM engine.life_choices WHERE session_id = $1 AND "
+                                "status = 'pending' AND asked_at > $2 - make_interval(hours => "
+                                "$3) ORDER BY asked_at DESC LIMIT 1",
+                                COLUMNS);
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  co_return co_await query_as<LifeChoiceRecord>(std::move(sql))
+      .bind(session_id)
+      .bind(now)
+      .bind(PENDING_HOURS)
+      .fetch_optional(**connection);
+}
+
+asio::awaitable<std::expected<bool, Error>> pending_for_instance(Pool pool, core::Uuid instance_id,
+                                                                 core::Timestamp now) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  co_return co_await query_scalar<bool>(
+      "SELECT EXISTS (SELECT 1 FROM engine.life_choices c JOIN engine.chat_sessions s ON s.id = "
+      "c.session_id WHERE s.instance_id = $1 AND c.status = 'pending' AND c.asked_at > $2 - "
+      "make_interval(hours => $3))")
+      .bind(instance_id)
+      .bind(now)
+      .bind(PENDING_HOURS)
+      .fetch_one(**connection);
+}
+
+asio::awaitable<std::expected<std::optional<LifeChoiceRecord>, Error>>
+resolve(Pool pool, core::Uuid choice_id, std::string status, core::Timestamp now) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  // An error past `begin` returns the connection inside the transaction: the pool closes it and
+  // the server rolls the transaction back.
+  auto begun = co_await begin(**connection);
+  if (!begun) {
+    co_return std::unexpected(std::move(begun.error()));
+  }
+  auto resolved = co_await resolve_in_tx(&**connection, choice_id, std::move(status), now);
+  if (!resolved) {
+    co_return std::unexpected(std::move(resolved.error()));
+  }
+  auto committed = co_await commit(**connection);
+  if (!committed) {
+    co_return std::unexpected(std::move(committed.error()));
+  }
+  co_return std::move(*resolved);
+}
+
+asio::awaitable<std::expected<std::optional<core::Timestamp>, Error>>
+streak_anchor(Pool pool, core::Uuid session_id) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  co_return co_await query_scalar<std::optional<core::Timestamp>>(
+      "SELECT GREATEST( (SELECT GREATEST(c.asked_at, c.resolved_at, e.ends_at) FROM "
+      "engine.life_choices c LEFT JOIN engine.persona_events e ON e.id = c.event_id AND c.kind = "
+      "'ask_for_space' WHERE c.session_id = $1 ORDER BY c.asked_at DESC LIMIT 1), (SELECT "
+      "max(r.created_at) FROM engine.companion_affinity_events r JOIN engine.companion_affinity "
+      "a ON a.id = r.affinity_id WHERE a.session_id = $1 AND r.event_type = 'relationship'))")
+      .bind(session_id)
+      .fetch_one(**connection);
+}
+
+asio::awaitable<std::expected<bool, Error>> settled(Pool pool, core::Uuid session_id,
+                                                    LifeChoiceKind kind) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  std::optional<std::string> asked_back;
+  if (const auto wire = user_ask(kind)) {
+    asked_back = std::string(*wire);
+  }
+  co_return co_await query_scalar<bool>(
+      "SELECT EXISTS (SELECT 1 FROM engine.life_choices WHERE session_id = $1 AND kind = $2 AND "
+      "status IN ('accepted', 'ignored')) OR EXISTS (SELECT 1 FROM engine.chat_messages m WHERE "
+      "m.session_id IN (SELECT $1::uuid UNION ALL SELECT d.sub_session_id FROM engine.activities "
+      "d WHERE d.session_id = $1) AND m.role = 'user' AND m.metadata -> 'action' ->> 'type' = $3 "
+      "AND m.metadata -> 'action' ->> 'response' = 'accept')")
+      .bind(session_id)
+      .bind(as_str(kind))
+      .bind(asked_back)
+      .fetch_one(**connection);
+}
+
+asio::awaitable<std::expected<bool, Error>>
+settled_since(Pool pool, core::Uuid session_id, LifeChoiceKind kind, core::Timestamp since) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  co_return co_await query_scalar<bool>(
+      "SELECT EXISTS (SELECT 1 FROM engine.life_choices WHERE session_id = $1 AND kind "
+      "= $2 AND status IN ('accepted', 'ignored') AND resolved_at > $3)")
+      .bind(session_id)
+      .bind(as_str(kind))
+      .bind(since)
+      .fetch_one(**connection);
+}
+
+asio::awaitable<std::expected<bool, Error>>
+asked_since(Pool pool, core::Uuid instance_id, LifeChoiceKind kind, core::Timestamp since) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  co_return co_await query_scalar<bool>(
+      "SELECT EXISTS (SELECT 1 FROM engine.life_choices c JOIN engine.chat_sessions s "
+      "ON s.id = c.session_id WHERE s.instance_id = $1 AND c.kind = $2 AND c.asked_at "
+      ">= $3)")
+      .bind(instance_id)
+      .bind(as_str(kind))
+      .bind(since)
+      .fetch_one(**connection);
+}
+
+asio::awaitable<std::expected<bool, Error>>
+answered_since(Pool pool, core::Uuid session_id, LifeChoiceKind kind, core::Timestamp since) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  co_return co_await query_scalar<bool>(
+      "SELECT EXISTS (SELECT 1 FROM engine.life_choices WHERE session_id = $1 AND kind "
+      "= $2 AND status IN ('accepted', 'declined', 'ignored') AND resolved_at > $3)")
+      .bind(session_id)
+      .bind(as_str(kind))
+      .bind(since)
+      .fetch_one(**connection);
+}
+
+} // namespace eros::store::repo::life_choices

@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "tz-golden"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Reads every zone chrono-tz knows through its public API and writes the time-zone table of the C++ core and the goldens it is compared against."
+
+[dependencies]
+# Pinned to the versions upstream locks at the UPSTREAM tag (tools/llm_golden_pins.py holds the
+# lock file equal). chrono-tz with its default features, as upstream builds it.
+chrono-tz = "=0.10.4"
+chrono = { version = "=0.4.45", default-features = false, features = ["std"] }

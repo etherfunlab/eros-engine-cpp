@@ -25,9 +25,6 @@ using Json = nlohmann::ordered_json;
 // every depth, and equality ignores the order they were read in.
 using Value = nlohmann::json;
 
-// `dump()` of a deep copy whose object keys are sorted, recursively, by their bytes.
-std::string sorted_dump(const Json& value);
-
 namespace detail {
 
 // Throws Json::type_error: `at` is not of the `expected` type.

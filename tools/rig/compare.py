@@ -1,0 +1,340 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Compares the results of two runs of the rig's driver.
+
+    python3 tools/rig/compare.py <results> <results>
+
+Exits 0 when the runs are alike and each met its scenarios' expectations, 1 otherwise. For every
+category that differs it prints where, with both sides around the first differing character. Each
+results directory gains `normalised/`, one text file per category, so that `diff -r` shows
+everything at once.
+"""
+
+import collections
+import dataclasses
+import json
+import sys
+from collections.abc import Iterable
+from pathlib import Path
+
+import normalise
+
+SHOWN = 20  # Differences printed per category; the rest are counted.
+BEFORE, AFTER = 80, 240  # Characters of a text shown around its first difference.
+
+
+@dataclasses.dataclass
+class Table:
+    columns: list[str]
+    rows: list[list[str | None]]
+
+
+@dataclasses.dataclass
+class Run:
+    """One server's results, normalised."""
+
+    name: str
+    expectations: list[dict]
+    http: dict[str, str]
+    frames: dict[str, list[str]]
+    provider: dict[str, list[str]]
+    tables: dict[str, Table]
+
+
+def header_line(name: str, value: str, body_length: int, window: normalise.Window) -> str:
+    if name == "date":
+        value = normalise.http_date(value, window)
+    elif name == "content-length" and value == str(body_length):
+        value = "<body length>"  # The body itself is compared.
+    return f"{name}: {value}"
+
+
+def load(root: Path) -> Run:
+    meta = json.loads((root / "meta.json").read_text("utf-8"))
+    window = tuple(meta["window"])
+    names = normalise.Names()
+
+    http: dict[str, str] = {}
+    frames: dict[str, list[str]] = {}
+    for exchange in lines(root / "exchanges.jsonl"):
+        step = exchange["step"]
+        body = exchange["body"].encode("utf-8", "surrogateescape")
+
+        def clean(text: str) -> str:
+            return names.apply(normalise.timestamps(text, window), step)
+
+        text = exchange["body"]
+        if exchange["request"].endswith(" /healthz"):
+            text = normalise.identity(text)
+        if ["content-type", "text/event-stream"] in exchange["headers"]:
+            frames[step] = [clean(frame) for frame in normalise.sse_frames(body)]
+            text = "<frames>"
+        headers = sorted(header_line(*h, len(body), window) for h in exchange["headers"])
+        answer = [f"status {exchange['status']}", *headers, "", f"body: {clean(text)}"]
+        if exchange["error"]:
+            answer.insert(0, f"the exchange failed: {exchange['error']}")
+        http[step] = "\n".join([names.apply(exchange["request"], step), *answer])
+
+    provider: dict[str, list[str]] = {}
+    calls = list(lines(root / "provider.jsonl"))
+    for segment in meta["segments"]:
+        texts = []
+        for call in calls[slice(*segment["calls"])]:
+            raw = normalise.now_line(call["raw"], segment["zone"], tuple(segment["window"]))
+            raw = normalise.timestamps(normalise.nudges(raw), window)
+            headers = sorted(f"{name}: {value}" for name, value in call["headers"].items())
+            texts.append("\n".join([f"{call['method']} {call['path']}", *headers, "", raw]))
+        # Concurrent calls arrive in no fixed order, so the order is that of their text.
+        place = f"provider {segment['name']}"
+        provider[segment["name"]] = [
+            names.apply(text, place) for text in sorted(texts, key=names.mask)
+        ]
+
+    tables = {
+        name: Table(
+            table["columns"],
+            [
+                [clean_cell(column, cell, window) for column, cell in zip(table["columns"], row)]
+                for row in table["rows"]
+            ],
+        )
+        for name, table in json.loads((root / "tables.json").read_text("utf-8")).items()
+    }
+    name_rows(tables, names)
+    return Run(root.name, meta["expectations"], http, frames, provider, tables)
+
+
+def lines(path: Path):
+    with path.open(encoding="utf-8") as file:
+        for line in file:
+            yield json.loads(line)
+
+
+def clean_cell(column: str, cell: str | None, window: normalise.Window) -> str | None:
+    if cell is None:
+        return None
+    if column == "execution_time" and cell.isdigit():
+        return "<nanoseconds>"  # What a migration took; -1 while it has not finished.
+    return normalise.timestamps(cell, window)
+
+
+def name_rows(tables: dict[str, Table], names: normalise.Names) -> None:
+    """Names the ids of every table, its rows sorted by what is known of them. A table with two
+    rows that only unnamed ids tell apart waits until the others have named what they can."""
+
+    def key(row: list[str | None]) -> str:
+        return names.mask(json.dumps(row, ensure_ascii=False))
+
+    def tied(name: str) -> bool:
+        keys = [key(row) for row in tables[name].rows]
+        return len(set(keys)) < len(keys)
+
+    waiting = sorted(tables)
+    while waiting:
+        name = next((name for name in waiting if not tied(name)), waiting[0])
+        waiting.remove(name)
+        table = tables[name]
+        table.rows = [
+            [
+                cell if cell is None else names.apply(cell, f"{name}.{column}")
+                for column, cell in zip(table.columns, row)
+            ]
+            for row in sorted(table.rows, key=key)
+        ]
+
+
+def write_normalised(run: Run, root: Path) -> None:
+    root.mkdir(exist_ok=True)
+    parts = {
+        "http": [f"### {step}\n{text}\n" for step, text in run.http.items()],
+        "frames": [f"### {step}\n" + "\n".join(f) + "\n" for step, f in run.frames.items()],
+        "provider": [
+            f"### {segment}\n{text}\n" for segment, texts in run.provider.items() for text in texts
+        ],
+        "tables": [
+            f"### {name}\n" + "".join(f"{row_text(table, row)}\n" for row in table.rows)
+            for name, table in sorted(run.tables.items())
+        ],
+    }
+    for name, texts in parts.items():
+        (root / f"{name}.txt").write_text("\n".join(texts), "utf-8", "backslashreplace")
+
+
+def row_text(table: Table, row: Iterable[str | None]) -> str:
+    return "\n".join(
+        f"  {column} = {'NULL' if cell is None else cell}"
+        for column, cell in zip(table.columns, row)
+    ) + "\n"
+
+
+def excerpt(text: str, at: int) -> str:
+    """`text` around the character `at`, on one line."""
+    start = max(0, at - BEFORE)
+    cut = text[start : at + AFTER].replace("\n", "\\n")
+    return ("…" if start else "") + cut + ("…" if at + AFTER < len(text) else "")
+
+
+def both(names: tuple[str, str], left: str, right: str) -> str:
+    """The two texts around their first difference."""
+    at = common_prefix(left, right)
+    width = max(map(len, names))
+    return "\n".join(
+        [f"    first difference at character {at}"]
+        + [f"    {n:<{width}} | {excerpt(t, at)}" for n, t in zip(names, (left, right))]
+    )
+
+
+def common_prefix(left: str, right: str) -> int:
+    for index, (a, b) in enumerate(zip(left, right)):
+        if a != b:
+            return index
+    return min(len(left), len(right))
+
+
+def likeness(left: str, right: str) -> int:
+    return common_prefix(left, right) + common_prefix(left[::-1], right[::-1])
+
+
+def unmatched(left: list, right: list, alike) -> list[tuple]:
+    """What is in one list and not in the other, as many times as it is: pairs of the most alike,
+    then those without a partner beside a None."""
+    counts = collections.Counter(right)
+    only_left = []
+    for item in left:
+        if counts[item]:
+            counts[item] -= 1
+        else:
+            only_left.append(item)
+    only_right = list(counts.elements())
+    pairs = []
+    while only_left and only_right:
+        a = only_left.pop(0)
+        b = max(only_right, key=lambda item: alike(a, item))
+        only_right.remove(b)
+        pairs.append((a, b))
+    return pairs + [(a, None) for a in only_left] + [(None, b) for b in only_right]
+
+
+class Report:
+    def __init__(self, left: Run, right: Run) -> None:
+        self.runs = left, right
+        self.names = left.name, right.name
+        self.found: dict[str, list[str]] = {}
+
+    def add(self, category: str, where: str, detail: str) -> None:
+        self.found.setdefault(category, []).append(f"--- {where}\n{detail}")
+
+    def texts(self, category: str, where: str, left: str | None, right: str | None) -> None:
+        if left is None or right is None:
+            side = self.names[0] if right is None else self.names[1]
+            self.add(category, where, f"    only {side} | {excerpt(left or right or '', 0)}")
+        elif left != right:
+            self.add(category, where, both(self.names, left, right))
+
+    def expectations(self) -> None:
+        for run in self.runs:
+            if not run.expectations:
+                self.add("expectations", run.name, "    no expectation was checked")
+            for check in run.expectations:
+                if not check["ok"]:
+                    detail = f"    expected {check['expected']}\n    found    {check['actual']}"
+                    self.add("expectations", f"{run.name}: {check['step']}", detail)
+
+    def http(self) -> None:
+        left, right = (run.http for run in self.runs)
+        for step in {**left, **right}:
+            self.texts("http", step, left.get(step), right.get(step))
+
+    def frames(self) -> None:
+        left, right = (run.frames for run in self.runs)
+        for step in {**left, **right}:
+            pair = left.get(step, []), right.get(step, [])
+            if pair[0] == pair[1]:
+                continue
+            at = next(
+                (i for i, (a, b) in enumerate(zip(*pair)) if a != b), min(map(len, pair))
+            )
+            counts = " and ".join(str(len(frames)) for frames in pair)
+            where = f"{step}: frame {at}, of {counts}"
+            self.texts("frames", where, *(f[at] if at < len(f) else None for f in pair))
+
+    def provider(self) -> None:
+        left, right = (run.provider for run in self.runs)
+        for segment in {**left, **right}:
+            calls = left.get(segment, []), right.get(segment, [])
+            for pair in unmatched(*calls, likeness):
+                self.texts("provider", segment, *pair)
+
+    def tables(self) -> None:
+        left, right = (run.tables for run in self.runs)
+        for name in sorted({**left, **right}):
+            if name not in left or name not in right:
+                side = self.names[0] if name in left else self.names[1]
+                self.add("tables", name, f"    only {side} has this table")
+                continue
+            self.table(name, left[name], right[name])
+
+    def table(self, name: str, left: Table, right: Table) -> None:
+        if left.columns != right.columns:
+            self.texts("tables", f"{name}: columns", str(left.columns), str(right.columns))
+            return
+
+        def alike(a: tuple, b: tuple) -> int:
+            return sum(x == y for x, y in zip(a, b))
+
+        rows = [tuple(row) for row in left.rows], [tuple(row) for row in right.rows]
+        for a, b in unmatched(*rows, alike):
+            if a is None or b is None:
+                side = self.names[0] if b is None else self.names[1]
+                cells = (c if c is None else excerpt(c, 0) for c in a or b)
+                row = row_text(left, cells).replace("\n  ", "\n      ").rstrip()
+                self.add("tables", f"{name}: a row only {side} has", f"    {row}")
+                continue
+            details = [
+                f"  {column}\n" + both(self.names, *("NULL" if c is None else c for c in cells))
+                for column, *cells in zip(left.columns, a, b)
+                if cells[0] != cells[1]
+            ]
+            self.add("tables", name, "\n".join(details))
+
+    def show(self) -> int:
+        for category, found in self.found.items():
+            print(f"=== {category}")
+            for text in found[:SHOWN]:
+                print(text)
+            if len(found) > SHOWN:
+                print(f"--- and {len(found) - SHOWN} more")
+        if not self.found:
+            left = self.runs[0]
+            print(
+                f"{self.names[0]} and {self.names[1]} are alike: {len(left.http)} exchanges, "
+                f"{sum(map(len, left.frames.values()))} frames, "
+                f"{sum(map(len, left.provider.values()))} provider calls, "
+                f"{len(left.tables)} tables; {len(left.expectations)} expectations met"
+            )
+            return 0
+        counts = ", ".join(f"{category} ({len(f)})" for category, f in self.found.items())
+        print(f"DIFFERENT: {counts}")
+        return 1
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 2:
+        print("usage: compare.py <results> <results>", file=sys.stderr)
+        return 2
+    roots = [Path(arg) for arg in argv]
+    runs = [load(root) for root in roots]
+    for run, root in zip(runs, roots):
+        write_normalised(run, root / "normalised")
+    report = Report(*runs)
+    report.expectations()
+    report.http()
+    report.frames()
+    report.provider()
+    report.tables()
+    return report.show()
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
+    sys.exit(main(sys.argv[1:]))
