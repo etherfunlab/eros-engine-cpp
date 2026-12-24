@@ -634,7 +634,9 @@ int run(std::span<const std::string_view> args, std::ostream& out, std::ostream&
   }
   if (args[0] == "seed-personas") {
     const std::string directory{args.size() > 1 ? args[1] : kDefaultPersonaDirectory};
-    return database_command(err, env, std::bind_front(seed_personas, directory));
+    return database_command(err, env, [directory](store::ConnectOptions options) {
+      return seed_personas(directory, std::move(options));
+    });
   }
   if (args[0] == "print-openapi") {
     out << openapi::printed_document() << std::flush;

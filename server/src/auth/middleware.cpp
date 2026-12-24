@@ -10,7 +10,6 @@
 #include <boost/beast/http/field.hpp>
 
 #include <algorithm>
-#include <functional>
 #include <string>
 #include <utility>
 
@@ -86,11 +85,15 @@ asio::awaitable<http::Response> gate(std::shared_ptr<const config::Env> config,
 } // namespace
 
 http::Layer require_auth(std::shared_ptr<const Verifier> verifier) {
-  return std::bind_front(authenticate, std::move(verifier));
+  return [verifier = std::move(verifier)](http::Request request, http::Handler next) {
+    return authenticate(verifier, std::move(request), std::move(next));
+  };
 }
 
 http::Layer require_caller_secret(std::shared_ptr<const config::Env> config) {
-  return std::bind_front(gate, std::move(config));
+  return [config = std::move(config)](http::Request request, http::Handler next) {
+    return gate(config, std::move(request), std::move(next));
+  };
 }
 
 } // namespace eros::server::auth

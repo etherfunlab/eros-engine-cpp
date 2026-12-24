@@ -931,6 +931,8 @@ std::string_view key_algorithm_debug(std::string_view name) {
 // it).
 boost::asio::awaitable<std::expected<std::string, std::string>> fetch(std::string url) {
   llm::http::Client client;
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   auto response = co_await client.send({.method = "GET", .url = url, .headers = {}, .body = {}});
   if (!response) {
     co_return std::unexpected(std::format("fetch jwks {}: {}", url, to_string(response.error())));

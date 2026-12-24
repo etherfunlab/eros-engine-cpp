@@ -53,7 +53,7 @@ jobs:
           echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
       - run: cmake --preset dev
       - name: clang-tidy
-        run: git ls-files '*.cpp' | xargs "$RUNNER_TEMP/lint/bin/clang-tidy" -p build/dev
+        run: git ls-files '*.cpp' | xargs -n 4 -P "$(nproc)" "$RUNNER_TEMP/lint/bin/clang-tidy" -p build/dev --quiet
 
   build-test:
     strategy:
