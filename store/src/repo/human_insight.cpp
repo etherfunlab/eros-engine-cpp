@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "eros/store/repo/human_insight.hpp"
 
+#include "eros/core/text.hpp"
 #include "eros/core/time.hpp"
 #include "eros/core/uuid.hpp"
 #include "eros/store/error.hpp"
@@ -9,6 +10,8 @@
 
 #include <boost/asio/awaitable.hpp>
 
+#include <algorithm>
+#include <array>
 #include <expected>
 #include <format>
 #include <optional>
@@ -31,7 +34,22 @@ constexpr std::string_view ROW_COLUMNS =
     "relationship_history, social_pattern, future_plans, finance_status, kinks, ideology, "
     "mental_health, updated_at";
 
+// `str::eq_ignore_ascii_case`.
+bool eq_ignore_ascii_case(std::string_view a, std::string_view b) {
+  const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c; };
+  return std::ranges::equal(a, b, {}, lower, lower);
+}
+
 } // namespace
+
+bool is_placeholder(std::string_view s) {
+  constexpr auto TOKENS = std::to_array<std::string_view>({"string", "null", "unknown", "n/a"});
+  const std::string_view t = core::trim(s);
+  return t.empty() ||
+         std::ranges::any_of(TOKENS, [t](auto p) { return eq_ignore_ascii_case(t, p); }) ||
+         t == "未知" || t == "无" || (t.starts_with('<') && t.ends_with('>')) ||
+         (t.starts_with("「<") && t.ends_with(">」"));
+}
 
 std::expected<HumanInsightsRow, Error> from_row(const Row& row,
                                                 std::type_identity<HumanInsightsRow> /*type*/) {

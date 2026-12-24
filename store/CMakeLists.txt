@@ -43,12 +43,14 @@ add_library(eros_store STATIC
   src/repo/events.cpp
   src/repo/generation.cpp
   src/repo/group.cpp
+  src/repo/human_fact.cpp
   src/repo/human_insight.cpp
   src/repo/image_events.cpp
   src/repo/journal.cpp
   src/repo/life_choices.cpp
   src/repo/memory.cpp
   src/repo/persona.cpp
+  src/repo/row_deletion.cpp
   src/repo/scan_state.cpp
   src/repo/scene.cpp
   src/repo/scene_state.cpp
@@ -93,12 +95,14 @@ add_executable(eros_store_tests
   tests/repo_events_test.cpp
   tests/repo_generation_test.cpp
   tests/repo_group_test.cpp
+  tests/repo_human_fact_test.cpp
   tests/repo_human_insight_test.cpp
   tests/repo_image_events_test.cpp
   tests/repo_journal_test.cpp
   tests/repo_life_choices_test.cpp
   tests/repo_memory_test.cpp
   tests/repo_persona_test.cpp
+  tests/repo_row_deletion_test.cpp
   tests/repo_scan_state_test.cpp
   tests/repo_scene_state_test.cpp
   tests/repo_scene_test.cpp

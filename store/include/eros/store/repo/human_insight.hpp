@@ -14,10 +14,15 @@
 #include <expected>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <vector>
 
 namespace eros::store::repo::human_insight {
+
+// `is_placeholder`: whether `s` carries no information: blank, a schema-echo token (`string`,
+// `null`, `unknown`, `N/A`, `未知`, `无`), or a `<…>` or `「<…>」` template slot left unfilled.
+bool is_placeholder(std::string_view s);
 
 // `HumanInsightsRow`.
 struct HumanInsightsRow {
