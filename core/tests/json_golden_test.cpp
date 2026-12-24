@@ -1468,7 +1468,7 @@ TEST_CASE("json_golden::write float f64 sweep") {
 std::vector<std::uint32_t> f32_chunks() {
 #ifdef __OPTIMIZE__
   std::vector<std::uint32_t> chunks(kF32Chunks);
-  std::ranges::iota(chunks, 0U);
+  std::iota(chunks.begin(), chunks.end(), 0U);
   return chunks;
 #else
   return {0, 107, 127, 167, 254, 255, 383};

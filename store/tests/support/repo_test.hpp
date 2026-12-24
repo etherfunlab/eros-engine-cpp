@@ -88,8 +88,9 @@ template <class T> boost::asio::awaitable<T> scalar(Pool pool, std::string sql) 
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   auto connection = (co_await pool.acquire()).value();
   auto value = co_await query_scalar<T>(std::move(sql)).fetch_one(*connection);
-  INFO((value ? std::string() : to_string(value.error())));
-  REQUIRE(value.has_value());
+  if (!value) {
+    FAIL(to_string(value.error()));
+  }
   co_return std::move(*value);
 }
 
@@ -99,8 +100,9 @@ template <class T> boost::asio::awaitable<T> row(Pool pool, std::string sql) {
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   auto connection = (co_await pool.acquire()).value();
   auto value = co_await query_as<T>(std::move(sql)).fetch_one(*connection);
-  INFO((value ? std::string() : to_string(value.error())));
-  REQUIRE(value.has_value());
+  if (!value) {
+    FAIL(to_string(value.error()));
+  }
   co_return std::move(*value);
 }
 

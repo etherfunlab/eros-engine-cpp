@@ -10,6 +10,11 @@ on:
 permissions:
   contents: read
 
+# A new push replaces the run of the one before it.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   format:
     runs-on: ubuntu-24.04
@@ -107,7 +112,7 @@ jobs:
           "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
           echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
       - run: cmake --preset release
-      - run: cmake --build --preset release
+      - run: cmake --build --preset release -- -k 0
       - run: ctest --preset release
       - name: Test parity with upstream
         if: matrix.runner == 'ubuntu-24.04'
@@ -147,7 +152,7 @@ jobs:
           "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
           echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
       - run: cmake --preset asan
-      - run: cmake --build --preset asan
+      - run: cmake --build --preset asan -- -k 0
       - run: ctest --preset asan
 
   # This port's `migrate` and the one in upstream's published image, at the UPSTREAM tag, leave
