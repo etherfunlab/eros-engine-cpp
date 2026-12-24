@@ -885,5 +885,115 @@ class LifetimeTest(unittest.TestCase):
             pass
 
 
+# What tells the calls of a chat turn apart: the JSON their system prompts ask for.
+EVALUATION_PROMPT = """严格只输出 JSON：
+{"warmth": 2, "trust": {"grade": 0, "direction": "up"}, "patience": 2, "reason": "..."}"""
+SUMMARY_PROMPT = """严格只输出 JSON：
+{"clause": "..."}"""
+
+
+def turn_request(system: str, content: str, stream: bool = False) -> dict:
+    request = chat_request(content=content, stream=stream)
+    request["messages"].insert(0, {"role": "system", "content": system})
+    return request
+
+
+def verdict_of(reply: str) -> dict:
+    """The verdict as the engine reads it: the text itself, else its first `{...}` block."""
+    try:
+        return json.loads(reply)
+    except ValueError:
+        return json.loads(reply[reply.index("{") : reply.rindex("}") + 1])
+
+
+class TurnTest(unittest.TestCase):
+    """`--turn`: the answers a chat turn needs."""
+
+    def setUp(self) -> None:
+        self.provider = Provider(self, None, "--turn")
+
+    def chat(self, request: dict) -> dict:
+        status, _, body = self.provider.post("/api/v1/chat/completions", request)
+        self.assertEqual(status, 200)
+        return json.loads(body)
+
+    def stream(self, request: dict) -> tuple[str, dict, str]:
+        """The streamed text, the usage block and the raw body."""
+        status, _, body = self.provider.post("/api/v1/chat/completions", request)
+        self.assertEqual(status, 200)
+        text = body.decode()
+        events = [e.removeprefix("data: ") for e in text.split("\n\n") if e]
+        self.assertEqual(events.pop(), "[DONE]")
+        frames = [json.loads(e) for e in events]
+        reply = "".join(f["choices"][0]["delta"].get("content", "") for f in frames)
+        return reply, frames[-1]["usage"], text
+
+    def test_streamed_reply_depends_on_the_conversation_alone(self) -> None:
+        reply, usage, raw = self.stream(turn_request("[now] 14:05", "早上好", stream=True))
+        self.assertTrue(reply)
+        self.assertNotIn("echo: ", reply)
+        self.assertEqual(
+            self.stream(turn_request("[now] 14:05", "早上好", stream=True))[2], raw
+        )
+        # The clock and the nudge dice change the system prompt between two servers' equal turns.
+        self.assertEqual(
+            self.stream(turn_request("[now] 14:06", "早上好", stream=True))[:2], (reply, usage)
+        )
+        replies = {
+            self.stream(turn_request("s", f"message {i}", stream=True))[0] for i in range(12)
+        }
+        self.assertGreater(len(replies), 4)
+
+    def test_affinity_verdicts_fit_the_engine_and_some_move(self) -> None:
+        moved = set()
+        for i in range(24):
+            request = turn_request(EVALUATION_PROMPT, f"对方：{i}")
+            answer = self.chat(request)
+            self.assertEqual(self.chat(request), answer)
+            verdict = verdict_of(answer["choices"][0]["message"]["content"])
+            self.assertEqual(
+                set(verdict),
+                {"warmth", "trust", "intrigue", "intimacy", "tension", "patience", "reason"},
+            )
+            for endpoint in ("warmth", "patience"):
+                self.assertIn(verdict[endpoint], (1, 2, 3))
+            grades = [verdict[axis] for axis in ("trust", "intrigue", "intimacy", "tension")]
+            for grade in grades:
+                self.assertEqual(set(grade), {"grade", "direction"})
+                self.assertIn(grade["grade"], range(5))
+                self.assertIn(grade["direction"], ("up", "down"))
+            self.assertTrue(verdict["reason"])
+            still = verdict["warmth"] == verdict["patience"] == 2
+            moved.add(any(g["grade"] for g in grades) or not still)
+        self.assertEqual(moved, {True, False})
+
+    def test_feeling_summary_is_a_clause(self) -> None:
+        answer = self.chat(turn_request(SUMMARY_PROMPT, "角色名：Aria"))
+        clause = json.loads(answer["choices"][0]["message"]["content"])
+        self.assertEqual(set(clause), {"clause"})
+        self.assertTrue(clause["clause"].strip())
+
+    def test_any_other_call_is_echoed(self) -> None:
+        answer = self.chat(turn_request("s", "hello"))
+        self.assertEqual(answer["choices"][0]["message"]["content"], "echo: hello")
+
+    def test_log_keeps_the_raw_body(self) -> None:
+        raw = b'{ "model":"m", "messages":[{"role":"user","content":"\xe4\xbd\xa0 1.50"}] }'
+        self.provider.post("/api/v1/chat/completions", raw, {"X-Title": "t"})
+        broken = b"\xff{"
+        self.provider.post("/api/v1/chat/completions", broken)
+        first, second = self.provider.log()
+        self.assertEqual(first["raw"].encode("utf-8", "surrogateescape"), raw)
+        self.assertEqual(first["headers"]["x-title"], "t")
+        self.assertEqual(second["raw"].encode("utf-8", "surrogateescape"), broken)
+
+    def test_embeddings_are_the_default_ones(self) -> None:
+        request = {"model": "e", "input": ["用户：早"], "dimensions": 512}
+        _, _, body = self.provider.post("/v1/embeddings", request)
+        self.assertEqual(
+            json.loads(body)["data"][0]["embedding"], expected_embedding("用户：早", 512)
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

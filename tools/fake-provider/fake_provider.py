@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""A deterministic fake model provider for the eros_llm tests and the stage 4 differential rig.
+"""A deterministic fake model provider for the eros_llm tests and the differential rig.
 
-    python3 fake_provider.py --port <n> [--script <file>] --log <file>
+    python3 fake_provider.py --port <n> [--script <file>] --log <file> [--turn]
                              [--tls-cert <pem> --tls-key <pem>]
 
 Standard library only. It listens on 127.0.0.1 (HTTP/1.1, keep-alive; TLS when a certificate is
@@ -20,6 +20,14 @@ repeated headers are joined with ", ". An empty body is `{"$text": ""}`; bytes t
 are decoded with U+FFFD for the text.
 
 A HEAD request is answered with the head alone.
+
+With `--turn` the default chat answers are those a chat turn of the engine needs, and each log
+line also has `"raw"`, the body as text (bytes that are not UTF-8 as lone surrogates, Python's
+`surrogateescape`). A streamed call gets a reply of a few sentences. A call that is not streamed
+gets what its system prompt asks for: an affinity verdict, a feeling clause, or the echo when it
+asks for neither. Text and usage come from a hash of the messages other than the system prompt,
+so two servers whose prompts differ only in the clock and the nudge dice get the same answer; the
+generation id comes from the whole body, as without `--turn`.
 
 Endpoints. `POST /api/v1/chat/completions` and `POST /v1/chat/completions` (streamed when the
 body has `"stream": true`) and `POST /v1/embeddings` answer deterministically when no rule
@@ -127,6 +135,81 @@ def chat_facts(request: dict, raw: bytes) -> tuple[str, str, dict]:
     return generation_id, reply, usage
 
 
+REPLY_SENTENCES = (
+    "下午的雨停了，窗台上还留着一圈水印。",
+    "Tu Fu has a line about evenings like this, and it escapes me.",
+    "我刚把一本旧书放回架上，指尖还有灰。",
+    "It's quiet here, the \"good\" kind of quiet. 🌧️",
+    "你说的那句，我想了一会儿……还没想完。",
+    "The lamp by the reading room flickers at 5:30, every day.",
+    "茶凉了一半，正好能喝。",
+    "I kept the margin notes; someone's café receipt is still in there.",
+)
+
+
+def _verdict(warmth, trust, intrigue, intimacy, tension, patience, reason) -> dict:
+    """An affinity verdict in the shape the engine reads; a negative grade is a `down`."""
+    graded = {
+        axis: {"grade": abs(grade), "direction": "down" if grade < 0 else "up"}
+        for axis, grade in (
+            ("trust", trust),
+            ("intrigue", intrigue),
+            ("intimacy", intimacy),
+            ("tension", tension),
+        )
+    }
+    return {"warmth": warmth, **graded, "patience": patience, "reason": reason}
+
+
+VERDICTS = (
+    _verdict(2, 0, 0, 0, 0, 2, "平平常常的一句，听过就过去了。"),
+    _verdict(3, 1, 2, 0, 1, 3, "他问得很轻，我反而想多说一点。"),
+    _verdict(3, 2, 1, 1, 0, 2, "他难得说了句心里话，有点戳到我。"),
+    _verdict(1, -1, -1, 0, 1, 1, "这句话有点敷衍，我不太想接。"),
+)
+FEELING_CLAUSES = (
+    "他在的时候，屋子好像没那么空，我还没打算告诉他。",
+    "说不上热络，但我会留意他什么时候来。",
+    "最近话里有点刺，我想先看看再说。",
+)
+
+
+def turn_answer(request: dict) -> tuple[str, dict]:
+    """The reply text and the usage block of a `--turn` chat answer."""
+    messages = request.get("messages")
+    said = [
+        (m.get("role"), content_text(m.get("content")))
+        for m in (messages if isinstance(messages, list) else [])
+        if isinstance(m, dict)
+    ]
+    system = "\n".join(text for role, text in said if role == "system")
+    said = [(role, text) for role, text in said if role != "system"]
+    digest = hashlib.sha256(compact(said)).digest()
+    if request.get("stream") is True:
+        count = len(REPLY_SENTENCES)
+        first = digest[0] % count
+        picks = [(first + step * (1 + digest[1] % 3)) % count for step in range(2 + digest[2] % 2)]
+        reply = "\n".join(REPLY_SENTENCES[pick] for pick in picks)
+    elif '"patience"' in system and '"grade"' in system:
+        verdict = json.dumps(VERDICTS[digest[0] % len(VERDICTS)], ensure_ascii=False)
+        # Models fence their JSON now and then, and the engine reads it all the same.
+        reply = f"```json\n{verdict}\n```" if digest[1] % 4 == 0 else verdict
+    elif '"clause"' in system:
+        clause = FEELING_CLAUSES[digest[0] % len(FEELING_CLAUSES)]
+        reply = json.dumps({"clause": clause}, ensure_ascii=False)
+    else:
+        reply = "echo: " + (said[-1][1] if said else "")
+    prompt = sum(len(text) for _, text in said)
+    usage = {
+        "prompt_tokens": prompt,
+        "completion_tokens": len(reply),
+        "total_tokens": prompt + len(reply),
+        "cost": (3 * prompt + 7 * len(reply)) / 1e7,
+        "prompt_tokens_details": {"cached_tokens": 0},
+    }
+    return reply, usage
+
+
 def embedding(text: str, dimension: int) -> list[float]:
     """Element j is a SHA-256 word of text || u32_be(j // 8) scaled to [-1, 1); unit length."""
     data = text.encode("utf-8")
@@ -185,7 +268,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             url = urllib.parse.urlsplit(target)
             served = (url.path or "/") + ("?" + url.query if url.query else "")
         route = served.split("?", 1)[0]
-        self.server.record(self.entry(self.command, target, logged))
+        entry = self.entry(self.command, target, logged)
+        if self.server.turn:
+            entry["raw"] = raw.decode("utf-8", "surrogateescape")
+        self.server.record(entry)
 
         model = request.get("model") if request is not None else None
         spec = self.server.pick_rule({route, served}, model, text)
@@ -394,6 +480,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def send_default_chat(self, request: dict, raw: bytes) -> None:
         generation_id, reply, usage = chat_facts(request, raw)
+        if self.server.turn:
+            reply, usage = turn_answer(request)
         model = request.get("model")
         headers = {"x-generation-id": generation_id}
         if request.get("stream") is True:
@@ -456,8 +544,14 @@ class Server(http.server.ThreadingHTTPServer):
     request_queue_size = 128
 
     def __init__(
-        self, port: int, rules: list, log_file, tls_context: ssl.SSLContext | None
+        self,
+        port: int,
+        rules: list,
+        log_file,
+        tls_context: ssl.SSLContext | None,
+        turn: bool = False,
     ) -> None:
+        self.turn = turn
         self.rules = rules
         self.remaining = [rule.get("times", 1) for rule in rules]
         self.log_file = log_file
@@ -515,6 +609,7 @@ def main() -> None:
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--script")
     parser.add_argument("--log", required=True)
+    parser.add_argument("--turn", action="store_true", help="answer the calls of a chat turn")
     parser.add_argument("--tls-cert")
     parser.add_argument("--tls-key")
     args = parser.parse_args()
@@ -533,7 +628,7 @@ def main() -> None:
         tls_context.set_alpn_protocols(["http/1.1"])
 
     with open(args.log, "w", encoding="utf-8") as log_file:
-        server = Server(args.port, rules, log_file, tls_context)
+        server = Server(args.port, rules, log_file, tls_context, args.turn)
         print(server.server_address[1], flush=True)
         try:
             server.serve_forever()
