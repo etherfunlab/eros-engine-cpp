@@ -393,6 +393,8 @@ std::pair<ProfileGroups, std::vector<std::string>> Recalled::render(core::Recall
   return {std::move(groups), std::move(relationship)};
 }
 
+// The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+// uninitialised to it. NOLINTBEGIN(clang-analyzer-core.CallAndMessage)
 asio::awaitable<std::pair<Recalled, std::optional<std::vector<float>>>>
 recall_memory(AppState state, core::Uuid user_id, core::Uuid instance_id, std::string query_text,
               bool x_on, bool y_on, RecallTier tier) {
@@ -401,8 +403,6 @@ recall_memory(AppState state, core::Uuid user_id, core::Uuid instance_id, std::s
   if ((!x_on && !y_on) || core::trim(query_text).empty()) {
     co_return Out{std::move(empty), std::nullopt};
   }
-  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
-  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   auto embedding = co_await state.embed->embed_query(query_text);
   if (!embedding) {
     log::warn(kTarget, std::format("embed_query failed: {}", to_string(embedding.error())));
@@ -416,6 +416,7 @@ recall_memory(AppState state, core::Uuid user_id, core::Uuid instance_id, std::s
       co_await search_layers(state.pool, user_id, instance_id, *embedding, x_on, y_on, tier);
   co_return Out{std::move(recalled), std::move(*embedding)};
 }
+// NOLINTEND(clang-analyzer-core.CallAndMessage)
 
 std::vector<std::string> human_insights_to_bullets(const human_insight::HumanInsightsRow& row,
                                                    core::InsightMode mode) {
