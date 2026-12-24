@@ -1,0 +1,76 @@
+# The differential rig
+
+The rig runs the same scenarios against this port's server and against upstream's published image, and compares everything a client, the model provider and the database saw. A difference is a bug in the port unless the design lists it.
+
+## Running it
+
+```
+DATABASE_URL=postgres://…/postgres tools/rig/run.sh <cpp-binary> <image>
+DATABASE_URL=postgres://…/postgres tools/rig/run.sh <cpp-binary> --cpp-only
+```
+
+- The first form is the comparison, and CI runs it: `differential` with the release build, `differential-asan` with AddressSanitizer and UndefinedBehaviorSanitizer. It needs Docker on Linux, because the container shares the host's network.
+- The second form runs the C++ server twice and compares it with itself. It needs no Docker, and it shows that the scenarios complete and that the normalisation holds. It says nothing about upstream.
+- Both need Python 3.11 or later, `psql` (or `PSQL`, a command line), and a Postgres server with pgvector on which the user may create databases. Each half works in a database of its own, `rig_<8 hex digits>`, and drops it.
+- `RIG_OUT` names a directory for the results. Without it they go to a temporary directory that is kept only when the run fails.
+- A run that would straddle a midnight waits for it to pass, because rows and prompts hold dates.
+
+Each half starts its own fake provider (`tools/fake-provider`, with `--turn`), migrates and seeds its database with its own server, starts `serve` with `rig.toml`, and takes the server through every scenario.
+
+## Reading the output
+
+`compare.py` prints one section for each category that differs, at most 20 differences in each, with both sides around the first differing character:
+
+```
+=== provider
+--- text_reply/recalling_settled
+    first difference at character 1893
+    cpp      | …"top_p":0.9,"reasoning":{"enabled":false}}
+    upstream | …"reasoning":{"enabled":false},"top_p":0.9}
+DIFFERENT: provider (1)
+```
+
+| Category | What is compared |
+|---|---|
+| `expectations` | What each scenario requires of a server by itself: rows written, provider calls made, background work finished. Two servers that both do nothing fail here |
+| `http` | Status, headers as a set, and body of every exchange |
+| `frames` | The server-sent events of every streamed answer, in order |
+| `provider` | Every request to the provider, headers and raw body, as a set per segment: a segment ends when the server has settled |
+| `tables` | Every row of every table, each cell in Postgres's text form |
+
+Fix `expectations` first: a step that did not happen shows up in the other categories too.
+
+The results directory holds `cpp` and `upstream` (or `cpp-again`). Each has the raw results (`exchanges.jsonl`, `provider.jsonl`, `tables.json`, `server.log`, `model_config.toml`, `meta.json`) and `normalised/`, one text file per category as it was compared, so `diff -r cpp/normalised upstream/normalised` shows everything. CI uploads the directory when the job fails.
+
+## Adding a scenario
+
+A scenario is a module in `scenarios/` with two names:
+
+- `ZONE`: the time zone of the persona's clock, which the prompt's `[now]` line reads;
+- `STEPS`: a list of the steps in `steps.py`.
+
+Add the module to `SCENARIOS` in `driver.py`; the driver knows nothing else about it. The scenarios run in that order on one server and one database, so each takes users of its own. In a path, a JSON body or an SQL text, `{name}` is a value an earlier step saved and `{user:<name>}` that user's id.
+
+- End every turn with a `Settle` that names the rows the turn has to write. Background calls to the provider are only complete after it.
+- Follow it with `Calls` and `Sql` checks that the turn did its work.
+- Put a `Within` of 60 seconds around the turns of one session: affinity decays by the whole minute.
+- Give two turns different texts, or their generation ids are the same.
+
+## What is normalised
+
+`normalise.py` and `compare.py` replace a value only where it has the form and the range that a second run of the same server could give it. Anything else stays and is reported.
+
+| What | Becomes | Why |
+|---|---|---|
+| UUIDs, ULIDs, generation ids | Their place of first appearance and a number, such as `<uuid text_reply/recalling_start#1>` | Random, or a hash of a prompt that holds the time. A ULID and the UUID of the same bits get one name, so a frame's message id must be the id of the stored row |
+| Timestamps with a zone, within the run | `<time …>`, keeping the separator and the zone | The clock. A time outside the run, or an RFC 3339 fraction that is not 0, 3, 6 or 9 digits, stays |
+| `date` header | `<date>` | The clock; only when well formed and within the run |
+| `[now]` time | `<now>` | The clock; only a minute of the segment, in the scenario's zone and upstream's format |
+| `[this_turn]` block | `<nudges>` | Dice. Only the eight renderings they allow, no block being one of them |
+| `: ping` comments and chunk boundaries | Nothing | Timing |
+| `service` and `version` of `/healthz` | `<service>`, `<version>` | The port's name and version, a sanctioned difference |
+| `content-length` | `<body length>` | Follows from the body, which is compared. Only when it is right |
+| `execution_time` of `_sqlx_migrations` | `<nanoseconds>` | How long a migration took. Only when it is a count, not the -1 of an unfinished one |
+| Order of provider calls in a segment, and of rows in a table | Sorted | Background work is concurrent, and a table has no order |
+
+The fake provider answers by a hash of the conversation without the system prompt, so the clock and the dice do not change a reply.

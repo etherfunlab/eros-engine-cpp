@@ -206,6 +206,9 @@ jobs:
       - run: python3 -m unittest tools/tests/fake_provider_test.py
       - run: python3 -m unittest tools/tests/llm_golden_pins_test.py
       - run: python3 -m unittest tools/tests/llm_coverage_test.py
+      - run: python3 -m unittest tools/tests/rig_normalise_test.py
+      - run: python3 -m unittest tools/tests/rig_compare_test.py
+      - run: python3 -m unittest tools/tests/rig_driver_test.py
       - run: tools/check-carried.sh
 
   # The goldens in llm/tests/golden are what upstream's eros-engine-llm answers at the UPSTREAM

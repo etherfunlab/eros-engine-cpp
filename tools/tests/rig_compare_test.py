@@ -1,0 +1,217 @@
+# SPDX-License-Identifier: MIT
+"""Tests tools/rig/compare.py on result directories written by hand.
+
+Run: python3 -m unittest tools/tests/rig_compare_test.py
+"""
+
+import contextlib
+import copy
+import datetime
+import io
+import json
+import sys
+import tempfile
+import unittest
+import uuid
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "rig"))
+
+import compare  # noqa: E402
+
+START = datetime.datetime(2026, 12, 25, 14, 5, 10, tzinfo=datetime.timezone.utc).timestamp()
+
+
+class Side:
+    """The results of one server: ids, minute and nudge its own, all else as the other's."""
+
+    def __init__(self, minute: int, nudge: str = ""):
+        start = START + 60 * minute
+        self.session, self.message = str(uuid.uuid4()), uuid.uuid4()
+        stamp = f"2026-12-25 14:{5 + minute:02}:11.25+00"
+        self.meta = {
+            "window": [start, start + 30],
+            "segments": [
+                {
+                    "name": "text/settled",
+                    "zone": "UTC",
+                    "window": [start, start + 20],
+                    "calls": [0, 3],
+                }
+            ],
+            "expectations": [
+                {"step": "text/rows", "expected": "2", "actual": "2", "ok": True},
+            ],
+        }
+        frame = json.dumps({"type": "meta", "message_id": str(self.message)})
+        self.exchanges = [
+            {
+                "step": "text/start",
+                "request": "POST /comp/chat/start",
+                "status": 200,
+                "headers": [["content-type", "application/json"], ["content-length", "57"]],
+                "body": json.dumps({"session_id": self.session}),
+                "error": None,
+            },
+            {
+                "step": "text/send",
+                "request": "POST /message/stream",
+                "status": 200,
+                "headers": [["content-type", "text/event-stream"]],
+                "body": f": ping\n\ndata: {frame}\n\ndata: {{}}\n\n",
+                "error": None,
+            },
+        ]
+        self.exchanges[0]["headers"][1][1] = str(len(self.exchanges[0]["body"]))
+        now = f"现在你当地时间是 2026-12-25（周五）14:{5 + minute:02}，白天。这是你唯一的时间基准"
+        self.prompt = json.dumps(f"{now}{nudge}\n\n---\n[iron_rules", ensure_ascii=False)
+        self.calls = [
+            self.call("/chat", '{"stream":true,"system":%s}' % self.prompt),
+            self.call("/embeddings", '{"input":"a"}'),
+            self.call("/embeddings", '{"input":"b"}'),
+        ]
+        self.tables = {
+            "engine.chat_messages": {
+                "columns": ["id", "session_id", "content", "sent_at"],
+                "rows": [
+                    [str(uuid.uuid4()), self.session, "hello", stamp],
+                    [str(self.message), self.session, "well", stamp],
+                ],
+            },
+            "engine.chat_sessions": {"columns": ["id"], "rows": [[self.session]]},
+        }
+
+    @staticmethod
+    def call(path: str, raw: str) -> dict:
+        return {"method": "POST", "path": path, "headers": {"x-title": "rig"}, "raw": raw}
+
+    def write(self, root: Path) -> Path:
+        root.mkdir()
+        (root / "meta.json").write_text(json.dumps(self.meta))
+        for name, lines in (("exchanges", self.exchanges), ("provider", self.calls)):
+            (root / f"{name}.jsonl").write_text("".join(json.dumps(l) + "\n" for l in lines))
+        (root / "tables.json").write_text(json.dumps(self.tables))
+        return root
+
+
+NUDGE = "\n\n[this_turn]（这一轮自然融入，别刻意）\n- 主动分享一个自己的生活片段"
+
+
+class CompareTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.cpp, self.upstream = Side(0), Side(3, NUDGE)
+
+    def compare(self) -> tuple[int, str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            left = self.cpp.write(Path(tmp) / "cpp")
+            right = self.upstream.write(Path(tmp) / "upstream")
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                status = compare.main([str(left), str(right)])
+            return status, output.getvalue()
+
+    def assert_differs(self, *texts: str) -> str:
+        status, output = self.compare()
+        self.assertEqual(status, 1, output)
+        for text in texts:
+            self.assertIn(text, output)
+        return output
+
+    def test_equal_runs(self) -> None:
+        self.upstream.calls.reverse()
+        self.upstream.tables["engine.chat_messages"]["rows"].reverse()
+        status, output = self.compare()
+        self.assertEqual(status, 0, output)
+
+    def test_every_category_is_reported(self) -> None:
+        self.cpp.exchanges[0]["status"] = 500
+        self.cpp.exchanges[1]["body"] += "data: {}\n\n"
+        self.cpp.calls[1]["raw"] = '{"input":"z"}'
+        self.cpp.tables["engine.chat_messages"]["rows"][0][2] = "hullo"
+        self.cpp.meta["expectations"][0].update(actual="1", ok=False)
+        output = self.assert_differs(
+            "text/start",
+            "text/send",
+            "engine.chat_messages",
+            '"input":"z"',
+            '"input":"a"',
+            "hullo",
+            "hello",
+            "text/rows",
+        )
+        summary = output.strip().splitlines()[-1]
+        for category in ("expectations", "http", "frames", "provider", "tables"):
+            self.assertIn(category, summary)
+
+    def test_status_header_and_body(self) -> None:
+        for change, text in (
+            (lambda e: e.update(status=201), "201"),
+            (lambda e: e["headers"][0].__setitem__(1, "text/plain"), "text/plain"),
+            (lambda e: e["headers"].append(["server", "x"]), "server: x"),
+            (lambda e: e.update(body=e["body"].replace(": ", ":")), "body"),
+            (lambda e: e["headers"][1].__setitem__(1, "3"), "content-length: 3"),
+            (lambda e: e.update(status=None, error="RemoteDisconnected"), "RemoteDisconnected"),
+        ):
+            with self.subTest(text):
+                self.cpp = Side(0)
+                change(self.cpp.exchanges[0])
+                self.assert_differs(text)
+
+    def test_provider_bodies_are_compared_as_bytes(self) -> None:
+        self.cpp.calls[1]["raw"] = '{"input": "a"}'
+        self.assert_differs("provider")
+
+    def test_a_missing_and_a_repeated_call(self) -> None:
+        self.cpp.calls[2] = copy.deepcopy(self.cpp.calls[1])
+        self.assert_differs('"input":"b"')
+        self.cpp = Side(0)
+        self.cpp.calls.pop()
+        self.cpp.meta["segments"][0]["calls"][1] = 2
+        self.assert_differs("only upstream", '"input":"b"')
+
+    def test_provider_headers(self) -> None:
+        self.cpp.calls[0]["headers"]["user-agent"] = "curl"
+        self.assert_differs("user-agent: curl")
+
+    def test_a_minute_outside_the_segment(self) -> None:
+        self.cpp.calls[0]["raw"] = self.cpp.calls[0]["raw"].replace("14:05", "13:05")
+        self.assert_differs("13:05")
+
+    def test_an_id_that_points_elsewhere(self) -> None:
+        self.cpp.tables["engine.chat_messages"]["rows"][1][0] = str(uuid.uuid4())
+        self.assert_differs("engine.chat_messages")
+
+    def test_tables(self) -> None:
+        rows = self.cpp.tables["engine.chat_messages"]["rows"]
+        rows[0][3] = "1970-01-01 00:00:00+00"
+        self.assert_differs("sent_at", "1970-01-01")
+        rows[0][3] = None
+        self.assert_differs("sent_at", "NULL")
+        rows.pop(0)
+        self.assert_differs("only upstream", "hello")
+        del self.cpp.tables["engine.chat_messages"]
+        self.assert_differs("engine.chat_messages")
+
+    def test_migration_times(self) -> None:
+        for side, time in ((self.cpp, "812"), (self.upstream, "90133")):
+            side.tables["public._sqlx_migrations"] = {
+                "columns": ["version", "execution_time"],
+                "rows": [["1", time]],
+            }
+        self.assertEqual(self.compare()[0], 0)
+        self.cpp.tables["public._sqlx_migrations"]["rows"][0][1] = "-1"
+        self.assert_differs("execution_time")
+
+    def test_equal_runs_that_did_not_do_their_work(self) -> None:
+        for side in (self.cpp, self.upstream):
+            side.meta["expectations"][0].update(actual="0", ok=False)
+        output = self.assert_differs("text/rows")
+        self.assertIn("cpp", output)
+        self.assertIn("upstream", output)
+        for side in (self.cpp, self.upstream):
+            side.meta["expectations"] = []
+        self.assert_differs("no expectation")
+
+
+if __name__ == "__main__":
+    unittest.main()

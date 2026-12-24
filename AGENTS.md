@@ -30,7 +30,8 @@ New features go design → spec → plan → implementation. Specs go in `docs/s
 | `tools/tz-golden/` | The Rust generator that reads every zone of the chrono-tz version upstream's lock pins and writes `core/src/tz_table.inc` and `core/tests/goldens/tz/`. Regenerate from the repository root with `cargo +1.98.1 run --release --locked --manifest-path tools/tz-golden/Cargo.toml -- --check-twice` and commit the table with the goldens |
 | `tools/emoji-golden/` | The Rust generator that reads every string the emojis version upstream's lock pins looks up and writes `server/src/emoji_table.inc`. Regenerate from the repository root with `cargo +1.98.1 run --release --locked --manifest-path tools/emoji-golden/Cargo.toml -- --check-twice` and commit the table |
 | `tools/lowercase-golden/` | The Rust generator that reads `char::to_lowercase` of every code point from the pinned toolchain's standard library and writes `server/src/prompt/lowercase_table.inc`. Regenerate from the repository root with `cargo +1.98.1 run --release --locked --manifest-path tools/lowercase-golden/Cargo.toml -- --check-twice` and commit the table |
-| `tools/fake-provider/` | The deterministic fake LLM provider the `llm` tests and later stages run against |
+| `tools/fake-provider/` | The deterministic fake LLM provider the `llm` tests and the differential rig run against |
+| `tools/rig/` | The differential rig: runs the same scenarios against this port's server and upstream's image and compares responses, provider requests and tables. `tools/rig/README.md` says how to run it, read it and add a scenario |
 | `UPSTREAM` | The one eros-engine tag this version follows |
 | `NOTICE` | Licence notices: the files under `carried/`, and the third-party code ported into `core/`, `llm/`, `store/` and `server/` |
 
