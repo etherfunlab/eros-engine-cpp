@@ -82,11 +82,13 @@ inline boost::asio::awaitable<Pool> seeded_pool(std::string url, std::string mor
   co_return pool;
 }
 
-// The first column of the one row `sql` returns, as `T`.
+// The first column of the one row `sql` returns, as `T`. In a template GCC 14 rejects a member call
+// on a parenthesised `co_await`, so each result has a name first.
 template <class T> boost::asio::awaitable<T> scalar(Pool pool, std::string sql) {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
-  auto connection = (co_await pool.acquire()).value();
+  auto acquired = co_await pool.acquire();
+  auto connection = std::move(acquired).value();
   auto value = co_await query_scalar<T>(std::move(sql)).fetch_one(*connection);
   if (!value) {
     FAIL(to_string(value.error()));
@@ -98,7 +100,8 @@ template <class T> boost::asio::awaitable<T> scalar(Pool pool, std::string sql) 
 template <class T> boost::asio::awaitable<T> row(Pool pool, std::string sql) {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
-  auto connection = (co_await pool.acquire()).value();
+  auto acquired = co_await pool.acquire();
+  auto connection = std::move(acquired).value();
   auto value = co_await query_as<T>(std::move(sql)).fetch_one(*connection);
   if (!value) {
     FAIL(to_string(value.error()));

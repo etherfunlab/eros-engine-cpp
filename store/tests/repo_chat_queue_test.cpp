@@ -76,8 +76,10 @@ asio::awaitable<Pool> seeded_pool(std::string url) {
 template <class T> asio::awaitable<std::vector<T>> fetch(Pool pool, std::string sql) {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
-  auto connection = (co_await pool.acquire()).value();
-  co_return (co_await eros::store::query_as<T>(std::move(sql)).fetch_all(*connection)).value();
+  auto acquired = co_await pool.acquire();
+  auto connection = std::move(acquired).value();
+  auto fetched = co_await eros::store::query_as<T>(std::move(sql)).fetch_all(*connection);
+  co_return std::move(fetched).value();
 }
 
 Value tip() { return Value{{"tip", 1}}; }

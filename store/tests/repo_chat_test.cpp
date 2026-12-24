@@ -82,8 +82,10 @@ asio::awaitable<Pool> seeded_pool(std::string url, std::string more_sql) {
 template <class T> asio::awaitable<T> scalar(Pool pool, std::string sql) {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
-  auto connection = (co_await pool.acquire()).value();
-  co_return (co_await eros::store::query_scalar<T>(std::move(sql)).fetch_one(*connection)).value();
+  auto acquired = co_await pool.acquire();
+  auto connection = std::move(acquired).value();
+  auto fetched = co_await eros::store::query_scalar<T>(std::move(sql)).fetch_one(*connection);
+  co_return std::move(fetched).value();
 }
 
 std::vector<Uuid> ids_of(const std::vector<chat::ChatMessage>& rows) {
