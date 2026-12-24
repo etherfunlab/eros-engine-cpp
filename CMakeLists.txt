@@ -30,3 +30,28 @@ add_subdirectory(core)
 add_subdirectory(llm)
 add_subdirectory(store)
 add_subdirectory(server)
+
+# Off by default, so that CI proves every file includes what it uses and clang-tidy reads a compile
+# database without another compiler's precompiled header. The `fast` preset turns it on.
+option(EROS_PCH "Precompile the headers most files include" OFF)
+if(EROS_PCH)
+  foreach(target IN ITEMS eros_core eros_core_tests eros_llm eros_llm_tests eros_store
+      eros_store_tests eros_server_cli eros_server_prompt eros_server_tests)
+    target_precompile_headers(${target} PRIVATE
+      <algorithm> <array> <chrono> <cstdint> <expected> <format> <functional> <map> <memory>
+      <optional> <span> <string> <string_view> <tuple> <utility> <variant> <vector>)
+  endforeach()
+  foreach(target IN ITEMS eros_core eros_core_tests eros_llm eros_llm_tests eros_store
+      eros_store_tests eros_server_prompt)
+    target_precompile_headers(${target} PRIVATE <nlohmann/json.hpp>)
+  endforeach()
+  foreach(target IN ITEMS eros_llm eros_llm_tests eros_store eros_store_tests eros_server_cli
+      eros_server_tests)
+    target_precompile_headers(${target} PRIVATE <boost/asio.hpp>)
+  endforeach()
+  foreach(target IN ITEMS eros_core_tests eros_llm_tests eros_store_tests eros_server_tests)
+    target_precompile_headers(${target} PRIVATE <catch2/catch_test_macros.hpp>)
+  endforeach()
+  target_precompile_headers(eros_server_cli PRIVATE "${CMAKE_SOURCE_DIR}/store/include/eros/store/query.hpp")
+  target_precompile_headers(eros_server_tests PRIVATE "${CMAKE_SOURCE_DIR}/store/include/eros/store/query.hpp")
+endif()
