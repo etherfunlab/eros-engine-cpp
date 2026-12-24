@@ -491,6 +491,61 @@ asio::awaitable<void> cold_war(std::string url) {
   CHECK(*status == std::nullopt);
 }
 
+// The ghost event's columns.
+using GhostRow = std::tuple<Value, Value, Value, Value, Value, Value, std::optional<Uuid>>;
+
+// Two ghosts count up from the stored row, not from the caller's copy; each event moves no axis,
+// snapshots the row and points at the message.
+asio::awaitable<void> ghosts(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(
+      std::move(url), "INSERT INTO engine.chat_messages (id, session_id, role, content) VALUES "
+                      "('00000000-0000-0000-0000-000000000001', "
+                      "'00000000-0000-0000-0000-0000000000d1', 'user', 'a');");
+  Affinity held = co_await fresh(pool);
+  co_await run_script(pool, "UPDATE engine.companion_affinity SET trust = 0.4");
+  held.trust = 0.9;
+
+  const auto first = co_await affinity::record_ghost(pool, held, std::nullopt);
+  REQUIRE(first.has_value());
+  CHECK(first->ghost_streak == 1);
+  CHECK(first->total_ghosts == 1);
+  CHECK(first->last_ghost_at.has_value());
+  CHECK(first->trust == 0.4);
+
+  const auto message = id("00000000-0000-0000-0000-000000000001");
+  const auto second = co_await affinity::record_ghost(pool, held, message);
+  REQUIRE(second.has_value());
+  CHECK(second->ghost_streak == 2);
+  CHECK(second->total_ghosts == 2);
+  const auto stored = co_await affinity::load(pool, D1());
+  REQUIRE(stored.has_value());
+  CHECK(must(*stored) == *second);
+
+  const auto event = co_await row<GhostRow>(
+      pool, "SELECT deltas, effective_deltas, effective_line_deltas, context, state_before, "
+            "state_after, user_message_id FROM engine.companion_affinity_events WHERE event_type "
+            "= 'ghost' ORDER BY created_at DESC, id DESC LIMIT 1");
+  CHECK(std::get<0>(event) == Value::object());
+  CHECK(std::get<1>(event) == to_value(AffinityDeltas{}));
+  CHECK(std::get<2>(event) == Value{{"bond", 0.0}, {"chemistry", 0.0}});
+  CHECK(std::get<3>(event) == Value::object());
+  CHECK(std::get<4>(event)["ghost_streak"] == 1);
+  CHECK(std::get<4>(event)["trust"] == 0.4);
+  CHECK(std::get<5>(event)["ghost_streak"] == 2);
+  CHECK(std::get<5>(event)["trust"] == 0.4);
+  CHECK(std::get<6>(event) == message);
+
+  // A message that is no row fails the insert, and the counters with it.
+  const auto unknown =
+      co_await affinity::record_ghost(pool, held, id("00000000-0000-0000-0000-0000000000ff"));
+  CHECK_FALSE(unknown.has_value());
+  const auto count =
+      co_await scalar<std::int32_t>(pool, "SELECT total_ghosts FROM engine.companion_affinity");
+  CHECK(count == 2);
+}
+
 } // namespace
 
 TEST_CASE("repo_affinity::load_or_create_and_load", "[db]") {
@@ -515,4 +570,10 @@ TEST_CASE("repo_affinity::set_cold_war", "[db]") {
   const TestDatabase database;
   asio::io_context io;
   run(io, cold_war(database.url()));
+}
+
+TEST_CASE("repo_affinity::record_ghost_counts_on_the_row", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, ghosts(database.url()));
 }

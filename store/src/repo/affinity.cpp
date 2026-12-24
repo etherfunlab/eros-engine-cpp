@@ -693,6 +693,61 @@ asio::awaitable<std::expected<PersistedAffinity, Error>> persist_with_event(
   co_return std::move(*written);
 }
 
+asio::awaitable<std::expected<core::Affinity, Error>>
+record_ghost(Pool pool, core::Affinity affinity, std::optional<core::Uuid> user_message_id) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  // An error past `begin` returns the connection inside the transaction: the pool closes it and
+  // the server rolls the transaction back.
+  auto begun = co_await begin(**connection);
+  if (!begun) {
+    co_return std::unexpected(std::move(begun.error()));
+  }
+  auto before = co_await query_as<AffinityRow>(
+                    "SELECT * FROM engine.companion_affinity WHERE id = $1 FOR UPDATE")
+                    .bind(affinity.id)
+                    .fetch_one(**connection);
+  if (!before) {
+    co_return std::unexpected(std::move(before.error()));
+  }
+  auto after = co_await query_as<AffinityRow>(
+                   "UPDATE engine.companion_affinity SET ghost_streak = ghost_streak + 1, "
+                   "total_ghosts = total_ghosts + 1, last_ghost_at = now(), updated_at = now() "
+                   "WHERE id = $1 RETURNING *")
+                   .bind(affinity.id)
+                   .fetch_one(**connection);
+  if (!after) {
+    co_return std::unexpected(std::move(after.error()));
+  }
+  core::Affinity persisted = after->into_domain();
+  const core::Value zero_line{{"bond", 0.0}, {"chemistry", 0.0}};
+  // No axis moves: the two snapshots differ on the counters and on `updated_at`, the decay clock
+  // a ghost resets.
+  auto inserted = co_await query("INSERT INTO engine.companion_affinity_events (affinity_id, "
+                                 "event_type, deltas, effective_deltas, effective_line_deltas, "
+                                 "context, state_before, state_after, user_message_id) VALUES "
+                                 "($1, 'ghost', '{}'::jsonb, $2, $3, '{}'::jsonb, $4, $5, $6)")
+                      .bind(affinity.id)
+                      .bind(to_value(core::AffinityDeltas{}))
+                      .bind(zero_line)
+                      .bind(state_snapshot(before->into_domain()))
+                      .bind(state_snapshot(persisted))
+                      .bind(user_message_id)
+                      .execute(**connection);
+  if (!inserted) {
+    co_return std::unexpected(std::move(inserted.error()));
+  }
+  auto committed = co_await commit(**connection);
+  if (!committed) {
+    co_return std::unexpected(std::move(committed.error()));
+  }
+  co_return persisted;
+}
+
 asio::awaitable<std::expected<bool, Error>> set_cold_war(Pool pool, core::Uuid session_id, bool on,
                                                          core::Timestamp now) {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as

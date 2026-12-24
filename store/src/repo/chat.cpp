@@ -453,6 +453,24 @@ insert_assistant_batch(Pool pool, core::Uuid session_id, core::Uuid user_message
   co_return co_await commit(**connection);
 }
 
+asio::awaitable<std::expected<void, Error>> mark_user_message_ghosted(Pool pool,
+                                                                      core::Uuid user_message_id) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  auto done = co_await query("UPDATE engine.chat_messages SET ghost_decision = true WHERE id = $1 "
+                             "AND role = 'user' AND ghost_decision = false")
+                  .bind(user_message_id)
+                  .execute(**connection);
+  if (!done) {
+    co_return std::unexpected(std::move(done.error()));
+  }
+  co_return std::expected<void, Error>{};
+}
+
 asio::awaitable<std::expected<std::optional<ChatMessage>, Error>>
 latest_user_message(Pool pool, core::Uuid session_id) {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as

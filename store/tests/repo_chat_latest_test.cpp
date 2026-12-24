@@ -27,6 +27,7 @@ using eros::store::testing::id;
 using eros::store::testing::must;
 using eros::store::testing::run;
 using eros::store::testing::run_script;
+using eros::store::testing::scalar;
 using eros::store::testing::seeded_pool;
 using eros::store::testing::TestDatabase;
 
@@ -107,7 +108,29 @@ asio::awaitable<void> latest(std::string url) {
                                                                  .tension = false})));
 }
 
+// Only the session's user row is marked, and marking it again changes nothing.
+asio::awaitable<void> ghosted(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url), std::string(ROWS));
+  const auto user = id("00000000-0000-0000-0000-000000000001");
+  const auto assistant = id("00000000-0000-0000-0000-000000000003");
+  for (const Uuid& marked : {user, user, assistant}) {
+    const auto done = co_await chat::mark_user_message_ghosted(pool, marked);
+    REQUIRE(done.has_value());
+  }
+  const auto rows = co_await scalar<std::string>(
+      pool, "SELECT string_agg(id::text, ',') FROM engine.chat_messages WHERE ghost_decision");
+  CHECK(rows == "00000000-0000-0000-0000-000000000001");
+}
+
 } // namespace
+
+TEST_CASE("repo_chat::mark_user_message_ghosted", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, ghosted(database.url()));
+}
 
 TEST_CASE("repo_chat::latest_user_message_and_scopes", "[db]") {
   const TestDatabase database;

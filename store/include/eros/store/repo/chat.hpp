@@ -216,6 +216,11 @@ boost::asio::awaitable<std::expected<void, Error>>
 insert_assistant_batch(Pool pool, core::Uuid session_id, core::Uuid user_message_id,
                        std::vector<AssistantInsert> rows);
 
+// `mark_user_message_ghosted`: a user row's `ghost_decision` set; marking it again, or a row that
+// is no user's, changes nothing.
+boost::asio::awaitable<std::expected<void, Error>>
+mark_user_message_ghosted(Pool pool, core::Uuid user_message_id);
+
 // `latest_user_message`: the session's newest user row.
 boost::asio::awaitable<std::expected<std::optional<ChatMessage>, Error>>
 latest_user_message(Pool pool, core::Uuid session_id);

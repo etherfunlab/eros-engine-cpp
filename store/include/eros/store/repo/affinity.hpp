@@ -133,6 +133,12 @@ boost::asio::awaitable<std::expected<PersistedAffinity, Error>> persist_with_eve
     std::optional<core::Uuid> user_message_id, std::vector<core::AffinityLine> tier_drop,
     double growth_scale, std::optional<core::tz::Zone> journal_tz);
 
+// `record_ghost`: count one ghost on the row locked `FOR UPDATE` by `affinity.id` and stamp
+// `last_ghost_at`, with a `ghost` event that moves no axis, in one transaction. Upstream writes
+// the persisted state back into the caller's `&mut Affinity`; here it is the result.
+boost::asio::awaitable<std::expected<core::Affinity, Error>>
+record_ghost(Pool pool, core::Affinity affinity, std::optional<core::Uuid> user_message_id);
+
 // `set_cold_war`: start (`on`, at `now`) or end the session's cold war in its own transaction,
 // with a `relationship` event; the status stays. True when it wrote; false when the flag already
 // matched or the session has no row.
