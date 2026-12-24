@@ -67,6 +67,9 @@ inline void warn(std::string_view target, std::string_view message) {
 inline void info(std::string_view target, std::string_view message) {
   event(Level::Info, target, message);
 }
+inline void debug(std::string_view target, std::string_view message) {
+  event(Level::Debug, target, message);
+}
 
 // The target of the executable's own events, its module path.
 inline constexpr std::string_view kTarget = "eros_engine_cpp";

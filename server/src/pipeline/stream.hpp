@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+// Upstream's `run_stream_with` and `replay_stream` (`pipeline/stream.rs`) for a 1:1 text turn: what
+// the turn reads, what is decided, the reply streamed, and what it leaves stored. The judge, the
+// scene director, pictures, product answers and the filters are stage 5's.
+
+#include "app_state.hpp"
+#include "pipeline/frames.hpp"
+#include "rng.hpp"
+
+#include "eros/core/effects.hpp"
+#include "eros/core/json.hpp"
+#include "eros/core/persona.hpp"
+#include "eros/core/scope.hpp"
+#include "eros/core/types.hpp"
+#include "eros/core/types_fwd.hpp"
+#include "eros/core/uuid.hpp"
+#include "eros/store/repo/chat.hpp"
+
+#include <boost/asio/awaitable.hpp>
+
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace eros::server::pipeline {
+
+// `PersistedUserMessage`: the stored user message a turn answers, and what its request asked for.
+struct PersistedUserMessage {
+  core::Uuid user_message_id;
+  core::Uuid session_id;
+  core::Uuid user_id;
+  core::Uuid instance_id;
+  std::string content;
+  std::vector<core::PromptTrait> prompt_traits;
+  std::optional<core::LlmAudit> audit;
+  std::optional<std::string> tier;
+  core::MemoryScope memory_scope = core::MemoryScope_default();
+  core::AffinityScope affinity_scope;
+  std::optional<core::QuotedMessage> quote;
+
+  // `to_event`: the turn as the decision and the post-processing see it.
+  [[nodiscard]] core::Event to_event() const;
+};
+
+struct TurnInputs {
+  PersistedUserMessage message;
+  core::CompanionPersona persona;
+};
+
+// Runs the turn, its frames to `sink` in order, and hands a reply to post-processing. Returns once
+// the turn is over, answered or not; it ends on `final`, or on `error` when it broke. `rng` is
+// upstream's `thread_rng`; it must outlive the turn. Runs on a strand.
+boost::asio::awaitable<void> run_stream_with(AppState state, TurnInputs in, FrameSink sink,
+                                             Rng* rng);
+
+// `replay_stream`: the frames of a turn already answered, from its stored rows; `ghost` for one
+// that was met with silence.
+void replay_stream(const AppState& state, bool ghost,
+                   const std::vector<store::repo::chat::ReplayMessage>& rows,
+                   const FrameSink& sink);
+
+// `body_state_frame`: the turn's lingering effects; none when there are none.
+std::optional<ProtocolFrame> body_state_frame(core::Uuid user_message_id,
+                                              const std::vector<core::ActiveEffect>& effects);
+
+// `action_response_frame`: the response stored with a user row's action; none without one.
+std::optional<ProtocolFrame> action_response_frame(core::Uuid user_message_id,
+                                                   const core::Value* metadata);
+
+} // namespace eros::server::pipeline

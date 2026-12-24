@@ -2,6 +2,7 @@
 find_package(boost_asio CONFIG REQUIRED)
 find_package(boost_beast CONFIG REQUIRED)
 find_package(OpenSSL REQUIRED)
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
 configure_file(src/build_info.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/include/eros/server/build_info.hpp" @ONLY)
 
@@ -30,12 +31,26 @@ add_library(eros_server_cli STATIC
   src/openapi.cpp
   src/panic.cpp
   src/personas.cpp
+  src/pipeline/activity.cpp
+  src/pipeline/burst.cpp
+  src/pipeline/chat_queue.cpp
+  src/pipeline/frames.cpp
+  src/pipeline/handlers.cpp
+  src/pipeline/life_choice.cpp
+  src/pipeline/post_process.cpp
+  src/pipeline/reply_request.cpp
+  src/pipeline/signals.cpp
+  src/pipeline/stream.cpp
+  src/pipeline/turn.cpp
+  src/prompt_log.cpp
   src/reaction.cpp
   src/routes/companion.cpp
   src/routes/companion_async.cpp
   src/routes/companion_stream.cpp
+  src/routes/companion_stream_send.cpp
   src/routes/health.cpp
   src/routes/router.cpp
+  src/task.cpp
   "${embedded_openapi_cpp}")
 # llm's TOML bridge and its Rust number parsing are internal headers of llm.
 target_include_directories(eros_server_cli
@@ -71,6 +86,7 @@ add_library(eros_server_prompt STATIC
   src/prompt/memory_hygiene.cpp
   src/prompt/prompt.cpp
   src/prompt/relationship_context.cpp
+  src/prompt/repetition.cpp
   src/prompt/state.cpp)
 target_include_directories(eros_server_prompt PUBLIC src)
 target_link_libraries(eros_server_prompt PUBLIC eros_core eros_store PRIVATE eros_warnings)
@@ -84,6 +100,7 @@ add_executable(eros_server_tests
   tests/companion_test.cpp
   tests/dotenv_test.cpp
   tests/env_test.cpp
+  tests/frames_test.cpp
   tests/health_test.cpp
   tests/holiday_test.cpp
   tests/http_test.cpp
@@ -92,10 +109,16 @@ add_executable(eros_server_tests
   tests/prompt_test.cpp
   tests/reaction_test.cpp
   tests/rejection_test.cpp
+  tests/repetition_test.cpp
+  tests/reply_request_test.cpp
   tests/sse_test.cpp
-  tests/stream_request_test.cpp)
-target_include_directories(eros_server_tests PRIVATE tests "${PROJECT_SOURCE_DIR}/store/tests")
+  tests/stream_request_test.cpp
+  tests/stream_test.cpp
+  "${PROJECT_SOURCE_DIR}/llm/tests/support/fake_provider.cpp")
+target_include_directories(eros_server_tests PRIVATE tests "${PROJECT_SOURCE_DIR}/store/tests"
+  "${PROJECT_SOURCE_DIR}/llm/tests")
 target_compile_definitions(eros_server_tests PRIVATE
+  EROS_PYTHON="${Python3_EXECUTABLE}"
   EROS_ENGINE_CPP_EXE="$<TARGET_FILE:eros-engine-cpp>"
   EROS_REPO_ROOT="${PROJECT_SOURCE_DIR}")
 add_dependencies(eros_server_tests eros-engine-cpp)

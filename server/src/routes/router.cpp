@@ -3,6 +3,7 @@
 
 #include "auth/middleware.hpp"
 #include "routes/companion.hpp"
+#include "routes/companion_stream.hpp"
 #include "routes/health.hpp"
 
 namespace eros::server::routes {
@@ -11,6 +12,7 @@ http::Router router(const AppState& state) {
   http::Router router;
   health(router);
   companion(router, state);
+  companion_stream(router, state);
   return router;
 }
 

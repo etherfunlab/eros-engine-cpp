@@ -327,4 +327,8 @@ resolve_text_session(AppState state, core::Uuid session_id, core::Uuid user_id);
 boost::asio::awaitable<std::expected<SendSession, AppError>>
 resolve_send_session(AppState state, core::Uuid session_id, core::Uuid user_id);
 
+// `companion_stream::router()`: `POST /comp/chat/{session_id}/message/stream` behind the
+// authenticated tree's layers. A turn runs apart from the request that asked for it.
+void companion_stream(http::Router& router, const AppState& state);
+
 } // namespace eros::server::routes

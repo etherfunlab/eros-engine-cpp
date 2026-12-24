@@ -18,8 +18,6 @@
 #include <boost/system/system_error.hpp>
 
 #include <poll.h>
-#include <sys/socket.h>
-#include <sys/time.h>
 
 #include <array>
 #include <chrono>
@@ -92,8 +90,6 @@ class Client {
 public:
   explicit Client(std::uint16_t port) : socket_(io_) {
     socket_.connect({asio::ip::make_address("127.0.0.1"), port});
-    timeval limit{.tv_sec = 10, .tv_usec = 0};
-    setsockopt(socket_.native_handle(), SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit);
   }
 
   void send(std::string_view bytes) { asio::write(socket_, asio::buffer(bytes)); }
@@ -152,6 +148,11 @@ public:
 private:
   // False once the server has closed; a timeout throws.
   bool fill() {
+    // A blocking read has no limit of its own: asio waits out a socket's `SO_RCVTIMEO`.
+    pollfd watched{.fd = socket_.native_handle(), .events = POLLIN, .revents = 0};
+    if (poll(&watched, 1, 10'000) == 0) {
+      throw std::runtime_error("nothing read for ten seconds");
+    }
     std::array<char, 65536> chunk{};
     boost::system::error_code error;
     const std::size_t count = socket_.read_some(asio::buffer(chunk), error);

@@ -41,6 +41,9 @@ struct SseChannel {
   bool closed = false;
   // The client is gone: events are dropped.
   bool abandoned = false;
+  // What the body keeps until its last event is written or its client is seen to be gone, as a
+  // stream's own locals live.
+  std::shared_ptr<void> held;
 };
 
 } // namespace detail

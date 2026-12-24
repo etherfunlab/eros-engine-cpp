@@ -208,6 +208,10 @@ The Rust Project Developers. MIT OR Apache-2.0. The `Standard` distributions
 of an `f64`, from the top 53 bits of one `next_u64`, and of a `bool`, from the
 sign bit of one `next_u32`, in server/src/rng.hpp.
 
+ulid 1.2.1. Copyright (c) 2017 Dylan Hart. MIT. A new identifier's layout, 48
+bits of milliseconds before 80 random ones, and its base32 text, in
+server/src/pipeline/frames.cpp.
+
 matchit 0.8.4. MIT AND BSD-3-Clause: its own code is Copyright (c) 2022
 Ibraheem Ahmed, under the MIT licence; the code it derives from httprouter is
 under the BSD 3-Clause licence that follows. The order in which a path matches

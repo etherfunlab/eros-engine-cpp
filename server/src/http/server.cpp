@@ -428,6 +428,7 @@ asio::awaitable<void> serve_connection(tcp::socket socket, std::shared_ptr<const
           }
           channel.events.clear();
         } else if (channel.closed) {
+          channel.held.reset();
           break;
         } else {
           channel.wake.expires_at(deadline);
