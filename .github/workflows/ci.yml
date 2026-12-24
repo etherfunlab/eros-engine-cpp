@@ -196,6 +196,70 @@ jobs:
       - name: Migrate with each and compare
         run: tools/migrate-interop.sh build/release/server/eros-engine-cpp "$IMAGE"
 
+  # The same scenarios against this port's server and upstream's published image, at the UPSTREAM
+  # tag: the two must answer clients, ask the provider and fill their databases alike.
+  # tools/rig/README.md says how to read a failure.
+  differential:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: differential
+            preset: release
+          - name: differential-asan
+            preset: asan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      CXX: g++-14
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: sudo apt-get update -q && sudo apt-get install -y -q g++-14 ninja-build pkg-config
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vcpkg.json') }}
+      - name: vcpkg at the manifest's baseline
+        run: |
+          git clone -q https://github.com/microsoft/vcpkg "$RUNNER_TEMP/vcpkg"
+          git -C "$RUNNER_TEMP/vcpkg" checkout -q "$(jq -r '."builtin-baseline"' vcpkg.json)"
+          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+          echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
+      - name: Pull upstream's image
+        run: |
+          image="ghcr.io/etherfunlab/eros-engine:$(sed 's/^v//' UPSTREAM)"
+          docker pull "$image"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+      - run: cmake --preset ${{ matrix.preset }}
+      - run: cmake --build --preset ${{ matrix.preset }} --target eros-engine-cpp
+      - name: Run the scenarios on both and compare
+        run: >-
+          RIG_OUT="$RUNNER_TEMP/rig"
+          tools/rig/run.sh build/${{ matrix.preset }}/server/eros-engine-cpp "$IMAGE"
+      # Everything in it is synthetic.
+      - name: Keep the results of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ runner.temp }}/rig
+          if-no-files-found: ignore
+
   carried:
     runs-on: ubuntu-24.04
     steps:
