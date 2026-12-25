@@ -54,14 +54,20 @@ std::span<const std::int64_t> transitions_of(const ZoneData& data) {
   return std::span{TRANSITION_AT}.subspan(data.begin, data.end - data.begin);
 }
 
-// The span in force at `secs`: that of the last transition at or before it, or the first.
+// How many of the zone's transitions are at or before `secs`.
+std::size_t passed_at(const ZoneData& data, std::int64_t secs) {
+  const std::span<const std::int64_t> at = transitions_of(data);
+  return static_cast<std::size_t>(std::ranges::upper_bound(at, secs) - at.begin());
+}
+
+// The span in force once `passed` transitions are: that of the last of them, or the first.
+const Span& span_after(const ZoneData& data, std::size_t passed) {
+  return SPANS.at(passed == 0 ? data.first_span : TRANSITION_SPAN.at(data.begin + passed - 1));
+}
+
 const Span& span_at(std::size_t zone, std::int64_t secs) {
   const ZoneData& data = ZONE_DATA.at(ZONES.at(zone).data);
-  const std::span<const std::int64_t> at = transitions_of(data);
-  const auto passed = static_cast<std::size_t>(std::ranges::upper_bound(at, secs) - at.begin());
-  const std::uint16_t span =
-      passed == 0 ? data.first_span : TRANSITION_SPAN.at(data.begin + passed - 1);
-  return SPANS.at(span);
+  return span_after(data, passed_at(data, secs));
 }
 
 // The index in `ZONES` of the zone named `name`.
@@ -124,6 +130,25 @@ NaiveDate Zone::local_date(Timestamp instant) const {
     throw std::logic_error("Local time out of range for `NaiveDateTime`");
   }
   return *date;
+}
+
+LocalResult local_to_utc(const Zone& zone, const LocalDateTime& local) {
+  const ZoneData& data = ZONE_DATA.at(ZONES.at(zone.index_).data);
+  // The local time read as if it were UTC. No offset is as long as a day, so the instant lies in a
+  // span in force within a day of it.
+  const std::int64_t secs = (local.date.to_epoch_days() * kSecondsPerDay) +
+                            (std::int64_t{local.hour} * 3600) + (std::int64_t{local.minute} * 60) +
+                            local.second;
+  LocalResult out;
+  const std::size_t last = passed_at(data, secs + kSecondsPerDay);
+  for (std::size_t passed = passed_at(data, secs - kSecondsPerDay); passed <= last; ++passed) {
+    const std::int64_t utc = secs - span_after(data, passed).offset;
+    if (passed_at(data, utc) == passed) {
+      out.latest = Timestamp::from_timestamp(utc);
+      out.earliest = out.earliest ? out.earliest : out.latest;
+    }
+  }
+  return out;
 }
 
 std::size_t zone_count() { return ZONES.size(); }
