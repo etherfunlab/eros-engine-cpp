@@ -42,6 +42,7 @@ add_library(eros_store STATIC
   src/repo/life_choices.cpp
   src/repo/memory.cpp
   src/repo/persona.cpp
+  src/repo/scan_event.cpp
   src/repo/scan_state.cpp
   src/repo/scene_state.cpp
   src/repo/session_archive.cpp
@@ -83,6 +84,7 @@ add_executable(eros_store_tests
   tests/repo_life_choices_test.cpp
   tests/repo_memory_test.cpp
   tests/repo_persona_test.cpp
+  tests/repo_scan_event_test.cpp
   tests/repo_scan_state_test.cpp
   tests/repo_scene_state_test.cpp
   tests/repo_session_archive_test.cpp)
