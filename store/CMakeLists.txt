@@ -46,6 +46,8 @@ add_library(eros_store STATIC
   src/repo/scan_state.cpp
   src/repo/scene_state.cpp
   src/repo/session_archive.cpp
+  src/repo/world.cpp
+  src/repo/world_town.cpp
   src/types.cpp
   "${embedded_migrations_cpp}")
 target_include_directories(eros_store PUBLIC include PRIVATE src)
