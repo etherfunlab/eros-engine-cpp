@@ -42,6 +42,8 @@ struct PersistedUserMessage {
   core::AffinityScope affinity_scope = {};
   std::optional<core::QuotedMessage> quote = {};
   // NOLINTEND(readability-redundant-member-init)
+  // Whether the request carried an action. Only an ordinary message answers a choice of hers.
+  bool has_action = false;
 
   // `to_event`: the turn as the decision and the post-processing see it.
   [[nodiscard]] core::Event to_event() const;

@@ -14,6 +14,10 @@
 #include "eros/store/repo/chat_queue.hpp"
 
 #include <boost/asio/awaitable.hpp>
+#include <boost/asio/cancellation_type.hpp>
+#include <boost/asio/error.hpp>
+#include <boost/asio/this_coro.hpp>
+#include <boost/system/system_error.hpp>
 
 #include <expected>
 #include <format>
@@ -52,9 +56,17 @@ asio::awaitable<std::expected<bool, store::Error>> turn_already_served(store::Po
 
 asio::awaitable<TurnOutcome> drive_to_exhaustion(AppState state, TurnInputs in, FrameSink tap,
                                                  Rng* rng) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto cancellation = co_await asio::this_coro::cancellation_state;
   bool done = false;
   std::optional<std::string> last_error;
-  FrameSink tally = [&done, &last_error, &tap](ProtocolFrame frame) {
+  // A store call cut short by a cancellation comes back as an ordinary error, which most of the
+  // turn only logs. The turn must not go on from there, so its next frame ends it.
+  FrameSink tally = [&cancellation, &done, &last_error, &tap](ProtocolFrame frame) {
+    if (cancellation.cancelled() != asio::cancellation_type::none) {
+      throw boost::system::system_error(asio::error::operation_aborted);
+    }
     if (std::holds_alternative<ProtocolFrame::Done>(frame.value)) {
       done = true;
     } else if (const auto* error = std::get_if<ProtocolFrame::Error>(&frame.value)) {
@@ -62,8 +74,6 @@ asio::awaitable<TurnOutcome> drive_to_exhaustion(AppState state, TurnInputs in, 
     }
     tap(std::move(frame));
   };
-  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
-  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   co_await run_stream_with(std::move(state), std::move(in), std::move(tally), rng);
   co_return done ? TurnOutcome{} : TurnOutcome{.failure = std::move(last_error)};
 }
