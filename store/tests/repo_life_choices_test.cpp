@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 #include "eros/store/repo/life_choices.hpp"
 
+#include "eros/core/relationship.hpp"
 #include "eros/core/time.hpp"
 #include "eros/core/uuid.hpp"
+#include "eros/store/connection.hpp"
 #include "eros/store/pool.hpp"
 #include "support/repo_test.hpp"
 #include "support/test_database.hpp"
@@ -11,10 +13,12 @@
 #include <boost/asio/io_context.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <initializer_list>
 #include <optional>
 #include <string>
 #include <tuple>
 #include <utility>
+#include <vector>
 
 namespace {
 
@@ -213,12 +217,135 @@ asio::awaitable<void> reads_and_resolve(std::string url) {
   CHECK_FALSE(*other_session);
 }
 
+void rules() {
+  using eros::core::StatusAsk;
+  CHECK(life_choices::status_ask(LifeChoiceKind::Confess) == StatusAsk::Confess);
+  CHECK(life_choices::status_ask(LifeChoiceKind::PartnerUp) == StatusAsk::PartnerUp);
+  CHECK(life_choices::status_ask(LifeChoiceKind::Propose) == StatusAsk::Propose);
+  CHECK(life_choices::status_ask(LifeChoiceKind::BreakUp) == StatusAsk::BreakUp);
+  CHECK(life_choices::status_ask(LifeChoiceKind::SleepTogether) == std::nullopt);
+  for (const auto& [kind, romantic] : std::initializer_list<std::pair<LifeChoiceKind, bool>>{
+           {LifeChoiceKind::AskForSpace, false},
+           {LifeChoiceKind::SleepTogether, true},
+           {LifeChoiceKind::FallAsleepTogether, true},
+           {LifeChoiceKind::Propose, true},
+           {LifeChoiceKind::Confess, true},
+           {LifeChoiceKind::PartnerUp, false},
+           {LifeChoiceKind::BreakUp, false},
+           {LifeChoiceKind::TravelTogether, false},
+           {LifeChoiceKind::BatheTogether, true},
+           {LifeChoiceKind::EatTogether, false},
+           {LifeChoiceKind::FormalDinner, true},
+           {LifeChoiceKind::BailOut, false},
+       }) {
+    INFO(life_choices::as_str(kind));
+    CHECK(life_choices::is_romantic(kind) == romantic);
+  }
+
+  life_choices::LifeChoiceRecord choice{
+      .id = Uuid{},
+      .session_id = Uuid{},
+      .kind = "confess",
+      .status = "pending",
+      .tier_gap = std::nullopt,
+      .asked_at = at("2026-12-01T10:00:00Z"),
+      .resolved_at = std::nullopt,
+      .message_id = std::nullopt,
+      .event_id = std::nullopt,
+  };
+  CHECK(choice.expires_at() == at("2026-12-02T10:00:00Z"));
+  CHECK(choice.status_at(at("2026-12-02T09:59:59Z")) == "pending");
+  CHECK(choice.is_pending(at("2026-12-02T09:59:59Z")));
+  CHECK(choice.status_at(at("2026-12-02T10:00:00Z")) == "expired");
+  CHECK_FALSE(choice.is_pending(at("2026-12-02T10:00:00Z")));
+  CHECK(choice.status_at(at("2026-12-02T10:00:01Z")) == "expired");
+  choice.status = "accepted";
+  CHECK(choice.status_at(at("2026-12-02T10:00:01Z")) == "accepted");
+  CHECK_FALSE(choice.is_pending(at("2026-12-01T10:00:01Z")));
+}
+
+asio::awaitable<void> in_tx(std::string url) {
+  const std::string more = R"(
+INSERT INTO engine.chat_messages (id, session_id, role, content) VALUES
+  ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000d1', 'assistant',
+   'x');
+UPDATE engine.life_choices SET message_id = '00000000-0000-0000-0000-0000000000f1'
+  WHERE id = '00000000-0000-0000-0000-0000000000e1';
+INSERT INTO engine.persona_events (id, instance_id, session_id, event_key, kind, started_at,
+  ends_at) VALUES
+  ('00000000-0000-0000-0000-0000000000ee', '00000000-0000-0000-0000-0000000000b1',
+   '00000000-0000-0000-0000-0000000000d1', 'k', 'taking_space', '2026-12-01T11:00:00Z',
+   '2026-12-01T12:00:00Z');
+)";
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url), std::string(CHOICES) + more);
+  const Uuid confess = id("00000000-0000-0000-0000-0000000000e1");
+  const Uuid propose = id("00000000-0000-0000-0000-0000000000e2");
+  const Uuid message = id("00000000-0000-0000-0000-0000000000f1");
+  const Uuid event = id("00000000-0000-0000-0000-0000000000ee");
+
+  const std::vector<Uuid> asked_by{message, id("00000000-0000-0000-0000-0000000000f9")};
+  const auto by_message = co_await life_choices::by_message_ids(pool, asked_by);
+  REQUIRE(by_message.has_value());
+  REQUIRE(by_message->size() == 1);
+  CHECK(by_message->front().id == confess);
+  const auto by_none = co_await life_choices::by_message_ids(pool, {});
+  REQUIRE(by_none.has_value());
+  CHECK(by_none->empty());
+
+  // Rolled back with the caller: still pending.
+  auto connection = (co_await pool.acquire()).value();
+  const auto begun = co_await eros::store::begin(*connection);
+  REQUIRE(begun.has_value());
+  const auto resolved = co_await life_choices::resolve_in_tx(*connection, confess, "accepted",
+                                                             at("2026-12-01T11:00:00Z"));
+  REQUIRE(resolved.has_value());
+  CHECK(must(*resolved).status == "accepted");
+  const auto rolled_back = co_await eros::store::execute_script(*connection, "ROLLBACK");
+  REQUIRE(rolled_back.has_value());
+  const auto unanswered = co_await life_choices::get(pool, confess);
+  REQUIRE(unanswered.has_value());
+  CHECK(must(*unanswered).status == "pending");
+
+  const auto begun_again = co_await eros::store::begin(*connection);
+  REQUIRE(begun_again.has_value());
+  const auto kept = co_await life_choices::resolve_in_tx(*connection, confess, "accepted",
+                                                         at("2026-12-01T11:00:00Z"));
+  REQUIRE(kept.has_value());
+  const auto set = co_await life_choices::set_event_in_tx(*connection, confess, event);
+  REQUIRE(set.has_value());
+  const auto committed = co_await eros::store::commit(*connection);
+  REQUIRE(committed.has_value());
+  const auto stored = co_await life_choices::get(pool, confess);
+  REQUIRE(stored.has_value());
+  CHECK(must(*stored).status == "accepted");
+  CHECK(must(*stored).event_id == std::optional(event));
+
+  const auto set_alone = co_await life_choices::set_event(pool, propose, event);
+  REQUIRE(set_alone.has_value());
+  const auto proposed = co_await life_choices::get(pool, propose);
+  REQUIRE(proposed.has_value());
+  CHECK(must(*proposed).event_id == std::optional(event));
+  const auto unknown = co_await life_choices::get(pool, id("00000000-0000-0000-0000-0000000000ff"));
+  REQUIRE(unknown.has_value());
+  CHECK(*unknown == std::nullopt);
+}
+
 } // namespace
 
 TEST_CASE("repo_life_choices::kind_wire_strings") { kinds(); }
+
+TEST_CASE("repo_life_choices::status_asks_romance_and_expiry") { rules(); }
 
 TEST_CASE("repo_life_choices::reads_and_resolve", "[db]") {
   const TestDatabase database;
   asio::io_context io;
   run(io, reads_and_resolve(database.url()));
+}
+
+TEST_CASE("repo_life_choices::resolve_in_tx_set_event_and_by_message_ids", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, in_tx(database.url()));
 }

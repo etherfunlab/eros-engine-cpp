@@ -8,6 +8,8 @@
 #include "eros/core/time.hpp"
 #include "eros/core/tz.hpp"
 #include "eros/core/uuid.hpp"
+#include "eros/store/connection.hpp"
+#include "eros/store/error.hpp"
 #include "eros/store/pool.hpp"
 #include "eros/store/repo/journal.hpp"
 #include "support/repo_test.hpp"
@@ -19,8 +21,10 @@
 
 #include <cmath>
 #include <cstdint>
+#include <format>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -36,6 +40,8 @@ using eros::core::AffinityLine;
 using eros::core::AffinityTuning;
 using eros::core::AxisGrades;
 using eros::core::EndpointLevelReads;
+using eros::core::Relationship;
+using eros::core::RelationshipStatus;
 using eros::core::Timestamp;
 using eros::core::Uuid;
 using eros::core::Value;
@@ -546,6 +552,410 @@ asio::awaitable<void> ghosts(std::string url) {
   CHECK(count == 2);
 }
 
+// Puts the row of `...d1` at these line axes with this balance, as of now.
+asio::awaitable<void> put(Pool pool, double trust, double intrigue, double intimacy, double tension,
+                          std::string pending) {
+  co_await run_script(
+      pool, std::format("UPDATE engine.companion_affinity SET trust = {}, intrigue = {}, intimacy "
+                        "= {}, tension = {}, pending_deltas = '{}', updated_at = now();",
+                        trust, intrigue, intimacy, tension, pending));
+}
+
+constexpr std::string_view BUFFERED =
+    R"({"trust": 0.01, "intrigue": 0.01, "intimacy": 0.02, "tension": 0.02})";
+
+// Within `epsilon`: the time between a write and the read decays what is stored.
+bool near(double a, double b, double epsilon) { return std::abs(a - b) < epsilon; }
+
+double number(const Value& object, const char* key) { return object.at(key).get<double>(); }
+
+asio::awaitable<std::vector<affinity::AffinityEventRow>>
+events_of(Pool pool, std::optional<std::string> event_type) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto rows = co_await affinity::list_events(pool, D1(), 10, 0, std::move(event_type));
+  REQUIRE(rows.has_value());
+  co_return std::move(*rows);
+}
+
+asio::awaitable<void> choice_drops(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url), "");
+  co_await fresh(pool);
+  // Chemistry 0.80 is tier 4; bond 0.10 is tier 1.
+  co_await put(pool, 0.10, 0.10, 0.9, 0.7, std::string(BUFFERED));
+  const Uuid choice = id("00000000-0000-0000-0000-0000000000e1");
+  const std::vector<AffinityLine> both{AffinityLine::Bond, AffinityLine::Chemistry};
+  const auto dropped = co_await affinity::persist_life_choice_drop(pool, D1(), choice, "accept",
+                                                                   both, AffinityTuning());
+  REQUIRE(dropped.has_value());
+  const Affinity& after = dropped->affinity;
+  CHECK(dropped->chem_fell);
+  CHECK(after.chem_tier() == 3);
+  CHECK(after.bond_tier_signed() == -1);
+  CHECK(near(after.chemistry_score(), eros::core::tier_drop_target(AffinityLine::Chemistry, 0.80),
+             1e-3));
+  CHECK(near(after.bond_score(), eros::core::tier_drop_target(AffinityLine::Bond, 0.10), 1e-3));
+  const auto stored = co_await affinity::load(pool, D1());
+  REQUIRE(stored.has_value());
+  CHECK(*stored == std::optional(after));
+  const auto pending =
+      co_await scalar<Value>(pool, "SELECT pending_deltas FROM engine.companion_affinity");
+  for (const char* axis : {"trust", "intrigue", "intimacy", "tension"}) {
+    INFO(axis);
+    CHECK(number(pending, axis) == 0.0);
+  }
+
+  // One event, no turn; its deltas are its snapshots' difference.
+  const auto events = co_await events_of(pool, std::nullopt);
+  REQUIRE(events.size() == 1);
+  const affinity::AffinityEventRow& e = events.front();
+  CHECK(e.event_type == "life_choice");
+  CHECK(e.user_message_id == std::nullopt);
+  CHECK(std::optional(e.deltas) == e.effective_deltas);
+  for (const char* axis : {"warmth", "trust", "intrigue", "intimacy", "patience", "tension"}) {
+    INFO(axis);
+    CHECK(near(number(e.deltas, axis),
+               number(must(e.state_after), axis) - number(must(e.state_before), axis), 1e-12));
+  }
+  CHECK(must(e.state_before)["chem_tier"] == 4);
+  CHECK(must(e.state_after)["chem_tier"] == 3);
+  CHECK(near(number(must(e.effective_line_deltas), "bond"),
+             number(must(e.state_after), "bond") - number(must(e.state_before), "bond"), 1e-12));
+  CHECK(must(e.label_changes).contains("chemistry"));
+  const auto context =
+      co_await scalar<Value>(pool, "SELECT context FROM engine.companion_affinity_events");
+  CHECK(context == Value{{"life_choice", "accept"}, {"choice_id", choice.to_string()}});
+  const auto turn = co_await affinity::latest_turn_event(pool, D1());
+  REQUIRE(turn.has_value());
+  CHECK(*turn == std::nullopt);
+
+  // One line alone, in the caller's transaction, rolled back with it.
+  co_await put(pool, 0.10, 0.10, 0.9, 0.7, std::string(BUFFERED));
+  auto connection = (co_await pool.acquire()).value();
+  const auto begun = co_await eros::store::begin(*connection);
+  REQUIRE(begun.has_value());
+  const std::vector<AffinityLine> chemistry{AffinityLine::Chemistry};
+  const auto alone = co_await affinity::persist_life_choice_drop_in_tx(
+      *connection, D1(), choice, "decline", chemistry, AffinityTuning());
+  REQUIRE(alone.has_value());
+  CHECK(alone->affinity.bond_tier_signed() == 1);
+  CHECK(alone->affinity.chem_tier() == 3);
+  const auto rolled_back = co_await eros::store::execute_script(*connection, "ROLLBACK");
+  REQUIRE(rolled_back.has_value());
+  const auto kept = co_await affinity::load(pool, D1());
+  REQUIRE(kept.has_value());
+  CHECK(must(*kept).chem_tier() == 4);
+
+  // From tier 1 into tier -1 the label stays: no fall. No row, no drop.
+  co_await put(pool, 0.0, 0.0, 0.1, 0.1, "{}");
+  const auto same_label = co_await affinity::persist_life_choice_drop(pool, D1(), choice, "decline",
+                                                                      chemistry, AffinityTuning());
+  REQUIRE(same_label.has_value());
+  CHECK(same_label->affinity.chem_tier_signed() == -1);
+  CHECK_FALSE(same_label->chem_fell);
+  const auto no_row =
+      co_await affinity::persist_life_choice_drop(pool, id("00000000-0000-0000-0000-0000000000d9"),
+                                                  choice, "decline", chemistry, AffinityTuning());
+  REQUIRE_FALSE(no_row.has_value());
+  CHECK(no_row.error().kind == eros::store::ErrorKind::RowNotFound);
+}
+
+// `write_relationship_in_tx` from the locked row's own status, in a transaction of its own.
+asio::awaitable<affinity::RelationshipWrite> move_to(Pool pool, Relationship to,
+                                                     affinity::RelationshipCause cause) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = (co_await pool.acquire()).value();
+  const auto begun = co_await eros::store::begin(*connection);
+  REQUIRE(begun.has_value());
+  const auto from = co_await affinity::relationship_for_update_in_tx(*connection, D1());
+  REQUIRE(from.has_value());
+  const auto wrote = co_await affinity::write_relationship_in_tx(*connection, D1(), must(*from), to,
+                                                                 cause, AffinityTuning());
+  INFO((wrote ? std::string() : to_string(wrote.error())));
+  REQUIRE(wrote.has_value());
+  const auto committed = co_await eros::store::commit(*connection);
+  REQUIRE(committed.has_value());
+  co_return *wrote;
+}
+
+Relationship standing(RelationshipStatus s) {
+  return Relationship{.status = s, .cold_war_since = std::nullopt};
+}
+
+asio::awaitable<void> relationships(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(
+      std::move(url), "INSERT INTO engine.chat_messages (id, session_id, role, content) VALUES "
+                      "('00000000-0000-0000-0000-0000000000f1', "
+                      "'00000000-0000-0000-0000-0000000000d1', 'user', 'x');");
+  using Cause = affinity::RelationshipCause;
+  const Uuid choice = id("00000000-0000-0000-0000-0000000000e1");
+  const Uuid message = id("00000000-0000-0000-0000-0000000000f1");
+  {
+    auto connection = (co_await pool.acquire()).value();
+    const auto none = co_await affinity::relationship_for_update_in_tx(*connection, D1());
+    REQUIRE(none.has_value());
+    CHECK(*none == std::nullopt);
+    const auto unwritten = co_await affinity::write_relationship_in_tx(
+        *connection, D1(), standing(RelationshipStatus::Dating), standing(RelationshipStatus::Ex),
+        Cause{Cause::Streak{}}, AffinityTuning());
+    REQUIRE(unwritten.has_value());
+    CHECK(*unwritten == affinity::RelationshipWrite{});
+  }
+  co_await fresh(pool);
+  co_await put(pool, 0.5, 0.3, 0.9, 0.7, std::string(BUFFERED));
+  co_await run_script(pool,
+                      "UPDATE engine.companion_affinity SET updated_at = now() - interval '1 day'");
+  const auto clock =
+      co_await scalar<Timestamp>(pool, "SELECT updated_at FROM engine.companion_affinity");
+
+  // Her confession accepted: the row, one event naming the choice, and no axis moved.
+  const auto dating =
+      co_await move_to(pool, standing(RelationshipStatus::Dating), Cause{Cause::Choice{choice}});
+  CHECK(dating == affinity::RelationshipWrite{.wrote = true, .chem_fell = false});
+  const auto repeat =
+      co_await move_to(pool, standing(RelationshipStatus::Dating), Cause{Cause::Choice{choice}});
+  CHECK(repeat == affinity::RelationshipWrite{});
+  const auto together = co_await affinity::load(pool, D1());
+  REQUIRE(together.has_value());
+  CHECK(must(*together).relationship == standing(RelationshipStatus::Dating));
+  CHECK(must(*together).updated_at == clock);
+  CHECK(must(*together).intimacy == 0.9);
+  const auto confessed =
+      co_await scalar<Value>(pool, "SELECT context FROM engine.companion_affinity_events");
+  CHECK(confessed == Value{{"from", "none"}, {"to", "dating"}, {"choice_id", choice.to_string()}});
+
+  // The user's break-up accepted, from chemistry tier 4: it lands at the break-up score.
+  co_await put(pool, 0.5, 0.3, 0.9, 0.7, std::string(BUFFERED));
+  co_await run_script(pool, "UPDATE engine.companion_affinity SET cold_war_since = "
+                            "'2026-12-01T00:00:00Z'; DELETE FROM engine.companion_affinity_events");
+  const auto broke_up =
+      co_await move_to(pool, standing(RelationshipStatus::Ex), Cause{Cause::UserMessage{message}});
+  CHECK(broke_up == affinity::RelationshipWrite{.wrote = true, .chem_fell = true});
+  const auto parted = co_await affinity::load(pool, D1());
+  REQUIRE(parted.has_value());
+  const Affinity& ex = must(*parted);
+  CHECK(ex.relationship == standing(RelationshipStatus::Ex));
+  CHECK(ex.intimacy == eros::core::BREAK_UP_CHEMISTRY);
+  CHECK(ex.tension == eros::core::BREAK_UP_CHEMISTRY);
+  CHECK(ex.chem_tier_signed() == -1);
+  CHECK(ex.updated_at > clock);
+  const auto pending =
+      co_await scalar<Value>(pool, "SELECT pending_deltas FROM engine.companion_affinity");
+  CHECK(number(pending, "intimacy") == 0.0);
+  CHECK(number(pending, "tension") == 0.0);
+  CHECK(number(pending, "trust") == 0.01);
+  const auto events = co_await events_of(pool, "relationship");
+  REQUIRE(events.size() == 1);
+  const affinity::AffinityEventRow& e = events.front();
+  CHECK(e.user_message_id == std::optional(message));
+  CHECK(std::optional(e.deltas) == e.effective_deltas);
+  CHECK(number(e.deltas, "trust") == 0.0);
+  CHECK(near(number(e.deltas, "intimacy"), eros::core::BREAK_UP_CHEMISTRY - 0.9, 1e-3));
+  CHECK(must(e.label_changes) == Value{{"chemistry", {{"from", "lover"}, {"to", "spark"}}}});
+  const auto context =
+      co_await scalar<Value>(pool, "SELECT context FROM engine.companion_affinity_events");
+  CHECK(context == Value{{"from", "dating"}, {"to", "ex"}, {"cold_war", "ended"}});
+
+  // Already below zero, chemistry stays where it is; its balance goes all the same.
+  co_await put(pool, 0.5, 0.3, -0.3, -0.2, std::string(BUFFERED));
+  co_await run_script(pool, "UPDATE engine.companion_affinity SET relationship_status = 'engaged'");
+  const auto cold =
+      co_await move_to(pool, standing(RelationshipStatus::Ex), Cause{Cause::Streak{}});
+  CHECK(cold == affinity::RelationshipWrite{.wrote = true, .chem_fell = false});
+  const auto stayed = co_await affinity::load(pool, D1());
+  REQUIRE(stayed.has_value());
+  CHECK(near(must(*stayed).intimacy, -0.3, 1e-3));
+  CHECK(near(must(*stayed).tension, -0.2, 1e-3));
+  const auto cleared =
+      co_await scalar<Value>(pool, "SELECT pending_deltas FROM engine.companion_affinity");
+  CHECK(number(cleared, "intimacy") == 0.0);
+}
+
+affinity::ActivityVerdict verdict(AxisGrades grades, double weight) {
+  return affinity::ActivityVerdict{
+      .activity_id = id("00000000-0000-0000-0000-0000000000a1"),
+      .grades = grades,
+      .levels = EndpointLevelReads{},
+      .weight = weight,
+      .turns = 6,
+      .reason = "约会很愉快",
+      .boost = 1.0,
+      .growth_scale = 1.0,
+      .generation_id = std::nullopt,
+      .llm_attempts = std::nullopt,
+      .gateway_errors = std::nullopt,
+      .journal_tz = std::nullopt,
+  };
+}
+
+asio::awaitable<std::optional<std::pair<Affinity, affinity::EventDeltas>>>
+settle(Pool pool, affinity::ActivityVerdict v, AffinityTuning tuning) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = (co_await pool.acquire()).value();
+  const auto begun = co_await eros::store::begin(*connection);
+  REQUIRE(begun.has_value());
+  auto settled = co_await affinity::persist_activity_in_tx(*connection, D1(), std::move(v), tuning);
+  INFO((settled ? std::string() : to_string(settled.error())));
+  REQUIRE(settled.has_value());
+  const auto committed = co_await eros::store::commit(*connection);
+  REQUIRE(committed.has_value());
+  co_return std::move(*settled);
+}
+
+asio::awaitable<void> activities(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url), "");
+  const auto no_row = co_await settle(pool, verdict(AxisGrades{}, 1.0), AffinityTuning());
+  CHECK(no_row == std::nullopt);
+  co_await fresh(pool);
+
+  // Within one tier: nothing is capped.
+  co_await put(pool, 0.2, 0.2, 0.1, 0.1, "{}");
+  const auto small = co_await settle(
+      pool, verdict(AxisGrades{.trust = 1, .intrigue = 0, .intimacy = 1, .tension = 0}, 1.5),
+      AffinityTuning());
+  REQUIRE(small.has_value());
+  const auto& [after, deltas] = must(small);
+  CHECK(deltas.effective.trust > 0.0);
+  CHECK(deltas.lines.bond > 0.0);
+  const auto stored = co_await affinity::load(pool, D1());
+  REQUIRE(stored.has_value());
+  CHECK(*stored == std::optional(after));
+  const auto context =
+      co_await scalar<Value>(pool, "SELECT context FROM engine.companion_affinity_events");
+  CHECK(context["activity_id"] == "00000000-0000-0000-0000-0000000000a1");
+  CHECK(context["turns"] == 6);
+  CHECK(context["weight"] == 1.5);
+  CHECK(context["reason"] == "约会很愉快");
+  CHECK(context["grades"]["trust"] == 1);
+  CHECK_FALSE(context.contains("capped"));
+
+  const auto read = co_await affinity::activity_event_deltas(
+      pool, D1(), id("00000000-0000-0000-0000-0000000000a1"));
+  REQUIRE(read.has_value());
+  CHECK(near(must(*read).effective.trust, deltas.effective.trust, 1e-12));
+  CHECK(near(must(*read).lines.bond, deltas.lines.bond, 1e-12));
+  CHECK(must(*read).label_changes == deltas.label_changes);
+  const auto other = co_await affinity::activity_event_deltas(
+      pool, D1(), id("00000000-0000-0000-0000-0000000000a2"));
+  REQUIRE(other.has_value());
+  CHECK(*other == std::nullopt);
+  const auto turn = co_await affinity::latest_turn_event(pool, D1());
+  REQUIRE(turn.has_value());
+  CHECK(*turn == std::nullopt);
+
+  // Eight turns' worth from tier 2: bond stops one tier up, keeps nothing buffered, and the other
+  // line keeps its balance.
+  co_await run_script(pool, "DELETE FROM engine.companion_affinity_events");
+  co_await put(pool, 0.25, 0.25, 0.2, 0.2,
+               R"({"trust": 0, "intrigue": 0.02, "intimacy": 0.02, "tension": 0})");
+  AffinityTuning gated;
+  gated.delta_threshold = 0.05;
+  const auto large = co_await settle(
+      pool, verdict(AxisGrades{.trust = 4, .intrigue = 0, .intimacy = 0, .tension = 0}, 8.0),
+      gated);
+  REQUIRE(large.has_value());
+  const Affinity& capped = must(large).first;
+  CHECK(capped.bond_tier() == 3);
+  CHECK(near(capped.bond_score(), eros::core::tier_raise_target(0.25), 1e-3));
+  CHECK(must(must(large).second.label_changes).bond.has_value());
+  CHECK_FALSE(must(must(large).second.label_changes).chemistry.has_value());
+  const auto capped_context =
+      co_await scalar<Value>(pool, "SELECT context FROM engine.companion_affinity_events");
+  CHECK(capped_context["capped"] == Value::array({"bond"}));
+  const auto pending =
+      co_await scalar<Value>(pool, "SELECT pending_deltas FROM engine.companion_affinity");
+  CHECK(number(pending, "trust") == 0.0);
+  CHECK(number(pending, "intrigue") == 0.0);
+  CHECK(number(pending, "intimacy") == 0.02);
+  CHECK(capped_context["pending_after"] == pending);
+
+  // Unreadable columns read as no deltas; unreadable labels as no tier moved.
+  const std::optional<Value> effective(to_value(AffinityDeltas{}));
+  const std::optional<Value> lines(Value{{"bond", 0.5}, {"chemistry", 0}});
+  using affinity::EventDeltas;
+  const auto unlabelled = EventDeltas::from_columns(effective, lines, Value("x"));
+  CHECK(must(unlabelled).lines.bond == 0.5);
+  CHECK(must(unlabelled).label_changes == std::nullopt);
+  CHECK(EventDeltas::from_columns(effective, std::nullopt, std::nullopt) == std::nullopt);
+  CHECK(EventDeltas::from_columns(effective, Value{{"bond", 0.5}}, std::nullopt) == std::nullopt);
+}
+
+// Rows of `...c1` with `...b1` in three sessions, two tied on the clock, and `...c2`'s own.
+constexpr std::string_view ROWS = R"(
+INSERT INTO engine.chat_sessions (id, user_id, instance_id, channel) VALUES
+  ('00000000-0000-0000-0000-0000000000d3', '00000000-0000-0000-0000-0000000000c1',
+   '00000000-0000-0000-0000-0000000000b1', 'text'),
+  ('00000000-0000-0000-0000-0000000000d4', '00000000-0000-0000-0000-0000000000c2',
+   '00000000-0000-0000-0000-0000000000b2', 'text');
+INSERT INTO engine.companion_affinity (session_id, user_id, instance_id, updated_at) VALUES
+  ('00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000c1',
+   '00000000-0000-0000-0000-0000000000b1', '2026-12-01T00:00:00Z'),
+  ('00000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-0000000000c1',
+   '00000000-0000-0000-0000-0000000000b1', '2026-12-02T00:00:00Z'),
+  ('00000000-0000-0000-0000-0000000000d3', '00000000-0000-0000-0000-0000000000c1',
+   '00000000-0000-0000-0000-0000000000b1', '2026-12-01T00:00:00Z'),
+  ('00000000-0000-0000-0000-0000000000d4', '00000000-0000-0000-0000-0000000000c2',
+   '00000000-0000-0000-0000-0000000000b2', '2026-12-03T00:00:00Z');
+)";
+
+asio::awaitable<void> lists(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url), std::string(ROWS));
+  const auto latest = co_await affinity::load_latest_for_pair(pool, C1(), B1());
+  REQUIRE(latest.has_value());
+  CHECK(must(*latest).session_id == id("00000000-0000-0000-0000-0000000000d2"));
+  const auto no_pair = co_await affinity::load_latest_for_pair(
+      pool, C1(), id("00000000-0000-0000-0000-0000000000b2"));
+  REQUIRE(no_pair.has_value());
+  CHECK(*no_pair == std::nullopt);
+
+  // Newest first, the larger session id first on a tie; the next page starts after the last row.
+  const auto page = co_await affinity::list_for_user(pool, C1(), std::nullopt, 2);
+  REQUIRE(page.has_value());
+  REQUIRE(page->size() == 2);
+  CHECK(page->at(0).affinity == must(*latest));
+  CHECK(page->at(0).genome_id == std::optional(id("00000000-0000-0000-0000-0000000000a1")));
+  CHECK(page->at(1).affinity.session_id == id("00000000-0000-0000-0000-0000000000d3"));
+  const std::pair<Timestamp, Uuid> cursor{page->at(1).affinity.updated_at,
+                                          page->at(1).affinity.session_id};
+  const auto rest = co_await affinity::list_for_user(pool, C1(), cursor, 2);
+  REQUIRE(rest.has_value());
+  REQUIRE(rest->size() == 1);
+  CHECK(rest->front().affinity.session_id == D1());
+}
+
+asio::awaitable<void> lists_events(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url), std::string(EVENTS));
+  const auto all = co_await events_of(pool, std::nullopt);
+  REQUIRE(all.size() == 7);
+  CHECK(all.front().event_type == "relationship");
+  CHECK(all.front().state_after == std::nullopt);
+  CHECK(all.back().id == id("00000000-0000-0000-0000-000000000e05"));
+  const auto page = co_await affinity::list_events(pool, D1(), 2, 1, std::nullopt);
+  REQUIRE(page.has_value());
+  REQUIRE(page->size() == 2);
+  CHECK(page->at(0) == all.at(1));
+  CHECK(page->at(1) == all.at(2));
+  const auto gifts = co_await events_of(pool, "gift");
+  REQUIRE(gifts.size() == 1);
+  CHECK(gifts.front().created_at == at("2026-12-01T09:00:00Z"));
+  // A relationship event is no turn.
+  const auto turn = co_await affinity::latest_turn_event(pool, D1());
+  REQUIRE(turn.has_value());
+  CHECK(must(*turn).id == id("00000000-0000-0000-0000-000000000e06"));
+}
+
 } // namespace
 
 TEST_CASE("repo_affinity::load_or_create_and_load", "[db]") {
@@ -576,4 +986,34 @@ TEST_CASE("repo_affinity::record_ghost_counts_on_the_row", "[db]") {
   const TestDatabase database;
   asio::io_context io;
   run(io, ghosts(database.url()));
+}
+
+TEST_CASE("repo_affinity::persist_life_choice_drop", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, choice_drops(database.url()));
+}
+
+TEST_CASE("repo_affinity::write_relationship_and_break_up", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, relationships(database.url()));
+}
+
+TEST_CASE("repo_affinity::persist_activity_caps_each_line_at_one_tier", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, activities(database.url()));
+}
+
+TEST_CASE("repo_affinity::load_latest_for_pair_and_list_for_user", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, lists(database.url()));
+}
+
+TEST_CASE("repo_affinity::list_events_and_latest_turn_event", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, lists_events(database.url()));
 }

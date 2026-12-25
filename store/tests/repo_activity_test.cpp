@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: MIT
 #include "eros/store/repo/activity.hpp"
 
+#include "eros/core/affinity_fwd.hpp"
 #include "eros/core/time.hpp"
+#include "eros/core/types_fwd.hpp"
 #include "eros/core/uuid.hpp"
+#include "eros/store/error.hpp"
 #include "eros/store/pool.hpp"
+#include "eros/store/repo/affinity.hpp"
 #include "support/repo_test.hpp"
 #include "support/test_database.hpp"
 
@@ -11,22 +15,32 @@
 #include <boost/asio/io_context.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <tuple>
 #include <utility>
+#include <variant>
+#include <vector>
 
 namespace {
 
 namespace asio = boost::asio;
 namespace activity = eros::store::repo::activity;
+namespace affinity = eros::store::repo::affinity;
+using eros::core::DateDuration;
+using eros::core::Duration;
 using eros::core::Timestamp;
 using eros::core::Uuid;
 using eros::store::Pool;
 using eros::store::testing::at;
 using eros::store::testing::id;
 using eros::store::testing::must;
+using eros::store::testing::row;
 using eros::store::testing::run;
 using eros::store::testing::run_script;
+using eros::store::testing::scalar;
 using eros::store::testing::seeded_pool;
 using eros::store::testing::TestDatabase;
 
@@ -160,10 +174,346 @@ asio::awaitable<void> reads(std::string url) {
   CHECK(*archived == std::nullopt);
 }
 
+// The invitation `...f1` of `...d1` at 10:00, her reply at 10:00:05, and a second invitation
+// `...f3` with no reply. A trip runs all day and an incident from 09:00 to 13:00.
+constexpr std::string_view INVITED = R"(
+INSERT INTO engine.chat_messages (id, session_id, role, content, sent_at, metadata) VALUES
+  ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000d1', 'user',
+   'date?', '2026-12-01T10:00:00Z', '{"action": {"type": "ask_date"}}'),
+  ('00000000-0000-0000-0000-0000000000f3', '00000000-0000-0000-0000-0000000000d1', 'user',
+   'again?', '2026-12-01T10:30:00Z', '{"action": {"type": "ask_date"}}');
+INSERT INTO engine.chat_messages (id, session_id, role, content, sent_at, user_message_id) VALUES
+  ('00000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-0000000000d1', 'assistant',
+   'yes', '2026-12-01T10:00:05Z', '00000000-0000-0000-0000-0000000000f1');
+INSERT INTO engine.persona_events
+  (id, instance_id, session_id, event_key, kind, started_at, ends_at) VALUES
+  ('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000b1',
+   '00000000-0000-0000-0000-0000000000d1', 'trip', 'traveling_together', '2026-12-01T00:00:00Z',
+   '2026-12-02T00:00:00Z'),
+  ('00000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-0000000000b1',
+   '00000000-0000-0000-0000-0000000000d1', 'police', 'police_encounter', '2026-12-01T09:00:00Z',
+   '2026-12-01T13:00:00Z');
+)";
+
+activity::NewActivity new_date(std::string_view message, DateDuration duration) {
+  return activity::NewActivity{
+      .session_id = id("00000000-0000-0000-0000-0000000000d1"),
+      .user_id = id("00000000-0000-0000-0000-0000000000c1"),
+      .instance_id = id("00000000-0000-0000-0000-0000000000b1"),
+      .message_id = id(message),
+      .duration = duration,
+      .place = "park",
+      .content = "walk",
+  };
+}
+
+asio::awaitable<std::optional<activity::ActivityRecord>>
+open_date(Pool pool, activity::NewActivity a, Timestamp now) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto opened = co_await activity::accept(pool, std::move(a), now);
+  INFO((opened ? std::string() : to_string(opened.error())));
+  REQUIRE(opened.has_value());
+  co_return std::move(*opened);
+}
+
+asio::awaitable<void> accepts(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url), std::string(INVITED));
+  const Timestamp now = at("2026-12-01T10:00:09Z");
+  const auto opened = co_await open_date(
+      pool, new_date("00000000-0000-0000-0000-0000000000f1", DateDuration::Mid), now);
+  REQUIRE(opened.has_value());
+  const activity::ActivityRecord& date = must(opened);
+  CHECK(date.session_id == id("00000000-0000-0000-0000-0000000000d1"));
+  CHECK(date.message_id == std::optional(id("00000000-0000-0000-0000-0000000000f1")));
+  CHECK(date.duration == "mid");
+  CHECK(activity::duration_of(date) == DateDuration::Mid);
+  CHECK(date.place == "park");
+  CHECK(date.content == "walk");
+  // It starts at her reply, not at the clock.
+  CHECK(date.started_at == std::optional(at("2026-12-01T10:00:05Z")));
+  CHECK(date.ends_at == std::optional(at("2026-12-01T10:00:05Z") +
+                                      Duration::hours(eros::core::hours(DateDuration::Mid))));
+  const auto sub = co_await row<std::tuple<std::string, Uuid, Uuid, bool>>(
+      pool,
+      "SELECT channel, user_id, instance_id, archived FROM engine.chat_sessions WHERE id = '" +
+          date.sub_session_id.to_string() + "'");
+  CHECK(sub == std::tuple<std::string, Uuid, Uuid, bool>{
+                   "activity", id("00000000-0000-0000-0000-0000000000c1"),
+                   id("00000000-0000-0000-0000-0000000000b1"), false});
+  const auto event = co_await row<std::tuple<std::string, std::string, Uuid>>(
+      pool, "SELECT kind, event_key, session_id FROM engine.persona_events WHERE id = '" +
+                must(date.event_id).to_string() + "'");
+  CHECK(event == std::tuple<std::string, std::string, Uuid>{
+                     "on_a_date", "activity:00000000-0000-0000-0000-0000000000f1",
+                     id("00000000-0000-0000-0000-0000000000d1")});
+  const auto answered = co_await scalar<std::string>(
+      pool, "SELECT metadata->'action'->>'response' FROM engine.chat_messages WHERE id = "
+            "'00000000-0000-0000-0000-0000000000f1'");
+  CHECK(answered == "accept");
+  // The incident ends at the date's start; the trip runs on.
+  const auto ends = co_await scalar<std::string>(
+      pool, "SELECT string_agg(to_char(ends_at AT TIME ZONE 'UTC', 'HH24:MI:SS'), ',' ORDER BY id) "
+            "FROM engine.persona_events WHERE kind <> 'on_a_date'");
+  CHECK(ends == "00:00:00,10:00:05");
+
+  // The same invitation gets its date back, with nothing opened a second time.
+  const auto again =
+      co_await open_date(pool, new_date("00000000-0000-0000-0000-0000000000f1", DateDuration::Mid),
+                         at("2026-12-01T10:01:00Z"));
+  CHECK(again == opened);
+  // Another one while a date runs: her answer is recorded, and nothing opens.
+  const auto second = new_date("00000000-0000-0000-0000-0000000000f3", DateDuration::Short);
+  const auto refused = co_await open_date(pool, second, at("2026-12-01T10:30:00Z"));
+  CHECK(refused == std::nullopt);
+  const auto counts = co_await row<std::tuple<std::int64_t, std::int64_t, std::int64_t>>(
+      pool, "SELECT (SELECT count(*) FROM engine.activities), (SELECT count(*) FROM "
+            "engine.chat_sessions WHERE channel = 'activity'), (SELECT count(*) FROM "
+            "engine.chat_messages WHERE metadata->'action'->>'response' = 'accept')");
+  CHECK(counts == std::tuple<std::int64_t, std::int64_t, std::int64_t>{1, 1, 2});
+
+  const auto got = co_await activity::get(pool, date.id);
+  REQUIRE(got.has_value());
+  CHECK(*got == opened);
+  const auto unknown = co_await activity::get(pool, id("00000000-0000-0000-0000-0000000000ff"));
+  REQUIRE(unknown.has_value());
+  CHECK(*unknown == std::nullopt);
+
+  // Before its start, at its end, and in between.
+  const Timestamp start = must(date.started_at);
+  const auto too_soon = co_await activity::end_early(pool, date.id, start);
+  REQUIRE(too_soon.has_value());
+  CHECK_FALSE(*too_soon);
+  const auto ended = co_await activity::end_early(pool, date.id, at("2026-12-01T10:40:00Z"));
+  REQUIRE(ended.has_value());
+  CHECK(*ended);
+  const auto over = co_await activity::end_early(pool, date.id, at("2026-12-01T10:40:00Z"));
+  REQUIRE(over.has_value());
+  CHECK_FALSE(*over);
+
+  // With the first over, the next opens; without her reply it starts at the clock.
+  const auto next = co_await open_date(pool, second, at("2026-12-01T10:40:00Z"));
+  REQUIRE(next.has_value());
+  CHECK(must(next).started_at == std::optional(at("2026-12-01T10:40:00Z")));
+  CHECK(must(next).ends_at ==
+        std::optional(at("2026-12-01T10:40:00Z") +
+                      Duration::hours(eros::core::hours(DateDuration::Short))));
+  CHECK(activity::duration_of(must(next)) == DateDuration::Short);
+}
+
+asio::awaitable<void> accepts_on_an_archived_parent(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(
+      std::move(url), std::string(INVITED) + "UPDATE engine.chat_sessions SET archived = true;");
+  const auto opened =
+      co_await open_date(pool, new_date("00000000-0000-0000-0000-0000000000f1", DateDuration::Mid),
+                         at("2026-12-01T10:00:09Z"));
+  CHECK(opened == std::nullopt);
+  const auto written = co_await row<std::tuple<std::int64_t, std::int64_t, std::string>>(
+      pool, "SELECT (SELECT count(*) FROM engine.activities), (SELECT count(*) FROM "
+            "engine.persona_events WHERE kind = 'on_a_date'), (SELECT "
+            "metadata->'action'->>'response' FROM engine.chat_messages WHERE id = "
+            "'00000000-0000-0000-0000-0000000000f1')");
+  CHECK(written == std::tuple<std::int64_t, std::int64_t, std::string>{0, 0, "accept"});
+}
+
+asio::awaitable<activity::SettleClaim> claim(Pool pool, Uuid activity_id, Timestamp now) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto claimed = co_await activity::claim_settlement(pool, activity_id, now, Duration::minutes(10));
+  REQUIRE(claimed.has_value());
+  co_return std::move(*claimed);
+}
+
+asio::awaitable<void> settlement(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url), std::string(DATES));
+  const Uuid a1 = id("00000000-0000-0000-0000-0000000000a1");
+  const Timestamp noon = at("2026-12-01T12:00:00Z");
+
+  const auto first = co_await claim(pool, a1, noon);
+  REQUIRE(std::holds_alternative<activity::SettleClaim::Claimed>(first.value));
+  const auto& taken = std::get<activity::SettleClaim::Claimed>(first.value).activity;
+  CHECK(taken.id == a1);
+  CHECK(taken.settle_claimed_at == std::optional(noon));
+  CHECK(taken.started_at == std::optional(at("2026-12-01T10:00:00Z")));
+
+  // Live until it is older than ten minutes; then abandoned, and taken over.
+  const auto held = co_await claim(pool, a1, noon + Duration::minutes(10));
+  CHECK(std::holds_alternative<activity::SettleClaim::Held>(held.value));
+  const Timestamp later = noon + Duration::minutes(10) + Duration::seconds(1);
+  const auto stale = co_await claim(pool, a1, later);
+  REQUIRE(std::holds_alternative<activity::SettleClaim::Claimed>(stale.value));
+  CHECK(std::get<activity::SettleClaim::Claimed>(stale.value).activity.settle_claimed_at ==
+        std::optional(later));
+
+  // The first caller's release leaves the claim that took over; the holder's gives it back.
+  const auto not_mine = co_await activity::release_claim(pool, a1, noon);
+  REQUIRE(not_mine.has_value());
+  const auto still_held = co_await claim(pool, a1, later);
+  CHECK(std::holds_alternative<activity::SettleClaim::Held>(still_held.value));
+  const auto released = co_await activity::release_claim(pool, a1, later);
+  REQUIRE(released.has_value());
+  const auto retaken = co_await claim(pool, a1, later);
+  CHECK(std::holds_alternative<activity::SettleClaim::Claimed>(retaken.value));
+
+  // Settled once; a repeat keeps the first stamp, and a release does not touch it.
+  auto connection = (co_await pool.acquire()).value();
+  const Timestamp settled_at = later + Duration::seconds(5);
+  const auto marked = co_await activity::mark_settled_in_tx(*connection, a1, settled_at);
+  REQUIRE(marked.has_value());
+  const auto repeat =
+      co_await activity::mark_settled_in_tx(*connection, a1, settled_at + Duration::hours(1));
+  REQUIRE(repeat.has_value());
+  const auto too_late = co_await activity::release_claim(pool, a1, later);
+  REQUIRE(too_late.has_value());
+  const auto settled = co_await claim(pool, a1, later + Duration::hours(2));
+  REQUIRE(std::holds_alternative<activity::SettleClaim::Settled>(settled.value));
+  const auto& row = std::get<activity::SettleClaim::Settled>(settled.value).activity;
+  CHECK(row.settled_at == std::optional(settled_at));
+  CHECK(row.settle_claimed_at == std::optional(later));
+
+  const auto missing = co_await activity::claim_settlement(
+      pool, id("00000000-0000-0000-0000-0000000000ff"), noon, Duration::minutes(10));
+  REQUIRE_FALSE(missing.has_value());
+  CHECK(missing.error().kind == eros::store::ErrorKind::RowNotFound);
+}
+
+// The settlement event of `...a1`, on the row of `...d1`, and one of another activity.
+constexpr std::string_view SETTLEMENT = R"(
+INSERT INTO engine.companion_affinity (id, session_id, user_id, instance_id) VALUES
+  ('00000000-0000-0000-0000-0000000000aa', '00000000-0000-0000-0000-0000000000d1',
+   '00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000b1');
+INSERT INTO engine.companion_affinity_events
+  (affinity_id, event_type, context, effective_deltas, effective_line_deltas, label_changes)
+VALUES
+  ('00000000-0000-0000-0000-0000000000aa', 'activity',
+   '{"activity_id": "00000000-0000-0000-0000-0000000000a1"}',
+   '{"warmth": 0, "trust": 0.25, "intrigue": 0, "intimacy": 0, "patience": 0, "tension": 0}',
+   '{"bond": 0.125, "chemistry": 0}', NULL);
+INSERT INTO engine.chat_messages (id, session_id, role, content) VALUES
+  ('00000000-0000-0000-0000-0000000000f3', '00000000-0000-0000-0000-0000000000d1', 'user', 'x');
+UPDATE engine.activities SET message_id = '00000000-0000-0000-0000-0000000000f3'
+  WHERE id = '00000000-0000-0000-0000-0000000000a2';
+)";
+
+asio::awaitable<void> receipts(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool =
+      co_await seeded_pool(std::move(url), std::string(DATES) + std::string(SETTLEMENT));
+  const std::vector<Uuid> invitations{id("00000000-0000-0000-0000-0000000000f3"),
+                                      id("00000000-0000-0000-0000-0000000000f1"),
+                                      id("00000000-0000-0000-0000-0000000000ff")};
+  // Oldest first; before the settlement is stamped, its event is not read.
+  const auto before = co_await activity::by_message_ids(pool, invitations);
+  REQUIRE(before.has_value());
+  REQUIRE(before->size() == 2);
+  CHECK(before->at(0).first.id == id("00000000-0000-0000-0000-0000000000a1"));
+  CHECK(before->at(0).second == std::nullopt);
+  CHECK(before->at(1).first.id == id("00000000-0000-0000-0000-0000000000a2"));
+
+  co_await run_script(pool, "UPDATE engine.activities SET settled_at = now()");
+  const auto after = co_await activity::by_message_ids(pool, invitations);
+  REQUIRE(after.has_value());
+  REQUIRE(after->size() == 2);
+  CHECK(after->at(0).second == std::optional(affinity::EventDeltas{
+                                   .effective = eros::core::AffinityDeltas{.trust = 0.25},
+                                   .lines = affinity::LineDeltas{.bond = 0.125, .chemistry = 0.0},
+                                   .label_changes = std::nullopt,
+                               }));
+  // Settled with no event to show.
+  CHECK(after->at(1).second == std::nullopt);
+  const auto none = co_await activity::by_message_ids(pool, {});
+  REQUIRE(none.has_value());
+  CHECK(none->empty());
+}
+
+asio::awaitable<void> transcripts(std::string url) {
+  // In `...d5`: four user rows, one unanswered, one answered blankly, one blank itself.
+  const std::string rows = R"(
+INSERT INTO engine.chat_messages (id, session_id, role, content, sent_at) VALUES
+  ('00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-0000000000d5', 'user', 'a',
+   '2026-12-01T10:01:00Z'),
+  ('00000000-0000-0000-0000-000000000103', '00000000-0000-0000-0000-0000000000d5', 'user', ' ',
+   '2026-12-01T10:03:00Z'),
+  ('00000000-0000-0000-0000-000000000105', '00000000-0000-0000-0000-0000000000d5', 'user', 'c',
+   '2026-12-01T10:05:00Z'),
+  ('00000000-0000-0000-0000-000000000107', '00000000-0000-0000-0000-0000000000d5', 'user', 'd',
+   '2026-12-01T10:07:00Z');
+INSERT INTO engine.chat_messages (id, session_id, role, content, sent_at, user_message_id) VALUES
+  ('00000000-0000-0000-0000-000000000102', '00000000-0000-0000-0000-0000000000d5', 'assistant',
+   'A', '2026-12-01T10:02:00Z', '00000000-0000-0000-0000-000000000101'),
+  ('00000000-0000-0000-0000-000000000104', '00000000-0000-0000-0000-0000000000d5', 'assistant',
+   'B', '2026-12-01T10:04:00Z', '00000000-0000-0000-0000-000000000103'),
+  ('00000000-0000-0000-0000-000000000106', '00000000-0000-0000-0000-0000000000d5', 'assistant',
+   ' ', '2026-12-01T10:07:00Z', '00000000-0000-0000-0000-000000000105');
+)";
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url), std::string(DATES) + rows);
+  const Uuid d5 = id("00000000-0000-0000-0000-0000000000d5");
+  // `...106` and `...107` tie on the instant; the larger id is the newer.
+  const auto newest = co_await activity::transcript(pool, d5, 3);
+  REQUIRE(newest.has_value());
+  REQUIRE(newest->first.size() == 3);
+  CHECK(newest->first.at(0).id == id("00000000-0000-0000-0000-000000000105"));
+  CHECK(newest->first.at(1).id == id("00000000-0000-0000-0000-000000000106"));
+  CHECK(newest->first.at(2).id == id("00000000-0000-0000-0000-000000000107"));
+  CHECK(newest->second == 4);
+  const auto all = co_await activity::transcript(pool, d5, 50);
+  REQUIRE(all.has_value());
+  CHECK(all->first.size() == 7);
+  CHECK(all->second == 0);
+  const auto empty =
+      co_await activity::transcript(pool, id("00000000-0000-0000-0000-0000000000d6"), 3);
+  REQUIRE(empty.has_value());
+  CHECK(empty->first.empty());
+  CHECK(empty->second == 0);
+
+  const auto turns = co_await activity::substantive_turns(pool, d5);
+  REQUIRE(turns.has_value());
+  CHECK(*turns == 1);
+}
+
 } // namespace
 
 TEST_CASE("repo_activity::date_on_and_reads", "[db]") {
   const TestDatabase database;
   asio::io_context io;
   run(io, reads(database.url()));
+}
+
+TEST_CASE("repo_activity::accept_opens_one_date_at_a_time", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, accepts(database.url()));
+}
+
+TEST_CASE("repo_activity::accept_on_an_archived_parent_opens_nothing", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, accepts_on_an_archived_parent(database.url()));
+}
+
+TEST_CASE("repo_activity::claim_settlement_held_stale_released_and_settled", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, settlement(database.url()));
+}
+
+TEST_CASE("repo_activity::by_message_ids_carries_the_settlement", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, receipts(database.url()));
+}
+
+TEST_CASE("repo_activity::transcript_and_substantive_turns", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, transcripts(database.url()));
 }

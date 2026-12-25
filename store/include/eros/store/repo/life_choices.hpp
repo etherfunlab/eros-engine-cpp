@@ -4,8 +4,10 @@
 // Upstream's `LifeChoiceRepo` (`life_choices.rs`): choices the persona puts to the user, one row
 // each in `engine.life_choices`. A choice waits 24 hours for an answer; its expiry is derived.
 
+#include "eros/core/relationship.hpp"
 #include "eros/core/time.hpp"
 #include "eros/core/uuid.hpp"
+#include "eros/store/connection.hpp"
 #include "eros/store/error.hpp"
 #include "eros/store/pool.hpp"
 #include "eros/store/query.hpp"
@@ -18,6 +20,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <vector>
 
 namespace eros::store::repo::life_choices {
 
@@ -46,6 +49,14 @@ std::optional<LifeChoiceKind> LifeChoiceKind_parse(std::string_view s);
 // `sex_together`, `fall_asleep_together` or `propose`; none for every other kind.
 std::optional<std::string_view> user_ask(LifeChoiceKind self);
 
+// The status ask an answer to this kind settles: `confess`, `partner_up`, `propose` and
+// `break_up`; none for the kinds that never move the status.
+std::optional<core::StatusAsk> status_ask(LifeChoiceKind self);
+
+// Whether the kind is put only to a romantically compatible pair: `sleep_together`,
+// `fall_asleep_together`, `propose`, `confess`, `bathe_together` or `formal_dinner`.
+bool is_romantic(LifeChoiceKind self);
+
 // `LifeChoiceRecord`, read by column name.
 struct LifeChoiceRecord {
   core::Uuid id;
@@ -60,11 +71,30 @@ struct LifeChoiceRecord {
   std::optional<core::Uuid> message_id;
   std::optional<core::Uuid> event_id;
 
+  // When the choice lapses, 24 hours after it was asked: derived, never stored.
+  [[nodiscard]] core::Timestamp expires_at() const;
+
+  // Unanswered and not yet lapsed at `now`.
+  [[nodiscard]] bool is_pending(core::Timestamp now) const;
+
+  // The stored status, but `expired` for a `pending` that has lapsed at `now`. The text may be the
+  // record's own.
+  [[nodiscard]] std::string_view status_at(core::Timestamp now) const&;
+  std::string_view status_at(core::Timestamp now) const&& = delete;
+
   bool operator==(const LifeChoiceRecord&) const = default;
 };
 
 std::expected<LifeChoiceRecord, Error> from_row(const Row& row,
                                                 std::type_identity<LifeChoiceRecord> type);
+
+// `by_message_ids`: the choices asked by any of `message_ids`, in no particular order.
+boost::asio::awaitable<std::expected<std::vector<LifeChoiceRecord>, Error>>
+by_message_ids(Pool pool, std::vector<core::Uuid> message_ids);
+
+// `get`: one choice by id, in whatever state it is in.
+boost::asio::awaitable<std::expected<std::optional<LifeChoiceRecord>, Error>>
+get(Pool pool, core::Uuid choice_id);
 
 // `pending`: the session's unanswered choice that has not lapsed at `now`, the newest.
 boost::asio::awaitable<std::expected<std::optional<LifeChoiceRecord>, Error>>
@@ -79,6 +109,13 @@ pending_for_instance(Pool pool, core::Uuid instance_id, core::Timestamp now);
 // longer pending or has lapsed at `now`: the first answer wins.
 boost::asio::awaitable<std::expected<std::optional<LifeChoiceRecord>, Error>>
 resolve(Pool pool, core::Uuid choice_id, std::string status, core::Timestamp now);
+
+// `resolve_in_tx`: `resolve` inside the caller's transaction, which it neither begins nor commits.
+// A caller that gets none has lost and drops the transaction. The connection must outlive the
+// returned operation.
+boost::asio::awaitable<std::expected<std::optional<LifeChoiceRecord>, Error>>
+resolve_in_tx(Connection& connection, core::Uuid choice_id, std::string status,
+              core::Timestamp now);
 
 // `streak_anchor`: where the session's next streak of judged turns starts, the latest of its
 // newest choice's ask, answer and (for an accepted `ask_for_space`) separation end, and of its
@@ -103,5 +140,14 @@ asked_since(Pool pool, core::Uuid instance_id, LifeChoiceKind kind, core::Timest
 // `since`.
 boost::asio::awaitable<std::expected<bool, Error>>
 answered_since(Pool pool, core::Uuid session_id, LifeChoiceKind kind, core::Timestamp since);
+
+// `set_event`: record the event an answer placed.
+boost::asio::awaitable<std::expected<void, Error>> set_event(Pool pool, core::Uuid choice_id,
+                                                             core::Uuid event_id);
+
+// `set_event_in_tx`: `set_event` inside the caller's transaction, which it neither begins nor
+// commits. The connection must outlive the returned operation.
+boost::asio::awaitable<std::expected<void, Error>>
+set_event_in_tx(Connection& connection, core::Uuid choice_id, core::Uuid event_id);
 
 } // namespace eros::store::repo::life_choices

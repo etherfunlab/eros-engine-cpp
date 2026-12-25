@@ -6,6 +6,7 @@
 #include "eros/core/events_fwd.hpp"
 #include "eros/core/time.hpp"
 #include "eros/core/uuid.hpp"
+#include "eros/store/connection.hpp"
 #include "eros/store/pool.hpp"
 #include "support/repo_test.hpp"
 #include "support/test_database.hpp"
@@ -262,6 +263,280 @@ asio::awaitable<void> afters(std::string url) {
   CHECK(must(*earlier).second);
 }
 
+std::string starts_and_ends_sql() {
+  return "SELECT string_agg(kind || ' ' || to_char(ends_at AT TIME ZONE 'UTC', 'HH24:MI'), ',' "
+         "ORDER BY started_at, id) FROM engine.persona_events WHERE instance_id = "
+         "'00000000-0000-0000-0000-0000000000b1'";
+}
+
+events::NewEvent new_event(std::string key, EventKind kind, std::string_view started,
+                           std::string_view ends) {
+  return events::NewEvent{
+      .instance_id = id("00000000-0000-0000-0000-0000000000b1"),
+      .session_id = id("00000000-0000-0000-0000-0000000000d1"),
+      .event_key = std::move(key),
+      .kind = kind,
+      .started_at = at(started),
+      .ends_at = at(ends),
+  };
+}
+
+asio::awaitable<void> preempts(std::string url) {
+  // Under way at 12:00: a foreground, a background and a scare. A foreground starting at 12:00
+  // itself, one over at 12:00, one still to come, and a foreground of `...b2`.
+  const std::string seed =
+      event_sql("00000000-0000-0000-0000-0000000000e1", EventKind::PoliceEncounter,
+                "2026-12-10T10:00:00Z", "2026-12-10T14:00:00Z") +
+      event_sql("00000000-0000-0000-0000-0000000000e2", EventKind::TravelingTogether,
+                "2026-12-10T08:00:00Z", "2026-12-10T20:00:00Z") +
+      event_sql("00000000-0000-0000-0000-0000000000e3", EventKind::PeriodScare,
+                "2026-12-10T09:00:00Z", "2026-12-10T21:00:00Z") +
+      event_sql("00000000-0000-0000-0000-0000000000e4", EventKind::PoliceEncounter,
+                "2026-12-10T12:00:00Z", "2026-12-10T15:00:00Z") +
+      event_sql("00000000-0000-0000-0000-0000000000e5", EventKind::PoliceEncounter,
+                "2026-12-10T07:00:00Z", "2026-12-10T12:00:00Z") +
+      event_sql("00000000-0000-0000-0000-0000000000e6", EventKind::PoliceEncounter,
+                "2026-12-10T16:00:00Z", "2026-12-10T17:00:00Z") +
+      "INSERT INTO engine.persona_events (instance_id, event_key, kind, started_at, ends_at) "
+      "VALUES ('00000000-0000-0000-0000-0000000000b2', 'k', 'police_encounter', "
+      "'2026-12-10T10:00:00Z', '2026-12-10T14:00:00Z');";
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url), seed);
+  const auto placed = co_await events::insert_preempting(
+      pool,
+      new_event("k1", EventKind::BathingTogether, "2026-12-10T12:00:00Z", "2026-12-10T13:00:00Z"));
+  REQUIRE(placed.has_value());
+  CHECK(placed->kind == EventKind::BathingTogether);
+  CHECK(placed->message_id == std::nullopt);
+  const auto ends = co_await scalar<std::string>(
+      pool, "SELECT string_agg(to_char(ends_at AT TIME ZONE 'UTC', 'HH24:MI'), ',' ORDER BY id) "
+            "FROM engine.persona_events WHERE event_key LIKE '%-%'");
+  CHECK(ends == "12:00,20:00,21:00,15:00,12:00,17:00");
+  const auto other = co_await scalar<std::string>(
+      pool, "SELECT to_char(ends_at AT TIME ZONE 'UTC', 'HH24:MI') FROM engine.persona_events "
+            "WHERE instance_id = '00000000-0000-0000-0000-0000000000b2'");
+  CHECK(other == "14:00");
+  const auto read = co_await events::by_key(pool, id("00000000-0000-0000-0000-0000000000d1"), "k1");
+  REQUIRE(read.has_value());
+  CHECK(*read == std::optional(*placed));
+
+  // A repeated key is an error, and what it had ended runs on.
+  const auto repeat = co_await events::insert_preempting(
+      pool,
+      new_event("k1", EventKind::BathingTogether, "2026-12-10T12:30:00Z", "2026-12-10T13:30:00Z"));
+  CHECK_FALSE(repeat.has_value());
+  const auto running = co_await scalar<std::string>(
+      pool, "SELECT to_char(ends_at AT TIME ZONE 'UTC', 'HH24:MI') FROM engine.persona_events "
+            "WHERE event_key = 'k1'");
+  CHECK(running == "13:00");
+
+  // The caller's transaction: rolled back, nothing stays.
+  auto connection = (co_await pool.acquire()).value();
+  const auto begun = co_await eros::store::begin(*connection);
+  REQUIRE(begun.has_value());
+  const auto locked =
+      co_await events::lock_instance(*connection, id("00000000-0000-0000-0000-0000000000b1"));
+  REQUIRE(locked.has_value());
+  const auto ended = co_await events::end_foreground_in_tx(
+      *connection, id("00000000-0000-0000-0000-0000000000b1"), at("2026-12-10T12:30:00Z"));
+  REQUIRE(ended.has_value());
+  const auto in_tx = co_await events::insert_preempting_in_tx(
+      *connection, new_event("k2", EventKind::HavingSexTogether, "2026-12-10T12:30:00Z",
+                             "2026-12-10T13:30:00Z"));
+  REQUIRE(in_tx.has_value());
+  const auto rolled_back = co_await eros::store::execute_script(*connection, "ROLLBACK");
+  REQUIRE(rolled_back.has_value());
+  const auto after = co_await scalar<std::string>(
+      pool, "SELECT string_agg(to_char(ends_at AT TIME ZONE 'UTC', 'HH24:MI'), ',') FROM "
+            "engine.persona_events WHERE event_key IN ('k1', 'k2')");
+  CHECK(after == "13:00");
+}
+
+// `place_together_in_tx` in a transaction of its own.
+asio::awaitable<void> place(Pool pool, events::NewEvent e, Uuid message) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = (co_await pool.acquire()).value();
+  const auto begun = co_await eros::store::begin(*connection);
+  REQUIRE(begun.has_value());
+  const auto placed = co_await events::place_together_in_tx(*connection, std::move(e), message);
+  REQUIRE(placed.has_value());
+  const auto committed = co_await eros::store::commit(*connection);
+  REQUIRE(committed.has_value());
+}
+
+asio::awaitable<void> places_together(std::string url) {
+  const std::string seed =
+      message_sql("00000000-0000-0000-0000-0000000000f1", "user", "2026-12-10T11:00:00Z", "x",
+                  false,
+                  R"('{"action": {"type": "dance_together", "style": "tango", "fkk": true, )"
+                  R"("response": "accept"}}')") +
+      message_sql("00000000-0000-0000-0000-0000000000f2", "user", "2026-12-10T11:30:00Z", "x",
+                  false,
+                  R"('{"action": {"type": "walk_together", "fkk": true, "response": "accept"}}')") +
+      message_sql("00000000-0000-0000-0000-0000000000f3", "user", "2026-12-10T11:40:00Z");
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url), seed);
+  const Uuid d1 = id("00000000-0000-0000-0000-0000000000d1");
+  const Uuid tango = id("00000000-0000-0000-0000-0000000000f1");
+  CHECK(events::points_at_the_user(EventKind::DancingTogether));
+  CHECK_FALSE(events::points_at_the_user(EventKind::PoliceEncounter));
+
+  co_await place(
+      pool,
+      new_event("t1", EventKind::DancingTogether, "2026-12-10T11:00:00Z", "2026-12-10T12:00:00Z"),
+      tango);
+  const auto danced = co_await events::by_key(pool, d1, "t1");
+  REQUIRE(danced.has_value());
+  REQUIRE(danced->has_value());
+  CHECK(must(*danced).message_id == std::optional(tango));
+  CHECK(must(*danced).fkk);
+  CHECK(must(*danced).text == std::optional<std::string>("探戈"));
+  const auto absent = co_await events::by_key(pool, d1, "t9");
+  REQUIRE(absent.has_value());
+  CHECK(*absent == std::nullopt);
+
+  // The key is written: nothing changes. A new key ends the dance.
+  co_await place(
+      pool,
+      new_event("t1", EventKind::JoggingTogether, "2026-12-10T11:20:00Z", "2026-12-10T12:20:00Z"),
+      tango);
+  const auto still = co_await scalar<std::string>(pool, starts_and_ends_sql());
+  CHECK(still == "dancing_together 12:00");
+  // The message's action places another kind: neither its words nor its flag are this event's.
+  co_await place(
+      pool,
+      new_event("t2", EventKind::JoggingTogether, "2026-12-10T11:30:00Z", "2026-12-10T12:30:00Z"),
+      id("00000000-0000-0000-0000-0000000000f2"));
+  const auto moved = co_await scalar<std::string>(pool, starts_and_ends_sql());
+  CHECK(moved == "dancing_together 11:30,jogging_together 12:30");
+  const auto jog = co_await events::by_key(pool, d1, "t2");
+  REQUIRE(jog.has_value());
+  CHECK_FALSE(must(*jog).fkk);
+  CHECK(must(*jog).text == std::nullopt);
+
+  // While a date has not ended at the start, nothing is placed.
+  co_await run_script(pool, event_sql("00000000-0000-0000-0000-0000000000e9", EventKind::OnADate,
+                                      "2026-12-10T13:00:00Z", "2026-12-10T14:00:00Z"));
+  co_await place(
+      pool,
+      new_event("t3", EventKind::JoggingTogether, "2026-12-10T12:00:00Z", "2026-12-10T13:00:00Z"),
+      tango);
+  const auto on_a_date = co_await events::by_key(pool, d1, "t3");
+  REQUIRE(on_a_date.has_value());
+  CHECK(*on_a_date == std::nullopt);
+  co_await place(
+      pool,
+      new_event("t4", EventKind::JoggingTogether, "2026-12-10T14:00:00Z", "2026-12-10T15:00:00Z"),
+      id("00000000-0000-0000-0000-0000000000f3"));
+  const auto after_date = co_await events::by_key(pool, d1, "t4");
+  REQUIRE(after_date.has_value());
+  CHECK(after_date->has_value());
+
+  const auto action = co_await events::action_of(pool, tango);
+  REQUIRE(action.has_value());
+  CHECK(must(*action)["style"] == "tango");
+  const auto no_action =
+      co_await events::action_of(pool, id("00000000-0000-0000-0000-0000000000f3"));
+  REQUIRE(no_action.has_value());
+  CHECK(*no_action == std::nullopt);
+  const auto no_message =
+      co_await events::action_of(pool, id("00000000-0000-0000-0000-0000000000f9"));
+  REQUIRE(no_message.has_value());
+  CHECK(*no_message == std::nullopt);
+}
+
+asio::awaitable<void> ends_after_and_ever(std::string url) {
+  const std::string seed =
+      event_sql("00000000-0000-0000-0000-0000000000e1", EventKind::BathingTogether,
+                "2026-12-10T10:00:00Z", "2026-12-10T13:00:00Z") +
+      event_sql("00000000-0000-0000-0000-0000000000e2", EventKind::HavingSexTogether,
+                "2026-12-10T11:00:00Z", "2026-12-10T13:00:00Z") +
+      event_sql("00000000-0000-0000-0000-0000000000e3", EventKind::TravelingTogether,
+                "2026-01-01T09:00:00Z", "2026-01-01T20:00:00Z") +
+      event_sql("00000000-0000-0000-0000-0000000000e4", EventKind::TravelingTogether,
+                "2026-12-10T09:00:00Z", "2026-12-10T20:00:00Z") +
+      event_sql("00000000-0000-0000-0000-0000000000e5", EventKind::Period, "2026-12-09T12:00:00Z",
+                "2026-12-14T12:00:00Z") +
+      "INSERT INTO engine.persona_events (instance_id, event_key, kind, started_at, ends_at) "
+      "VALUES ('00000000-0000-0000-0000-0000000000b2', 'k', 'period', '2026-12-09T12:00:00Z', "
+      "'2026-12-14T12:00:00Z');";
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url), seed);
+  const Uuid b1 = id("00000000-0000-0000-0000-0000000000b1");
+  const Uuid b2 = id("00000000-0000-0000-0000-0000000000b2");
+  // Started before the cause, not at it.
+  const auto ended = co_await events::end_intimate_after(pool, b1, at("2026-12-10T11:00:00Z"),
+                                                         at("2026-12-10T12:00:00Z"));
+  REQUIRE(ended.has_value());
+  CHECK(*ended == 1);
+  const auto ends = co_await scalar<std::string>(
+      pool, "SELECT string_agg(to_char(ends_at AT TIME ZONE 'UTC', 'HH24:MI'), ',' ORDER BY id) "
+            "FROM engine.persona_events WHERE kind IN ('bathing_together', 'having_sex_together')");
+  CHECK(ends == "12:00,13:00");
+
+  const std::vector<EventKind> trip_or_police{EventKind::PoliceEncounter,
+                                              EventKind::TravelingTogether};
+  const std::vector<EventKind> police{EventKind::PoliceEncounter};
+  const auto traveled = co_await events::ever(pool, b1, trip_or_police);
+  REQUIRE(traveled.has_value());
+  CHECK(*traveled);
+  const auto arrested = co_await events::ever(pool, b1, police);
+  REQUIRE(arrested.has_value());
+  CHECK_FALSE(*arrested);
+  const auto by_start =
+      co_await events::ever_by(pool, b1, trip_or_police, at("2026-01-01T09:00:00Z"));
+  REQUIRE(by_start.has_value());
+  CHECK(*by_start);
+  const auto before_start =
+      co_await events::ever_by(pool, b1, trip_or_police, at("2026-01-01T08:59:59Z"));
+  REQUIRE(before_start.has_value());
+  CHECK_FALSE(*before_start);
+
+  // The trip; a period is no background.
+  const std::vector<Uuid> both{b1, b2};
+  const auto backgrounds = co_await events::backgrounds_at(pool, both, at("2026-12-10T12:00:00Z"));
+  REQUIRE(backgrounds.has_value());
+  REQUIRE(backgrounds->size() == 1);
+  CHECK(backgrounds->at(b1).id == id("00000000-0000-0000-0000-0000000000e4"));
+  const auto over = co_await events::backgrounds_at(pool, both, at("2026-12-10T20:00:00Z"));
+  REQUIRE(over.has_value());
+  CHECK(over->empty());
+}
+
+asio::awaitable<bool> woke(Pool pool, Timestamp moment) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto just = co_await events::just_woke(pool, id("00000000-0000-0000-0000-0000000000d1"),
+                                               id("00000000-0000-0000-0000-0000000000b1"), moment);
+  REQUIRE(just.has_value());
+  co_return *just;
+}
+
+asio::awaitable<void> wakes(std::string url) {
+  const std::string seed =
+      event_sql("00000000-0000-0000-0000-0000000000e1", EventKind::AsleepTogether,
+                "2026-12-10T08:00:00Z", "2026-12-10T11:00:00Z") +
+      message_sql("00000000-0000-0000-0000-0000000000f1", "assistant", "2026-12-10T11:00:00Z") +
+      message_sql("00000000-0000-0000-0000-0000000000f2", "assistant", "2026-12-10T11:10:00Z",
+                  "  ") +
+      message_sql("00000000-0000-0000-0000-0000000000f3", "user", "2026-12-10T11:20:00Z") +
+      message_sql("00000000-0000-0000-0000-0000000000f4", "assistant", "2026-12-10T11:30:00Z");
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url), seed);
+  const bool asleep = co_await woke(pool, at("2026-12-10T10:59:59Z"));
+  CHECK_FALSE(asleep);
+  // Her blank row, the user's and one at the end itself use nothing up; her line does.
+  const bool awake = co_await woke(pool, at("2026-12-10T11:29:59Z"));
+  CHECK(awake);
+  const bool said = co_await woke(pool, at("2026-12-10T11:30:00Z"));
+  CHECK_FALSE(said);
+}
+
 } // namespace
 
 TEST_CASE("repo_events::current_and_recent", "[db]") {
@@ -280,4 +555,28 @@ TEST_CASE("repo_events::unexplained_offline_separation_and_scare", "[db]") {
   const TestDatabase database;
   asio::io_context io;
   run(io, afters(database.url()));
+}
+
+TEST_CASE("repo_events::insert_preempting_ends_the_foreground_alone", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, preempts(database.url()));
+}
+
+TEST_CASE("repo_events::place_together_in_tx_and_by_key", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, places_together(database.url()));
+}
+
+TEST_CASE("repo_events::end_intimate_after_ever_and_backgrounds_at", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, ends_after_and_ever(database.url()));
+}
+
+TEST_CASE("repo_events::just_woke", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, wakes(database.url()));
 }

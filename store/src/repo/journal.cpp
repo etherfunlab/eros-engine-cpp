@@ -3,17 +3,22 @@
 
 #include "eros/core/affinity.hpp"
 #include "eros/core/affinity_fwd.hpp"
+#include "eros/core/json.hpp"
+#include "eros/core/text.hpp"
 #include "eros/core/time.hpp"
+#include "eros/core/types_fwd.hpp"
 #include "eros/core/tz.hpp"
 #include "eros/core/uuid.hpp"
 #include "eros/store/connection.hpp"
 #include "eros/store/error.hpp"
 #include "eros/store/pool.hpp"
 #include "eros/store/query.hpp"
+#include "eros/store/repo/episode.hpp"
 
 #include <boost/asio/awaitable.hpp>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <format>
@@ -23,6 +28,7 @@
 #include <tuple>
 #include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace eros::store::repo::journal {
@@ -39,8 +45,8 @@ constexpr std::int64_t SECONDS_PER_DAY = 86'400;
 
 constexpr std::array LINES{core::AffinityLine::Bond, core::AffinityLine::Chemistry};
 
-// The one INSERT behind every journal write; upstream's `claimed_only` is false on every path
-// ported here.
+// The one INSERT behind every journal write. With `claimed_only` the row is written only while the
+// relationship's scan claim is live.
 asio::awaitable<std::expected<std::optional<core::Uuid>, Error>>
 insert_row(Connection* connection, JournalInsert j, bool claimed_only) {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
@@ -67,6 +73,23 @@ insert_row(Connection* connection, JournalInsert j, bool claimed_only) {
       .bind(j.embedding)
       .bind(claimed_only)
       .fetch_optional(*connection);
+}
+
+// `s.chars().take(n).collect()`.
+std::string take_chars(std::string_view s, std::size_t n) {
+  std::size_t pos = 0;
+  for (std::size_t i = 0; i < n && pos < s.size(); ++i) {
+    core::next_char(s, pos);
+  }
+  return std::string{s.substr(0, pos)};
+}
+
+// An item's name; none when it is empty.
+std::optional<std::string_view> named(const std::string& name) {
+  if (name.empty()) {
+    return std::nullopt;
+  }
+  return name;
 }
 
 // A mechanism row: the engine wrote it, in the real world, with no embedding.
@@ -217,6 +240,85 @@ JournalInsert tier_reached(core::Uuid instance_id, core::AffinityLine line,
   return row;
 }
 
+JournalInsert gift(core::Uuid instance_id, core::Uuid message_id, core::NaiveDate on,
+                   std::optional<std::string_view> item_name, bool is_tip) {
+  std::string summary = "用户送了你一份礼物";
+  if (is_tip) {
+    summary = "用户给了你打赏";
+  } else if (item_name) {
+    summary = std::format("用户送了你{}", *item_name);
+  }
+  JournalInsert row = engine_row(instance_id, on, "gift", std::move(summary),
+                                 std::format("gift:{}", message_id.to_string()), "none");
+  row.message_id = message_id;
+  return row;
+}
+
+JournalInsert first_kiss(core::Uuid instance_id, core::Uuid message_id, core::NaiveDate on) {
+  JournalInsert row = engine_row(instance_id, on, "first_intimacy", "用户亲了你，你接受了",
+                                 "first_intimacy:real", "none");
+  row.message_id = message_id;
+  return row;
+}
+
+JournalInsert date(core::Uuid instance_id, core::Uuid activity_id,
+                   std::optional<core::Uuid> message_id, core::NaiveDate on, std::string_view place,
+                   std::string_view content) {
+  JournalInsert row =
+      engine_row(instance_id, on, "date", std::format("约会：在{}，{}", place, content),
+                 std::format("date:{}", activity_id.to_string()), "none");
+  row.message_id = message_id;
+  return row;
+}
+
+JournalInsert date_moment(core::Uuid instance_id, core::NaiveDate on, std::string_view kind,
+                          std::string_view summary, std::optional<core::NaiveDate> due_on) {
+  return JournalInsert{
+      .instance_id = instance_id,
+      .occurred_on = on,
+      .kind = std::string(kind),
+      .realm = "real",
+      .summary = take_chars(episode::one_line(summary), JOURNAL_SUMMARY_MAX_CHARS),
+      .source = "llm",
+      .message_id = std::nullopt,
+      .affinity_event_id = std::nullopt,
+      .dedup_key = kind == "first_intimacy" ? std::optional<std::string>("first_intimacy:real")
+                                            : std::nullopt,
+      .due_on = due_on,
+      .recurrence = due_on ? "on_due" : "none",
+      .embedding = std::nullopt,
+  };
+}
+
+std::optional<JournalInsert> accepted_moment(core::Value action, core::Uuid instance_id,
+                                             core::Uuid message_id, core::NaiveDate on) {
+  if (!action.is_object()) {
+    return std::nullopt;
+  }
+  // The stored object also holds the decided `response`, which is not part of the action.
+  action.erase("response");
+  core::UserAction parsed;
+  try {
+    parsed = core::Json(action).get<core::UserAction>();
+  } catch (const core::Json::exception&) {
+    return std::nullopt;
+  }
+  if (const auto* give = std::get_if<core::UserAction::Give>(&parsed.value)) {
+    return gift(instance_id, message_id, on, give->name ? named(*give->name) : std::nullopt, false);
+  }
+  if (const auto* present = std::get_if<core::UserAction::Gift>(&parsed.value)) {
+    return gift(instance_id, message_id, on, named(present->name), false);
+  }
+  if (std::holds_alternative<core::UserAction::Tip>(parsed.value)) {
+    return gift(instance_id, message_id, on, std::nullopt, true);
+  }
+  if (std::holds_alternative<core::UserAction::Kiss>(parsed.value) ||
+      std::holds_alternative<core::UserAction::FrenchKiss>(parsed.value)) {
+    return first_kiss(instance_id, message_id, on);
+  }
+  return std::nullopt;
+}
+
 asio::awaitable<std::expected<void, Error>>
 record_label_moves(Connection& connection, core::Affinity before, core::Affinity after,
                    core::Uuid event_id, core::NaiveDate on) {
@@ -232,6 +334,17 @@ asio::awaitable<std::expected<std::optional<core::Uuid>, Error>> insert(Pool poo
     co_return std::unexpected(std::move(connection.error()));
   }
   co_return co_await insert_row(&**connection, std::move(j), false);
+}
+
+asio::awaitable<std::expected<std::optional<core::Uuid>, Error>>
+insert_if_claimed(Pool pool, JournalInsert j) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  co_return co_await insert_row(&**connection, std::move(j), true);
 }
 
 asio::awaitable<std::expected<std::vector<JournalRow>, Error>> recurring(Pool pool,
@@ -266,6 +379,61 @@ search(Pool pool, core::Uuid instance_id, std::vector<float> query, std::int32_t
       .bind(query)
       .bind(std::int64_t{k})
       .fetch_all(**connection);
+}
+
+asio::awaitable<std::expected<std::vector<std::pair<core::Uuid, std::string>>, Error>>
+pending_embeddings(Pool pool, std::int64_t limit) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  auto rows = co_await query_as<std::tuple<core::Uuid, std::string>>(
+                  "SELECT id, summary FROM engine.relationship_journal WHERE embedding IS NULL "
+                  "ORDER BY created_at, id LIMIT $1")
+                  .bind(limit)
+                  .fetch_all(**connection);
+  if (!rows) {
+    co_return std::unexpected(std::move(rows.error()));
+  }
+  std::vector<std::pair<core::Uuid, std::string>> out;
+  out.reserve(rows->size());
+  for (auto& [id, summary] : *rows) {
+    out.emplace_back(id, std::move(summary));
+  }
+  co_return out;
+}
+
+asio::awaitable<std::expected<void, Error>>
+set_embeddings(Pool pool, std::vector<std::pair<core::Uuid, std::vector<float>>> rows) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  // An early return past `begin` returns the connection inside the transaction: the pool closes
+  // it and the server rolls the transaction back, as dropping sqlx's `Transaction` does.
+  auto begun = co_await begin(**connection);
+  if (!begun) {
+    co_return std::unexpected(std::move(begun.error()));
+  }
+  for (const auto& [id, embedding] : rows) {
+    auto set = co_await query(
+                   "UPDATE engine.relationship_journal SET embedding = $2::vector WHERE id = $1")
+                   .bind(id)
+                   .bind(embedding)
+                   .execute(**connection);
+    if (!set) {
+      co_return std::unexpected(std::move(set.error()));
+    }
+  }
+  auto committed = co_await commit(**connection);
+  if (!committed) {
+    co_return std::unexpected(std::move(committed.error()));
+  }
+  co_return std::expected<void, Error>{};
 }
 
 asio::awaitable<std::expected<std::optional<core::NaiveDate>, Error>>
