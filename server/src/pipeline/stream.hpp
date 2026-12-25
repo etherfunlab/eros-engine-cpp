@@ -33,12 +33,17 @@ struct PersistedUserMessage {
   core::Uuid user_id;
   core::Uuid instance_id;
   std::string content;
-  std::vector<core::PromptTrait> prompt_traits;
-  std::optional<core::LlmAudit> audit;
-  std::optional<std::string> tier;
+  // GCC warns of a member left out of a designated initialiser unless it has one of its own.
+  // NOLINTBEGIN(readability-redundant-member-init)
+  std::vector<core::PromptTrait> prompt_traits = {};
+  std::optional<core::LlmAudit> audit = {};
+  std::optional<std::string> tier = {};
   core::MemoryScope memory_scope = core::MemoryScope_default();
-  core::AffinityScope affinity_scope;
-  std::optional<core::QuotedMessage> quote;
+  core::AffinityScope affinity_scope = {};
+  std::optional<core::QuotedMessage> quote = {};
+  // NOLINTEND(readability-redundant-member-init)
+  // Whether the request carried an action. Only an ordinary message answers a choice of hers.
+  bool has_action = false;
 
   // `to_event`: the turn as the decision and the post-processing see it.
   [[nodiscard]] core::Event to_event() const;

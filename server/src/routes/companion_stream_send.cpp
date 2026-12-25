@@ -411,6 +411,7 @@ asio::awaitable<std::expected<http::Response, AppError>> send(AppState state, co
               .affinity_scope =
                   req.affinity_scope ? req.affinity_scope->resolve() : core::AffinityScope(),
               .quote = std::move(*quote),
+              .has_action = action_of(req).has_value(),
           },
       .persona = std::move(*persona),
   };

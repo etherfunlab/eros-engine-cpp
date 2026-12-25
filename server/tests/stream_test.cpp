@@ -17,6 +17,7 @@
 #include "eros/core/json.hpp"
 #include "eros/core/json_write.hpp"
 #include "eros/core/uuid.hpp"
+#include "eros/store/connection.hpp"
 #include "eros/store/pool.hpp"
 #include "eros/store/repo/persona.hpp"
 
@@ -182,6 +183,16 @@ public:
     run_until_done(io_, eros::store::testing::run_script(pool_, std::move(sql)));
   }
 
+  // Runs `lock` in a transaction, on the connection returned, which holds it until it is released.
+  eros::store::PoolConnection hold(const std::string& lock) {
+    auto connection = run_until_done(io_, pool_.acquire()).value();
+    REQUIRE(run_until_done(io_, eros::store::execute_script(*connection, "BEGIN; " + lock)));
+    return connection;
+  }
+  void release(eros::store::PoolConnection& connection) {
+    REQUIRE(run_until_done(io_, eros::store::execute_script(*connection, "ROLLBACK")));
+  }
+
   // The queue's statuses, oldest first, once none of its turns is under way, or after ten seconds.
   std::string settled() {
     std::string statuses;
@@ -223,6 +234,39 @@ private:
 std::string user_row(int n) {
   return std::format("(SELECT id FROM engine.chat_messages WHERE client_msg_id = '{}')",
                      client_msg_id(n));
+}
+
+// A generation timeout of two seconds, which a turn blocked in the database runs into.
+std::shared_ptr<Env> short_generation() {
+  auto env = std::make_shared<Env>();
+  env->chat_queue.generation_timeout = std::chrono::seconds(2);
+  return env;
+}
+
+constexpr std::string_view kTimedOut =
+    R"({"type":"error","code":"generation_timeout","retryable":true,"message":"generation timeout","user_message":"生成超时，请稍后再试"})";
+
+// Every model of `kOneModel` is down.
+Value all_down() {
+  return Value::parse(R"~({"rules":[{"match":{"path":"/api/v1/chat/completions"},
+    "respond":{"openrouter_error":{"status":503,"code":503,"message":"down"}}}]})~");
+}
+
+// A trigger that makes the statement `when` picks out take five seconds.
+std::string slow_trigger(std::string_view event, std::string_view when) {
+  return std::format(
+      "CREATE FUNCTION engine.wait_a_while() RETURNS trigger LANGUAGE plpgsql AS "
+      "$$ BEGIN PERFORM pg_sleep(5); RETURN NEW; END $$; CREATE TRIGGER wait_a_while "
+      "BEFORE {} FOR EACH ROW WHEN ({}) EXECUTE FUNCTION engine.wait_a_while();",
+      event, when);
+}
+
+// `count` user messages from before now, a minute apart.
+std::string earlier_messages(int count) {
+  return std::format("INSERT INTO engine.chat_messages (session_id, role, content, sent_at) SELECT "
+                     "'00000000-0000-0000-0000-0000000000d1', 'user', 'earlier ' || n, now() - "
+                     "make_interval(mins => n) FROM generate_series(1, {}) n;",
+                     count);
 }
 
 // Records which of rand's two draws was asked for, and answers every one with nought.
@@ -575,6 +619,65 @@ TEST_CASE("stream::generation_timeout_emits_error_frame", "[db]") {
   CHECK(chat.slots_free());
 }
 
+// A turn out of time is left where it waits: whatever that wait was for, the frame after it is the
+// timeout's, and it is the last.
+TEST_CASE("stream::a_timeout_while_the_reply_is_stored", "[db]") {
+  ChatServer chat(slow_rule("late", 500, 1), kOneModel, short_generation());
+  const auto client = chat.send(body_of("hello", 1));
+  client->read_head();
+  // The turn is past its reads once its first frame is out; from here it can store nothing.
+  std::string stream = client->read_until("\n\n\r\n");
+  auto lock = chat.hold("LOCK TABLE engine.chat_messages IN SHARE MODE");
+  stream += client->read_chunked();
+  chat.release(lock);
+  CHECK(masked(events(dechunk(stream))) ==
+        Texts{
+            R"({"type":"meta","message_id":"<ulid>","action_type":"reply"})",
+            R"({"type":"delta","message_id":"<ulid>","content":"late"})",
+            std::string(kTimedOut),
+        });
+  CHECK(chat.settled() == "failed");
+  CHECK(chat.slots_free());
+}
+
+TEST_CASE("stream::a_timeout_while_the_stand_in_is_read_or_stored", "[db]") {
+  const Texts expected{
+      R"({"type":"meta","message_id":"<ulid>","action_type":"reply"})",
+      R"({"type":"done","message_id":"<ulid>","truncated":true,"usage":null,"generation_id":null})",
+      std::string(kTimedOut),
+  };
+  SECTION("read") {
+    ChatServer chat(all_down(), kOneModel, short_generation());
+    auto lock = chat.hold("LOCK TABLE engine.error_handling_config IN ACCESS EXCLUSIVE MODE");
+    CHECK(masked(chat.turn(body_of("hello", 1))) == expected);
+    chat.release(lock);
+    // The failed bubble is stored, which is what the queue takes for an answer.
+    CHECK(chat.settled() == "done");
+  }
+  SECTION("stored") {
+    ChatServer chat(all_down(), kOneModel, short_generation(),
+                    slow_trigger("INSERT ON engine.chat_messages",
+                                 "NEW.metadata->>'fallback_reason' = 'stream_failure'"));
+    CHECK(masked(chat.turn(body_of("hello", 1))) == expected);
+    CHECK(chat.settled() == "done");
+  }
+}
+
+TEST_CASE("stream::a_timeout_while_the_ghost_streak_is_reset", "[db]") {
+  ChatServer chat(
+      no_rules(), kOneModel, short_generation(),
+      "INSERT INTO engine.companion_affinity (session_id, user_id, instance_id, ghost_streak) "
+      "VALUES ('00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000c1', "
+      "'00000000-0000-0000-0000-0000000000b1', 2);" +
+          slow_trigger("UPDATE ON engine.companion_affinity",
+                       "OLD.ghost_streak <> 0 AND NEW.ghost_streak = 0"));
+  const Texts frames = chat.turn(body_of("hello", 1));
+  REQUIRE(frames.size() > 2);
+  CHECK(frames[frames.size() - 2].starts_with(R"({"type":"done")"));
+  CHECK(frames.back() == kTimedOut);
+  CHECK(chat.settled() == "done");
+}
+
 TEST_CASE("stream::the_chain_falls_back", "[db]") {
   // The first model is rate limited; the second answers.
   ChatServer chat(Value::parse(
@@ -665,6 +768,68 @@ TEST_CASE("stream::an_empty_reply_is_a_silence_that_counts_for_nothing", "[db]")
   CHECK(chat.turn(body_of("hello", 2)).size() > 3);
   REQUIRE(chat.settled() == "done,done");
   CHECK(chat.scalar<std::int32_t>("SELECT ghost_streak FROM engine.companion_affinity") == 0);
+}
+
+TEST_CASE("stream::an_empty_reply_gives_way_to_the_next_model", "[db]") {
+  ChatServer chat(
+      Value::parse(
+          R"~({"rules":[{"match":{"path":"/api/v1/chat/completions","model":"fake/primary"},"respond":{"chunks":[
+            {"data":"data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"}]}}]})~"),
+      kTwoModels);
+  const Texts frames = masked(chat.turn(body_of("hello", 1)));
+  REQUIRE(frames.size() == 7);
+  // The empty bubble is given up on: no silence, and not a failure either.
+  CHECK(
+      frames[1] ==
+      R"({"type":"done","message_id":"<ulid>","truncated":true,"usage":null,"generation_id":null})");
+  CHECK(frames[2] ==
+        R"({"type":"meta","message_id":"<ulid>","action_type":"reply","model":"fake/second",)"
+        R"("continues_from":"<ulid>"})");
+  CHECK(
+      frames.back() ==
+      R"({"type":"final","filtered":false,"prompt_injected":null,"tier":null,"retries_chat":1,"retries_filter":0})");
+  CHECK(chat.text("SELECT string_agg(concat_ws('|', content, truncated, metadata ? "
+                  "'fallback_reason'), ';' ORDER BY truncated DESC) FROM engine.chat_messages "
+                  "WHERE role = 'assistant'") == "|t|f;echo: hello|f|f");
+  CHECK(chat.settled() == "done");
+}
+
+// A new session's affinity is cold enough for her to stay silent once ten messages are behind it.
+TEST_CASE("stream::the_rules_meet_a_turn_with_silence", "[db]") {
+  ChatServer chat(no_rules(), kOneModel, std::make_shared<Env>(), earlier_messages(10));
+  CHECK(
+      masked(chat.turn(body_of("hello", 1))) ==
+      Texts{
+          R"({"type":"meta","message_id":"<ulid>","action_type":"ghost"})",
+          R"({"type":"done","message_id":"<ulid>","truncated":false,"usage":null,"generation_id":null})",
+          R"({"type":"final","filtered":false,"prompt_injected":null,"tier":null,"retries_chat":0,"retries_filter":0})",
+      });
+  CHECK(chat.settled() == "done");
+  CHECK(chat.scalar<bool>("SELECT ghost_decision FROM engine.chat_messages WHERE id = " +
+                          user_row(1)));
+  CHECK(chat.scalar<std::int64_t>("SELECT count(*) FROM engine.chat_messages WHERE role = "
+                                  "'assistant'") == 0);
+  CHECK(chat.text("SELECT concat_ws('|', ghost_streak, total_ghosts, last_ghost_at IS NOT NULL) "
+                  "FROM engine.companion_affinity") == "1|1|t");
+  CHECK(chat.provider().requests().empty());
+
+  // It throws the dice before the decision and those of the tone, no nudge and no clothing coin.
+  CHECK(draws_of_turn(earlier_messages(10)) == "u64 u64 u64 u64 u64 u64 u64 u64 ");
+}
+
+// Only an ordinary message answers a choice of hers that is waiting.
+TEST_CASE("stream::an_action_leaves_her_choice_pending", "[db]") {
+  ChatServer chat(no_rules(), kOneModel, std::make_shared<Env>(),
+                  "INSERT INTO engine.life_choices (session_id, kind, status, tier_gap, asked_at) "
+                  "VALUES ('00000000-0000-0000-0000-0000000000d1', 'confess', 'pending', NULL, "
+                  "now() - interval '1 minute');");
+  const std::string kiss = std::format(
+      R"({{"content":"here","client_msg_id":"{}","action":{{"type":"kiss"}}}})", client_msg_id(1));
+  CHECK(chat.turn(kiss).back().contains(R"("type":"final")"));
+  CHECK(chat.settled() == "done");
+  CHECK(chat.text("SELECT status FROM engine.life_choices") == "pending");
+  CHECK(chat.turn(body_of("hello", 2)).back().contains(R"("type":"final")"));
+  CHECK(chat.text("SELECT status FROM engine.life_choices") == "ignored");
 }
 
 TEST_CASE("stream::output_regex_strips_the_reply", "[db]") {
