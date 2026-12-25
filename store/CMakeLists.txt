@@ -39,6 +39,7 @@ add_library(eros_store STATIC
   src/repo/chat_voice.cpp
   src/repo/decision.cpp
   src/repo/episode.cpp
+  src/repo/erasure.cpp
   src/repo/error_handling.cpp
   src/repo/events.cpp
   src/repo/generation.cpp
@@ -95,6 +96,7 @@ add_executable(eros_store_tests
   tests/repo_chat_voice_test.cpp
   tests/repo_decision_test.cpp
   tests/repo_episode_test.cpp
+  tests/repo_erasure_test.cpp
   tests/repo_error_handling_test.cpp
   tests/repo_events_test.cpp
   tests/repo_generation_test.cpp

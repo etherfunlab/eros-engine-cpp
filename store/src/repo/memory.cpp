@@ -8,6 +8,7 @@
 #include "eros/store/error.hpp"
 #include "eros/store/pool.hpp"
 #include "eros/store/query.hpp"
+#include "eros/store/repo/row_deletion.hpp"
 #include "eros/store/repo/session_archive.hpp"
 
 #include <boost/asio/awaitable.hpp>
@@ -27,7 +28,7 @@ namespace {
 
 namespace asio = boost::asio;
 
-// The one INSERT behind upstream's `upsert` and `upsert_if_live`.
+// The one INSERT behind `upsert` and `upsert_if_live`.
 asio::awaitable<std::expected<core::Uuid, Error>>
 insert(Connection* connection, MemoryLayer layer, core::Uuid session_id, core::Uuid user_id,
        std::optional<core::Uuid> instance_id, std::string content, std::vector<float> embedding,
@@ -63,6 +64,34 @@ std::expected<MemoryRow, Error> from_row(const Row& row, std::type_identity<Memo
       .metadata = r.get<std::optional<core::Value>>("metadata"),
       .created_at = r.get<core::Timestamp>("created_at"),
   });
+}
+
+std::expected<ProfileMemoryChange, Error>
+from_row(const Row& row, std::type_identity<ProfileMemoryChange> /*type*/) {
+  RowReader r{row};
+  return r.finish(ProfileMemoryChange{
+      .id = r.get<core::Uuid>("id"),
+      .user_id = r.get<core::Uuid>("user_id"),
+      .content = r.get<std::string>("content"),
+      .category = r.get<std::string>("category"),
+      .metadata = r.get<std::optional<core::Value>>("metadata"),
+      .created_at = r.get<core::Timestamp>("created_at"),
+  });
+}
+
+asio::awaitable<std::expected<core::Uuid, Error>>
+upsert(Pool pool, MemoryLayer layer, core::Uuid session_id, core::Uuid user_id,
+       std::optional<core::Uuid> instance_id, std::string content, std::vector<float> embedding,
+       std::optional<std::string> category, std::optional<core::Value> metadata) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  co_return co_await insert(&**connection, layer, session_id, user_id, instance_id,
+                            std::move(content), std::move(embedding), std::move(category),
+                            std::move(metadata));
 }
 
 asio::awaitable<std::expected<std::optional<core::Uuid>, Error>>
@@ -121,6 +150,90 @@ search_profile_grouped(Pool pool, core::Uuid user_id, std::vector<float> query_e
       .bind(query_embedding)
       .bind(std::int64_t{k_per_category})
       .fetch_all(**connection);
+}
+
+asio::awaitable<std::expected<std::vector<ProfileMemoryChange>, Error>>
+list_profile_changes(Pool pool, core::Timestamp since, core::Uuid after_id, std::int64_t limit) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  co_return co_await query_as<ProfileMemoryChange>(
+      "SELECT id, user_id, content, category, metadata, created_at FROM engine.companion_memories "
+      "WHERE instance_id IS NULL AND category IS NOT NULL AND (created_at, id) > ($1, $2) ORDER BY "
+      "created_at, id LIMIT $3")
+      .bind(since)
+      .bind(after_id)
+      .bind(limit)
+      .fetch_all(**connection);
+}
+
+asio::awaitable<std::expected<std::vector<ProfileMemoryChange>, Error>>
+list_profile_owned(Pool pool, core::Uuid user_id,
+                   std::optional<std::pair<core::Timestamp, core::Uuid>> before,
+                   std::int64_t limit) {
+  std::optional<core::Timestamp> at;
+  std::optional<core::Uuid> id;
+  if (before) {
+    at = before->first;
+    id = before->second;
+  }
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  co_return co_await query_as<ProfileMemoryChange>(
+      "SELECT id, user_id, content, category, metadata, created_at FROM engine.companion_memories "
+      "WHERE user_id = $1 AND instance_id IS NULL AND category IS NOT NULL AND ($2::timestamptz IS "
+      "NULL OR (created_at, id) < ($2, $3)) ORDER BY created_at DESC, id DESC LIMIT $4")
+      .bind(user_id)
+      .bind(at)
+      .bind(id)
+      .bind(limit)
+      .fetch_all(**connection);
+}
+
+asio::awaitable<std::expected<bool, Error>> delete_profile_owned(Pool pool, core::Uuid user_id,
+                                                                 core::Uuid memory_id) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  auto begun = co_await begin(**connection);
+  if (!begun) {
+    co_return std::unexpected(std::move(begun.error()));
+  }
+  auto deleted = co_await query("DELETE FROM engine.companion_memories WHERE id = $1 AND user_id = "
+                                "$2 AND instance_id IS NULL AND category IS NOT NULL")
+                     .bind(memory_id)
+                     .bind(user_id)
+                     .execute(**connection);
+  if (!deleted) {
+    co_return std::unexpected(std::move(deleted.error()));
+  }
+  if (*deleted == 0) {
+    auto rolled_back = co_await rollback(**connection);
+    if (!rolled_back) {
+      co_return std::unexpected(std::move(rolled_back.error()));
+    }
+    co_return false;
+  }
+  auto recorded =
+      co_await row_deletion::insert_in_tx(**connection, row_deletion::KIND_MEMORY, memory_id);
+  if (!recorded) {
+    co_return std::unexpected(std::move(recorded.error()));
+  }
+  auto committed = co_await commit(**connection);
+  if (!committed) {
+    co_return std::unexpected(std::move(committed.error()));
+  }
+  co_return true;
 }
 
 asio::awaitable<std::expected<std::vector<MemoryRow>, Error>>
