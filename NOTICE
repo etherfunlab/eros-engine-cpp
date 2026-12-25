@@ -74,7 +74,8 @@ core/include/eros/core/uuid.hpp and core/src/uuid.cpp.
 chrono 0.4.45. Copyright (c) 2014--2026, Kang Seonghoon and contributors. MIT
 OR Apache-2.0. `NaiveDate`, its range, its day arithmetic and its Display in
 core/include/eros/core/time.hpp and core/src/time.cpp; the local reading of an
-instant and the panic message of `date_naive` in core/src/tz.cpp;
+instant, the instants of a local one and the panic message of `date_naive` in
+core/include/eros/core/tz.hpp and core/src/tz.cpp;
 `checked_add_months`, a day past a month's end clamped to its last day, in
 server/src/prompt/anniversary.cpp.
 
@@ -110,12 +111,18 @@ goes past the limit, in server/src/http/server.cpp, and the text of its
 hyper 1.11.1. Copyright (c) 2014-2026 Sean McArthur. MIT. The HTTP/1 server's
 response head, chunked framing, keep-alive, the reading and draining of request
 bodies, `Expect: 100-continue`, the Display of its body read error and answers
-to requests it cannot parse, in server/src/http/server.hpp and
-server/src/http/server.cpp.
+to requests it cannot parse, its watch for a client that leaves and what it
+then drops, in server/src/http/server.hpp and server/src/http/server.cpp.
 
 tokio 1.53.1 / mio 1.2.3. Copyright (c) Tokio Contributors; Copyright (c) 2014
 Carl Lerche and other MIO contributors. MIT. `TcpListener::bind` over each
-address and the socket options of its listener, in server/src/http/server.cpp.
+address and the socket options of its listener, in server/src/http/server.cpp;
+when an `Interval` that delays missed ticks is next due, in
+server/src/pipeline/interval.hpp.
+
+cron 0.12.1. Copyright (c) 2015 Zack Slayton. MIT OR Apache-2.0. The grammar of
+an expression, its names and ranges, its error text and the search for the next
+matching time in server/src/cron.hpp and server/src/cron.cpp.
 
 eventsource-stream 0.2.3. Its package holds no licence file; its author is
 Julian Popescu. MIT OR Apache-2.0. The server-sent events parser in
