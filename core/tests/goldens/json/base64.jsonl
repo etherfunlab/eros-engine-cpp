@@ -1,0 +1,319 @@
+{"bytes":"","standard":"","url_safe":""}
+{"bytes":"fa","standard":"+g==","url_safe":"-g"}
+{"bytes":"fafb","standard":"+vs=","url_safe":"-vs"}
+{"bytes":"fafbfc","standard":"+vv8","url_safe":"-vv8"}
+{"bytes":"fafbfcfd","standard":"+vv8/Q==","url_safe":"-vv8_Q"}
+{"bytes":"fafbfcfdfe","standard":"+vv8/f4=","url_safe":"-vv8_f4"}
+{"bytes":"fafbfcfdfeff","standard":"+vv8/f7/","url_safe":"-vv8_f7_"}
+{"bytes":"fafbfcfdfefffa","standard":"+vv8/f7/+g==","url_safe":"-vv8_f7_-g"}
+{"bytes":"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff","standard":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+P0BBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn+AgYKDhIWGh4iJiouMjY6PkJGSk5SVlpeYmZqbnJ2en6ChoqOkpaanqKmqq6ytrq+wsbKztLW2t7i5uru8vb6/wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t/g4eLj5OXm5+jp6uvs7e7v8PHy8/T19vf4+fr7/P3+/w==","url_safe":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn-AgYKDhIWGh4iJiouMjY6PkJGSk5SVlpeYmZqbnJ2en6ChoqOkpaanqKmqq6ytrq-wsbKztLW2t7i5uru8vb6_wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t_g4eLj5OXm5-jp6uvs7e7v8PHy8_T19vf4-fr7_P3-_w"}
+{"bytes":"0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff","standard":"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4/QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1+f4CBgoOEhYaHiImKi4yNjo+QkZKTlJWWl5iZmpucnZ6foKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr/AwcLDxMXGx8jJysvMzc7P0NHS09TV1tfY2drb3N3e3+Dh4uPk5ebn6Onq6+zt7u/w8fLz9PX29/j5+vv8/f7/","url_safe":"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4CBgoOEhYaHiImKi4yNjo-QkZKTlJWWl5iZmpucnZ6foKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr_AwcLDxMXGx8jJysvMzc7P0NHS09TV1tfY2drb3N3e3-Dh4uPk5ebn6Onq6-zt7u_w8fLz9PX29_j5-vv8_f7_"}
+{"bytes":"02030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff","standard":"AgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5/gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp+goaKjpKWmp6ipqqusra6vsLGys7S1tre4ubq7vL2+v8DBwsPExcbHyMnKy8zNzs/Q0dLT1NXW19jZ2tvc3d7f4OHi4+Tl5ufo6err7O3u7/Dx8vP09fb3+Pn6+/z9/v8=","url_safe":"AgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp-goaKjpKWmp6ipqqusra6vsLGys7S1tre4ubq7vL2-v8DBwsPExcbHyMnKy8zNzs_Q0dLT1NXW19jZ2tvc3d7f4OHi4-Tl5ufo6err7O3u7_Dx8vP09fb3-Pn6-_z9_v8"}
+{"either_padding":{"ok":""},"standard":{"ok":""},"text":"","url_safe":{"ok":""}}
+{"either_padding":{"err":"Invalid symbol 61, offset 0."},"standard":{"err":"Invalid symbol 61, offset 0."},"text":"=","url_safe":{"err":"Invalid symbol 61, offset 0."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 0."},"standard":{"err":"Invalid symbol 61, offset 0."},"text":"==","url_safe":{"err":"Invalid symbol 61, offset 0."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 0."},"standard":{"err":"Invalid symbol 61, offset 0."},"text":"===","url_safe":{"err":"Invalid symbol 61, offset 0."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 0."},"standard":{"err":"Invalid symbol 61, offset 0."},"text":"====","url_safe":{"err":"Invalid symbol 61, offset 0."}}
+{"either_padding":{"err":"Invalid input length: 1"},"standard":{"err":"Invalid input length: 1"},"text":"A","url_safe":{"err":"Invalid input length: 1"}}
+{"either_padding":{"err":"Invalid symbol 61, offset 1."},"standard":{"err":"Invalid symbol 61, offset 1."},"text":"A=","url_safe":{"err":"Invalid symbol 61, offset 1."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 1."},"standard":{"err":"Invalid symbol 61, offset 1."},"text":"A==","url_safe":{"err":"Invalid symbol 61, offset 1."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 1."},"standard":{"err":"Invalid symbol 61, offset 1."},"text":"A===","url_safe":{"err":"Invalid symbol 61, offset 1."}}
+{"either_padding":{"ok":"00"},"standard":{"err":"Invalid padding"},"text":"AA","url_safe":{"ok":"00"}}
+{"either_padding":{"ok":"00"},"standard":{"err":"Invalid padding"},"text":"AA=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"00"},"standard":{"ok":"00"},"text":"AA==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 61, offset 2."},"standard":{"err":"Invalid symbol 61, offset 2."},"text":"AA===","url_safe":{"err":"Invalid symbol 61, offset 2."}}
+{"either_padding":{"ok":"0000"},"standard":{"err":"Invalid padding"},"text":"AAA","url_safe":{"ok":"0000"}}
+{"either_padding":{"ok":"0000"},"standard":{"ok":"0000"},"text":"AAA=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 61, offset 3."},"standard":{"err":"Invalid symbol 61, offset 3."},"text":"AAA==","url_safe":{"err":"Invalid symbol 61, offset 3."}}
+{"either_padding":{"ok":"000000"},"standard":{"ok":"000000"},"text":"AAAA","url_safe":{"ok":"000000"}}
+{"either_padding":{"err":"Invalid symbol 61, offset 4."},"standard":{"err":"Invalid symbol 61, offset 4."},"text":"AAAA=","url_safe":{"err":"Invalid symbol 61, offset 4."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 4."},"standard":{"err":"Invalid symbol 61, offset 4."},"text":"AAAA====","url_safe":{"err":"Invalid symbol 61, offset 4."}}
+{"either_padding":{"err":"Invalid last symbol 66, offset 1."},"standard":{"err":"Invalid padding"},"text":"AB","url_safe":{"err":"Invalid last symbol 66, offset 1."}}
+{"either_padding":{"err":"Invalid last symbol 66, offset 1."},"standard":{"err":"Invalid last symbol 66, offset 1."},"text":"AB==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid last symbol 66, offset 2."},"standard":{"err":"Invalid padding"},"text":"AAB","url_safe":{"err":"Invalid last symbol 66, offset 2."}}
+{"either_padding":{"err":"Invalid last symbol 66, offset 2."},"standard":{"err":"Invalid last symbol 66, offset 2."},"text":"AAB=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 47, offset 0."},"standard":{"ok":"ff"},"text":"/w==","url_safe":{"err":"Invalid symbol 47, offset 0."}}
+{"either_padding":{"ok":"ff"},"standard":{"err":"Invalid symbol 95, offset 0."},"text":"_w==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"ff"},"standard":{"err":"Invalid symbol 95, offset 0."},"text":"_w","url_safe":{"ok":"ff"}}
+{"either_padding":{"err":"Invalid last symbol 120, offset 1."},"standard":{"err":"Invalid symbol 95, offset 0."},"text":"_x","url_safe":{"err":"Invalid last symbol 120, offset 1."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 0."},"standard":{"ok":"fbffbf"},"text":"+/+/","url_safe":{"err":"Invalid symbol 43, offset 0."}}
+{"either_padding":{"ok":"fbffbf"},"standard":{"err":"Invalid symbol 45, offset 0."},"text":"-_-_","url_safe":{"ok":"fbffbf"}}
+{"either_padding":{"err":"Invalid symbol 43, offset 1."},"standard":{"err":"Invalid symbol 95, offset 3."},"text":"a+b_","url_safe":{"err":"Invalid symbol 43, offset 1."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 0."},"standard":{"err":"Invalid symbol 61, offset 0."},"text":"=AAA","url_safe":{"err":"Invalid symbol 61, offset 0."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 1."},"standard":{"err":"Invalid symbol 61, offset 1."},"text":"A=AA","url_safe":{"err":"Invalid symbol 61, offset 1."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 2."},"standard":{"err":"Invalid symbol 61, offset 2."},"text":"AA=A","url_safe":{"err":"Invalid symbol 61, offset 2."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 3."},"standard":{"err":"Invalid symbol 61, offset 3."},"text":"AAA=AAAA","url_safe":{"err":"Invalid symbol 61, offset 3."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 2."},"standard":{"err":"Invalid symbol 61, offset 2."},"text":"AA==AAAA","url_safe":{"err":"Invalid symbol 61, offset 2."}}
+{"either_padding":{"err":"Invalid input length: 5"},"standard":{"err":"Invalid input length: 5"},"text":"AAAAA","url_safe":{"err":"Invalid input length: 5"}}
+{"either_padding":{"ok":"00000000"},"standard":{"err":"Invalid padding"},"text":"AAAAAA","url_safe":{"ok":"00000000"}}
+{"either_padding":{"ok":"00000000"},"standard":{"ok":"00000000"},"text":"AAAAAA==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"0000000000"},"standard":{"err":"Invalid padding"},"text":"AAAAAAA","url_safe":{"ok":"0000000000"}}
+{"either_padding":{"ok":"0000000000"},"standard":{"ok":"0000000000"},"text":"AAAAAAA=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"000000000000"},"standard":{"ok":"000000000000"},"text":"AAAAAAAA","url_safe":{"ok":"000000000000"}}
+{"either_padding":{"err":"Invalid symbol 10, offset 8."},"standard":{"err":"Invalid symbol 10, offset 8."},"text":"AAAAAAAA\n","url_safe":{"err":"Invalid symbol 10, offset 8."}}
+{"either_padding":{"err":"Invalid symbol 10, offset 2."},"standard":{"err":"Invalid symbol 10, offset 2."},"text":"AA\n","url_safe":{"err":"Invalid symbol 10, offset 2."}}
+{"either_padding":{"err":"Invalid symbol 32, offset 2."},"standard":{"err":"Invalid symbol 32, offset 2."},"text":"AA AA","url_safe":{"err":"Invalid symbol 32, offset 2."}}
+{"either_padding":{"err":"Invalid symbol 32, offset 0."},"standard":{"err":"Invalid symbol 32, offset 0."},"text":" AAAA","url_safe":{"err":"Invalid symbol 32, offset 0."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 4."},"standard":{"err":"Invalid symbol 33, offset 4."},"text":"AAAA!","url_safe":{"err":"Invalid symbol 33, offset 4."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 4."},"standard":{"err":"Invalid symbol 61, offset 4."},"text":"AAAA=!","url_safe":{"err":"Invalid symbol 61, offset 4."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 0."},"standard":{"err":"Invalid symbol 33, offset 0."},"text":"!!!not-base64!!!","url_safe":{"err":"Invalid symbol 33, offset 0."}}
+{"either_padding":{"err":"Invalid symbol 195, offset 0."},"standard":{"err":"Invalid symbol 195, offset 0."},"text":"éAAA","url_safe":{"err":"Invalid symbol 195, offset 0."}}
+{"either_padding":{"err":"Invalid symbol 195, offset 4."},"standard":{"err":"Invalid symbol 195, offset 4."},"text":"AAAAé","url_safe":{"err":"Invalid symbol 195, offset 4."}}
+{"either_padding":{"err":"Invalid symbol 195, offset 12."},"standard":{"err":"Invalid symbol 195, offset 12."},"text":"AAAAAAAAAAAAé=","url_safe":{"err":"Invalid symbol 195, offset 12."}}
+{"either_padding":{"ok":"68656c6c6f"},"standard":{"err":"Invalid padding"},"text":"aGVsbG8","url_safe":{"ok":"68656c6c6f"}}
+{"either_padding":{"ok":"68656c6c6f"},"standard":{"ok":"68656c6c6f"},"text":"aGVsbG8=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid last symbol 57, offset 6."},"standard":{"err":"Invalid last symbol 57, offset 6."},"text":"aGVsbG9=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 61, offset 7."},"standard":{"err":"Invalid symbol 61, offset 7."},"text":"aGVsbG8==","url_safe":{"err":"Invalid symbol 61, offset 7."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 0."},"standard":{"err":"Invalid symbol 61, offset 0."},"text":"=AAAAAAA","url_safe":{"err":"Invalid symbol 61, offset 0."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 0."},"standard":{"err":"Invalid symbol 33, offset 0."},"text":"!AAAAAAA","url_safe":{"err":"Invalid symbol 33, offset 0."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 0."},"standard":{"ok":"f80000000000"},"text":"+AAAAAAA","url_safe":{"err":"Invalid symbol 43, offset 0."}}
+{"either_padding":{"ok":"fc0000000000"},"standard":{"err":"Invalid symbol 95, offset 0."},"text":"_AAAAAAA","url_safe":{"ok":"fc0000000000"}}
+{"either_padding":{"ok":"040000000000"},"standard":{"ok":"040000000000"},"text":"BAAAAAAA","url_safe":{"ok":"040000000000"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 0."},"standard":{"err":"Invalid symbol 195, offset 0."},"text":"éAAAAAAA","url_safe":{"err":"Invalid symbol 195, offset 0."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 1."},"standard":{"err":"Invalid symbol 61, offset 1."},"text":"A=AAAAAA","url_safe":{"err":"Invalid symbol 61, offset 1."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 1."},"standard":{"err":"Invalid symbol 33, offset 1."},"text":"A!AAAAAA","url_safe":{"err":"Invalid symbol 33, offset 1."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 1."},"standard":{"ok":"03e000000000"},"text":"A+AAAAAA","url_safe":{"err":"Invalid symbol 43, offset 1."}}
+{"either_padding":{"ok":"03f000000000"},"standard":{"err":"Invalid symbol 95, offset 1."},"text":"A_AAAAAA","url_safe":{"ok":"03f000000000"}}
+{"either_padding":{"ok":"001000000000"},"standard":{"ok":"001000000000"},"text":"ABAAAAAA","url_safe":{"ok":"001000000000"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 1."},"standard":{"err":"Invalid symbol 195, offset 1."},"text":"AéAAAAAA","url_safe":{"err":"Invalid symbol 195, offset 1."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 2."},"standard":{"err":"Invalid symbol 61, offset 2."},"text":"AA=AAAAA","url_safe":{"err":"Invalid symbol 61, offset 2."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 2."},"standard":{"err":"Invalid symbol 33, offset 2."},"text":"AA!AAAAA","url_safe":{"err":"Invalid symbol 33, offset 2."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 2."},"standard":{"ok":"000f80000000"},"text":"AA+AAAAA","url_safe":{"err":"Invalid symbol 43, offset 2."}}
+{"either_padding":{"ok":"000fc0000000"},"standard":{"err":"Invalid symbol 95, offset 2."},"text":"AA_AAAAA","url_safe":{"ok":"000fc0000000"}}
+{"either_padding":{"ok":"000040000000"},"standard":{"ok":"000040000000"},"text":"AABAAAAA","url_safe":{"ok":"000040000000"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 2."},"standard":{"err":"Invalid symbol 195, offset 2."},"text":"AAéAAAAA","url_safe":{"err":"Invalid symbol 195, offset 2."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 3."},"standard":{"err":"Invalid symbol 33, offset 3."},"text":"AAA!AAAA","url_safe":{"err":"Invalid symbol 33, offset 3."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 3."},"standard":{"ok":"00003e000000"},"text":"AAA+AAAA","url_safe":{"err":"Invalid symbol 43, offset 3."}}
+{"either_padding":{"ok":"00003f000000"},"standard":{"err":"Invalid symbol 95, offset 3."},"text":"AAA_AAAA","url_safe":{"ok":"00003f000000"}}
+{"either_padding":{"ok":"000001000000"},"standard":{"ok":"000001000000"},"text":"AAABAAAA","url_safe":{"ok":"000001000000"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 3."},"standard":{"err":"Invalid symbol 195, offset 3."},"text":"AAAéAAAA","url_safe":{"err":"Invalid symbol 195, offset 3."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 4."},"standard":{"err":"Invalid symbol 61, offset 4."},"text":"AAAA=AAA","url_safe":{"err":"Invalid symbol 61, offset 4."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 4."},"standard":{"err":"Invalid symbol 33, offset 4."},"text":"AAAA!AAA","url_safe":{"err":"Invalid symbol 33, offset 4."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 4."},"standard":{"ok":"000000f80000"},"text":"AAAA+AAA","url_safe":{"err":"Invalid symbol 43, offset 4."}}
+{"either_padding":{"ok":"000000fc0000"},"standard":{"err":"Invalid symbol 95, offset 4."},"text":"AAAA_AAA","url_safe":{"ok":"000000fc0000"}}
+{"either_padding":{"ok":"000000040000"},"standard":{"ok":"000000040000"},"text":"AAAABAAA","url_safe":{"ok":"000000040000"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 4."},"standard":{"err":"Invalid symbol 195, offset 4."},"text":"AAAAéAAA","url_safe":{"err":"Invalid symbol 195, offset 4."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 5."},"standard":{"err":"Invalid symbol 61, offset 5."},"text":"AAAAA=AA","url_safe":{"err":"Invalid symbol 61, offset 5."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 5."},"standard":{"err":"Invalid symbol 33, offset 5."},"text":"AAAAA!AA","url_safe":{"err":"Invalid symbol 33, offset 5."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 5."},"standard":{"ok":"00000003e000"},"text":"AAAAA+AA","url_safe":{"err":"Invalid symbol 43, offset 5."}}
+{"either_padding":{"ok":"00000003f000"},"standard":{"err":"Invalid symbol 95, offset 5."},"text":"AAAAA_AA","url_safe":{"ok":"00000003f000"}}
+{"either_padding":{"ok":"000000001000"},"standard":{"ok":"000000001000"},"text":"AAAAABAA","url_safe":{"ok":"000000001000"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 5."},"standard":{"err":"Invalid symbol 195, offset 5."},"text":"AAAAAéAA","url_safe":{"err":"Invalid symbol 195, offset 5."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 6."},"standard":{"err":"Invalid symbol 61, offset 6."},"text":"AAAAAA=A","url_safe":{"err":"Invalid symbol 61, offset 6."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 6."},"standard":{"err":"Invalid symbol 33, offset 6."},"text":"AAAAAA!A","url_safe":{"err":"Invalid symbol 33, offset 6."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 6."},"standard":{"ok":"000000000f80"},"text":"AAAAAA+A","url_safe":{"err":"Invalid symbol 43, offset 6."}}
+{"either_padding":{"ok":"000000000fc0"},"standard":{"err":"Invalid symbol 95, offset 6."},"text":"AAAAAA_A","url_safe":{"ok":"000000000fc0"}}
+{"either_padding":{"ok":"000000000040"},"standard":{"ok":"000000000040"},"text":"AAAAAABA","url_safe":{"ok":"000000000040"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 6."},"standard":{"err":"Invalid symbol 195, offset 6."},"text":"AAAAAAéA","url_safe":{"err":"Invalid symbol 195, offset 6."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 7."},"standard":{"err":"Invalid symbol 33, offset 7."},"text":"AAAAAAA!","url_safe":{"err":"Invalid symbol 33, offset 7."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 7."},"standard":{"ok":"00000000003e"},"text":"AAAAAAA+","url_safe":{"err":"Invalid symbol 43, offset 7."}}
+{"either_padding":{"ok":"00000000003f"},"standard":{"err":"Invalid symbol 95, offset 7."},"text":"AAAAAAA_","url_safe":{"ok":"00000000003f"}}
+{"either_padding":{"ok":"000000000001"},"standard":{"ok":"000000000001"},"text":"AAAAAAAB","url_safe":{"ok":"000000000001"}}
+{"either_padding":{"err":"Invalid symbol 169, offset 8."},"standard":{"err":"Invalid symbol 169, offset 8."},"text":"AAAAAAAé","url_safe":{"err":"Invalid symbol 169, offset 8."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 0."},"standard":{"err":"Invalid symbol 61, offset 0."},"text":"=GVsbG8gd29ybGQ=","url_safe":{"err":"Invalid symbol 61, offset 0."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 0."},"standard":{"err":"Invalid symbol 33, offset 0."},"text":"!GVsbG8gd29ybGQ=","url_safe":{"err":"Invalid symbol 33, offset 0."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 0."},"standard":{"ok":"f8656c6c6f20776f726c64"},"text":"+GVsbG8gd29ybGQ=","url_safe":{"err":"Invalid symbol 43, offset 0."}}
+{"either_padding":{"ok":"fc656c6c6f20776f726c64"},"standard":{"err":"Invalid symbol 95, offset 0."},"text":"_GVsbG8gd29ybGQ=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"04656c6c6f20776f726c64"},"standard":{"ok":"04656c6c6f20776f726c64"},"text":"BGVsbG8gd29ybGQ=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 0."},"standard":{"err":"Invalid symbol 195, offset 0."},"text":"éGVsbG8gd29ybGQ=","url_safe":{"err":"Invalid symbol 195, offset 0."}}
+{"either_padding":{"err":"Invalid input length: 1"},"standard":{"err":"Invalid input length: 1"},"text":"a","url_safe":{"err":"Invalid input length: 1"}}
+{"either_padding":{"err":"Invalid symbol 61, offset 1."},"standard":{"err":"Invalid symbol 61, offset 1."},"text":"a=VsbG8gd29ybGQ=","url_safe":{"err":"Invalid symbol 61, offset 1."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 1."},"standard":{"err":"Invalid symbol 33, offset 1."},"text":"a!VsbG8gd29ybGQ=","url_safe":{"err":"Invalid symbol 33, offset 1."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 1."},"standard":{"ok":"6be56c6c6f20776f726c64"},"text":"a+VsbG8gd29ybGQ=","url_safe":{"err":"Invalid symbol 43, offset 1."}}
+{"either_padding":{"ok":"6bf56c6c6f20776f726c64"},"standard":{"err":"Invalid symbol 95, offset 1."},"text":"a_VsbG8gd29ybGQ=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"68156c6c6f20776f726c64"},"standard":{"ok":"68156c6c6f20776f726c64"},"text":"aBVsbG8gd29ybGQ=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 1."},"standard":{"err":"Invalid symbol 195, offset 1."},"text":"aéVsbG8gd29ybGQ=","url_safe":{"err":"Invalid symbol 195, offset 1."}}
+{"either_padding":{"err":"Invalid last symbol 71, offset 1."},"standard":{"err":"Invalid padding"},"text":"aG","url_safe":{"err":"Invalid last symbol 71, offset 1."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 2."},"standard":{"err":"Invalid symbol 61, offset 2."},"text":"aG=sbG8gd29ybGQ=","url_safe":{"err":"Invalid symbol 61, offset 2."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 2."},"standard":{"err":"Invalid symbol 33, offset 2."},"text":"aG!sbG8gd29ybGQ=","url_safe":{"err":"Invalid symbol 33, offset 2."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 2."},"standard":{"ok":"686fac6c6f20776f726c64"},"text":"aG+sbG8gd29ybGQ=","url_safe":{"err":"Invalid symbol 43, offset 2."}}
+{"either_padding":{"ok":"686fec6c6f20776f726c64"},"standard":{"err":"Invalid symbol 95, offset 2."},"text":"aG_sbG8gd29ybGQ=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"68606c6c6f20776f726c64"},"standard":{"ok":"68606c6c6f20776f726c64"},"text":"aGBsbG8gd29ybGQ=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 2."},"standard":{"err":"Invalid symbol 195, offset 2."},"text":"aGésbG8gd29ybGQ=","url_safe":{"err":"Invalid symbol 195, offset 2."}}
+{"either_padding":{"err":"Invalid last symbol 86, offset 2."},"standard":{"err":"Invalid padding"},"text":"aGV","url_safe":{"err":"Invalid last symbol 86, offset 2."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 3."},"standard":{"err":"Invalid symbol 61, offset 3."},"text":"aGV=bG8gd29ybGQ=","url_safe":{"err":"Invalid symbol 61, offset 3."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 3."},"standard":{"err":"Invalid symbol 33, offset 3."},"text":"aGV!bG8gd29ybGQ=","url_safe":{"err":"Invalid symbol 33, offset 3."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 3."},"standard":{"ok":"68657e6c6f20776f726c64"},"text":"aGV+bG8gd29ybGQ=","url_safe":{"err":"Invalid symbol 43, offset 3."}}
+{"either_padding":{"ok":"68657f6c6f20776f726c64"},"standard":{"err":"Invalid symbol 95, offset 3."},"text":"aGV_bG8gd29ybGQ=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"6865416c6f20776f726c64"},"standard":{"ok":"6865416c6f20776f726c64"},"text":"aGVBbG8gd29ybGQ=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 3."},"standard":{"err":"Invalid symbol 195, offset 3."},"text":"aGVébG8gd29ybGQ=","url_safe":{"err":"Invalid symbol 195, offset 3."}}
+{"either_padding":{"ok":"68656c"},"standard":{"ok":"68656c"},"text":"aGVs","url_safe":{"ok":"68656c"}}
+{"either_padding":{"err":"Invalid symbol 61, offset 4."},"standard":{"err":"Invalid symbol 61, offset 4."},"text":"aGVs=G8gd29ybGQ=","url_safe":{"err":"Invalid symbol 61, offset 4."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 4."},"standard":{"err":"Invalid symbol 33, offset 4."},"text":"aGVs!G8gd29ybGQ=","url_safe":{"err":"Invalid symbol 33, offset 4."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 4."},"standard":{"ok":"68656cf86f20776f726c64"},"text":"aGVs+G8gd29ybGQ=","url_safe":{"err":"Invalid symbol 43, offset 4."}}
+{"either_padding":{"ok":"68656cfc6f20776f726c64"},"standard":{"err":"Invalid symbol 95, offset 4."},"text":"aGVs_G8gd29ybGQ=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"68656c046f20776f726c64"},"standard":{"ok":"68656c046f20776f726c64"},"text":"aGVsBG8gd29ybGQ=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 4."},"standard":{"err":"Invalid symbol 195, offset 4."},"text":"aGVséG8gd29ybGQ=","url_safe":{"err":"Invalid symbol 195, offset 4."}}
+{"either_padding":{"err":"Invalid input length: 5"},"standard":{"err":"Invalid input length: 5"},"text":"aGVsb","url_safe":{"err":"Invalid input length: 5"}}
+{"either_padding":{"err":"Invalid symbol 61, offset 5."},"standard":{"err":"Invalid symbol 61, offset 5."},"text":"aGVsb=8gd29ybGQ=","url_safe":{"err":"Invalid symbol 61, offset 5."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 5."},"standard":{"err":"Invalid symbol 33, offset 5."},"text":"aGVsb!8gd29ybGQ=","url_safe":{"err":"Invalid symbol 33, offset 5."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 5."},"standard":{"ok":"68656c6fef20776f726c64"},"text":"aGVsb+8gd29ybGQ=","url_safe":{"err":"Invalid symbol 43, offset 5."}}
+{"either_padding":{"ok":"68656c6fff20776f726c64"},"standard":{"err":"Invalid symbol 95, offset 5."},"text":"aGVsb_8gd29ybGQ=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"68656c6c1f20776f726c64"},"standard":{"ok":"68656c6c1f20776f726c64"},"text":"aGVsbB8gd29ybGQ=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 5."},"standard":{"err":"Invalid symbol 195, offset 5."},"text":"aGVsbé8gd29ybGQ=","url_safe":{"err":"Invalid symbol 195, offset 5."}}
+{"either_padding":{"err":"Invalid last symbol 71, offset 5."},"standard":{"err":"Invalid padding"},"text":"aGVsbG","url_safe":{"err":"Invalid last symbol 71, offset 5."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 6."},"standard":{"err":"Invalid symbol 61, offset 6."},"text":"aGVsbG=gd29ybGQ=","url_safe":{"err":"Invalid symbol 61, offset 6."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 6."},"standard":{"err":"Invalid symbol 33, offset 6."},"text":"aGVsbG!gd29ybGQ=","url_safe":{"err":"Invalid symbol 33, offset 6."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 6."},"standard":{"ok":"68656c6c6fa0776f726c64"},"text":"aGVsbG+gd29ybGQ=","url_safe":{"err":"Invalid symbol 43, offset 6."}}
+{"either_padding":{"ok":"68656c6c6fe0776f726c64"},"standard":{"err":"Invalid symbol 95, offset 6."},"text":"aGVsbG_gd29ybGQ=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"68656c6c6060776f726c64"},"standard":{"ok":"68656c6c6060776f726c64"},"text":"aGVsbGBgd29ybGQ=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 6."},"standard":{"err":"Invalid symbol 195, offset 6."},"text":"aGVsbGégd29ybGQ=","url_safe":{"err":"Invalid symbol 195, offset 6."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 7."},"standard":{"err":"Invalid symbol 61, offset 7."},"text":"aGVsbG8=d29ybGQ=","url_safe":{"err":"Invalid symbol 61, offset 7."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 7."},"standard":{"err":"Invalid symbol 33, offset 7."},"text":"aGVsbG8!d29ybGQ=","url_safe":{"err":"Invalid symbol 33, offset 7."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 7."},"standard":{"ok":"68656c6c6f3e776f726c64"},"text":"aGVsbG8+d29ybGQ=","url_safe":{"err":"Invalid symbol 43, offset 7."}}
+{"either_padding":{"ok":"68656c6c6f3f776f726c64"},"standard":{"err":"Invalid symbol 95, offset 7."},"text":"aGVsbG8_d29ybGQ=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"68656c6c6f01776f726c64"},"standard":{"ok":"68656c6c6f01776f726c64"},"text":"aGVsbG8Bd29ybGQ=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 7."},"standard":{"err":"Invalid symbol 195, offset 7."},"text":"aGVsbG8éd29ybGQ=","url_safe":{"err":"Invalid symbol 195, offset 7."}}
+{"either_padding":{"ok":"68656c6c6f20"},"standard":{"ok":"68656c6c6f20"},"text":"aGVsbG8g","url_safe":{"ok":"68656c6c6f20"}}
+{"either_padding":{"err":"Invalid symbol 61, offset 8."},"standard":{"err":"Invalid symbol 61, offset 8."},"text":"aGVsbG8g=29ybGQ=","url_safe":{"err":"Invalid symbol 61, offset 8."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 8."},"standard":{"err":"Invalid symbol 33, offset 8."},"text":"aGVsbG8g!29ybGQ=","url_safe":{"err":"Invalid symbol 33, offset 8."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 8."},"standard":{"ok":"68656c6c6f20fb6f726c64"},"text":"aGVsbG8g+29ybGQ=","url_safe":{"err":"Invalid symbol 43, offset 8."}}
+{"either_padding":{"ok":"68656c6c6f20ff6f726c64"},"standard":{"err":"Invalid symbol 95, offset 8."},"text":"aGVsbG8g_29ybGQ=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"68656c6c6f20076f726c64"},"standard":{"ok":"68656c6c6f20076f726c64"},"text":"aGVsbG8gB29ybGQ=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 8."},"standard":{"err":"Invalid symbol 195, offset 8."},"text":"aGVsbG8gé29ybGQ=","url_safe":{"err":"Invalid symbol 195, offset 8."}}
+{"either_padding":{"err":"Invalid input length: 9"},"standard":{"err":"Invalid input length: 9"},"text":"aGVsbG8gd","url_safe":{"err":"Invalid input length: 9"}}
+{"either_padding":{"err":"Invalid symbol 61, offset 9."},"standard":{"err":"Invalid symbol 61, offset 9."},"text":"aGVsbG8gd=9ybGQ=","url_safe":{"err":"Invalid symbol 61, offset 9."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 9."},"standard":{"err":"Invalid symbol 33, offset 9."},"text":"aGVsbG8gd!9ybGQ=","url_safe":{"err":"Invalid symbol 33, offset 9."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 9."},"standard":{"ok":"68656c6c6f2077ef726c64"},"text":"aGVsbG8gd+9ybGQ=","url_safe":{"err":"Invalid symbol 43, offset 9."}}
+{"either_padding":{"ok":"68656c6c6f2077ff726c64"},"standard":{"err":"Invalid symbol 95, offset 9."},"text":"aGVsbG8gd_9ybGQ=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"68656c6c6f20741f726c64"},"standard":{"ok":"68656c6c6f20741f726c64"},"text":"aGVsbG8gdB9ybGQ=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 9."},"standard":{"err":"Invalid symbol 195, offset 9."},"text":"aGVsbG8gdé9ybGQ=","url_safe":{"err":"Invalid symbol 195, offset 9."}}
+{"either_padding":{"err":"Invalid last symbol 50, offset 9."},"standard":{"err":"Invalid padding"},"text":"aGVsbG8gd2","url_safe":{"err":"Invalid last symbol 50, offset 9."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 10."},"standard":{"err":"Invalid symbol 61, offset 10."},"text":"aGVsbG8gd2=ybGQ=","url_safe":{"err":"Invalid symbol 61, offset 10."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 10."},"standard":{"err":"Invalid symbol 33, offset 10."},"text":"aGVsbG8gd2!ybGQ=","url_safe":{"err":"Invalid symbol 33, offset 10."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 10."},"standard":{"ok":"68656c6c6f20776fb26c64"},"text":"aGVsbG8gd2+ybGQ=","url_safe":{"err":"Invalid symbol 43, offset 10."}}
+{"either_padding":{"ok":"68656c6c6f20776ff26c64"},"standard":{"err":"Invalid symbol 95, offset 10."},"text":"aGVsbG8gd2_ybGQ=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"68656c6c6f207760726c64"},"standard":{"ok":"68656c6c6f207760726c64"},"text":"aGVsbG8gd2BybGQ=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 10."},"standard":{"err":"Invalid symbol 195, offset 10."},"text":"aGVsbG8gd2éybGQ=","url_safe":{"err":"Invalid symbol 195, offset 10."}}
+{"either_padding":{"err":"Invalid last symbol 57, offset 10."},"standard":{"err":"Invalid padding"},"text":"aGVsbG8gd29","url_safe":{"err":"Invalid last symbol 57, offset 10."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 11."},"standard":{"err":"Invalid symbol 61, offset 11."},"text":"aGVsbG8gd29=bGQ=","url_safe":{"err":"Invalid symbol 61, offset 11."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 11."},"standard":{"err":"Invalid symbol 33, offset 11."},"text":"aGVsbG8gd29!bGQ=","url_safe":{"err":"Invalid symbol 33, offset 11."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 11."},"standard":{"ok":"68656c6c6f20776f7e6c64"},"text":"aGVsbG8gd29+bGQ=","url_safe":{"err":"Invalid symbol 43, offset 11."}}
+{"either_padding":{"ok":"68656c6c6f20776f7f6c64"},"standard":{"err":"Invalid symbol 95, offset 11."},"text":"aGVsbG8gd29_bGQ=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"68656c6c6f20776f416c64"},"standard":{"ok":"68656c6c6f20776f416c64"},"text":"aGVsbG8gd29BbGQ=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 11."},"standard":{"err":"Invalid symbol 195, offset 11."},"text":"aGVsbG8gd29ébGQ=","url_safe":{"err":"Invalid symbol 195, offset 11."}}
+{"either_padding":{"ok":"68656c6c6f20776f72"},"standard":{"ok":"68656c6c6f20776f72"},"text":"aGVsbG8gd29y","url_safe":{"ok":"68656c6c6f20776f72"}}
+{"either_padding":{"err":"Invalid symbol 61, offset 12."},"standard":{"err":"Invalid symbol 61, offset 12."},"text":"aGVsbG8gd29y=GQ=","url_safe":{"err":"Invalid symbol 61, offset 12."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 12."},"standard":{"err":"Invalid symbol 33, offset 12."},"text":"aGVsbG8gd29y!GQ=","url_safe":{"err":"Invalid symbol 33, offset 12."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 12."},"standard":{"ok":"68656c6c6f20776f72f864"},"text":"aGVsbG8gd29y+GQ=","url_safe":{"err":"Invalid symbol 43, offset 12."}}
+{"either_padding":{"ok":"68656c6c6f20776f72fc64"},"standard":{"err":"Invalid symbol 95, offset 12."},"text":"aGVsbG8gd29y_GQ=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"68656c6c6f20776f720464"},"standard":{"ok":"68656c6c6f20776f720464"},"text":"aGVsbG8gd29yBGQ=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 12."},"standard":{"err":"Invalid symbol 195, offset 12."},"text":"aGVsbG8gd29yéGQ=","url_safe":{"err":"Invalid symbol 195, offset 12."}}
+{"either_padding":{"err":"Invalid input length: 13"},"standard":{"err":"Invalid input length: 13"},"text":"aGVsbG8gd29yb","url_safe":{"err":"Invalid input length: 13"}}
+{"either_padding":{"err":"Invalid symbol 61, offset 13."},"standard":{"err":"Invalid symbol 61, offset 13."},"text":"aGVsbG8gd29yb=Q=","url_safe":{"err":"Invalid symbol 61, offset 13."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 13."},"standard":{"err":"Invalid symbol 33, offset 13."},"text":"aGVsbG8gd29yb!Q=","url_safe":{"err":"Invalid symbol 33, offset 13."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 13."},"standard":{"ok":"68656c6c6f20776f726fe4"},"text":"aGVsbG8gd29yb+Q=","url_safe":{"err":"Invalid symbol 43, offset 13."}}
+{"either_padding":{"ok":"68656c6c6f20776f726ff4"},"standard":{"err":"Invalid symbol 95, offset 13."},"text":"aGVsbG8gd29yb_Q=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"68656c6c6f20776f726c14"},"standard":{"ok":"68656c6c6f20776f726c14"},"text":"aGVsbG8gd29ybBQ=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 13."},"standard":{"err":"Invalid symbol 195, offset 13."},"text":"aGVsbG8gd29ybéQ=","url_safe":{"err":"Invalid symbol 195, offset 13."}}
+{"either_padding":{"err":"Invalid last symbol 71, offset 13."},"standard":{"err":"Invalid padding"},"text":"aGVsbG8gd29ybG","url_safe":{"err":"Invalid last symbol 71, offset 13."}}
+{"either_padding":{"err":"Invalid last symbol 71, offset 13."},"standard":{"err":"Invalid last symbol 71, offset 13."},"text":"aGVsbG8gd29ybG==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 33, offset 14."},"standard":{"err":"Invalid symbol 33, offset 14."},"text":"aGVsbG8gd29ybG!=","url_safe":{"err":"Invalid symbol 33, offset 14."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 14."},"standard":{"err":"Invalid last symbol 43, offset 14."},"text":"aGVsbG8gd29ybG+=","url_safe":{"err":"Invalid symbol 43, offset 14."}}
+{"either_padding":{"err":"Invalid last symbol 95, offset 14."},"standard":{"err":"Invalid symbol 95, offset 14."},"text":"aGVsbG8gd29ybG_=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid last symbol 66, offset 14."},"standard":{"err":"Invalid last symbol 66, offset 14."},"text":"aGVsbG8gd29ybGB=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 14."},"standard":{"err":"Invalid symbol 195, offset 14."},"text":"aGVsbG8gd29ybGé=","url_safe":{"err":"Invalid symbol 195, offset 14."}}
+{"either_padding":{"ok":"68656c6c6f20776f726c64"},"standard":{"err":"Invalid padding"},"text":"aGVsbG8gd29ybGQ","url_safe":{"ok":"68656c6c6f20776f726c64"}}
+{"either_padding":{"ok":"68656c6c6f20776f726c64"},"standard":{"ok":"68656c6c6f20776f726c64"},"text":"aGVsbG8gd29ybGQ=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 33, offset 15."},"standard":{"err":"Invalid symbol 33, offset 15."},"text":"aGVsbG8gd29ybGQ!","url_safe":{"err":"Invalid symbol 33, offset 15."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 15."},"standard":{"ok":"68656c6c6f20776f726c643e"},"text":"aGVsbG8gd29ybGQ+","url_safe":{"err":"Invalid symbol 43, offset 15."}}
+{"either_padding":{"ok":"68656c6c6f20776f726c643f"},"standard":{"err":"Invalid symbol 95, offset 15."},"text":"aGVsbG8gd29ybGQ_","url_safe":{"ok":"68656c6c6f20776f726c643f"}}
+{"either_padding":{"ok":"68656c6c6f20776f726c6401"},"standard":{"ok":"68656c6c6f20776f726c6401"},"text":"aGVsbG8gd29ybGQB","url_safe":{"ok":"68656c6c6f20776f726c6401"}}
+{"either_padding":{"err":"Invalid symbol 169, offset 16."},"standard":{"err":"Invalid symbol 169, offset 16."},"text":"aGVsbG8gd29ybGQé","url_safe":{"err":"Invalid symbol 169, offset 16."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 0."},"standard":{"err":"Invalid symbol 61, offset 0."},"text":"=GVsbG8gd29ybA==","url_safe":{"err":"Invalid symbol 61, offset 0."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 0."},"standard":{"err":"Invalid symbol 33, offset 0."},"text":"!GVsbG8gd29ybA==","url_safe":{"err":"Invalid symbol 33, offset 0."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 0."},"standard":{"ok":"f8656c6c6f20776f726c"},"text":"+GVsbG8gd29ybA==","url_safe":{"err":"Invalid symbol 43, offset 0."}}
+{"either_padding":{"ok":"fc656c6c6f20776f726c"},"standard":{"err":"Invalid symbol 95, offset 0."},"text":"_GVsbG8gd29ybA==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"04656c6c6f20776f726c"},"standard":{"ok":"04656c6c6f20776f726c"},"text":"BGVsbG8gd29ybA==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 0."},"standard":{"err":"Invalid symbol 195, offset 0."},"text":"éGVsbG8gd29ybA==","url_safe":{"err":"Invalid symbol 195, offset 0."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 1."},"standard":{"err":"Invalid symbol 61, offset 1."},"text":"a=VsbG8gd29ybA==","url_safe":{"err":"Invalid symbol 61, offset 1."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 1."},"standard":{"err":"Invalid symbol 33, offset 1."},"text":"a!VsbG8gd29ybA==","url_safe":{"err":"Invalid symbol 33, offset 1."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 1."},"standard":{"ok":"6be56c6c6f20776f726c"},"text":"a+VsbG8gd29ybA==","url_safe":{"err":"Invalid symbol 43, offset 1."}}
+{"either_padding":{"ok":"6bf56c6c6f20776f726c"},"standard":{"err":"Invalid symbol 95, offset 1."},"text":"a_VsbG8gd29ybA==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"68156c6c6f20776f726c"},"standard":{"ok":"68156c6c6f20776f726c"},"text":"aBVsbG8gd29ybA==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 1."},"standard":{"err":"Invalid symbol 195, offset 1."},"text":"aéVsbG8gd29ybA==","url_safe":{"err":"Invalid symbol 195, offset 1."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 2."},"standard":{"err":"Invalid symbol 61, offset 2."},"text":"aG=sbG8gd29ybA==","url_safe":{"err":"Invalid symbol 61, offset 2."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 2."},"standard":{"err":"Invalid symbol 33, offset 2."},"text":"aG!sbG8gd29ybA==","url_safe":{"err":"Invalid symbol 33, offset 2."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 2."},"standard":{"ok":"686fac6c6f20776f726c"},"text":"aG+sbG8gd29ybA==","url_safe":{"err":"Invalid symbol 43, offset 2."}}
+{"either_padding":{"ok":"686fec6c6f20776f726c"},"standard":{"err":"Invalid symbol 95, offset 2."},"text":"aG_sbG8gd29ybA==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"68606c6c6f20776f726c"},"standard":{"ok":"68606c6c6f20776f726c"},"text":"aGBsbG8gd29ybA==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 2."},"standard":{"err":"Invalid symbol 195, offset 2."},"text":"aGésbG8gd29ybA==","url_safe":{"err":"Invalid symbol 195, offset 2."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 3."},"standard":{"err":"Invalid symbol 61, offset 3."},"text":"aGV=bG8gd29ybA==","url_safe":{"err":"Invalid symbol 61, offset 3."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 3."},"standard":{"err":"Invalid symbol 33, offset 3."},"text":"aGV!bG8gd29ybA==","url_safe":{"err":"Invalid symbol 33, offset 3."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 3."},"standard":{"ok":"68657e6c6f20776f726c"},"text":"aGV+bG8gd29ybA==","url_safe":{"err":"Invalid symbol 43, offset 3."}}
+{"either_padding":{"ok":"68657f6c6f20776f726c"},"standard":{"err":"Invalid symbol 95, offset 3."},"text":"aGV_bG8gd29ybA==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"6865416c6f20776f726c"},"standard":{"ok":"6865416c6f20776f726c"},"text":"aGVBbG8gd29ybA==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 3."},"standard":{"err":"Invalid symbol 195, offset 3."},"text":"aGVébG8gd29ybA==","url_safe":{"err":"Invalid symbol 195, offset 3."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 4."},"standard":{"err":"Invalid symbol 61, offset 4."},"text":"aGVs=G8gd29ybA==","url_safe":{"err":"Invalid symbol 61, offset 4."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 4."},"standard":{"err":"Invalid symbol 33, offset 4."},"text":"aGVs!G8gd29ybA==","url_safe":{"err":"Invalid symbol 33, offset 4."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 4."},"standard":{"ok":"68656cf86f20776f726c"},"text":"aGVs+G8gd29ybA==","url_safe":{"err":"Invalid symbol 43, offset 4."}}
+{"either_padding":{"ok":"68656cfc6f20776f726c"},"standard":{"err":"Invalid symbol 95, offset 4."},"text":"aGVs_G8gd29ybA==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"68656c046f20776f726c"},"standard":{"ok":"68656c046f20776f726c"},"text":"aGVsBG8gd29ybA==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 4."},"standard":{"err":"Invalid symbol 195, offset 4."},"text":"aGVséG8gd29ybA==","url_safe":{"err":"Invalid symbol 195, offset 4."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 5."},"standard":{"err":"Invalid symbol 61, offset 5."},"text":"aGVsb=8gd29ybA==","url_safe":{"err":"Invalid symbol 61, offset 5."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 5."},"standard":{"err":"Invalid symbol 33, offset 5."},"text":"aGVsb!8gd29ybA==","url_safe":{"err":"Invalid symbol 33, offset 5."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 5."},"standard":{"ok":"68656c6fef20776f726c"},"text":"aGVsb+8gd29ybA==","url_safe":{"err":"Invalid symbol 43, offset 5."}}
+{"either_padding":{"ok":"68656c6fff20776f726c"},"standard":{"err":"Invalid symbol 95, offset 5."},"text":"aGVsb_8gd29ybA==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"68656c6c1f20776f726c"},"standard":{"ok":"68656c6c1f20776f726c"},"text":"aGVsbB8gd29ybA==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 5."},"standard":{"err":"Invalid symbol 195, offset 5."},"text":"aGVsbé8gd29ybA==","url_safe":{"err":"Invalid symbol 195, offset 5."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 6."},"standard":{"err":"Invalid symbol 61, offset 6."},"text":"aGVsbG=gd29ybA==","url_safe":{"err":"Invalid symbol 61, offset 6."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 6."},"standard":{"err":"Invalid symbol 33, offset 6."},"text":"aGVsbG!gd29ybA==","url_safe":{"err":"Invalid symbol 33, offset 6."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 6."},"standard":{"ok":"68656c6c6fa0776f726c"},"text":"aGVsbG+gd29ybA==","url_safe":{"err":"Invalid symbol 43, offset 6."}}
+{"either_padding":{"ok":"68656c6c6fe0776f726c"},"standard":{"err":"Invalid symbol 95, offset 6."},"text":"aGVsbG_gd29ybA==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"68656c6c6060776f726c"},"standard":{"ok":"68656c6c6060776f726c"},"text":"aGVsbGBgd29ybA==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 6."},"standard":{"err":"Invalid symbol 195, offset 6."},"text":"aGVsbGégd29ybA==","url_safe":{"err":"Invalid symbol 195, offset 6."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 7."},"standard":{"err":"Invalid symbol 61, offset 7."},"text":"aGVsbG8=d29ybA==","url_safe":{"err":"Invalid symbol 61, offset 7."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 7."},"standard":{"err":"Invalid symbol 33, offset 7."},"text":"aGVsbG8!d29ybA==","url_safe":{"err":"Invalid symbol 33, offset 7."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 7."},"standard":{"ok":"68656c6c6f3e776f726c"},"text":"aGVsbG8+d29ybA==","url_safe":{"err":"Invalid symbol 43, offset 7."}}
+{"either_padding":{"ok":"68656c6c6f3f776f726c"},"standard":{"err":"Invalid symbol 95, offset 7."},"text":"aGVsbG8_d29ybA==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"68656c6c6f01776f726c"},"standard":{"ok":"68656c6c6f01776f726c"},"text":"aGVsbG8Bd29ybA==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 7."},"standard":{"err":"Invalid symbol 195, offset 7."},"text":"aGVsbG8éd29ybA==","url_safe":{"err":"Invalid symbol 195, offset 7."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 8."},"standard":{"err":"Invalid symbol 61, offset 8."},"text":"aGVsbG8g=29ybA==","url_safe":{"err":"Invalid symbol 61, offset 8."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 8."},"standard":{"err":"Invalid symbol 33, offset 8."},"text":"aGVsbG8g!29ybA==","url_safe":{"err":"Invalid symbol 33, offset 8."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 8."},"standard":{"ok":"68656c6c6f20fb6f726c"},"text":"aGVsbG8g+29ybA==","url_safe":{"err":"Invalid symbol 43, offset 8."}}
+{"either_padding":{"ok":"68656c6c6f20ff6f726c"},"standard":{"err":"Invalid symbol 95, offset 8."},"text":"aGVsbG8g_29ybA==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"68656c6c6f20076f726c"},"standard":{"ok":"68656c6c6f20076f726c"},"text":"aGVsbG8gB29ybA==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 8."},"standard":{"err":"Invalid symbol 195, offset 8."},"text":"aGVsbG8gé29ybA==","url_safe":{"err":"Invalid symbol 195, offset 8."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 9."},"standard":{"err":"Invalid symbol 61, offset 9."},"text":"aGVsbG8gd=9ybA==","url_safe":{"err":"Invalid symbol 61, offset 9."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 9."},"standard":{"err":"Invalid symbol 33, offset 9."},"text":"aGVsbG8gd!9ybA==","url_safe":{"err":"Invalid symbol 33, offset 9."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 9."},"standard":{"ok":"68656c6c6f2077ef726c"},"text":"aGVsbG8gd+9ybA==","url_safe":{"err":"Invalid symbol 43, offset 9."}}
+{"either_padding":{"ok":"68656c6c6f2077ff726c"},"standard":{"err":"Invalid symbol 95, offset 9."},"text":"aGVsbG8gd_9ybA==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"68656c6c6f20741f726c"},"standard":{"ok":"68656c6c6f20741f726c"},"text":"aGVsbG8gdB9ybA==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 9."},"standard":{"err":"Invalid symbol 195, offset 9."},"text":"aGVsbG8gdé9ybA==","url_safe":{"err":"Invalid symbol 195, offset 9."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 10."},"standard":{"err":"Invalid symbol 61, offset 10."},"text":"aGVsbG8gd2=ybA==","url_safe":{"err":"Invalid symbol 61, offset 10."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 10."},"standard":{"err":"Invalid symbol 33, offset 10."},"text":"aGVsbG8gd2!ybA==","url_safe":{"err":"Invalid symbol 33, offset 10."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 10."},"standard":{"ok":"68656c6c6f20776fb26c"},"text":"aGVsbG8gd2+ybA==","url_safe":{"err":"Invalid symbol 43, offset 10."}}
+{"either_padding":{"ok":"68656c6c6f20776ff26c"},"standard":{"err":"Invalid symbol 95, offset 10."},"text":"aGVsbG8gd2_ybA==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"68656c6c6f207760726c"},"standard":{"ok":"68656c6c6f207760726c"},"text":"aGVsbG8gd2BybA==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 10."},"standard":{"err":"Invalid symbol 195, offset 10."},"text":"aGVsbG8gd2éybA==","url_safe":{"err":"Invalid symbol 195, offset 10."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 11."},"standard":{"err":"Invalid symbol 61, offset 11."},"text":"aGVsbG8gd29=bA==","url_safe":{"err":"Invalid symbol 61, offset 11."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 11."},"standard":{"err":"Invalid symbol 33, offset 11."},"text":"aGVsbG8gd29!bA==","url_safe":{"err":"Invalid symbol 33, offset 11."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 11."},"standard":{"ok":"68656c6c6f20776f7e6c"},"text":"aGVsbG8gd29+bA==","url_safe":{"err":"Invalid symbol 43, offset 11."}}
+{"either_padding":{"ok":"68656c6c6f20776f7f6c"},"standard":{"err":"Invalid symbol 95, offset 11."},"text":"aGVsbG8gd29_bA==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"68656c6c6f20776f416c"},"standard":{"ok":"68656c6c6f20776f416c"},"text":"aGVsbG8gd29BbA==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 11."},"standard":{"err":"Invalid symbol 195, offset 11."},"text":"aGVsbG8gd29ébA==","url_safe":{"err":"Invalid symbol 195, offset 11."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 12."},"standard":{"err":"Invalid symbol 61, offset 12."},"text":"aGVsbG8gd29y=A==","url_safe":{"err":"Invalid symbol 61, offset 12."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 12."},"standard":{"err":"Invalid symbol 33, offset 12."},"text":"aGVsbG8gd29y!A==","url_safe":{"err":"Invalid symbol 33, offset 12."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 12."},"standard":{"ok":"68656c6c6f20776f72f8"},"text":"aGVsbG8gd29y+A==","url_safe":{"err":"Invalid symbol 43, offset 12."}}
+{"either_padding":{"ok":"68656c6c6f20776f72fc"},"standard":{"err":"Invalid symbol 95, offset 12."},"text":"aGVsbG8gd29y_A==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"ok":"68656c6c6f20776f7204"},"standard":{"ok":"68656c6c6f20776f7204"},"text":"aGVsbG8gd29yBA==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 12."},"standard":{"err":"Invalid symbol 195, offset 12."},"text":"aGVsbG8gd29yéA==","url_safe":{"err":"Invalid symbol 195, offset 12."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 13."},"standard":{"err":"Invalid symbol 61, offset 13."},"text":"aGVsbG8gd29yb===","url_safe":{"err":"Invalid symbol 61, offset 13."}}
+{"either_padding":{"err":"Invalid symbol 33, offset 13."},"standard":{"err":"Invalid symbol 33, offset 13."},"text":"aGVsbG8gd29yb!==","url_safe":{"err":"Invalid symbol 33, offset 13."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 13."},"standard":{"err":"Invalid last symbol 43, offset 13."},"text":"aGVsbG8gd29yb+==","url_safe":{"err":"Invalid symbol 43, offset 13."}}
+{"either_padding":{"err":"Invalid last symbol 95, offset 13."},"standard":{"err":"Invalid symbol 95, offset 13."},"text":"aGVsbG8gd29yb_==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid last symbol 66, offset 13."},"standard":{"err":"Invalid last symbol 66, offset 13."},"text":"aGVsbG8gd29ybB==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 13."},"standard":{"err":"Invalid symbol 195, offset 13."},"text":"aGVsbG8gd29ybé==","url_safe":{"err":"Invalid symbol 195, offset 13."}}
+{"either_padding":{"ok":"68656c6c6f20776f726c"},"standard":{"err":"Invalid padding"},"text":"aGVsbG8gd29ybA","url_safe":{"ok":"68656c6c6f20776f726c"}}
+{"either_padding":{"ok":"68656c6c6f20776f726c"},"standard":{"ok":"68656c6c6f20776f726c"},"text":"aGVsbG8gd29ybA==","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 33, offset 14."},"standard":{"err":"Invalid symbol 33, offset 14."},"text":"aGVsbG8gd29ybA!=","url_safe":{"err":"Invalid symbol 33, offset 14."}}
+{"either_padding":{"err":"Invalid symbol 43, offset 14."},"standard":{"err":"Invalid last symbol 43, offset 14."},"text":"aGVsbG8gd29ybA+=","url_safe":{"err":"Invalid symbol 43, offset 14."}}
+{"either_padding":{"err":"Invalid last symbol 95, offset 14."},"standard":{"err":"Invalid symbol 95, offset 14."},"text":"aGVsbG8gd29ybA_=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid last symbol 66, offset 14."},"standard":{"err":"Invalid last symbol 66, offset 14."},"text":"aGVsbG8gd29ybAB=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 195, offset 14."},"standard":{"err":"Invalid symbol 195, offset 14."},"text":"aGVsbG8gd29ybAé=","url_safe":{"err":"Invalid symbol 195, offset 14."}}
+{"either_padding":{"ok":"68656c6c6f20776f726c"},"standard":{"err":"Invalid padding"},"text":"aGVsbG8gd29ybA=","url_safe":{"err":"Invalid padding"}}
+{"either_padding":{"err":"Invalid symbol 61, offset 14."},"standard":{"err":"Invalid symbol 61, offset 14."},"text":"aGVsbG8gd29ybA=!","url_safe":{"err":"Invalid symbol 61, offset 14."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 14."},"standard":{"err":"Invalid symbol 61, offset 14."},"text":"aGVsbG8gd29ybA=+","url_safe":{"err":"Invalid symbol 61, offset 14."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 14."},"standard":{"err":"Invalid symbol 61, offset 14."},"text":"aGVsbG8gd29ybA=_","url_safe":{"err":"Invalid symbol 61, offset 14."}}
+{"either_padding":{"err":"Invalid symbol 61, offset 14."},"standard":{"err":"Invalid symbol 61, offset 14."},"text":"aGVsbG8gd29ybA=B","url_safe":{"err":"Invalid symbol 61, offset 14."}}
+{"either_padding":{"err":"Invalid symbol 169, offset 16."},"standard":{"err":"Invalid symbol 169, offset 16."},"text":"aGVsbG8gd29ybA=é","url_safe":{"err":"Invalid symbol 169, offset 16."}}
