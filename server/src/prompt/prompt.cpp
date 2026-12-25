@@ -289,6 +289,13 @@ std::string now_context_at(core::Timestamp now, std::optional<std::string_view> 
       ymd(local), weekday_cn(local.weekday), local.hour, local.minute, period_cn(local.hour));
 }
 
+std::string persona_local_time(const CompanionPersona& persona, const NowContext& now) {
+  const core::tz::LocalTime local =
+      persona_clock_tz(meta_str(persona, "timezone"), now.user_timezone).at(now.now);
+  return std::format("{}（{}）{:02}:{:02}，{}", ymd(local), weekday_cn(local.weekday), local.hour,
+                     local.minute, period_cn(local.hour));
+}
+
 core::TurnNudges roll_nudges(const core::Affinity* affinity, core::AffinityScope scope, Rng& rng) {
   const bool veto_affirm =
       scope.warmth && affinity != nullptr && affinity->warmth <= WARMTH_COLD_FLOOR;

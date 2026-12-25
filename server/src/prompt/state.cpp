@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Upstream's `prompt.rs`, the texts of her state a turn renders: lingering gives, events, reactions
-// and the engine's clothing lines.
+// Upstream's `prompt.rs`, the texts of her state a turn renders: lingering gives, needs, events,
+// reactions and the engine's clothing lines.
 #include "prompt/prompt.hpp"
 
 #include "eros/core/text.hpp"
@@ -8,10 +8,14 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <format>
+#include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -333,6 +337,53 @@ std::optional<std::string> body_state(std::span<const core::ActiveEffect> effect
                                 effect_word(e.item, e.level), effect_direction(e.phase)));
   }
   return join(parts, "；");
+}
+
+std::optional<std::string> needs_line(const core::Needs& n, const core::Habits& habits,
+                                      double pick) {
+  std::vector<std::string_view> uses;
+  for (const auto& [set, words] : std::to_array<std::pair<std::optional<bool>, std::string_view>>({
+           {habits.smoking, "很想抽根烟"},
+           {habits.alcoholic, "很想喝一杯"},
+           {habits.drug, "很想抽口大麻"},
+           {habits.coffee, "很想喝杯咖啡"},
+           {habits.gluttony, "很想吃顿好的"},
+           {habits.sugar, "很想吃点甜的"},
+           {habits.salty, "很想吃点咸的"},
+           {habits.spicy, "很想吃点辣的"},
+           {habits.hotpot, "很想吃顿火锅"},
+           {habits.ice, "很想吃点冰的"},
+           {habits.milk_tea, "很想喝杯奶茶"},
+           {habits.cooking, "很想下厨做顿饭"},
+       })) {
+    if (set == true) {
+      uses.push_back(words);
+    }
+  }
+  std::string_view craving = "很想放纵一下";
+  if (!uses.empty()) {
+    const auto i =
+        static_cast<std::size_t>(std::clamp(pick, 0.0, 1.0) * static_cast<double>(uses.size()));
+    craving = uses[std::min(i, uses.size() - 1)];
+  }
+
+  std::vector<std::string> words;
+  const auto say = [&words](core::NeedLevel level, std::string_view low, std::string_view high) {
+    if (level == core::NeedLevel::Low && !low.empty()) {
+      words.emplace_back(low);
+    } else if (level == core::NeedLevel::High) {
+      words.emplace_back(high);
+    }
+  };
+  say(n.social, "不想跟人打交道", "想找人说说话");
+  say(n.emotional, "心里挺满足", "很想被在乎");
+  say(n.outing, "只想待在屋里", "想出门走走");
+  // A low `indulgence` says nothing.
+  say(n.indulgence, "", craving);
+  if (words.empty()) {
+    return std::nullopt;
+  }
+  return join(words, "；");
 }
 
 std::optional<core::UserAction> action_from_metadata(const core::Value* meta) {
@@ -771,6 +822,19 @@ std::string ends_text(core::Duration ends_in) {
     return span + "后结束";
   }
   return "约 " + span + "后结束";
+}
+
+std::string event_when_text(core::Timestamp started_at, core::Timestamp ends_at,
+                            core::Timestamp now) {
+  const std::string started = span_text(now - started_at);
+  if (ends_at > now) {
+    return std::format("{}前开始，{}", started, ends_text(ends_at - now));
+  }
+  const core::Duration lasted = ends_at - started_at;
+  if (lasted.num_minutes() < 60) {
+    return std::format("{}前开始，持续不到 1 小时", started);
+  }
+  return std::format("{}前开始，持续 {}", started, span_text(lasted));
 }
 
 std::optional<std::string> events_judge_text(const CurrentEvents& c, const EventRecord* offline,
