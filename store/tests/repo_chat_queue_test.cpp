@@ -12,12 +12,16 @@
 #include "support/test_database.hpp"
 
 #include <boost/asio/awaitable.hpp>
+#include <boost/asio/experimental/awaitable_operators.hpp>
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/this_coro.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <format>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -192,6 +196,250 @@ asio::awaitable<void> claimed_then_done(std::string url) {
   CHECK(queue_count == std::vector{Count{1}});
 }
 
+using Enqueued = queue::EnqueueOutcome;
+
+// User `...c1` sends "hi" to session `...d1` for the queue worker.
+asio::awaitable<Enqueued> enqueue_pending(Pool pool, std::string client_msg_id,
+                                          std::int64_t pending_cap) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto outcome = co_await queue::enqueue_user_message(
+      pool, id("00000000-0000-0000-0000-0000000000d1"), "hi", std::move(client_msg_id), "user",
+      std::optional<Value>(tip()), id("00000000-0000-0000-0000-0000000000c1"), params(),
+      pending_cap);
+  co_return std::move(outcome).value();
+}
+
+asio::awaitable<void> enqueued_outcomes(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url));
+  const Uuid user = id("00000000-0000-0000-0000-0000000000c1");
+  const Uuid s = id("00000000-0000-0000-0000-0000000000d1");
+
+  const auto first = co_await enqueue_pending(pool, "c-1", 2);
+  const auto* queued = std::get_if<Enqueued::Queued>(&first.value);
+  REQUIRE(queued != nullptr);
+  const Uuid user_row = queued->user_message_id;
+  const auto row = co_await fetch<QueueRow>(pool, queue_row_sql(queued->queue_id));
+  CHECK(row == std::vector{QueueRow{"pending", 0, false, std::nullopt, params(), user, s}});
+  const auto repeat = co_await enqueue_pending(pool, "c-1", 2);
+  CHECK(repeat == Enqueued{Enqueued::AlreadyQueued{user_row}});
+  const auto legacy = co_await enqueue_pending(pool, "c-legacy", 2);
+  CHECK(legacy == Enqueued{Enqueued::AlreadyQueued{id("00000000-0000-0000-0000-000000000009")}});
+
+  // The cap counts pending and claimed turns, and a refused send leaves no user row.
+  const auto claimed = (co_await queue::claim_next(pool)).value();
+  CHECK(claimed.has_value());
+  const auto second = co_await enqueue_pending(pool, "c-2", 2);
+  CHECK(std::holds_alternative<Enqueued::Queued>(second.value));
+  const auto capped = co_await enqueue_pending(pool, "c-3", 2);
+  CHECK(capped == Enqueued{Enqueued::DepthExceeded{}});
+  const bool stored = (co_await chat::has_user_message(pool, s, "c-3")).value();
+  CHECK_FALSE(stored);
+  // A repeat is answered before the cap is looked at.
+  const auto repeat_at_cap = co_await enqueue_pending(pool, "c-1", 0);
+  CHECK(repeat_at_cap == Enqueued{Enqueued::AlreadyQueued{user_row}});
+
+  const auto failed = co_await queue::mark_failed_with_notice(pool, queued->queue_id, "boom", "x");
+  REQUIRE(failed.has_value());
+  const auto after_failure = co_await enqueue_pending(pool, "c-1", 2);
+  CHECK(after_failure == Enqueued{Enqueued::Failed{user_row}});
+  const auto ghosted = co_await chat::mark_user_message_ghosted(pool, user_row);
+  REQUIRE(ghosted.has_value());
+  const auto after_ghost = co_await enqueue_pending(pool, "c-1", 2);
+  CHECK(after_ghost == Enqueued{Enqueued::AlreadyCompleted{user_row}});
+}
+
+// Queue row `n` of session `...00MM`, its user row `...10NN`, created at second `created` and,
+// when `claimed_ago` is not empty, claimed that long ago with `attempts`.
+std::string queue_sql(int n, std::string_view session, int created, std::string_view claimed_ago,
+                      int attempts) {
+  const std::string claimed_at =
+      claimed_ago.empty() ? "NULL" : std::format("now() - interval '{}'", claimed_ago);
+  return std::format(
+      "INSERT INTO engine.chat_messages (id, session_id, role, content) VALUES "
+      "('00000000-0000-0000-0000-0000000010{0:02}', '{1}', 'user', 'q');"
+      "INSERT INTO engine.chat_turn_queue (id, session_id, user_message_id, user_id, "
+      "status, attempts, claimed_at, created_at) VALUES "
+      "('00000000-0000-0000-0000-0000000020{0:02}', '{1}', "
+      "'00000000-0000-0000-0000-0000000010{0:02}', "
+      "'00000000-0000-0000-0000-0000000000c1', '{2}', {3}, {4}, "
+      "'2026-12-01T00:00:00Z'::timestamptz + {5} * interval '1 second');",
+      n, session, claimed_ago.empty() ? "pending" : "claimed", attempts, claimed_at, created);
+}
+Uuid queue_id(int n) { return id(std::format("00000000-0000-0000-0000-0000000020{:02}", n)); }
+Uuid message_id(int n) { return id(std::format("00000000-0000-0000-0000-0000000010{:02}", n)); }
+
+// The text of session `n` of the eight `more_sessions` makes.
+std::string session_text(int n) {
+  return std::format("00000000-0000-0000-0000-0000000030{:02}", n);
+}
+std::string more_sessions() {
+  std::string sql;
+  for (int n = 0; n < 8; ++n) {
+    sql +=
+        std::format("INSERT INTO engine.chat_sessions (id, user_id, instance_id, last_active_at) "
+                    "VALUES ('{}', '00000000-0000-0000-0000-0000000000c1', "
+                    "'00000000-0000-0000-0000-0000000000b1', '2026-01-01T00:00:00Z');",
+                    session_text(n));
+  }
+  return sql;
+}
+
+asio::awaitable<void> run_sql(Pool pool, std::string sql) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = (co_await pool.acquire()).value();
+  const auto done = co_await eros::store::execute_script(*connection, std::move(sql));
+  INFO((done ? std::string() : to_string(done.error())));
+  REQUIRE(done.has_value());
+}
+
+// `claim_next` until there is nothing to claim, onto `claimed`.
+asio::awaitable<void> claim_all(Pool pool, std::shared_ptr<std::vector<Uuid>> claimed) {
+  while (true) {
+    // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+    // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+    const auto turn = co_await queue::claim_next(pool);
+    if (!turn || !*turn) {
+      co_return;
+    }
+    claimed->push_back((*turn)->queue_id);
+  }
+}
+
+asio::awaitable<void> claims(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url));
+  const auto empty = (co_await queue::claim_next(pool)).value();
+  CHECK(empty == std::nullopt);
+
+  // Session 0 holds rows 1 (oldest of all) and 3, session 1 row 2, session 2 a claimed row 4 and
+  // row 5. By their newest pending rows, session 1 has waited longer than session 0.
+  co_await run_sql(pool, more_sessions() + queue_sql(1, session_text(0), 1, "", 0) +
+                             queue_sql(2, session_text(1), 2, "", 1) +
+                             queue_sql(3, session_text(0), 3, "", 0) +
+                             queue_sql(4, session_text(2), 0, "1 second", 1) +
+                             queue_sql(5, session_text(2), 0, "", 0));
+  const auto first = (co_await queue::claim_next(pool)).value();
+  CHECK(first == queue::ClaimedTurn{
+                     .queue_id = queue_id(2),
+                     .session_id = id(session_text(1)),
+                     .user_message_id = message_id(2),
+                     .user_id = id("00000000-0000-0000-0000-0000000000c1"),
+                     .attempts = 2,
+                     .params = std::nullopt,
+                 });
+  const auto second = (co_await queue::claim_next(pool)).value();
+  CHECK(second.value_or(queue::ClaimedTurn{}).queue_id == queue_id(3));
+  // Every session left has a claimed row.
+  const auto blocked = (co_await queue::claim_next(pool)).value();
+  CHECK(blocked == std::nullopt);
+
+  const auto released = co_await queue::release(pool, queue_id(3), "try again");
+  REQUIRE(released.has_value());
+  using Released = std::tuple<std::string, std::int32_t, bool, std::optional<std::string>>;
+  const auto row = co_await fetch<Released>(
+      pool, "SELECT status, attempts, claimed_at IS NULL, last_error FROM engine.chat_turn_queue "
+            "WHERE id = '00000000-0000-0000-0000-000000002003'");
+  CHECK(row == std::vector{Released{"pending", 1, true, "try again"}});
+  const auto again = (co_await queue::claim_next(pool)).value();
+  CHECK(again.value_or(queue::ClaimedTurn{}).queue_id == queue_id(3));
+  CHECK(again.value_or(queue::ClaimedTurn{}).attempts == 2);
+}
+
+asio::awaitable<void> concurrent_claims(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto executor = co_await asio::this_coro::executor;
+  const Pool pool = co_await seeded_pool(std::move(url));
+  // Two turns in each of eight sessions; the newer of each, the even ones, can be claimed.
+  std::string sql = more_sessions();
+  for (int n = 0; n < 8; ++n) {
+    sql += queue_sql((2 * n) + 1, session_text(n), n, "", 0);
+    sql += queue_sql((2 * n) + 2, session_text(n), n + 10, "", 0);
+  }
+  co_await run_sql(pool, std::move(sql));
+
+  // A row another transaction holds is passed over, not waited for.
+  auto holder = (co_await pool.acquire()).value();
+  const auto begun = co_await eros::store::begin(*holder);
+  REQUIRE(begun.has_value());
+  const auto locked = co_await eros::store::execute_script(
+      *holder, "SELECT 1 FROM engine.chat_turn_queue WHERE id = "
+               "'00000000-0000-0000-0000-000000002002' FOR UPDATE");
+  REQUIRE(locked.has_value());
+  const auto passed_over = (co_await queue::claim_next(pool)).value();
+  CHECK(passed_over.value_or(queue::ClaimedTurn{}).queue_id == queue_id(4));
+  const auto unlocked = co_await eros::store::rollback(*holder);
+  REQUIRE(unlocked.has_value());
+
+  // Two workers at once, each claim on a connection of its own.
+  auto claimed = std::make_shared<std::vector<Uuid>>();
+  using boost::asio::experimental::awaitable_operators::operator&&;
+  co_await (claim_all(pool, claimed) && claim_all(pool, claimed));
+  std::ranges::sort(*claimed);
+  std::vector<Uuid> expected;
+  for (const int n : {2, 6, 8, 10, 12, 14, 16}) {
+    expected.push_back(queue_id(n));
+  }
+  CHECK(*claimed == expected);
+  CHECK(pool.size() >= 2);
+}
+
+asio::awaitable<void> reaps(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url));
+  using std::chrono::seconds;
+  // Claims two minutes old at attempts 1 and 3, two of the latter in one session, and a young one
+  // at 3.
+  co_await run_sql(pool, more_sessions() + queue_sql(1, session_text(0), 1, "2 minutes", 1) +
+                             queue_sql(2, session_text(1), 2, "2 minutes", 3) +
+                             queue_sql(3, session_text(1), 3, "2 minutes", 3) +
+                             queue_sql(4, session_text(2), 4, "10 seconds", 3));
+  const auto early = (co_await queue::reap_stale(pool, seconds(600), 3, "sorry")).value();
+  CHECK(early.empty());
+
+  auto reaped = (co_await queue::reap_stale(pool, seconds(60), 3, "sorry")).value();
+  std::ranges::sort(reaped, {}, &queue::ReapedTurn::queue_id);
+  const Uuid s1 = id(session_text(1));
+  CHECK(reaped ==
+        std::vector{
+            queue::ReapedTurn{
+                .queue_id = queue_id(2), .session_id = s1, .user_message_id = message_id(2)},
+            queue::ReapedTurn{
+                .queue_id = queue_id(3), .session_id = s1, .user_message_id = message_id(3)},
+        });
+
+  using State = std::tuple<std::string, std::int32_t, bool, std::optional<std::string>>;
+  const auto states = co_await fetch<State>(
+      pool, "SELECT status, attempts, claimed_at IS NOT NULL, last_error FROM "
+            "engine.chat_turn_queue ORDER BY id");
+  const std::string stale = "stale claim: worker died mid-turn";
+  CHECK(states == std::vector{
+                      State{"pending", 1, false, stale},
+                      State{"failed", 3, true, stale},
+                      State{"failed", 3, true, stale},
+                      State{"claimed", 3, true, std::nullopt},
+                  });
+  // One notice for each failed turn, bound to its driving message, and its session bumped.
+  using Notice = std::tuple<Uuid, std::string, std::optional<Uuid>>;
+  const auto notices = co_await fetch<Notice>(
+      pool, "SELECT session_id, content, user_message_id FROM engine.chat_messages WHERE role = "
+            "'system_error' ORDER BY user_message_id");
+  CHECK(notices ==
+        std::vector{Notice{s1, "sorry", message_id(2)}, Notice{s1, "sorry", message_id(3)}});
+  const auto bumped = co_await fetch<std::tuple<Uuid>>(
+      pool, "SELECT id FROM engine.chat_sessions WHERE last_active_at > '2026-01-01T00:00:00Z'");
+  CHECK(bumped == std::vector{std::tuple<Uuid>{s1}});
+
+  const auto again = (co_await queue::reap_stale(pool, seconds(60), 3, "sorry")).value();
+  CHECK(again.empty());
+}
+
 } // namespace
 
 TEST_CASE("repo_chat_queue::claimed_duplicate_then_failed", "[db]") {
@@ -204,4 +452,28 @@ TEST_CASE("repo_chat_queue::claimed_then_done_replays", "[db]") {
   const TestDatabase database;
   asio::io_context io;
   run(io, claimed_then_done(database.url()));
+}
+
+TEST_CASE("repo_chat_queue::enqueue_repeat_cap_and_conflict", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, enqueued_outcomes(database.url()));
+}
+
+TEST_CASE("repo_chat_queue::claim_next_order_and_release", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, claims(database.url()));
+}
+
+TEST_CASE("repo_chat_queue::claim_next_never_gives_a_row_twice", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, concurrent_claims(database.url()));
+}
+
+TEST_CASE("repo_chat_queue::reap_stale_by_attempts", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, reaps(database.url()));
 }
