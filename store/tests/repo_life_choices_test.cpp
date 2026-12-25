@@ -257,11 +257,11 @@ void rules() {
   CHECK(choice.status_at(at("2026-12-02T09:59:59Z")) == "pending");
   CHECK(choice.is_pending(at("2026-12-02T09:59:59Z")));
   CHECK(choice.status_at(at("2026-12-02T10:00:00Z")) == "expired");
-  CHECK_FALSE(choice.is_pending(at("2026-12-02T10:00:00Z")));
+  CHECK(!choice.is_pending(at("2026-12-02T10:00:00Z")));
   CHECK(choice.status_at(at("2026-12-02T10:00:01Z")) == "expired");
   choice.status = "accepted";
   CHECK(choice.status_at(at("2026-12-02T10:00:01Z")) == "accepted");
-  CHECK_FALSE(choice.is_pending(at("2026-12-01T10:00:01Z")));
+  CHECK(!choice.is_pending(at("2026-12-01T10:00:01Z")));
 }
 
 asio::awaitable<void> in_tx(std::string url) {

@@ -406,9 +406,11 @@ asio::awaitable<void> receipts(std::string url) {
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   const Pool pool =
       co_await seeded_pool(std::move(url), std::string(DATES) + std::string(SETTLEMENT));
-  const std::vector<Uuid> invitations{id("00000000-0000-0000-0000-0000000000f3"),
-                                      id("00000000-0000-0000-0000-0000000000f1"),
-                                      id("00000000-0000-0000-0000-0000000000ff")};
+  const std::vector<Uuid> invitations{
+      id("00000000-0000-0000-0000-0000000000f3"),
+      id("00000000-0000-0000-0000-0000000000f1"),
+      id("00000000-0000-0000-0000-0000000000ff"),
+  };
   // Oldest first; before the settlement is stamped, its event is not read.
   const auto before = co_await activity::by_message_ids(pool, invitations);
   REQUIRE(before.has_value());
