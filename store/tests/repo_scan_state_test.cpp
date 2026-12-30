@@ -32,6 +32,8 @@ using eros::core::Timestamp;
 using eros::core::Uuid;
 using eros::store::Pool;
 using eros::store::testing::at;
+using eros::store::testing::commit_once_waited_on;
+using eros::store::testing::hold;
 using eros::store::testing::id;
 using eros::store::testing::must;
 using eros::store::testing::ok;
@@ -104,6 +106,14 @@ asio::awaitable<void> bumps(std::string url) {
   const auto rows =
       co_await scalar<std::int64_t>(pool, "SELECT count(*) FROM engine.relationship_scan_state");
   CHECK(rows == 1);
+  // A row that outlived the tombstone is not counted on.
+  co_await run_script(pool, "INSERT INTO engine.user_erasures (user_id, erased_at) VALUES "
+                            "('00000000-0000-0000-0000-0000000000c1', now())");
+  const auto lingering = co_await bump(pool, b1, at("2026-12-01T13:00:00Z"), std::nullopt);
+  CHECK(lingering == std::nullopt);
+  const auto uncounted =
+      co_await row<State>(pool, std::string(STATE) + "'" + std::string(b1) + "'");
+  CHECK(uncounted == kept);
   CHECK(scan_state::SCAN_K == 20);
 }
 
@@ -111,6 +121,14 @@ constexpr std::chrono::seconds TEN_MIN{600};
 constexpr std::chrono::seconds ONE_HOUR{3600};
 constexpr std::string_view B1 = "00000000-0000-0000-0000-0000000000b1";
 constexpr std::string_view B2 = "00000000-0000-0000-0000-0000000000b2";
+// Two more instances, which `MORE` makes.
+constexpr std::string_view B3 = "00000000-0000-0000-0000-0000000000b3";
+constexpr std::string_view B4 = "00000000-0000-0000-0000-0000000000b4";
+constexpr std::string_view MORE = R"(
+INSERT INTO engine.persona_instances (id, genome_id, owner_uid) VALUES
+  ('00000000-0000-0000-0000-0000000000b3', '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000c3'),
+  ('00000000-0000-0000-0000-0000000000b4', '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000c4');
+)";
 // No such instance.
 constexpr std::string_view GONE = "00000000-0000-0000-0000-0000000000ff";
 
@@ -192,17 +210,60 @@ asio::awaitable<void> claims(std::string url) {
   CHECK_FALSE(no_row);
 }
 
+// Two workers claim one row while a third session holds it, so that each has read it unclaimed: one
+// wins.
+asio::awaitable<void> claims_at_once(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url), state_sql(B1, 20, "1 minute"));
+  const Uuid b1 = id(B1);
+  const std::string lock = "SELECT 1 FROM engine.relationship_scan_state FOR UPDATE";
+  using asio::experimental::awaitable_operators::operator&&;
+
+  auto scan_holder = co_await hold(pool, lock);
+  const auto [scan_a, scan_b] =
+      co_await (scan_state::claim(pool, b1, TEN_MIN, scan_state::SCAN_K) &&
+                (scan_state::claim(pool, b1, TEN_MIN, scan_state::SCAN_K) &&
+                 commit_once_waited_on(pool, &*scan_holder, 2)));
+  REQUIRE(scan_a.has_value());
+  REQUIRE(scan_b.has_value());
+  CHECK(*scan_a != *scan_b);
+
+  co_await set(pool, B1, "claimed_at = NULL");
+  auto backfill_holder = co_await hold(pool, lock);
+  const auto [backfill_a, backfill_b] =
+      co_await (scan_state::claim_for_backfill(pool, b1, TEN_MIN) &&
+                (scan_state::claim_for_backfill(pool, b1, TEN_MIN) &&
+                 commit_once_waited_on(pool, &*backfill_holder, 2)));
+  REQUIRE(backfill_a.has_value());
+  REQUIRE(backfill_b.has_value());
+  CHECK(*backfill_a != *backfill_b);
+}
+
+// More rows due than the batch: the longest-waiting go first.
+asio::awaitable<void> due_batches(std::string url) {
+  std::string rows(MORE);
+  rows += state_sql(B1, 3, "2 hours");
+  rows += state_sql(B2, 3, "5 hours");
+  rows += state_sql(B3, 3, "3 hours");
+  rows += state_sql(B4, 3, "4 hours");
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url), std::move(rows));
+  auto first = co_await ok(scan_state::claim_due(pool, ONE_HOUR, TEN_MIN, 2));
+  std::ranges::sort(first);
+  CHECK(first == std::vector<Uuid>{id(B2), id(B4)});
+  auto second = co_await ok(scan_state::claim_due(pool, ONE_HOUR, TEN_MIN, 2));
+  std::ranges::sort(second);
+  CHECK(second == std::vector<Uuid>{id(B1), id(B3)});
+}
+
 asio::awaitable<void> due_claims(std::string url) {
-  constexpr std::string_view b3 = "00000000-0000-0000-0000-0000000000b3";
-  constexpr std::string_view b4 = "00000000-0000-0000-0000-0000000000b4";
-  std::string rows = "INSERT INTO engine.persona_instances (id, genome_id, owner_uid) SELECT i, "
-                     "'00000000-0000-0000-0000-0000000000a1', gen_random_uuid() FROM "
-                     "unnest(ARRAY['00000000-0000-0000-0000-0000000000b3', "
-                     "'00000000-0000-0000-0000-0000000000b4']::uuid[]) i;";
+  std::string rows(MORE);
   rows += state_sql(B1, 3, "3 hours");
   rows += state_sql(B2, 5, "2 hours");
-  rows += state_sql(b3, 2, "4 hours");
-  rows += state_sql(b4, 9, "10 minutes");
+  rows += state_sql(B3, 2, "4 hours");
+  rows += state_sql(B4, 9, "10 minutes");
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   const Pool pool = co_await seeded_pool(std::move(url), std::move(rows));
@@ -478,4 +539,16 @@ TEST_CASE("repo_scan_state::backfill", "[db]") {
   const TestDatabase database;
   asio::io_context io;
   run(io, backfills(database.url()));
+}
+
+TEST_CASE("repo_scan_state::two_claims_at_once", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, claims_at_once(database.url()));
+}
+
+TEST_CASE("repo_scan_state::claim_due_batches", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, due_batches(database.url()));
 }

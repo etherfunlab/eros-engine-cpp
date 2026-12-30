@@ -32,6 +32,8 @@ using eros::core::Timestamp;
 using eros::core::Uuid;
 using eros::store::Pool;
 using eros::store::testing::at;
+using eros::store::testing::commit_once_waited_on;
+using eros::store::testing::hold;
 using eros::store::testing::id;
 using eros::store::testing::must;
 using eros::store::testing::ok;
@@ -238,6 +240,24 @@ asio::awaitable<void> comments(std::string url) {
   CHECK(no_posts.empty());
 }
 
+// A comment whose clock is behind the post's stamp leaves the stamp where it is.
+asio::awaitable<void> stamps_forward(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool =
+      co_await seeded_pool(std::move(url), std::string(TOWN) + post_sql(1, C1, "now()"));
+  const auto first = co_await ok(town::insert_user_comment(pool, id(C1), post_id(1), "first"));
+  CHECK(first.has_value());
+  co_await run_script(
+      pool, "UPDATE engine.world_posts SET last_user_comment_at = now() + interval '1 hour'");
+  const std::string stamp = "SELECT last_user_comment_at FROM engine.world_posts";
+  const auto ahead = co_await scalar<Timestamp>(pool, stamp);
+  const auto second = co_await ok(town::insert_user_comment(pool, id(C1), post_id(1), "second"));
+  CHECK(second.has_value());
+  const auto after = co_await scalar<Timestamp>(pool, stamp);
+  CHECK(after == ahead);
+}
+
 asio::awaitable<void> rounds(std::string url) {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
@@ -261,13 +281,17 @@ asio::awaitable<void> rounds(std::string url) {
   const auto not_due = co_await ok(town::list_round_candidates(pool, HOUR));
   CHECK(not_due.empty());
 
-  // Past the window two sweepers claim at once: one wins, and gets the stamp before.
+  // Past the window two sweepers claim while a third session holds the row, so that each has read
+  // the old stamp: one wins, and gets that stamp.
   co_await run_script(pool, "UPDATE engine.world_states SET last_comment_round_at = now() - "
                             "interval '61 minutes'");
   const auto before = co_await scalar<Timestamp>(pool, std::string(stamp));
+  auto holder = co_await hold(pool, "SELECT 1 FROM engine.world_states WHERE owner_uid = "
+                                    "'00000000-0000-0000-0000-0000000000c1' FOR UPDATE");
   using asio::experimental::awaitable_operators::operator&&;
-  const auto [a, b] = co_await (town::claim_comment_round(pool, c1, HOUR) &&
-                                town::claim_comment_round(pool, c1, HOUR));
+  const auto [a, b] = co_await (
+      town::claim_comment_round(pool, c1, HOUR) &&
+      (town::claim_comment_round(pool, c1, HOUR) && commit_once_waited_on(pool, &*holder, 2)));
   REQUIRE(a.has_value());
   REQUIRE(b.has_value());
   CHECK(a->has_value() != b->has_value());
@@ -399,4 +423,10 @@ TEST_CASE("repo_world_town::replies", "[db]") {
   const TestDatabase database;
   asio::io_context io;
   run(io, replies(database.url()));
+}
+
+TEST_CASE("repo_world_town::user_comment_stamp_never_moves_backwards", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, stamps_forward(database.url()));
 }
