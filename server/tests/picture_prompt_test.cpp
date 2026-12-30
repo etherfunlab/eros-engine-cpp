@@ -287,9 +287,13 @@ filter_prompt = ["prompt zero", "prompt one"]
 
 // Derived: a picture that asks no steward leaves the cursor of its models where it is.
 TEST_CASE("picture_prompt::a_skipped_steward_does_not_advance_its_cursor", "[db]") {
-  Studio studio({answers("steward-a", "米色开衫"), answers("steward-b", "白T恤"),
-                 answers("composer", "SUBJECT")},
-                R"(
+  Studio studio(
+      {
+          answers("steward-a", "米色开衫"),
+          answers("steward-b", "白T恤"),
+          answers("composer", "SUBJECT"),
+      },
+      R"(
 [tasks.chat_companion]
 model = "primary"
 [tasks.chat_image_prompt_compose]
