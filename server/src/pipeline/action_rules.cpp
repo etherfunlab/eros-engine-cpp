@@ -171,7 +171,10 @@ asio::awaitable<void> store_action_response(store::Pool pool, ActionAnswer answe
   if (answer.relationship && answer.action) {
     if (const auto ask = core::status_ask(*answer.action)) {
       status = chat::ActionStatusAsk{
-          .session_id = *answer.relationship, .ask = *ask, .tuning = answer.tuning};
+          .session_id = *answer.relationship,
+          .ask = *ask,
+          .tuning = answer.tuning,
+      };
     }
   }
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
