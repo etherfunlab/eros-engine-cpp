@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "pipeline/picture_prompt.hpp"
 
+#include "abort_on_drop.hpp"
 #include "app_state.hpp"
 #include "log.hpp"
 #include "pipeline/frames.hpp"
@@ -236,6 +237,18 @@ asio::awaitable<DelegatedImagePrompt> build_delegated_image_prompt(AppState stat
                                 ask.persona.instance.id, std::move(outfit), facts.driving_message);
   }
   co_return out;
+}
+
+asio::awaitable<DelegatedImagePrompt> join_picture(AbortOnDrop<DelegatedImagePrompt>* early,
+                                                   AppState state, PictureAsk ask) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto picture = co_await early->join();
+  if (picture) {
+    co_return std::move(*picture);
+  }
+  log::warn(kTarget, std::format("image-compose task failed: {}", message_of(picture.error())));
+  co_return co_await build_delegated_image_prompt(std::move(state), std::move(ask));
 }
 
 } // namespace eros::server::pipeline

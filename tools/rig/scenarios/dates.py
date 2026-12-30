@@ -71,8 +71,8 @@ RULES = [
 
 
 def seed(user: str, ends: str, answered: bool = True) -> str:
-    """The invitation, her answer and the date they opened, with two turns in its session. The
-    invitation of `sender` is gone, and `leaver` has no affinity yet."""
+    """The invitation, her answer and the date they opened, with two turns in its session.
+    `leaver` has no affinity yet."""
     n = 1 + DATES.index(user)
     row = 100 * n
     sub, date, event = uid("8e10", n), uid("8e20", n), uid("8e30", n)
@@ -87,7 +87,6 @@ INSERT INTO engine.chat_messages (id, session_id, role, content, sent_at, user_m
         for turn, said, reply in ((1, f"风好大，{user}", "你靠近一点"), (2, "冷吗", "现在\n不冷了"))
         if answered
     )
-    gone = f"DELETE FROM engine.chat_messages WHERE id = '{invite}';" if user == "sender" else ""
     affinity = (
         "INSERT INTO engine.companion_affinity (session_id, user_id, instance_id) "
         f"VALUES ('{{session}}', '{{user:{user}}}', '{{instance}}');"
@@ -113,7 +112,6 @@ INSERT INTO engine.activities
   (id, session_id, sub_session_id, message_id, event_id, duration, place, content, created_at)
 VALUES ('{date}', '{{session}}', '{sub}', '{invite}', '{event}', 'short', '{place}', '散步',
         '2026-12-01T18:00:10Z');{turns}
-{gone}
 """
 
 

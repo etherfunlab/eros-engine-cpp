@@ -5,6 +5,7 @@
 // what the turn knows, with its audit row and her outfit on the scene state. Chat turns, group
 // turns and life events share it.
 
+#include "abort_on_drop.hpp"
 #include "app_state.hpp"
 #include "pipeline/image_compose.hpp"
 #include "pipeline/turn.hpp"
@@ -95,5 +96,10 @@ struct DelegatedImagePrompt {
 // written yet is not written. Runs on a strand.
 boost::asio::awaitable<DelegatedImagePrompt> build_delegated_image_prompt(AppState state,
                                                                           PictureAsk ask);
+
+// The picture `early`, started beside her words, once they are out. One whose task threw is built
+// again from `ask`, as when a task of upstream's panics. `early` is the caller's own.
+boost::asio::awaitable<DelegatedImagePrompt> join_picture(AbortOnDrop<DelegatedImagePrompt>* early,
+                                                          AppState state, PictureAsk ask);
 
 } // namespace eros::server::pipeline

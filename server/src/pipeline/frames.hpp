@@ -2,8 +2,7 @@
 #pragma once
 
 // The wire frames of a streamed turn and of a message she sends on her own (upstream's
-// `ProtocolFrame`, `pipeline/stream.rs`), their JSON, and the message ids they carry. The date of a
-// `final` is not here yet.
+// `ProtocolFrame`, `pipeline/stream.rs`), their JSON, and the message ids they carry.
 
 #include "routes/views.hpp"
 
@@ -113,6 +112,8 @@ struct ProtocolFrame {
     // NOLINTBEGIN(readability-redundant-member-init)
     std::vector<llm::failure::UpstreamAttempt> llm_attempts = {};
     std::vector<llm::failure::GatewayError> gateway_errors = {};
+    // The date an accepted invitation opened on this turn.
+    std::optional<routes::ActivityView> activity = {};
     // NOLINTEND(readability-redundant-member-init)
 
     bool operator==(const Final&) const = default;

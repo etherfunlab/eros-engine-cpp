@@ -153,6 +153,32 @@ def timestamps(
     return _TIMESTAMP.sub(replace, text)
 
 
+_DATE = re.compile(
+    r'(?P<head>"activity":\{[^{}]*"duration":"(?P<duration>short|mid)"[^{}]*'
+    r'"started_at":"(?P<start>[^"]*)","ends_at":")(?P<end>[^"]*)(?=")'
+)
+_DATE_HOURS = {"short": 1, "mid": 4}
+
+
+def date_end(text: str) -> str:
+    """Replaces the end of the date a `final` frame opens, when it is the hours of its duration
+    after the start and written as the start is."""
+
+    def replace(match: re.Match) -> str:
+        hours = _DATE_HOURS[match["duration"]]
+        try:
+            began = datetime.datetime.fromisoformat(match["start"])
+            ended = datetime.datetime.fromisoformat(match["end"])
+        except ValueError:
+            return match.group()
+        alike = len(match["start"]) == len(match["end"])
+        if not alike or ended - began != datetime.timedelta(hours=hours):
+            return match.group()
+        return f"{match['head']}<{hours} h after the start>"
+
+    return _DATE.sub(replace, text)
+
+
 def http_date(text: str, window: Window) -> str:
     """A `date` header that is a well-formed IMF-fixdate of the window."""
     try:
@@ -167,9 +193,10 @@ def http_date(text: str, window: Window) -> str:
 
 _NOW = re.compile(
     "(?<=现在你当地时间是 )[^。]*(?=。这是你唯一的时间基准)"
-    # The scene calls, as a request body and as their audit row hold it.
+    # The scene calls and the wardrobe's, as a request body and as their audit row hold it.
     r"|(?<=\[此刻时间\]\\n)[^\\]*(?=\\n\\n\[)"
     '|(?<="time": ")[^"]*(?=")'
+    '|(?<="now": ")[^"]*(?=")'
 )
 _WEEKDAYS = "一二三四五六日"
 
@@ -183,8 +210,8 @@ def _day_part(hour: int) -> str:
 
 
 def now_line(text: str, zone: str, window: Window) -> str:
-    """Replaces the local time of the prompt's `[now]` line, and of the scene calls, where it is
-    one of the window's minutes in `zone`, rendered in upstream's format."""
+    """Replaces the local time of the prompt's `[now]` line, and of the scene and wardrobe calls,
+    where it is one of the window's minutes in `zone`, rendered in upstream's format."""
 
     def replace(match: re.Match) -> str:
         tz = zoneinfo.ZoneInfo(zone)

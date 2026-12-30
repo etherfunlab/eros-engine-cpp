@@ -159,9 +159,13 @@ class NowTest(unittest.TestCase):
             text = normalise.now_line(now_text(when), self.ZONE, self.WINDOW)
             self.assertIn("现在你当地时间是 <now>。这是你唯一的时间基准", text)
 
-    def test_the_scene_calls(self) -> None:
+    def test_the_scene_and_wardrobe_calls(self) -> None:
         when = "2026-12-25（周五）00:00，深夜"
-        for text in (r"[此刻时间]\n{}\n\n[最近对话]\n好", '{{"role": "a", "time": "{}"}}'):
+        for text in (
+            r"[此刻时间]\n{}\n\n[最近对话]\n好",
+            '{{"role": "a", "time": "{}"}}',
+            '{{"now": "{}", "status": "ok"}}',
+        ):
             normal = normalise.now_line(text.format(when), self.ZONE, self.WINDOW)
             self.assertEqual(normal, text.format("<now>"))
 
@@ -188,6 +192,29 @@ class NowTest(unittest.TestCase):
 AFFIRM = "给对方「小小有成就感」的反应，留余地"
 SHARE = "主动分享一个自己的生活片段"
 QUESTION = "抛一个开放性问题，别问得刻意"
+
+
+class DateEndTest(unittest.TestCase):
+    FRAME = (
+        '{{"type":"final","activity":{{"duration":"{}","place":"海边",'
+        '"started_at":"2026-12-25T14:05:10.123456Z","ends_at":"{}"}}}}'
+    )
+
+    def test_the_hours_of_the_duration(self) -> None:
+        for duration, end, hours in (("short", "15", 1), ("mid", "18", 4)):
+            text = self.FRAME.format(duration, f"2026-12-25T{end}:05:10.123456Z")
+            want = self.FRAME.format(duration, f"<{hours} h after the start>")
+            self.assertEqual(normalise.date_end(text), want)
+
+    def test_another_end_stays(self) -> None:
+        for end in (
+            "2026-12-25T18:05:10.123456Z",
+            "2026-12-25T15:05:10.123457Z",
+            "2026-12-25T15:05:10.123456+00:00",
+            "later",
+        ):
+            text = self.FRAME.format("short", end)
+            self.assertEqual(normalise.date_end(text), text)
 
 
 class RowStampsTest(unittest.TestCase):
