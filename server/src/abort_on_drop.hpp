@@ -55,6 +55,8 @@ public:
     if (!state->result) {
       co_await state->finished.notified();
     }
+    // The task has finished, so there is a result.
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access)
     co_return std::move(*state->result);
   }
 

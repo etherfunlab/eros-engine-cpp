@@ -41,6 +41,7 @@ add_library(eros_server_cli STATIC
   src/pipeline/fact_groups.cpp
   src/pipeline/frames.cpp
   src/pipeline/handlers.cpp
+  src/pipeline/image_compose.cpp
   src/pipeline/insights.cpp
   src/pipeline/inner_state.cpp
   src/pipeline/judge.cpp
@@ -153,6 +154,7 @@ add_executable(eros_server_tests
   tests/holiday_test.cpp
   tests/body_test.cpp
   tests/http_test.cpp
+  tests/image_compose_test.cpp
   tests/inner_state_test.cpp
   tests/input_filter_test.cpp
   tests/insights_test.cpp

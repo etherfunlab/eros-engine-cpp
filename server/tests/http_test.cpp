@@ -623,18 +623,35 @@ TEST_CASE("http::wants_stream_reads_the_body_flag_or_accept") {
   };
   CHECK_FALSE(wants({}));
   CHECK(wants({}, true));
-  for (const std::string_view asks :
-       {"text/event-stream", "TEXT/Event-Stream", "application/json, text/event-stream;q=0.9",
-        " text/event-stream ; q = 1 ", "text/event-stream;q=0, text/event-stream",
-        "text/event-stream;level=0", "text/event-stream;q", "text/event-stream;q=",
-        "text/event-stream;q=nan", "text/event-stream;q=0x0", "text/event-stream;"}) {
+  for (const std::string_view asks : {
+           "text/event-stream",
+           "TEXT/Event-Stream",
+           "application/json, text/event-stream;q=0.9",
+           " text/event-stream ; q = 1 ",
+           "text/event-stream;q=0, text/event-stream",
+           "text/event-stream;level=0",
+           "text/event-stream;q",
+           "text/event-stream;q=",
+           "text/event-stream;q=nan",
+           "text/event-stream;q=0x0",
+           "text/event-stream;",
+       }) {
     INFO(asks);
     CHECK(wants({std::string(asks)}));
   }
-  for (const std::string_view refuses :
-       {"text/event-stream;q=0", "text/event-stream; q=0.0", "text/event-stream;v=1;Q=-0",
-        "text/event-stream;q=1e-60", "*/*", "text/*", "application/json", "", ",;,",
-        "x;text/event-stream", "text/event-stream\xe9"}) {
+  for (const std::string_view refuses : {
+           "text/event-stream;q=0",
+           "text/event-stream; q=0.0",
+           "text/event-stream;v=1;Q=-0",
+           "text/event-stream;q=1e-60",
+           "*/*",
+           "text/*",
+           "application/json",
+           "",
+           ",;,",
+           "x;text/event-stream",
+           "text/event-stream\xe9",
+       }) {
     INFO(refuses);
     CHECK_FALSE(wants({std::string(refuses)}));
   }
