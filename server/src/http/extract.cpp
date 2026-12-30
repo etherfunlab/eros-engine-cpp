@@ -194,10 +194,7 @@ bool json_content_type(const boost::beast::http::request_header<>& head) {
           (mime->suffix && boost::beast::iequals(*mime->suffix, std::string_view{"json"})));
 }
 
-std::expected<core::Uuid, Rejection> path_uuid(const Request& request, std::string_view key) {
-  const std::string* raw = request.param(key);
-  const std::string_view segment = raw == nullptr ? std::string_view{} : std::string_view{*raw};
-  // percent_encoding's `percent_decode`: `%` and two hex digits is a byte, any other `%` itself.
+std::string percent_decode(std::string_view text) {
   const auto hex = [](char c) -> std::optional<unsigned> {
     if (c >= '0' && c <= '9') {
       return static_cast<unsigned>(c - '0');
@@ -211,16 +208,23 @@ std::expected<core::Uuid, Rejection> path_uuid(const Request& request, std::stri
     return std::nullopt;
   };
   std::string decoded;
-  for (std::size_t i = 0; i < segment.size(); ++i) {
-    const auto high = i + 2 < segment.size() ? hex(segment[i + 1]) : std::nullopt;
-    const auto low = i + 2 < segment.size() ? hex(segment[i + 2]) : std::nullopt;
-    if (segment[i] == '%' && high && low) {
+  for (std::size_t i = 0; i < text.size(); ++i) {
+    const auto high = i + 2 < text.size() ? hex(text[i + 1]) : std::nullopt;
+    const auto low = i + 2 < text.size() ? hex(text[i + 2]) : std::nullopt;
+    if (text[i] == '%' && high && low) {
       decoded += static_cast<char>((*high << 4U) | *low);
       i += 2;
     } else {
-      decoded += segment[i];
+      decoded += text[i];
     }
   }
+  return decoded;
+}
+
+std::expected<core::Uuid, Rejection> path_uuid(const Request& request, std::string_view key) {
+  const std::string* raw = request.param(key);
+  const std::string decoded =
+      percent_decode(raw == nullptr ? std::string_view{} : std::string_view{*raw});
   if (!core::is_valid_utf8(decoded)) {
     return std::unexpected(Rejection{
         .status = 400,

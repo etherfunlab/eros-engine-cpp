@@ -32,6 +32,14 @@ Rejection path_uuid_rejection(std::string_view key, std::string_view value,
   };
 }
 
+Rejection query_rejection(std::string_view path, std::string_view error) {
+  return Rejection{
+      .status = 400,
+      .body = "Failed to deserialize query string: " +
+              (path.empty() ? std::string{} : std::string{path} + ": ") + std::string{error},
+  };
+}
+
 Rejection payload_too_large() {
   return Rejection{
       .status = 413,

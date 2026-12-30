@@ -68,6 +68,7 @@ target_link_libraries(eros_server_log PUBLIC eros_store PRIVATE eros_core eros_l
 
 add_library(eros_server_http STATIC
   src/http/extract.cpp
+  src/http/query.cpp
   src/http/rejection.cpp
   src/http/response.cpp
   src/http/router.cpp
@@ -107,6 +108,7 @@ add_executable(eros_server_tests
   tests/log_test.cpp
   tests/personas_test.cpp
   tests/prompt_test.cpp
+  tests/query_test.cpp
   tests/reaction_test.cpp
   tests/rejection_test.cpp
   tests/repetition_test.cpp
