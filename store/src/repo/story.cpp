@@ -388,8 +388,7 @@ life_events(Pool pool, core::Uuid instance_id, core::Timestamp since, core::Time
   std::ranges::copy_if(core::EventKind_ALL, std::back_inserter(scares), core::is_false_alarm);
   // What a user's action places points at the user's message, which is not her telling.
   std::vector<core::EventKind> user_pointing;
-  std::ranges::copy_if(every, std::back_inserter(user_pointing),
-                       [](core::EventKind kind) { return core::together_group(kind).has_value(); });
+  std::ranges::copy_if(every, std::back_inserter(user_pointing), events::points_at_the_user);
   std::vector<core::EventKind> left_out;
   std::ranges::copy_if(every, std::back_inserter(left_out), kept_out);
 
@@ -538,8 +537,8 @@ asio::awaitable<std::expected<void, Error>> persist_round(Pool pool, core::Uuid 
   if (!connection) {
     co_return std::unexpected(std::move(connection.error()));
   }
-  // An error past `begin` returns the connection inside the transaction: the pool closes it and
-  // the server rolls the transaction back.
+  // An error past `begin` returns the connection inside the transaction, and the pool rolls it
+  // back.
   auto begun = co_await begin(**connection);
   if (!begun) {
     co_return std::unexpected(std::move(begun.error()));

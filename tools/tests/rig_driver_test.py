@@ -34,7 +34,7 @@ import driver  # noqa: E402
 import fake_provider  # noqa: E402
 import normalise  # noqa: E402
 from scenarios import broken_streams, malformed_bodies, text_reply  # noqa: E402
-from steps import Calls, Command, Http, Restart, Settle, Sql, Within  # noqa: E402
+from steps import Calls, Command, Http, Restart, Settle, Sql, Ticket, Within  # noqa: E402
 
 SESSION = "018f0000-aaaa-7bbb-8ccc-000000000001"
 
@@ -71,6 +71,7 @@ class Engine(http.server.BaseHTTPRequestHandler):
                 "session_id": SESSION,
                 "sent": json.loads(body),
                 "authorization": self.headers["Authorization"],
+                "secret": self.headers["X-Secret"],
             }
             urllib.request.urlopen(self.server.provider + "/v1/embeddings", b'{"input":["a"]}')
             self.answer(json.dumps(seen).encode(), "application/json")
@@ -160,8 +161,10 @@ class RunTest(unittest.TestCase):
                     "/start",
                     {"genome_id": "{genome}", "text": "{not a variable}"},
                     user="ann",
-                    save={"session": "session_id"},
+                    save={"session": "session_id", "echoed": "secret"},
+                    headers={"x-secret": "s-1"},
                 ),
+                Sql("sent", "SELECT {echoed}", want="s-1"),
                 Settle("settled", until=("SELECT done {session}",)),
                 Within("in_time", since="start", seconds=60),
                 Calls("calls", {"/v1/embeddings": 1, "/chat": 0, "": 1}),
@@ -172,13 +175,14 @@ class RunTest(unittest.TestCase):
             ],
             {
                 "SELECT genome": "g-1",
+                "SELECT s-1": "s-1",
                 f"SELECT done {SESSION}": "t",
                 f"SELECT rows {driver.user_id('ann')}": "2",
             },
         )
         failed = [check for check in run.expectations if not check["ok"]]
         self.assertEqual(failed, [])
-        self.assertEqual(len(run.expectations), 8)
+        self.assertEqual(len(run.expectations), 9)
         self.assertEqual([s["calls"] for s in run.segments], [[0, 1], [1, 1]])
         self.assertEqual(run.segments[0]["name"], "sample/settled")
         start = json.loads(self.exchanges()["sample/start"]["body"])
@@ -256,6 +260,22 @@ class RunTest(unittest.TestCase):
         driver.ANSWER_SECONDS = 0.3
         endless = driver.exchange(self.port, "POST", "/endless", b"{}", {})
         self.assertEqual((endless["status"], endless["error"]), (200, "Late"))
+
+    def test_a_ticket_is_checked_against_its_key(self) -> None:
+        key = base64.urlsafe_b64encode(bytes(range(32))).rstrip(b"=").decode()
+        signed = b"eros-byoc-init-v1" + uuid.UUID(driver.user_id("ann")).bytes + bytes(range(32))
+        digest = hmac.new(b"s" * 32, signed, "sha256").digest()
+        right = base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+        for ticket, ok in ((right, True), (key, False)):
+            run = self.run_steps(
+                [
+                    Sql("key", "key", save="key"),
+                    Sql("signed", "ticket", save="ticket"),
+                    Ticket("ticket", "ann", "s" * 32),
+                ],
+                {"key": key, "ticket": ticket},
+            )
+            self.assertEqual([check["ok"] for check in run.expectations], [ok])
 
     def test_a_server_that_ends_stops_the_run(self) -> None:
         with self.assertRaisesRegex(driver.RigError, "ended during sample/rows"):

@@ -8,6 +8,7 @@
 #include "config/env.hpp"
 #include "log.hpp"
 #include "support/app_test.hpp"
+#include "support/background.hpp"
 #include "support/fake_provider.hpp"
 #include "support/provider_app.hpp"
 #include "support/repo_test.hpp"
@@ -19,9 +20,7 @@
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/co_spawn.hpp>
 #include <boost/asio/io_context.hpp>
-#include <boost/asio/steady_timer.hpp>
 #include <boost/asio/strand.hpp>
-#include <boost/asio/this_coro.hpp>
 #include <boost/asio/use_awaitable.hpp>
 
 #include <algorithm>
@@ -133,15 +132,13 @@ public:
 
   // Waits until `model` has been asked `times` times.
   boost::asio::awaitable<void> when_asked(std::string model, std::int64_t times = 1) const {
-    // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
-    // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
-    boost::asio::steady_timer timer(co_await boost::asio::this_coro::executor);
     for (int i = 0; i < 1000; ++i) {
       if (asked(model) >= times) {
         co_return;
       }
-      timer.expires_after(std::chrono::milliseconds(10));
-      co_await timer.async_wait(boost::asio::use_awaitable);
+      // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+      // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+      co_await store::testing::pause();
     }
     throw std::runtime_error("the model was never asked");
   }
