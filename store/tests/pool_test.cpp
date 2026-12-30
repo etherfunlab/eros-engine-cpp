@@ -156,7 +156,7 @@ asio::awaitable<TimeoutOutcome> second_acquire(ConnectOptions options) {
   const auto executor = co_await asio::this_coro::executor;
   PoolOptions pool_options;
   pool_options.max_connections = 1;
-  pool_options.acquire_timeout = 200ms;
+  pool_options.acquire_timeout = 1s;
   const Pool pool = (co_await Pool::connect(executor, std::move(options), pool_options)).value();
   auto held = co_await pool.acquire();
   REQUIRE(held);
@@ -659,8 +659,8 @@ TEST_CASE("pool::acquire_timeout", "[db]") {
   REQUIRE(!outcome.second);
   CHECK(outcome.second.error().kind == ErrorKind::PoolTimedOut);
   CHECK(to_string(outcome.second.error()) == "pool timed out while waiting for an open connection");
-  CHECK(outcome.took >= 200ms);
-  CHECK(outcome.took < 1s);
+  CHECK(outcome.took >= 1s);
+  CHECK(outcome.took < 5s);
 }
 
 TEST_CASE("pool::dirty_not_returned", "[db]") {

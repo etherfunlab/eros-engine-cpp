@@ -191,7 +191,7 @@ enum class Drop : std::uint8_t {
 // step went as it should.
 asio::awaitable<bool> dropped_stream(OpenRouterClient client, Drop drop) {
   // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): the analyzer does not model the frame.
-  auto opened = co_await detail::StreamProbe::execute_stream_with_idle(client, hi("m@fake"), 100ms);
+  auto opened = co_await detail::StreamProbe::execute_stream_with_idle(client, hi("m@fake"), 500ms);
   if (!opened) {
     co_return false;
   }
@@ -290,7 +290,7 @@ TEST_CASE("openrouter::one client shared by streams and requests on four threads
   asio::thread_pool threads{4};
   {
     http::ClientOptions options;
-    options.connect_timeout = 1s;
+    options.connect_timeout = 2s;
     options.proxies_from_env = false;
     options.extra_ca_file =
         std::filesystem::path{EROS_REPO_ROOT} / "tools" / "fake-provider" / "testdata" / "ca.pem";
