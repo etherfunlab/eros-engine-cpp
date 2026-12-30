@@ -108,6 +108,11 @@ boost::asio::awaitable<std::expected<std::vector<std::string>, Error>>
 recent_emotional_reasons(Pool pool, core::Uuid session_id, core::Uuid before_message_id,
                          std::int64_t limit);
 
+// `recent_reasons`: the newest `limit` non-blank `affinity_reason`s of the session's `message` and
+// `gift` events, newest first, the turn that has just been written included.
+boost::asio::awaitable<std::expected<std::vector<std::string>, Error>>
+recent_reasons(Pool pool, core::Uuid session_id, std::int64_t limit);
+
 // `set_feeling_clause`: overwrite the session's clause unless a newer state's is stored.
 boost::asio::awaitable<std::expected<void, Error>>
 set_feeling_clause(Pool pool, core::Uuid session_id, std::string clause, core::Timestamp as_of);

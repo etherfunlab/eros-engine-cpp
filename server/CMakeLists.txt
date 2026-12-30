@@ -32,8 +32,10 @@ add_library(eros_server_cli STATIC
   src/panic.cpp
   src/personas.cpp
   src/pipeline/activity.cpp
+  src/pipeline/affinity_turn.cpp
   src/pipeline/burst.cpp
   src/pipeline/chat_queue.cpp
+  src/pipeline/dreaming.cpp
   src/pipeline/frames.cpp
   src/pipeline/handlers.cpp
   src/pipeline/life_choice.cpp
@@ -104,8 +106,10 @@ add_executable(eros_server_tests
   tests/health_test.cpp
   tests/holiday_test.cpp
   tests/http_test.cpp
+  tests/life_choice_test.cpp
   tests/log_test.cpp
   tests/personas_test.cpp
+  tests/post_process_test.cpp
   tests/prompt_test.cpp
   tests/reaction_test.cpp
   tests/rejection_test.cpp
