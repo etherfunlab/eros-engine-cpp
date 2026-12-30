@@ -40,6 +40,7 @@ add_library(eros_server_cli STATIC
   src/pipeline/handlers.cpp
   src/pipeline/inner_state.cpp
   src/pipeline/life_choice.cpp
+  src/pipeline/output_filter.cpp
   src/pipeline/post_process.cpp
   src/pipeline/reply_request.cpp
   src/pipeline/signals.cpp
