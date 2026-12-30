@@ -27,6 +27,7 @@
 #include "eros/core/scope.hpp"
 #include "eros/core/types_fwd.hpp"
 #include "eros/core/uuid.hpp"
+#include "eros/llm/failure.hpp"
 #include "eros/llm/model_config.hpp"
 #include "eros/store/pool.hpp"
 
@@ -34,6 +35,7 @@
 #include <boost/beast/http/message.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -657,6 +659,46 @@ TEST_CASE("stream::error_bodies_are_upstream_shapes") {
             .message = "m",
             .user_message = "u",
             .original_user_message_id = std::nullopt})) == "stream pre-error: rate_limited");
+}
+
+TEST_CASE("stream::a_provider_failure_keeps_its_status") {
+  using eros::llm::failure::AttemptFailure;
+  using eros::llm::failure::GatewayError;
+  using eros::llm::failure::GatewayKind;
+  using eros::llm::failure::UpstreamAttempt;
+  const eros::server::http::Response overloaded = into_response(AppError::upstream({
+      .value =
+          UpstreamAttempt{
+              .task = "t",
+              .model = "m",
+              .http_status = 529,
+              .provider_code = "overloaded",
+              .error_type = "provider_overloaded",
+              .retry_after_s = 30,
+              .message = "try later",
+          },
+  }));
+  CHECK(overloaded.status == 529);
+  CHECK(overloaded.body ==
+        R"({"error":"upstream","error_type":"provider_overloaded","message":"upstream failure: )"
+        R"(try later","provider_code":"overloaded","retryable":true,"upstream_status":529})");
+  CHECK(std::ranges::any_of(overloaded.headers, [](const auto& header) {
+    return header.name == "retry-after" && header.value == "30";
+  }));
+
+  const auto gateway = [](GatewayKind kind, unsigned status, std::string_view name) {
+    answers(AppError::upstream({
+                .value = GatewayError{.task = "t", .kind = kind, .message = "x"},
+            }),
+            status,
+            std::format(R"({{"error":"upstream","gateway_kind":"{}","message":"upstream )"
+                        R"(failure: x","retryable":true}})",
+                        name));
+  };
+  gateway(GatewayKind::OpenTimeout, 504, "open_timeout");
+  gateway(GatewayKind::TotalTimeout, 504, "total_timeout");
+  gateway(GatewayKind::Transport, 502, "transport");
+  gateway(GatewayKind::ChainExhausted, 502, "chain_exhausted");
 }
 
 TEST_CASE("stream::validation_errors_have_upstream_bodies") {

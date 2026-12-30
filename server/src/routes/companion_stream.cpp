@@ -316,7 +316,7 @@ ImageReplyParams read_image_params(JsonReader& r) {
       out.force = r.read_bool();
       break;
     case 1:
-      out.style = read_optional_enum<llm::model_config::StyleKey>(r, STYLE_KEY_NAMES);
+      out.style = read_optional_style(r);
       break;
     case 2:
       out.aspect_ratio = dto::read_optional_string(r);
@@ -735,6 +735,10 @@ core::Value to_value(const AffinityScopeDto& dto) {
     return out;
   }
   return name_of(std::get<AffinityScopeName>(dto.value), AFFINITY_SCOPE_NAMES);
+}
+
+std::optional<llm::model_config::StyleKey> read_optional_style(JsonReader& reader) {
+  return read_optional_enum<llm::model_config::StyleKey>(reader, STYLE_KEY_NAMES);
 }
 
 core::Value to_value(const ImageReplyParams& params) {
