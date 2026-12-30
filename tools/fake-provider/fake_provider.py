@@ -58,6 +58,7 @@ default 1) wins and loses one use. `respond`:
                   terminating chunk), "stall" holds it open writing nothing until the client
                   closes, "reset" closes it with SO_LINGER 0 so the client sees a reset.
                   Without `end` a chunked body is terminated and the connection stays usable.
+    delay_ms      the head goes out this long after the request came.
     openrouter_error  {"status", "code", "message", "metadata"?}: that status and the body
                   {"error": {"code", "message", "metadata"?}}; it replaces `status` and `body*`.
 
@@ -421,6 +422,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             raise ValueError(f"unknown end {end!r}")
 
     def send_scripted(self, spec: dict, query: dict[str, list[str]]) -> None:
+        time.sleep(spec.get("delay_ms", 0) / 1000)
         status = spec.get("status", 200)
         headers = {
             name: QUERY_PLACEHOLDER.sub(lambda m: query.get(m.group(1), [""])[0], value)

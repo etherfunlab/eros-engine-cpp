@@ -168,6 +168,15 @@ TEST_CASE("input_filter::the_next_model_is_asked_when_one_gives_no_answer", "[db
   }
 }
 
+TEST_CASE("input_filter::the_reason_of_a_rewrite_is_kept_on_the_row", "[db]") {
+  FilterTurn turn(
+      script(
+          {answers("input/one", R"({"rewrite":true,"content":"x","reason":" keyboard noise "})")}),
+      kConfig);
+  CHECK(filter_message(turn).user_text == "x");
+  CHECK(user_row(turn)["filter_triggers"] == Value::parse(R"({"reason":"keyboard noise"})"));
+}
+
 // Its caller would go on to calls that are paid for.
 TEST_CASE("input_filter::a_cancelled_filter_does_not_return", "[db]") {
   std::string when;

@@ -186,12 +186,13 @@ ChatRequest request_for(const llm::model_config::ResolvedOutputFilter& filter,
 // are to the frame that awaits it.
 asio::awaitable<void> stream_rewrite(const AppState& state, ChatRequest req,
                                      const std::string& model, const FilterEvents& events,
-                                     Rewrite& rewrite, std::vector<AttemptFailure>& failures) {
-  const Clock::time_point deadline = Clock::now() + FILTER_TIMEOUT;
+                                     Rewrite& rewrite, std::vector<AttemptFailure>& failures,
+                                     Clock::duration limit) {
+  const Clock::time_point deadline = Clock::now() + limit;
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   auto opened = co_await timeout<std::expected<DeltaStream, llm::LlmError>>(
-      FILTER_TIMEOUT, state.openrouter->execute_stream_as(std::move(req), model));
+      limit, state.openrouter->execute_stream_as(std::move(req), model));
   if (!opened) {
     rewrite.fail(filter_timeout_failure(std::string(TASK), model), failures);
     co_return;
@@ -280,7 +281,8 @@ void to_json(core::Json& j, const FilterAttemptFailure& value) {
 
 asio::awaitable<FilterRun> run_output_filter(AppState state, core::Uuid session_id,
                                              llm::model_config::ResolvedOutputFilter filter,
-                                             std::string original, FilterEvents events) {
+                                             std::string original, FilterEvents events,
+                                             Clock::duration limit) {
   FilterRun out;
   out.f_client_msg_id = "f_" + ulid_string(new_ulid());
   std::vector<std::string> chain{filter.model};
@@ -291,7 +293,7 @@ asio::awaitable<FilterRun> run_output_filter(AppState state, core::Uuid session_
     // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
     // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
     co_await stream_rewrite(state, request_for(filter, model, original), model, events, rewrite,
-                            out.failures);
+                            out.failures, limit);
     // One row per attempt, a failed one's too, once all its stream had to say is known.
     std::optional<core::Value> usage;
     if (rewrite.usage) {
