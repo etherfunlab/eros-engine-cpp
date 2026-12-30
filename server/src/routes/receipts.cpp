@@ -205,6 +205,8 @@ life_choice_receipts_for(store::Pool pool, std::vector<core::Uuid> message_ids,
 asio::awaitable<std::expected<std::map<core::Uuid, ActivityView>, store::Error>>
 activity_receipts_for(store::Pool pool, std::vector<core::Uuid> message_ids, core::Timestamp now) {
   auto dates =
+      // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+      // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
       co_await store::repo::activity::by_message_ids(std::move(pool), std::move(message_ids));
   if (!dates) {
     co_return std::unexpected(std::move(dates.error()));
