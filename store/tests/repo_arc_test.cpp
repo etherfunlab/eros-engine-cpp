@@ -27,6 +27,7 @@ using eros::core::Uuid;
 using eros::store::ErrorKind;
 using eros::store::Pool;
 using eros::store::testing::at;
+using eros::store::testing::commit_once_waited_on;
 using eros::store::testing::id;
 using eros::store::testing::must;
 using eros::store::testing::ok;
@@ -120,13 +121,6 @@ asio::awaitable<void> replaces(std::string url) {
   CHECK_FALSE(without);
   const auto kept = co_await ok(arc::load(pool, b1));
   CHECK(kept == three);
-}
-
-asio::awaitable<void> commit_once_waited_on(Pool pool, eros::store::Connection* holder) {
-  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
-  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
-  co_await eros::store::testing::wait_for_lock_wait(pool);
-  co_await ok(eros::store::commit(*holder));
 }
 
 // A delete of the state row that has not committed holds the rewrite, which then writes nothing.

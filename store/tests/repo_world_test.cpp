@@ -38,6 +38,7 @@ using eros::core::Value;
 using eros::store::ErrorKind;
 using eros::store::Pool;
 using eros::store::testing::at;
+using eros::store::testing::commit_once_waited_on;
 using eros::store::testing::id;
 using eros::store::testing::must;
 using eros::store::testing::ok;
@@ -159,6 +160,27 @@ asio::awaitable<void> claims(std::string url) {
   CHECK(std::get<1>(ran) == std::nullopt);
   const auto rested = co_await claim(pool);
   CHECK(rested.empty());
+}
+
+// More owners due than the batch: those never run go first, then the longest since.
+asio::awaitable<void> batches(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url), R"(
+INSERT INTO engine.world_enrollments (owner_uid) VALUES
+  ('00000000-0000-0000-0000-0000000000c1'), ('00000000-0000-0000-0000-0000000000c2'),
+  ('00000000-0000-0000-0000-0000000000c3'), ('00000000-0000-0000-0000-0000000000c4');
+INSERT INTO engine.world_states (owner_uid, seed, digests, last_run_at) VALUES
+  ('00000000-0000-0000-0000-0000000000c1', '{}', '{}', now() - interval '2 days'),
+  ('00000000-0000-0000-0000-0000000000c2', '{}', '{}', now() - interval '4 days'),
+  ('00000000-0000-0000-0000-0000000000c3', '{}', '{}', NULL),
+  ('00000000-0000-0000-0000-0000000000c4', '{}', '{}', now() - interval '3 days');
+)");
+  const std::string no_worldview(NO_WORLDVIEW);
+  const auto first = co_await ok(world::claim_due(pool, DAY, STALE, 2, no_worldview));
+  CHECK(owners(first) == std::vector<Uuid>{id(C2), id("00000000-0000-0000-0000-0000000000c3")});
+  const auto second = co_await ok(world::claim_due(pool, DAY, STALE, 2, no_worldview));
+  CHECK(owners(second) == std::vector<Uuid>{id(C1), id("00000000-0000-0000-0000-0000000000c4")});
 }
 
 // The state of `...c1` after a round `ago` that stored `hash`, with no claim.
@@ -424,13 +446,6 @@ asio::awaitable<void> persists(std::string url) {
   CHECK(new_era == State{3, "h2", true, true, false});
 }
 
-asio::awaitable<void> commit_once_waited_on(Pool pool, eros::store::Connection* holder) {
-  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
-  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
-  co_await eros::store::testing::wait_for_lock_wait(pool);
-  co_await ok(eros::store::commit(*holder));
-}
-
 asio::awaitable<void> stale_worldviews(std::string url) {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
@@ -556,4 +571,10 @@ TEST_CASE("repo_world::digest_and_fragments", "[db]") {
   const TestDatabase database;
   asio::io_context io;
   run(io, recalls(database.url()));
+}
+
+TEST_CASE("repo_world::claim_due_batches", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, batches(database.url()));
 }
