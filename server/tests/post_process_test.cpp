@@ -2,8 +2,10 @@
 // What a finished turn leaves behind: the count of her relationship's turns, the memories, the
 // judge's verdict and the feeling clause, over a migrated database and the fake provider.
 #include "app_state.hpp"
+#include "config/env.hpp"
 #include "log.hpp"
 #include "pipeline/affinity_turn.hpp"
+#include "pipeline/dreaming.hpp"
 #include "pipeline/post_process.hpp"
 #include "support/app_test.hpp"
 #include "support/fake_provider.hpp"
@@ -21,6 +23,7 @@
 #include "eros/store/pool.hpp"
 #include "eros/store/repo/affinity.hpp"
 #include "eros/store/repo/persona.hpp"
+#include "eros/store/repo/scan_state.hpp"
 
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/co_spawn.hpp>
@@ -680,8 +683,7 @@ TEST_CASE("post_process::a_dead_session_gets_nothing", "[db]") {
   }
 }
 
-TEST_CASE("post_process::the_memories_and_the_judge_do_not_wait_for_each_other", "[db]") {
-  // Without an embedding there is no memory; the verdict is written all the same.
+TEST_CASE("post_process::a_failed_embedding_costs_the_memories_alone", "[db]") {
   Turn turn(script({
       answering("fake/judge", kMoved, "gen-judge"),
       Value::parse(R"({"match":{"path":"/v1/embeddings"},"times":100,"respond":
@@ -790,13 +792,57 @@ filter_prompt = "p"
 [tasks.user_insight_extraction]
 model = "fake/facts"
 filter_prompt = "p"
+[tasks.scene_extraction]
+model = "fake/facts"
+filter_prompt = "p"
+[tasks.chat_reaction]
+model = "fake/facts"
+filter_prompt = "p"
 )");
-  turn.run("hello there", "hi");
-  for (const char* task :
-       {"insight_extraction", "character_insight_extraction", "user_insight_extraction"}) {
+  auto in = turn.inputs("hello there", "hi");
+  in.secretary = pipeline::SecretaryTurn{};
+  in.reaction = pipeline::ReactionTurn{};
+  turn.run(std::move(in));
+  for (const char* task : {
+           "insight_extraction",
+           "character_insight_extraction",
+           "user_insight_extraction",
+           "scene_extraction",
+           "chat_reaction",
+       }) {
     CHECK(turn.log().contains(
         std::format("WARN eros_engine_cpp: post-process: [tasks.{}] is not available yet", task)));
   }
   CHECK(turn.models_asked() == "fake/judge ");
   CHECK(turn.event().starts_with("message|gen-judge|"));
+}
+
+TEST_CASE("post_process::a_scan_that_is_due_is_logged", "[db]") {
+  using eros::store::repo::scan_state::SCAN_K;
+  const std::string line =
+      std::format("WARN eros_engine_cpp: dreaming: the inline scan is not available yet "
+                  "instance_id={}\n",
+                  kInstance);
+  const auto scan = [](Turn& turn, std::int32_t pending, std::chrono::seconds tick) {
+    AppState state = turn.inputs("hello there", "hi").state;
+    auto env = std::make_shared<eros::server::config::Env>();
+    env->dreaming_tick = tick;
+    state.config = std::move(env);
+    pipeline::dreaming::scan_if_due(state, id(kInstance), {.pending_turns = pending});
+    return turn.log();
+  };
+  constexpr std::chrono::seconds kTick{300};
+  {
+    Turn turn(judged(kNeutral), R"(
+[tasks.dreaming_scan]
+model = "fake/facts"
+filter_prompt = "p"
+)");
+    CHECK_FALSE(scan(turn, SCAN_K - 1, kTick).contains("inline scan"));
+    // `DREAMING_DISABLED` reads as a tick of nought.
+    CHECK_FALSE(scan(turn, SCAN_K, std::chrono::seconds(0)).contains("inline scan"));
+    CHECK(scan(turn, SCAN_K, kTick).ends_with(line));
+  }
+  Turn turn(judged(kNeutral));
+  CHECK_FALSE(scan(turn, SCAN_K, kTick).contains("inline scan"));
 }

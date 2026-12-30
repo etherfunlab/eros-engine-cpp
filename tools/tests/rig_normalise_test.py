@@ -68,6 +68,11 @@ class IdsTest(unittest.TestCase):
         ):
             self.assertEqual(names.apply(text, "p"), text)
 
+    def test_the_ids_of_a_scenario_stay(self) -> None:
+        names = normalise.Names([str(self.A)])
+        self.assertEqual(names.apply(f"{self.A} {self.B}", "p"), f"{self.A} <uuid p#1>")
+        self.assertEqual(names.mask(str(self.A)), str(self.A))
+
     def test_mask_hides_only_ids_without_a_name(self) -> None:
         names = normalise.Names()
         names.apply(str(self.A), "start")
@@ -82,13 +87,20 @@ class TimestampsTest(unittest.TestCase):
 
     def test_a_time_of_the_run_keeps_only_its_form(self) -> None:
         for text, expected in (
-            ("2026-12-25 05:11:00.12345+00", "<time +00>"),
-            ("2026-12-25 05:11:00+00", "<time +00>"),
-            ("2026-12-25T05:11:00.123456789+00:00", "<time T+00:00>"),
-            ("2026-12-25T05:11:00Z", "<time TZ>"),
-            ("2026-12-25T13:11:00+08:00", "<time T+08:00>"),
+            ("2026-12-25 05:11:00.12345+00", "<time 1 +00 µs>"),
+            ("2026-12-25 05:11:00.12+00", "<time 1 +00 ms>"),
+            ("2026-12-25 05:11:00+00", "<time 1 +00 s>"),
+            ("2026-12-25T05:11:00.123456789+00:00", "<time 1 T+00:00 ns>"),
+            ("2026-12-25T05:11:00Z", "<time 1 TZ s>"),
+            ("2026-12-25T13:11:00.123456+08:00", "<time 1 T+08:00 µs>"),
         ):
             self.assertEqual(self.stamps(text), expected)
+
+    def test_the_times_of_a_text_keep_their_order(self) -> None:
+        text = "2026-12-25 05:11:00.5+00 2026-12-25 05:11:00.25+00 2026-12-25T13:11:00.500+08:00"
+        self.assertEqual(
+            self.stamps(text), "<time 2 +00 ms> <time 1 +00 ms> <time 2 T+08:00 ms>"
+        )
 
     def test_other_times_stay(self) -> None:
         for text in (

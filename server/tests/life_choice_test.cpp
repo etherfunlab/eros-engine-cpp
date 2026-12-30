@@ -154,18 +154,8 @@ public:
   }
 
   Kinds again(const std::string& config = "") {
-    AppState state = test_state(pool_);
-    if (!config.empty()) {
-      state.model_config = std::make_shared<const eros::llm::model_config::ModelConfig>(
-          eros::llm::model_config::ModelConfig::from_toml_str(config).value());
-    }
-    const auto persona =
-        run_until_done(io_, eros::store::repo::persona::load_companion(pool_, id(kInstance)));
-    logged_.str("");
     const std::string before = rows();
-    run_until_done(io_, life_choice::maybe_ask(std::move(state), id(kSession),
-                                               id("00000000-0000-0000-0000-0000000000c1"),
-                                               id(kInstance), must(persona.value())));
+    ask(config);
     CHECK(rows() == before);
     Kinds kinds;
     static const std::regex asked(
@@ -176,6 +166,21 @@ public:
     }
     CHECK_FALSE(log.contains("failed"));
     return kinds;
+  }
+
+  // One `maybe_ask`, whose lines are then the log's only ones.
+  void ask(const std::string& config = "") {
+    AppState state = test_state(pool_);
+    if (!config.empty()) {
+      state.model_config = std::make_shared<const eros::llm::model_config::ModelConfig>(
+          eros::llm::model_config::ModelConfig::from_toml_str(config).value());
+    }
+    const auto persona =
+        run_until_done(io_, eros::store::repo::persona::load_companion(pool_, id(kInstance)));
+    logged_.str("");
+    run_until_done(io_, life_choice::maybe_ask(std::move(state), id(kSession),
+                                               id("00000000-0000-0000-0000-0000000000c1"),
+                                               id(kInstance), must(persona.value())));
   }
 
   bool asks_for(std::string_view kind, const Scene& scene) {
@@ -651,4 +656,21 @@ TEST_CASE("life_choice::the_order_of_the_asks", "[db]") {
   };
   CHECK(stage.asks(all) == Kinds{"bail_out", "sleep_together", "bathe_together", "formal_dinner",
                                  "travel_together", "eat_together"});
+}
+
+// The two checks for a meal share their line, which says whose it is.
+TEST_CASE("life_choice::a_failed_check_is_logged", "[db]") {
+  Stage stage;
+  stage.set({.status = "dating", .chem = 0.5, .judged = hot(3), .hour = 18});
+  stage.run("ALTER TABLE engine.life_choices RENAME TO gone");
+  stage.ask();
+  const std::string log = stage.log();
+  for (const char* line : {
+           R"(WARN eros_engine_cpp: travel choice failed: .* session_id=\S+\n)",
+           R"(WARN eros_engine_cpp: meal choice failed: .* session_id=\S+ kind="formal_dinner"\n)",
+           R"(WARN eros_engine_cpp: meal choice failed: .* session_id=\S+ kind="eat_together"\n)",
+       }) {
+    CAPTURE(line, log);
+    CHECK(std::regex_search(log, std::regex(line)));
+  }
 }

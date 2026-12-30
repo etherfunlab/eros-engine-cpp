@@ -6,6 +6,10 @@ It follows the eros-engine release named in [`UPSTREAM`](UPSTREAM) and behaves t
 
 The repository is also an example of [etherfunlab/workflow](https://github.com/etherfunlab/workflow) in use, and the basis of a benchmark comparing the two implementations.
 
+## State of the port
+
+There is no release yet. `main` serves `/healthz`, the start of a session and the streamed text turn with what follows it. Every other route answers 404, and a model configuration may hold sections that have no effect yet: the judge, the input and output filters, vision, insights and reactions among them. The [stage 5 design](docs/superpowers/specs/2026-12-25-stage-5-server-design.md) lists what is still to come.
+
 ## Licence
 
 MIT, see [LICENSE](LICENSE). Files under `carried/` are covered by [NOTICE](NOTICE).

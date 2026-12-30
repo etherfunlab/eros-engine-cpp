@@ -6,6 +6,8 @@ Each run has a user of its own and stays under a minute, because affinity decays
 minute.
 """
 
+import dataclasses
+
 from steps import Calls, Http, Settle, Sql, Within
 
 ZONE = "America/Chicago"  # Aria's clock, which the prompt's `[now]` line reads.
@@ -15,6 +17,7 @@ REPLY = '"stream":true'
 EVALUATION = "你就是对话里的这个角色。刚跟对方聊完一轮"
 SUMMARY = "你就是对话里的这个角色。静下来回味一下"
 EMBEDDING = "/v1/embeddings"
+FRAMES = ("meta", "delta", "done", "final")
 
 
 def run(user: str, message: str, recalls: bool, moves: bool, **options) -> list:
@@ -26,6 +29,8 @@ def run(user: str, message: str, recalls: bool, moves: bool, **options) -> list:
         "/comp/chat/{session}/message/stream",
         {"content": message, "client_msg_id": f"rig-text-reply-{user:->13}", **options},
         user=user,
+        status=200,
+        frames=FRAMES,
     )
     embeddings = 2 + recalls  # The two memories, and the query when the scope recalls.
     affinity = "FROM engine.companion_affinity WHERE session_id = '{session}'"
@@ -78,7 +83,7 @@ def run(user: str, message: str, recalls: bool, moves: bool, **options) -> list:
             want=str(2 + moves),
         ),
         # The same message again: the stored turn is replayed, and nothing else happens.
-        Http(f"{user}_replay", send.method, send.path, send.body, user=user),
+        dataclasses.replace(send, name=f"{user}_replay"),
         Settle(f"{user}_replayed"),
         Calls(f"{user}_replay_calls", {"": 0}),
         Sql(f"{user}_messages_after_replay", f"SELECT count(*) {messages}", want="2"),
