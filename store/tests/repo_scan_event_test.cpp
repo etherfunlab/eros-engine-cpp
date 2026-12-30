@@ -73,7 +73,8 @@ asio::awaitable<void> records(std::string url) {
                                        }));
   const std::vector<Row> expected{
       Row{instance, "scan", "ok", "scan/f", true, 12, 2, true, 1, "gen-1"},
-      Row{instance, "arc", "rejected", std::nullopt, false, 0, 0, false, 0, std::nullopt}};
+      Row{instance, "arc", "rejected", std::nullopt, false, 0, 0, false, 0, std::nullopt},
+  };
   const auto written = co_await rows(pool);
   CHECK(written == expected);
 

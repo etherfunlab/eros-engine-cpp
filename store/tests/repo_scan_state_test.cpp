@@ -426,7 +426,8 @@ asio::awaitable<void> backfills(std::string url) {
   const std::vector<scan_state::BackfillRow> left{
       {.sent_at = at("2026-12-01T02:00:00Z"), .assistant = false, .unextracted = false},
       {.sent_at = at("2026-12-01T03:00:00Z"), .assistant = false, .unextracted = true},
-      {.sent_at = at("2026-12-01T04:00:00Z"), .assistant = true, .unextracted = true}};
+      {.sent_at = at("2026-12-01T04:00:00Z"), .assistant = true, .unextracted = true},
+  };
   CHECK(window == left);
   const auto without_voice = co_await ok(scan_state::backfill_window(pool, b1, false));
   CHECK(without_voice.size() == 2);

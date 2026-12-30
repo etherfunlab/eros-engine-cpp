@@ -212,7 +212,10 @@ asio::awaitable<std::expected<WorldviewState, Error>> worldview_state(Pool pool,
     }
   }
   co_return WorldviewState{
-      .custom = std::move(custom), .hash = std::move(hash), .updated_at = updated_at};
+      .custom = std::move(custom),
+      .hash = std::move(hash),
+      .updated_at = updated_at,
+  };
 }
 
 asio::awaitable<std::expected<std::vector<RosterEntry>, Error>>
