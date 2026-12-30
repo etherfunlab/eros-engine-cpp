@@ -180,6 +180,7 @@ TEST_CASE("frames::a_message_she_starts_and_what_goes_before_it") {
   CHECK(text(ProtocolFrame::Event{}) == R"({"type":"event","event":null})");
   const eros::server::routes::EventView event{
       .kind = core::EventKind::TakingSelfie,
+      .category = core::EventCategory::Short,
       .started_at = at("2026-11-10T08:00:00Z"),
       .ends_at = at("2026-11-10T08:30:00Z"),
       .message_id = std::nullopt,

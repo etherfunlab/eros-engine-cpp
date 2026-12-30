@@ -4,6 +4,7 @@
 #include "dto.hpp"
 
 #include "eros/core/affinity.hpp"
+#include "eros/core/events.hpp"
 #include "eros/core/relationship.hpp"
 
 #include <algorithm>
@@ -12,6 +13,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace eros::server::routes {
 
@@ -31,8 +33,7 @@ std::optional<std::string> instant(const std::optional<core::Timestamp>& at) {
   return at ? std::optional(core::format_rfc3339(*at)) : std::nullopt;
 }
 
-// `EventCategoryDto`.
-std::string_view as_str(core::EventCategory category) {
+std::string_view name_of(core::EventCategory category) {
   switch (category) {
   case core::EventCategory::Short:
     return "short";
@@ -43,7 +44,7 @@ std::string_view as_str(core::EventCategory category) {
   case core::EventCategory::Trip:
     return "trip";
   }
-  return "";
+  std::unreachable();
 }
 
 void write_transition(StructWriter& w, const core::LabelTransition& transition) {
@@ -195,6 +196,50 @@ void write(StructWriter& w, const ActivityView& view) {
   w.end_object();
 }
 
+EventView EventView::of(const store::repo::events::EventRecord& event,
+                        const core::PersonaTraits& traits) {
+  return EventView{
+      .kind = event.kind,
+      .category = core::category(event.kind),
+      .offline = core::is_offline(event.kind, traits),
+      .started_at = event.started_at,
+      .ends_at = event.ends_at,
+      .message_id = event.message_id,
+      .text = event.text,
+  };
+}
+
+EventView EventView::from_cycle(const store::repo::events::CycleEvent& event) {
+  return EventView{
+      .kind = event.kind,
+      .category = core::category(event.kind),
+      .offline = false,
+      .started_at = event.started_at,
+      .ends_at = event.ends_at,
+      .message_id = event.message_id,
+      .text = std::nullopt,
+  };
+}
+
+void write(StructWriter& w, const EventView& view) {
+  w.begin_object()
+      .field("kind")
+      .value(core::as_str(view.kind))
+      .field("category")
+      .value(name_of(view.category))
+      .field("offline")
+      .value(view.offline)
+      .field("started_at")
+      .value(core::format_rfc3339(view.started_at))
+      .field("ends_at")
+      .value(core::format_rfc3339(view.ends_at))
+      .field("message_id")
+      .value(view.message_id ? std::optional(view.message_id->to_string()) : std::nullopt)
+      .field("text")
+      .value(view.text)
+      .end_object();
+}
+
 std::string_view as_str(GreetingOccasion self) {
   return OCCASION_NAMES.at(static_cast<std::size_t>(self));
 }
@@ -233,48 +278,6 @@ void write(StructWriter& w, const GreetingDto& greeting) {
       .value(core::format_rfc3339(greeting.sent_at))
       .field("occasion")
       .value(as_str(greeting.occasion))
-      .end_object();
-}
-
-EventView EventView::of(const store::repo::events::EventRecord& event,
-                        const core::PersonaTraits& traits) {
-  return {
-      .kind = event.kind,
-      .offline = core::is_offline(event.kind, traits),
-      .started_at = event.started_at,
-      .ends_at = event.ends_at,
-      .message_id = event.message_id,
-      .text = event.text,
-  };
-}
-
-EventView EventView::from_cycle(const store::repo::events::CycleEvent& event) {
-  return {
-      .kind = event.kind,
-      .offline = false,
-      .started_at = event.started_at,
-      .ends_at = event.ends_at,
-      .message_id = event.message_id,
-      .text = std::nullopt,
-  };
-}
-
-void write(StructWriter& w, const EventView& view) {
-  w.begin_object()
-      .field("kind")
-      .value(core::as_str(view.kind))
-      .field("category")
-      .value(as_str(core::category(view.kind)))
-      .field("offline")
-      .value(view.offline)
-      .field("started_at")
-      .value(core::format_rfc3339(view.started_at))
-      .field("ends_at")
-      .value(core::format_rfc3339(view.ends_at))
-      .field("message_id")
-      .value(view.message_id ? std::optional(view.message_id->to_string()) : std::nullopt)
-      .field("text")
-      .value(view.text)
       .end_object();
 }
 
