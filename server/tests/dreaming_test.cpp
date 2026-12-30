@@ -48,6 +48,7 @@ using eros::server::testing::refuses;
 using eros::server::testing::says;
 using eros::server::testing::says_late;
 using eros::server::testing::script;
+using eros::server::testing::trigger;
 using eros::store::testing::at;
 using eros::store::testing::id;
 using eros::store::testing::must;
@@ -490,6 +491,82 @@ TEST_CASE("dreaming::a_claim_lost_during_a_call", "[db]") {
                                                  bench.pool(), id(kOwner)))) == ScanOutcome::Empty);
     CHECK(written(bench) == "0|0|0");
     CHECK(state_of(bench) == "none");
+  }
+}
+
+// What stops a scan while it writes.
+constexpr std::string_view kRelease =
+    "UPDATE engine.relationship_scan_state SET claimed_at = NULL;";
+constexpr std::string_view kRefuse = "RAISE EXCEPTION 'refused';";
+constexpr std::string_view kRefreshed =
+    "UPDATE ON engine.relationship_scan_state FOR EACH ROW WHEN (OLD.claimed_at IS NOT NULL AND "
+    "NEW.claimed_at IS NOT NULL)";
+
+// The writes themselves are cut short. Three episodes wait, so one more would start an arc rewrite.
+TEST_CASE("dreaming::a_scan_cut_short_among_its_writes", "[db]") {
+  struct Case {
+    std::string meddling;
+    ScanOutcome outcome;
+    std::string log;
+    std::string event;
+    std::string state;
+    // Memories, episodes and journal rows, the three episodes of before among them.
+    std::string written;
+  };
+  const std::vector<Case> cases{
+      {
+          .meddling = trigger(std::format("BEFORE {}", kRefreshed), kRefuse),
+          .outcome = ScanOutcome::Failed,
+          .log = "WARN eros_engine_cpp::pipeline::dreaming::scan: dreaming scan: claim check "
+                 "failed: error returned from database: refused instance_id={}",
+          .event = "scan|failed|fake/scan|f|4|0|f|0|gen-scan",
+          // The claim is left to go stale.
+          .state = "10-01 15:29:59|3|0|t|3|0",
+          .written = "0|3|0",
+      },
+      {
+          .meddling = trigger(std::format("AFTER {}", kRefreshed), kRelease),
+          .outcome = ScanOutcome::Empty,
+          .log = "INFO eros_engine_cpp::pipeline::dreaming::scan: dreaming scan: claim gone before "
+                 "the episode write, scan discarded instance_id=Some({})",
+          .event = "scan|empty|fake/scan|f|4|0|f|0|gen-scan",
+          .state = "10-01 15:29:59|3|0|f|3|0",
+          .written = "0|3|0",
+      },
+      {
+          .meddling = trigger("BEFORE UPDATE OF scanned_through_at ON "
+                              "engine.relationship_scan_state FOR EACH ROW",
+                              kRefuse),
+          .outcome = ScanOutcome::Failed,
+          .log = "WARN eros_engine_cpp::pipeline::dreaming::scan: dreaming scan: cursor write "
+                 "failed: error returned from database: refused instance_id={}",
+          .event = "scan|failed|fake/scan|f|4|1|t|1|gen-scan",
+          .state = "10-01 15:29:59|3|0|t|3|0",
+          .written = "1|4|1",
+      },
+      {
+          .meddling = trigger("AFTER INSERT ON engine.relationship_journal FOR EACH ROW", kRelease),
+          .outcome = ScanOutcome::Empty,
+          .log = "INFO eros_engine_cpp::pipeline::dreaming::scan: dreaming scan: claim gone before "
+                 "the cursor moved, scan discarded instance_id=Some({})",
+          .event = "scan|empty|fake/scan|f|4|1|t|1|gen-scan",
+          .state = "10-01 15:29:59|3|0|f|3|0",
+          .written = "1|4|1",
+      },
+  };
+  for (const Case& one : cases) {
+    Bench bench(script({says(kScan, kAnswer, "gen-scan")}), kModels,
+                chat() + claimed() + episodes() + arc_counters(3, 0) + one.meddling);
+    INFO(one.log);
+    CHECK(scan(bench) == one.outcome);
+    INFO(bench.logged());
+    CHECK(bench.logged().contains(std::vformat(one.log, std::make_format_args(kInstance))));
+    CHECK(events(bench) == one.event);
+    CHECK(state_of(bench) == one.state);
+    CHECK(written(bench) == one.written);
+    CHECK(bench.asked(kArc) == 0);
+    CHECK(arc_of(bench) == "none");
+    CHECK(unfolded(bench) == (one.written.contains("|4|") ? "4" : "3"));
   }
 }
 
