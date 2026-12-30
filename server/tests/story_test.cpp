@@ -348,7 +348,7 @@ TEST_CASE("story::cap_events") {
   for (int i = 0; i < 10; ++i) {
     events.push_back({.category = " life ", .content = std::format(" e{} ", i)});
   }
-  const auto capped = story::cap_events(std::move(events), {});
+  const auto capped = story::cap_events(events, {});
   REQUIRE(capped.size() == story::STORY_EVENTS_CAP);
   CHECK(capped[0] == story::StoryEventOut{.category = "life", .content = "e0"});
 }

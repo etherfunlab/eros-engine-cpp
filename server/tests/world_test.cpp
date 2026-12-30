@@ -198,7 +198,7 @@ TEST_CASE("world::payload_without_a_worldview_reads_the_cards") {
   const std::string_view head = kRules.substr(0, kRules.find("5) "));
   for (const std::string_view art : {"{}", R"({"setting":"fantasy"})"}) {
     const std::string p = payload_of({entry("Aria", art)}, std::nullopt);
-    CHECK_FALSE(p.contains("worldview"));
+    CHECK(!p.contains("worldview"));
     CHECK(p.ends_with("\n\n" + cat(head, kRule5ByCard)));
   }
 }
@@ -399,9 +399,12 @@ TEST_CASE("world::a_failed_round_writes_nothing_and_gives_the_claim_back", "[db]
                          {"openrouter_error":{"status":500,"code":500,"message":"down"}}})"),
       },
       "embed_documents failed: ");
-  fails({Value::parse(R"({"match":{"model":"fake/director"},"times":100,"respond":
-                         {"openrouter_error":{"status":400,"code":400,"message":"no"}}})")},
-        "world_director LLM call failed: ");
+  fails(
+      {
+          Value::parse(R"({"match":{"model":"fake/director"},"times":100,"respond":
+                         {"openrouter_error":{"status":400,"code":400,"message":"no"}}})"),
+      },
+      "world_director LLM call failed: ");
 }
 
 TEST_CASE("world::an_empty_roster_is_marked_as_run", "[db]") {
