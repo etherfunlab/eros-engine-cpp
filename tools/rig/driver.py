@@ -36,10 +36,26 @@ from pathlib import Path
 
 import normalise
 import steps
-from scenarios import broken_streams, malformed_bodies, refusals, text_reply
+from scenarios import (
+    broken_streams,
+    history,
+    malformed_bodies,
+    malformed_queries,
+    refusals,
+    sessions,
+    text_reply,
+)
 from tokens import JWT_SECRET, bearer, user_id
 
-SCENARIOS = (text_reply, broken_streams, malformed_bodies, refusals)
+SCENARIOS = (
+    text_reply,
+    broken_streams,
+    malformed_bodies,
+    refusals,
+    history,
+    sessions,
+    malformed_queries,
+)
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
