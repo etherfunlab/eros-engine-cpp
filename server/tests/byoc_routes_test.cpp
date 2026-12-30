@@ -35,6 +35,7 @@ using eros::server::testing::RouteServer;
 using eros::server::testing::test_state;
 using eros::server::testing::TestServer;
 using eros::store::testing::id;
+using eros::store::testing::must;
 
 constexpr std::string_view kInit = "/v2/comp/byoc/init";
 constexpr std::string_view kCreate = "/v2/comp/byoc/create";
@@ -62,11 +63,18 @@ std::string refusal(std::string_view code, std::string_view message) {
   return std::format(R"({{"code":"{}","message":"{}","user_message":"请求无效"}})", code, message);
 }
 
-const std::string kNotEnabled = refusal("byoc_forbidden", "byoc is not enabled on this deployment");
-const std::string kWrongSecret = refusal("byoc_forbidden", "byoc caller secret missing or wrong");
-const std::string kNotIssued = refusal("byoc_forbidden", "key was not issued to this user");
-const std::string kMalformed =
-    refusal("invalid_payload", "key and ticket must be base64url of 32 bytes each");
+std::string not_enabled() {
+  return refusal("byoc_forbidden", "byoc is not enabled on this deployment");
+}
+std::string wrong_secret() {
+  return refusal("byoc_forbidden", "byoc caller secret missing or wrong");
+}
+std::string not_issued_to_user() {
+  return refusal("byoc_forbidden", "key was not issued to this user");
+}
+std::string malformed() {
+  return refusal("invalid_payload", "key and ticket must be base64url of 32 bytes each");
+}
 
 // What `init` answers `who`, which is also the body of `create`.
 std::string issued(const RouteServer& server, const Uuid& who, std::string_view secret = kSecret) {
@@ -104,9 +112,9 @@ TEST_CASE("byoc_routes::init_then_create_makes_an_instance", "[db]") {
   CHECK(first.status == 200);
   const std::string instance = first.json().at("instance_id").get<std::string>();
   CHECK(first.body == std::format(R"({{"instance_id":"{}"}})", instance));
-  const std::string key = byoc::b64_decode(Value::parse(body)["key"].get<std::string>()).value();
+  const auto key = byoc::b64_decode(Value::parse(body)["key"].get<std::string>());
   std::string hex;
-  for (const char c : key) {
+  for (const char c : must(key)) {
     hex += std::format("{:02x}", static_cast<std::uint8_t>(c));
   }
   const auto row = [&] {
@@ -136,7 +144,7 @@ TEST_CASE("byoc_routes::create_refuses_keys_the_engine_did_not_issue", "[db]") {
                               std::string_view secret = kSecret) {
     const Reply reply = create(server, who, sent, secret);
     CHECK(reply.status == 403);
-    CHECK(reply.body == kNotIssued);
+    CHECK(reply.body == not_issued_to_user());
   };
   const std::string zeros = byoc::b64_encode(std::vector<std::uint8_t>(32));
   not_issued(user('1'), with(body, "ticket", zeros));
@@ -162,11 +170,11 @@ TEST_CASE("byoc_routes::refused_in_upstreams_order") {
     return eros::server::testing::call(server, "POST", path, headers_of(user('1'), secret), sent);
   };
   for (const std::string_view path : {kInit, kCreate}) {
-    CHECK(call(off, path, kSecret, body).body == kNotEnabled);
-    CHECK(call(on, path, "", body).body == kWrongSecret);
+    CHECK(call(off, path, kSecret, body).body == not_enabled());
+    CHECK(call(on, path, "", body).body == wrong_secret());
     const Reply wrong = call(on, path, "not-the-deployments-secret-0123456789", body);
     CHECK(wrong.status == 403);
-    CHECK(wrong.body == kWrongSecret);
+    CHECK(wrong.body == wrong_secret());
     CHECK(eros::server::testing::call(on, "POST", path, "", body).status == 401);
   }
 
@@ -182,14 +190,14 @@ TEST_CASE("byoc_routes::refused_in_upstreams_order") {
   undecodable(R"({"key":"a"})", 422,
               "Failed to deserialize the JSON body into the target type: missing field `ticket` "
               "at line 1 column 11");
-  CHECK(call(on, kCreate, "wrong", R"({"key":"!","ticket":"!"})").body == kWrongSecret);
+  CHECK(call(on, kCreate, "wrong", R"({"key":"!","ticket":"!"})").body == wrong_secret());
   const std::string short_one = byoc::b64_encode(std::vector<std::uint8_t>(31));
   const std::string long_one = byoc::b64_encode(std::vector<std::uint8_t>(33));
   for (const std::string& bad : {std::string{"!!"}, std::string{}, short_one, long_one}) {
     for (const char* field : {"key", "ticket"}) {
       const Reply reply = call(on, kCreate, kSecret, with(body, field, bad));
       CHECK(reply.status == 400);
-      CHECK(reply.body == kMalformed);
+      CHECK(reply.body == malformed());
     }
   }
 }

@@ -50,11 +50,15 @@ Value card_of(std::string_view name, std::string_view system_prompt) {
   return Value{
       {"spec", "eros-character"},
       {"spec_version", "1.1"},
-      {"data",
-       {{"name", name},
-        {"system_prompt", system_prompt},
-        {"tip_personality", "shy"},
-        {"art_metadata", {{"hair", "red"}, {"age", 27}}}}},
+      {
+          "data",
+          {
+              {"name", name},
+              {"system_prompt", system_prompt},
+              {"tip_personality", "shy"},
+              {"art_metadata", {{"hair", "red"}, {"age", 27}}},
+          },
+      },
   };
 }
 
@@ -147,8 +151,10 @@ TEST_CASE("genomes::update", "[db]") {
 TEST_CASE("genomes::refusals_never_quote_the_request") {
   const TestServer server(eros::server::routes::router(test_state({}, genome_env())));
   const std::string by_id = std::format("{}/{}", kPath, kId);
-  const std::vector<std::pair<std::string_view, std::string>> targets{{"POST", std::string{kPath}},
-                                                                      {"PUT", by_id}};
+  const std::vector<std::pair<std::string_view, std::string>> targets{
+      {"POST", std::string{kPath}},
+      {"PUT", by_id},
+  };
   const auto refused = [&](const std::string& body, std::string_view message) {
     for (const auto& [method, path] : targets) {
       const Reply reply =
@@ -163,10 +169,15 @@ TEST_CASE("genomes::refusals_never_quote_the_request") {
   const Value good = card_of("Nova", "sp");
   Value unknown = Value{{"card", good}};
   unknown[kMarker] = 1;
-  for (const std::string& body :
-       {unknown.dump(), Value{{"id", kMarker}, {"card", good}}.dump(),
-        std::format(R"({{"id":"{}"}})", kId), Value::array({kMarker}).dump() + "x",
-        std::format(R"({{"card": {})", kMarker), std::string{"{}"}, std::string{}}) {
+  for (const std::string& body : {
+           unknown.dump(),
+           Value{{"id", kMarker}, {"card", good}}.dump(),
+           std::format(R"({{"id":"{}"}})", kId),
+           Value::array({kMarker}).dump() + "x",
+           std::format(R"({{"card": {})", kMarker),
+           std::string{"{}"},
+           std::string{},
+       }) {
     refused(body, kBody);
   }
   // An update takes no id; a body of another type or over 2 MiB has the same answer.
@@ -219,9 +230,12 @@ TEST_CASE("genomes::admission_comes_first") {
   constexpr std::string_view kForbidden =
       R"({"error":"forbidden","message":"forbidden: genome write secret missing or wrong"})";
   for (const std::string& body : {good, std::string{"not json at all"}}) {
-    for (const std::string& headers :
-         {std::string{"content-type: application/json\r\n"}, headers_of("wrong"), headers_of(""),
-          std::format("content-type: application/json\r\nx-user-erase-secret: {}\r\n", kSecret)}) {
+    for (const std::string& headers : {
+             std::string{"content-type: application/json\r\n"},
+             headers_of("wrong"),
+             headers_of(""),
+             std::format("content-type: application/json\r\nx-user-erase-secret: {}\r\n", kSecret),
+         }) {
       const Reply post = eros::server::testing::call(server, "POST", kPath, headers, body);
       CHECK(post.status == 403);
       CHECK(post.body == kForbidden);

@@ -89,14 +89,56 @@ struct Feed {
   std::string_view after;
 };
 constexpr auto kFeeds = std::to_array<Feed>({
-    {"/svc/v1/insights/changes", kInsightsHeader, kInsights, "insights export", "after_user"},
-    {"/svc/v1/memories/changes", kInsightsHeader, kInsights, "insights export", "after_id"},
-    {"/svc/v1/insights/deletions", kInsightsHeader, kInsights, "insights export", "after_user"},
-    {"/svc/v1/facts/changes", kFactsHeader, kFacts, "facts export", "after_id"},
-    {"/svc/v1/facts/deletions", kFactsHeader, kFacts, "facts export", "after_user"},
+    Feed{
+        .path = "/svc/v1/insights/changes",
+        .header = kInsightsHeader,
+        .secret = kInsights,
+        .what = "insights export",
+        .after = "after_user",
+    },
+    Feed{
+        .path = "/svc/v1/memories/changes",
+        .header = kInsightsHeader,
+        .secret = kInsights,
+        .what = "insights export",
+        .after = "after_id",
+    },
+    Feed{
+        .path = "/svc/v1/insights/deletions",
+        .header = kInsightsHeader,
+        .secret = kInsights,
+        .what = "insights export",
+        .after = "after_user",
+    },
+    Feed{
+        .path = "/svc/v1/facts/changes",
+        .header = kFactsHeader,
+        .secret = kFacts,
+        .what = "facts export",
+        .after = "after_id",
+    },
+    Feed{
+        .path = "/svc/v1/facts/deletions",
+        .header = kFactsHeader,
+        .secret = kFacts,
+        .what = "facts export",
+        .after = "after_user",
+    },
     // Refused, it speaks of the facts secret, which it tries last.
-    {"/svc/v1/rows/deletions", kFactsHeader, kFacts, "facts export", "after_id"},
-    {"/svc/v1/rows/deletions", kInsightsHeader, kInsights, "facts export", "after_id"},
+    Feed{
+        .path = "/svc/v1/rows/deletions",
+        .header = kFactsHeader,
+        .secret = kFacts,
+        .what = "facts export",
+        .after = "after_id",
+    },
+    Feed{
+        .path = "/svc/v1/rows/deletions",
+        .header = kInsightsHeader,
+        .secret = kInsights,
+        .what = "facts export",
+        .after = "after_id",
+    },
 });
 
 // The last two hex digits of a uuid.
@@ -125,8 +167,12 @@ TEST_CASE("svc::a_sub_tree_without_a_key_is_not_there") {
   using Paths = std::set<std::string>;
   CHECK(paths(env_of("", "", "")).empty());
   CHECK(paths(env_of("", "", kErase)) == Paths{"erase"});
-  const Paths insights{"insights/changes", "insights/deletions", "memories/changes",
-                       "rows/deletions"};
+  const Paths insights{
+      "insights/changes",
+      "insights/deletions",
+      "memories/changes",
+      "rows/deletions",
+  };
   CHECK(paths(env_of(kInsights, "", "")) == insights);
   CHECK(paths(env_of("", kFacts, "")) ==
         Paths{"facts/changes", "facts/deletions", "rows/deletions"});
@@ -152,11 +198,16 @@ TEST_CASE("svc::each_tree_has_its_own_secret") {
     }
     const std::string_view other = feed.secret == kFacts ? kInsights : kFacts;
     std::string changed{feed.secret};
-    changed.back() ^= 1;
-    for (const std::string& headers :
-         {std::string{}, header(feed.header, ""), header(feed.header, "wrong"),
-          header(feed.header, changed), header(feed.header, other), header(feed.header, kErase),
-          header(kEraseHeader, feed.secret)}) {
+    changed.back() = changed.back() == '0' ? '1' : '0';
+    for (const std::string& headers : {
+             std::string{},
+             header(feed.header, ""),
+             header(feed.header, "wrong"),
+             header(feed.header, changed),
+             header(feed.header, other),
+             header(feed.header, kErase),
+             header(kEraseHeader, feed.secret),
+         }) {
       const Reply reply = get(headers);
       CHECK(reply.status == 403);
       CHECK(reply.body == forbidden(std::format("{} secret missing or wrong", feed.what)));
@@ -172,9 +223,12 @@ TEST_CASE("svc::each_tree_has_its_own_secret") {
           bad_request("Invalid URL: Cannot parse `user_id` with value `not-a-uuid`: UUID parsing "
                       "failed: invalid character: found `n` at 0"));
   }
-  for (const std::string& headers :
-       {std::string{}, header(kEraseHeader, kAdmin), header(kEraseHeader, kInsights),
-        header(kInsightsHeader, kErase)}) {
+  for (const std::string& headers : {
+           std::string{},
+           header(kEraseHeader, kAdmin),
+           header(kEraseHeader, kInsights),
+           header(kInsightsHeader, kErase),
+       }) {
     const Reply reply = call(server, "POST", kBadPath, headers);
     CHECK(reply.status == 403);
     CHECK(reply.body == forbidden("user erase secret missing or wrong"));

@@ -27,7 +27,6 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
-#include <numeric>
 #include <optional>
 #include <span>
 #include <string>
@@ -48,6 +47,7 @@ using eros::server::testing::run_until_done;
 using eros::server::testing::seal;
 using eros::server::testing::test_state;
 using eros::store::testing::id;
+using eros::store::testing::must;
 using Key = std::array<std::uint8_t, 32>;
 
 std::string unhex(const std::string& hex) {
@@ -75,9 +75,11 @@ struct Refusal {
 Refusal refusal(const AppError& error) {
   REQUIRE(error.kind == AppError::Kind::StreamPre);
   CHECK(error.pre.user_message == "请求无效");
-  return {.status = error.pre.status,
-          .code = std::string{error.pre.code},
-          .message = error.pre.message};
+  return {
+      .status = error.pre.status,
+      .code = std::string{error.pre.code},
+      .message = error.pre.message,
+  };
 }
 Refusal refused(const Key& key, std::string_view sealed) {
   const auto card = byoc::open_card(key, sealed);
@@ -133,7 +135,11 @@ TEST_CASE("byoc::admit_returns_the_key_the_caller_presented") {
     REQUIRE_FALSE(admitted.has_value());
     return refusal(admitted.error());
   };
-  const Refusal wrong{403, "byoc_forbidden", "byoc caller secret missing or wrong"};
+  const Refusal wrong{
+      .status = 403,
+      .code = "byoc_forbidden",
+      .message = "byoc caller secret missing or wrong",
+  };
   CHECK(refused_as(keys) == wrong);
   head.set("X-Byoc-Caller-Secret", std::string(32, 't'));
   CHECK(refused_as(keys) == wrong);
@@ -141,14 +147,20 @@ TEST_CASE("byoc::admit_returns_the_key_the_caller_presented") {
     head.set("X-Byoc-Caller-Secret", key);
     CHECK(byoc::admit(keys, head) == key);
   }
-  CHECK(refused_as({}) == Refusal{403, "byoc_forbidden", "byoc is not enabled on this deployment"});
+  CHECK(refused_as({}) == Refusal{
+                              .status = 403,
+                              .code = "byoc_forbidden",
+                              .message = "byoc is not enabled on this deployment",
+                          });
 }
 
 TEST_CASE("byoc::ticket_binds_secret_user_and_key") {
   const std::string secret(32, 's');
   const Uuid user = id("00000000-0000-0000-0000-0000000000c1");
   Key key{};
-  std::iota(key.begin(), key.end(), std::uint8_t{0});
+  for (std::uint8_t next = 0; std::uint8_t& byte : key) {
+    byte = next++;
+  }
   const auto ticket = byoc::ticket(secret, user, key);
   // Python's `hmac` over the same bytes.
   const std::string expected =
@@ -186,10 +198,16 @@ TEST_CASE("byoc::a_sealed_card_opens") {
 }
 
 TEST_CASE("byoc::what_does_not_open") {
-  const Refusal malformed{400, "invalid_payload",
-                          "character must be a base64url sealed card of at most 96 KiB"};
-  const Refusal rejected{403, "byoc_card_rejected",
-                         "character does not open under this instance's key"};
+  const Refusal malformed{
+      .status = 400,
+      .code = "invalid_payload",
+      .message = "character must be a base64url sealed card of at most 96 KiB",
+  };
+  const Refusal rejected{
+      .status = 403,
+      .code = "byoc_card_rejected",
+      .message = "character does not open under this instance's key",
+  };
   const Key key = filled(1);
   CHECK(refused(key, "") == malformed);
   CHECK(refused(key, "!!!not-base64!!!") == malformed);
@@ -216,14 +234,30 @@ TEST_CASE("byoc::the_plaintext_limit_is_64_kib") {
   REQUIRE(at.size() == 65'536);
   CHECK(byoc::open_card(key, seal(key, at)).has_value());
   const std::string over = card_json("A", std::string(65'537 - base, 'x'));
-  CHECK(refused(key, seal(key, over)) ==
-        Refusal{400, "invalid_payload", "character plaintext exceeds 64 KiB"});
+  CHECK(refused(key, seal(key, over)) == Refusal{
+                                             .status = 400,
+                                             .code = "invalid_payload",
+                                             .message = "character plaintext exceeds 64 KiB",
+                                         });
 }
 
 TEST_CASE("byoc::parse_card_v1_rules") {
   const Value data = {{"name", "A"}, {"system_prompt", "p"}};
-  for (const char* version : {"1", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.6.1", "1.6.2",
-                              "1.7", "1.7.1", "1.7.2", "1.7.3"}) {
+  for (const char* version : {
+           "1",
+           "1.1",
+           "1.2",
+           "1.3",
+           "1.4",
+           "1.5",
+           "1.6",
+           "1.6.1",
+           "1.6.2",
+           "1.7",
+           "1.7.1",
+           "1.7.2",
+           "1.7.3",
+       }) {
     CHECK(verdict(card_of(data, version)) == "ok");
   }
   for (const char* version : {"", "2", "1.0", "1.8", "1.7.4", "1.6.3", "1.7 "}) {
@@ -281,7 +315,7 @@ TEST_CASE("byoc::errors_never_quote_the_card") {
   const std::string marker = "CARD-TEXT-MARKER";
   Value unknown = {{"name", marker}, {"system_prompt", "p"}};
   unknown[marker] = 1;
-  for (const std::string& plaintext : {"{\"spec\":\"" + marker + "\"", card_of(unknown).dump()}) {
+  for (const std::string& plaintext : {R"({"spec":")" + marker + '"', card_of(unknown).dump()}) {
     const Refusal error = refused(key, seal(key, plaintext));
     CHECK(error.message.starts_with("character: "));
     CHECK_FALSE(error.message.contains(marker));
@@ -304,14 +338,25 @@ TEST_CASE("byoc::load_instance_and_into_persona", "[db]") {
   const auto load = [&](const Uuid& which) {
     return run_until_done(io, byoc::load_instance(state, which)).value();
   };
-  const Refusal needed{400, "invalid_payload", "character is required for a BYOC instance"};
-  const Refusal unwanted{400, "invalid_payload", "character is only accepted for a BYOC instance"};
+  const Refusal needed{
+      .status = 400,
+      .code = "invalid_payload",
+      .message = "character is required for a BYOC instance",
+  };
+  const Refusal unwanted{
+      .status = 400,
+      .code = "invalid_payload",
+      .message = "character is only accepted for a BYOC instance",
+  };
 
-  auto loaded = load(instance);
-  REQUIRE(loaded);
-  CHECK(loaded->byoc() != nullptr);
-  CHECK(loaded->owner_uid() == owner);
-  const auto opened = std::move(*loaded).into_persona(sealed);
+  const auto found = [&](const Uuid& which) {
+    const auto loaded = load(which);
+    return must(loaded);
+  };
+
+  CHECK(found(instance).byoc() != nullptr);
+  CHECK(found(instance).owner_uid() == owner);
+  const auto opened = found(instance).into_persona(sealed);
   REQUIRE(opened);
   CHECK(opened->instance_id == instance);
   CHECK(opened->genome.id == std::nullopt);
@@ -328,22 +373,16 @@ TEST_CASE("byoc::load_instance_and_into_persona", "[db]") {
   std::ranges::sort(names);
   CHECK(names == std::vector<std::string>{"吉他", "摩托车"});
 
-  loaded = load(instance);
-  REQUIRE(loaded);
-  const auto bare = std::move(*loaded).into_persona(std::nullopt);
+  const auto bare = found(instance).into_persona(std::nullopt);
   REQUIRE_FALSE(bare.has_value());
   CHECK(refusal(bare.error()) == needed);
 
-  loaded = load(genome);
-  REQUIRE(loaded);
-  CHECK(loaded->byoc() == nullptr);
-  CHECK(loaded->owner_uid() == owner);
-  const auto carded = std::move(*loaded).into_persona(sealed);
+  CHECK(found(genome).byoc() == nullptr);
+  CHECK(found(genome).owner_uid() == owner);
+  const auto carded = found(genome).into_persona(sealed);
   REQUIRE_FALSE(carded.has_value());
   CHECK(refusal(carded.error()) == unwanted);
-  loaded = load(genome);
-  REQUIRE(loaded);
-  const auto aria = std::move(*loaded).into_persona(std::nullopt);
+  const auto aria = found(genome).into_persona(std::nullopt);
   REQUIRE(aria);
   CHECK(aria->genome.name == "Aria");
 

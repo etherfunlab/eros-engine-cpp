@@ -168,8 +168,12 @@ std::expected<Card, std::string_view> parse_card_v1(std::string_view plaintext) 
   if (data == nullptr || !data->is_object()) {
     return std::unexpected("data must be an object");
   }
-  static constexpr std::array<std::string_view, 4> kData{"name", "system_prompt", "tip_personality",
-                                                         "art_metadata"};
+  static constexpr std::array<std::string_view, 4> kData{
+      "name",
+      "system_prompt",
+      "tip_personality",
+      "art_metadata",
+  };
   if (!only_keys(*data, kData)) {
     return std::unexpected("unknown field in data");
   }
