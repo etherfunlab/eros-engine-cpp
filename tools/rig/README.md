@@ -68,6 +68,7 @@ Add the module to `SCENARIOS` in `driver.py`; the driver knows nothing else abou
 - A sweeper takes every row that is due, whichever scenario left it. In `SCENARIOS` such a scenario comes before those that leave rows of its kind.
 - With a batch of one, users are taken in the order of the sweeper's query, and the order of what it writes can be compared.
 - When the number of rounds depends on time, delete the rows of all but the last once the plain server runs.
+- The world's sweepers take the model sections and the switches of `world_sections.py`. Delete the enrolments at the end: an enrolled owner is due in every later pass.
 
 ## What is normalised
 
