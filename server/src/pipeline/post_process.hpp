@@ -33,9 +33,10 @@ struct ProducedMessage {
   bool operator==(const ProducedMessage&) const = default;
 };
 
-// `SecretaryTurn`: what the scene secretary reads of the turn. Its `scene` is the scene director's,
-// which is stage 5's.
+// `SecretaryTurn`: what the scene secretary reads of the turn.
 struct SecretaryTurn {
+  // The scene director's scene for the turn, none when it is off or gave none.
+  std::optional<std::string> scene = std::nullopt;
   std::optional<turn::UserImage> user_image;
   // Where she was before the turn.
   std::optional<store::repo::scene_state::StoredPlace> stored_place;

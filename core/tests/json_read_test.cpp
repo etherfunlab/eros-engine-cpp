@@ -294,6 +294,19 @@ TEST_CASE("json_read::u32 and usize refuse what does not fit") {
   REQUIRE(probe_ok(R"({"count":1,"small":4294967295,"size":7})").small == 4294967295U);
 }
 
+TEST_CASE("json_read::i64 takes either sign and refuses floats and what does not fit") {
+  const auto read = [](std::string_view text) -> std::string {
+    const auto value = from_str<std::int64_t>(text, [](JsonReader& r) { return r.read_i64(); });
+    return value ? std::to_string(*value) : to_string(value.error());
+  };
+  CHECK(read("9223372036854775807") == "9223372036854775807");
+  CHECK(read("-9223372036854775808") == "-9223372036854775808");
+  CHECK(read("9223372036854775808") ==
+        "invalid value: integer `9223372036854775808`, expected i64 at line 1 column 19");
+  CHECK(read("1.5") == "invalid type: floating point `1.5`, expected i64 at line 1 column 3");
+  CHECK(read("true") == "invalid type: boolean `true`, expected i64 at line 1 column 4");
+}
+
 TEST_CASE("json_read::f32 and f64 accept integers") {
   const Probe probe =
       probe_ok(R"({"count":1,"scale":3,"ratio":-2,"items":[1e40,-2,18446744073709551615]})");
