@@ -53,6 +53,7 @@ add_library(eros_server_cli STATIC
   src/routes/companion_stream_send.cpp
   src/routes/health.cpp
   src/routes/router.cpp
+  src/routes/world_town.cpp
   src/task.cpp
   "${embedded_openapi_cpp}")
 # llm's TOML bridge and its Rust number parsing are internal headers of llm.
@@ -138,6 +139,7 @@ add_executable(eros_server_tests
   tests/sse_test.cpp
   tests/stream_request_test.cpp
   tests/stream_test.cpp
+  tests/town_routes_test.cpp
   "${PROJECT_SOURCE_DIR}/llm/tests/support/fake_provider.cpp")
 target_include_directories(eros_server_tests PRIVATE tests "${PROJECT_SOURCE_DIR}/store/tests"
   "${PROJECT_SOURCE_DIR}/llm/tests")
