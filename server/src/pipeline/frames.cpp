@@ -2,10 +2,13 @@
 #include "pipeline/frames.hpp"
 
 #include "rng.hpp"
+#include "routes/views.hpp"
 
+#include "eros/core/base64.hpp"
 #include "eros/core/effects.hpp"
 #include "eros/core/json.hpp"
 #include "eros/core/json_struct_write.hpp"
+#include "eros/core/needs.hpp"
 #include "eros/core/types_fwd.hpp"
 #include "eros/core/uuid.hpp"
 #include "eros/llm/failure.hpp"
@@ -19,6 +22,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -75,6 +79,10 @@ std::string_view as_str(FrameActionType action) {
     return "reply";
   case FrameActionType::Ghost:
     return "ghost";
+  case FrameActionType::ReplyImage:
+    return "reply_image";
+  case FrameActionType::ReplyTextImage:
+    return "reply_text_image";
   case FrameActionType::ProductQa:
     return "product_qa";
   }
@@ -172,8 +180,74 @@ struct WriteFrame {
   void operator()(const ProtocolFrame::BodyState& f) const {
     begin("body_state").field("user_message_id").value(f.user_message_id.to_string());
     write_list(out.field("effects"), f.effects);
-    out.field("needs").value(nullptr);
+    core::Json needs;
+    if (f.needs) {
+      to_json(needs, *f.needs);
+    }
+    write(out.field("needs"), needs);
   }
+  void operator()(const ProtocolFrame::ImageRequest& f) const {
+    begin("image_request")
+        .field("message_id")
+        .value(f.message_id)
+        .field("composed_prompt")
+        .value(f.composed_prompt)
+        .field("image_ref");
+    core::Json image_ref;
+    to_json(image_ref, f.image_ref);
+    write(out, image_ref);
+    out.skip_if(!f.aspect_ratio).field("aspect_ratio").value(f.aspect_ratio);
+    if (f.companion) {
+      routes::write(out.field("companion"), *f.companion);
+    }
+  }
+  void operator()(const ProtocolFrame::Cast& f) const {
+    begin("cast").field("speakers").begin_array();
+    for (const CastEntry& speaker : f.speakers) {
+      out.begin_object()
+          .field("member_session_id")
+          .value(speaker.member_session_id.to_string())
+          .field("action_type")
+          .value(as_str(speaker.action_type))
+          .end_object();
+    }
+    out.end_array();
+  }
+  void operator()(const ProtocolFrame::Reasoning& f) const {
+    begin("reasoning").field("content").value(f.content);
+  }
+  void operator()(const ProtocolFrame::SpeakerError& f) const {
+    begin("speaker_error")
+        .field("speaker_session_id")
+        .value(f.speaker_session_id.to_string())
+        .field("code")
+        .value(as_str(f.code))
+        .field("message")
+        .value(f.message);
+  }
+  void operator()(const ProtocolFrame::SpeechDone& f) const {
+    begin("done")
+        .field("message_id")
+        .value(f.message_id)
+        .field("text")
+        .value(f.text)
+        .field("truncated")
+        .value(f.truncated)
+        .field("usage")
+        .value(f.usage)
+        .field("generation_id")
+        .value(f.generation_id);
+  }
+  void operator()(const ProtocolFrame::ItemError& f) const {
+    begin("item_error")
+        .field("message_id")
+        .value(f.message_id)
+        .field("code")
+        .value(f.code)
+        .field("message")
+        .value(f.message);
+  }
+  void operator()(const ProtocolFrame::SpeechFinal& /*f*/) const { std::ignore = begin("final"); }
 };
 
 template <class T> std::optional<core::Value> column(const std::vector<T>& failures) {
@@ -233,6 +307,46 @@ ProtocolFrame internal_error(std::string message) {
       .retryable = false,
       .message = std::move(message),
       .user_message = "服务出现问题，请稍后再试",
+  };
+}
+
+FrameActionType frame_action_for(core::ActionType action) {
+  switch (action) {
+  case core::ActionType::ReplyImage:
+    return FrameActionType::ReplyImage;
+  case core::ActionType::ReplyTextImage:
+    return FrameActionType::ReplyTextImage;
+  case core::ActionType::Ghost:
+    return FrameActionType::Ghost;
+  case core::ActionType::ProductQa:
+    return FrameActionType::ProductQa;
+  default:
+    return FrameActionType::Reply;
+  }
+}
+
+ProtocolFrame build_image_request_frame(std::string message_id, std::string_view composed_prompt,
+                                        core::ImageRef image_ref,
+                                        std::optional<std::string> aspect_ratio,
+                                        std::optional<routes::ImageCompanion> companion) {
+  return ProtocolFrame::ImageRequest{
+      .message_id = std::move(message_id),
+      .composed_prompt = core::base64::encode(composed_prompt, core::base64::STANDARD),
+      .image_ref = image_ref,
+      .aspect_ratio = std::move(aspect_ratio),
+      .companion = companion,
+  };
+}
+
+std::vector<ProtocolFrame>
+delegated_image_only_frames(const std::string& message_id, std::string_view composed_prompt,
+                            core::ImageRef image_ref, std::optional<std::string> aspect_ratio,
+                            std::optional<routes::ImageCompanion> companion) {
+  return {
+      ProtocolFrame::Meta{.message_id = message_id, .action_type = FrameActionType::ReplyImage},
+      ProtocolFrame::Done{.message_id = message_id},
+      build_image_request_frame(message_id, composed_prompt, image_ref, std::move(aspect_ratio),
+                                companion),
   };
 }
 
