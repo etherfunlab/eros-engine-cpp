@@ -71,7 +71,8 @@ jobs:
             --label org.opencontainers.image.licenses=MIT \
             --output type=image,name="$IMAGE",push-by-digest=true,name-canonical=true,push=true \
             --metadata-file "$RUNNER_TEMP/image.json" .
-          echo "DIGEST=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/image.json")" >> "$GITHUB_ENV"
+          digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/image.json")
+          echo "DIGEST=$digest" >> "$GITHUB_ENV"
       - name: Smoke
         run: tools/release/smoke-image.sh "$IMAGE@$DIGEST" "$VERSION"
       - name: Note the digest

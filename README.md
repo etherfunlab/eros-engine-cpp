@@ -8,7 +8,7 @@ The repository is also an example of [etherfunlab/workflow](https://github.com/e
 
 ## State of the port
 
-There is no release yet. `main` serves `/healthz`, the start of a session and the streamed text turn with what follows it. Every other route answers 404, and a model configuration may hold sections that have no effect yet: the judge, the input and output filters, vision, insights and reactions among them. The [stage 5 design](docs/superpowers/specs/2026-12-25-stage-5-server-design.md) lists what is still to come.
+There is no release yet. `main` serves the streamed text turn with what follows it, sessions, personas, relationships, memories, the town, group management and the service routes, and runs the background sweepers. A turn does not yet use the judge, the input and output filters, vision or pictures, and voice, proactive messages, group turns and `/docs` are missing. The [stage 5 design](docs/superpowers/specs/2026-12-25-stage-5-server-design.md) lists what is still to come.
 
 ## Licence
 
