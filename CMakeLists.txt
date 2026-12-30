@@ -32,6 +32,7 @@ add_subdirectory(core)
 add_subdirectory(llm)
 add_subdirectory(store)
 add_subdirectory(server)
+include(cmake/install.cmake)
 
 # Configuring accepts the suffixes a release tag may have and refuses any other.
 add_test(NAME version_suffix_accepts_fix_release

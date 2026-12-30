@@ -278,6 +278,7 @@ jobs:
       - run: python3 -m unittest tools/tests/rig_normalise_test.py
       - run: python3 -m unittest tools/tests/rig_compare_test.py
       - run: python3 -m unittest tools/tests/rig_driver_test.py
+      - run: python3 -m unittest tools/tests/release_version_test.py
       - run: tools/check-carried.sh
 
   # The goldens in llm/tests/golden are what upstream's eros-engine-llm answers at the UPSTREAM
