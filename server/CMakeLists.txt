@@ -38,6 +38,7 @@ add_library(eros_server_cli STATIC
   src/pipeline/dreaming.cpp
   src/pipeline/frames.cpp
   src/pipeline/handlers.cpp
+  src/pipeline/inner_state.cpp
   src/pipeline/life_choice.cpp
   src/pipeline/post_process.cpp
   src/pipeline/reply_request.cpp
