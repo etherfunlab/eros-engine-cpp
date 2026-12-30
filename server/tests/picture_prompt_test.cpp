@@ -563,7 +563,7 @@ TEST_CASE("picture_prompt::the_early_picture_is_joined", "[db]") {
   SECTION("lost") { thrown = true; }
   const auto joined = [](eros::server::AppState state, PictureAsk ask,
                          bool lost) -> asio::awaitable<DelegatedImagePrompt> {
-    const auto broken = []() -> asio::awaitable<DelegatedImagePrompt> {
+    const auto broken = [] -> asio::awaitable<DelegatedImagePrompt> {
       throw std::runtime_error("broken");
       co_return DelegatedImagePrompt{};
     };

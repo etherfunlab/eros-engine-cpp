@@ -585,7 +585,8 @@ TEST_CASE("judged_turn::a_picture_given_up", "[db]") {
     JudgedTurn chat({judge("reply_text_image"), answers_nothing("fake/draw", "stall")}, config);
     auto in = chat.inputs();
     in.message.image = eros::server::routes::ImageReplyParams{};
-    CHECK(types(chat.turn(std::move(in), "delta")) == "reasoning meta delta ");
+    const Texts frames = chat.turn(std::move(in), "delta");
+    CHECK(types(frames) == "reasoning meta delta ");
     CHECK(chat.text(std::string(kNothingKept)) == "0|0|0");
   }
 }
@@ -597,11 +598,14 @@ TEST_CASE("judged_turn::an_accepted_date_opens", "[db]") {
       "'00000000-0000-0000-0000-0000000000e1';";
   const auto invited = [](JudgedTurn& chat) {
     auto in = chat.inputs();
-    in.message.action = UserAction{UserAction::Date{
-        .duration = core::DateDuration::Short,
-        .place = "海边",
-        .content = "看海",
-    }};
+    in.message.action = UserAction{
+        .value =
+            UserAction::Date{
+                .duration = core::DateDuration::Short,
+                .place = "海边",
+                .content = "看海",
+            },
+    };
     return in;
   };
   const Value yes = verdict(R"({"action":"reply_text","action_response":"accept"})");
@@ -609,7 +613,7 @@ TEST_CASE("judged_turn::an_accepted_date_opens", "[db]") {
     JudgedTurn chat({yes}, std::string(kJudged), kInvited);
     const Value last = Value::parse(chat.turn(invited(chat)).back());
     CHECK(last["type"] == "final");
-    const Value activity = last["activity"];
+    const Value& activity = last["activity"];
     CHECK(activity["id"] == chat.text("SELECT id::text FROM engine.activities"));
     CHECK(activity["sub_session_id"] ==
           chat.text("SELECT sub_session_id::text FROM engine.activities"));
