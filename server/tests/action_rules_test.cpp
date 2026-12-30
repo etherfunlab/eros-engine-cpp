@@ -4,6 +4,7 @@
 #include "pipeline/action_rules.hpp"
 #include "prompt/prompt.hpp"
 #include "support/decision_input.hpp"
+#include "support/repo_test.hpp"
 
 #include "eros/core/events_fwd.hpp"
 #include "eros/core/pde.hpp"
@@ -28,6 +29,7 @@ using core::EventKind;
 using core::UserAction;
 using eros::server::testing::decision_input;
 using eros::server::testing::message_of;
+using eros::store::testing::must;
 using enum core::ActionResponse;
 
 template <class Kind> UserAction act(Kind kind = {}) {
@@ -59,19 +61,27 @@ std::optional<ActionType> changed(const UserAction& action, core::ActionResponse
 }
 
 std::string line(UserAction action, std::optional<core::ActionResponse> decided = std::nullopt) {
-  return pipeline::action_text(decision_input(std::move(action)), decided).value();
+  const auto text = pipeline::action_text(decision_input(std::move(action)), decided);
+  return must(text);
 }
 
 } // namespace
 
 TEST_CASE("action_rules::a_picture_shows_only_on_an_accept_with_an_executor") {
-  for (const UserAction& a :
-       {act<UserAction::Photo>(), act<UserAction::Strip>(), act<UserAction::AskStrip>(),
-        UserAction::ask_dancing(), UserAction::ask_wear(),
-        act(UserAction::AskWearAccessory{.accessory = core::Accessory::Necklace}),
-        act<UserAction::ShowerTogether>(), act<UserAction::ToiletTogether>(),
-        UserAction::sex_together(), act<UserAction::FightTogether>(),
-        act<UserAction::HikeNakedTogether>(), act(UserAction::CustomTogether{.text = "看海"})}) {
+  for (const UserAction& a : {
+           act<UserAction::Photo>(),
+           act<UserAction::Strip>(),
+           act<UserAction::AskStrip>(),
+           UserAction::ask_dancing(),
+           UserAction::ask_wear(),
+           act(UserAction::AskWearAccessory{.accessory = core::Accessory::Necklace}),
+           act<UserAction::ShowerTogether>(),
+           act<UserAction::ToiletTogether>(),
+           UserAction::sex_together(),
+           act<UserAction::FightTogether>(),
+           act<UserAction::HikeNakedTogether>(),
+           act(UserAction::CustomTogether{.text = "看海"}),
+       }) {
     CHECK(pipeline::is_picture_action(a));
     CHECK(changed(a, Accept, ActionType::ReplyText, true) == ActionType::ReplyTextImage);
     CHECK(changed(a, Accept, ActionType::ReplyImage, true) == ActionType::ReplyTextImage);
@@ -85,8 +95,13 @@ TEST_CASE("action_rules::a_picture_shows_only_on_an_accept_with_an_executor") {
 }
 
 TEST_CASE("action_rules::a_plan_stands_on_an_action_without_a_picture") {
-  for (const UserAction& a : {act<UserAction::Kiss>(), act<UserAction::Propose>(),
-                              act<UserAction::Challenge>(), act<UserAction::Bet>(), cigarette()}) {
+  for (const UserAction& a : {
+           act<UserAction::Kiss>(),
+           act<UserAction::Propose>(),
+           act<UserAction::Challenge>(),
+           act<UserAction::Bet>(),
+           cigarette(),
+       }) {
     CHECK_FALSE(pipeline::is_picture_action(a));
     CHECK(changed(a, Accept, ActionType::ReplyText, true) == std::nullopt);
     CHECK(changed(a, Accept, ActionType::ReplyTextImage, true) == std::nullopt);
@@ -171,11 +186,17 @@ TEST_CASE("action_rules::the_line_of_a_settled_action") {
   CHECK(line(UserAction::ask_dancing(), Refuse) == "对方想看你跳支舞，这次你不会答应");
   // A gesture with the passion attribute is agreed to or not, never taken.
   CHECK(line(act<UserAction::FrenchKiss>(), Refuse).ends_with("，这次你不会答应"));
-  for (const UserAction& a :
-       {act<UserAction::AskStrip>(), UserAction::ask_wear(),
-        act(UserAction::AskWearAccessory{.accessory = core::Accessory::Necklace}),
-        act<UserAction::Bet>(), act<UserAction::PlayMahjong>(), act<UserAction::PlayPoker>(),
-        date(), act<UserAction::Propose>(), act<UserAction::BreakUp>()}) {
+  for (const UserAction& a : {
+           act<UserAction::AskStrip>(),
+           UserAction::ask_wear(),
+           act(UserAction::AskWearAccessory{.accessory = core::Accessory::Necklace}),
+           act<UserAction::Bet>(),
+           act<UserAction::PlayMahjong>(),
+           act<UserAction::PlayPoker>(),
+           date(),
+           act<UserAction::Propose>(),
+           act<UserAction::BreakUp>(),
+       }) {
     CHECK(line(a, Refuse).ends_with("，这次你不会答应"));
     CHECK(line(a, Accept).ends_with("，这次你会答应"));
   }
@@ -188,7 +209,8 @@ TEST_CASE("action_rules::the_line_reads_fkk_for_the_pair") {
     core::DecisionInput input = decision_input(std::move(action));
     message_of(input).fkk = true;
     message_of(input).affinity_scope = scope;
-    return pipeline::action_text(input, std::nullopt).value();
+    const auto text = pipeline::action_text(input, std::nullopt);
+    return must(text);
   };
   const UserAction jog = act<UserAction::JogTogether>();
   CHECK(with(jog, core::AffinityScope::full()).contains(eros::server::prompt::FKK_HALF_ASKED));

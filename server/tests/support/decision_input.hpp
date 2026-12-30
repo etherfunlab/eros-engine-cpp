@@ -31,10 +31,13 @@ inline core::DecisionInput decision_input(std::optional<core::UserAction> action
       .event = core::Event{std::move(message)},
       .affinity = make_affinity(0.4, 0.3, 0.2, 0.2, 0.2, 0.5),
       .persona = judge_persona(),
-      .signals = {.message_count = 10,
-                  .hours_since_last_message = 1.0,
-                  .ghost_streak = 0,
-                  .hours_since_last_ghost = std::nullopt},
+      .signals =
+          {
+              .message_count = 10,
+              .hours_since_last_message = 1.0,
+              .ghost_streak = 0,
+              .hours_since_last_ghost = std::nullopt,
+          },
   };
 }
 

@@ -14,6 +14,7 @@
 #include "eros/core/json.hpp"
 #include "eros/core/uuid.hpp"
 #include "eros/llm/failure.hpp"
+#include "eros/llm/model_config.hpp"
 #include "eros/store/pool.hpp"
 
 #include <boost/asio/awaitable.hpp>
@@ -52,12 +53,15 @@ using Texts = std::vector<std::string>;
 
 constexpr std::string_view kSession = "00000000-0000-0000-0000-0000000000d1";
 
-// One `data:` event of an answer: a delta, and the fields beside it.
+// One `data:` event of an answer: a delta, and the fields beside it. GCC wants a default for every
+// member a designated initialiser leaves out.
 struct Piece {
-  std::string_view reasoning = "";
-  std::string_view content = "";
-  std::string_view id = "";
-  std::string_view finish_reason = "";
+  // NOLINTBEGIN(readability-redundant-member-init)
+  std::string reasoning = {};
+  std::string content = {};
+  std::string id = {};
+  std::string finish_reason = {};
+  // NOLINTEND(readability-redundant-member-init)
   int delay_ms = 0;
 };
 
@@ -75,7 +79,7 @@ Value chunk_of(const Piece& piece) {
   }
   if (!piece.id.empty()) {
     frame["id"] = piece.id;
-    frame["model"] = "served/" + std::string(piece.id);
+    frame["model"] = "served/" + piece.id;
   }
   frame["choices"] = Value::array({std::move(choice)});
   Value chunk = Value::object();
@@ -129,16 +133,17 @@ std::optional<std::string> reply_field(std::string_view text) {
   return read["reply"].get<std::string>();
 }
 
-pipeline::JudgeCall call(Texts chain, std::chrono::milliseconds budget = std::chrono::seconds(10)) {
+pipeline::JudgeCall call(const Texts& chain,
+                         std::chrono::milliseconds budget = std::chrono::seconds(10)) {
   return {
       .task = "pde_decision",
       .session_id = id(kSession),
-      .chain = std::move(chain),
+      .chain = chain,
       .system = "sys",
       .user = "ctx",
       .temperature = 0.5F,
       .max_tokens = 400,
-      .sampling = {},
+      .sampling = eros::llm::model_config::Sampling(),
       .response_format = Value::parse(R"({"type":"json_object"})"),
       .open_cap = budget,
       .attempt_budget = budget,
@@ -219,8 +224,10 @@ constexpr std::string_view kGarbled = R"({ĊĠĠĠ"reply":Ġ"HelloĠthere."Ċ})"
 } // namespace
 
 TEST_CASE("reasoning_call::reasoning_streams_then_the_verdict_parses", "[db]") {
-  Judge judge({answering(
-      "a", {{.reasoning = "先想"}, {.reasoning = "再定"}, {.content = "42", .id = "gen-a"}})});
+  Judge judge({
+      answering("a",
+                {{.reasoning = "先想"}, {.reasoning = "再定"}, {.content = "42", .id = "gen-a"}}),
+  });
   const auto run = judge.run(call({"a"}));
   CHECK(judge.reasoning() == Texts{"先想", "再定"});
   CHECK(run.status == PdeStatus::Ok);
@@ -245,8 +252,10 @@ TEST_CASE("reasoning_call::reasoning_streams_then_the_verdict_parses", "[db]") {
 }
 
 TEST_CASE("reasoning_call::reasoning_from_every_attempt_is_kept", "[db]") {
-  Judge judge({answering("a", {{.reasoning = "甲"}, {.content = "不是数字", .id = "gen-a"}}),
-               answering("b", {{.reasoning = "乙"}, {.content = "7", .id = "gen-b"}})});
+  Judge judge({
+      answering("a", {{.reasoning = "甲"}, {.content = "不是数字", .id = "gen-a"}}),
+      answering("b", {{.reasoning = "乙"}, {.content = "7", .id = "gen-b"}}),
+  });
   const auto run = judge.run(call({"a", "b"}));
   CHECK(judge.reasoning() == Texts{"甲", "乙"});
   CHECK(run.verdict == 7);
@@ -276,9 +285,11 @@ TEST_CASE("reasoning_call::a_failed_primary_falls_back_and_unparseable_is_parse_
 
 // The last attempt names the run, whatever the ones before it left.
 TEST_CASE("reasoning_call::the_last_attempt_names_the_run", "[db]") {
-  const std::vector<Value> rules{answering("bad", {{.content = "nope", .id = "gen-bad"}}),
-                                 answering("empty", {{.content = "  \n", .id = "gen-empty"}}),
-                                 down("down")};
+  const std::vector<Value> rules{
+      answering("bad", {{.content = "nope", .id = "gen-bad"}}),
+      answering("empty", {{.content = "  \n", .id = "gen-empty"}}),
+      down("down"),
+  };
   {
     Judge judge(rules);
     const auto run = judge.run(call({"bad", "down"}));
@@ -302,15 +313,18 @@ TEST_CASE("reasoning_call::the_last_attempt_names_the_run", "[db]") {
 }
 
 TEST_CASE("reasoning_call::a_garbled_verdict_is_repaired_before_parsing", "[db]") {
-  Judge judge({answering("a", {{.content = kGarbled, .id = "gen-g"}})});
+  Judge judge({answering("a", {{.content = std::string(kGarbled), .id = "gen-g"}})});
   const auto run = judge.run<std::string>(call({"a"}), reply_field);
   CHECK(run.status == PdeStatus::Ok);
   CHECK(run.verdict == "Hello there.");
 }
 
 TEST_CASE("reasoning_call::a_truncated_garble_is_not_salvaged", "[db]") {
-  Judge judge({answering("a", {{.content = kGarbled, .id = "gen-a", .finish_reason = "length"}}),
-               answering("b", {{.content = R"({"reply":"b"})", .id = "gen-b"}})});
+  Judge judge({
+      answering("a",
+                {{.content = std::string(kGarbled), .id = "gen-a", .finish_reason = "length"}}),
+      answering("b", {{.content = R"({"reply":"b"})", .id = "gen-b"}}),
+  });
   const auto run = judge.run<std::string>(call({"a", "b"}), reply_field);
   CHECK(run.verdict == "b");
   CHECK(run.failures.size() == 1);
@@ -326,8 +340,10 @@ TEST_CASE("reasoning_call::unparseable_content_keeps_its_cleaned_text_as_raw", "
 }
 
 TEST_CASE("reasoning_call::the_attempt_budget_bounds_a_stream_and_the_chain_moves_on", "[db]") {
-  Judge judge({answering("slow", {{.reasoning = "想"}, {.content = "1", .delay_ms = 5000}}),
-               answering("fast", {{.content = "2"}})});
+  Judge judge({
+      answering("slow", {{.reasoning = "想"}, {.content = "1", .delay_ms = 5000}}),
+      answering("fast", {{.content = "2"}}),
+  });
   const auto run = judge.run(call({"slow", "fast"}, std::chrono::milliseconds(1500)));
   CHECK(run.verdict == 2);
   CHECK(run.reasoning == "想");
@@ -349,8 +365,10 @@ TEST_CASE("reasoning_call::the_open_cap_bounds_the_opening_alone", "[db]") {
 }
 
 TEST_CASE("reasoning_call::a_cancelled_call_stops_at_once", "[db]") {
-  Judge judge({answering("slow", {{.reasoning = "想"}, {.content = "1", .delay_ms = 5000}}),
-               answering("next", {{.content = "2"}})});
+  Judge judge({
+      answering("slow", {{.reasoning = "想"}, {.content = "1", .delay_ms = 5000}}),
+      answering("next", {{.content = "2"}}),
+  });
   const auto start = std::chrono::steady_clock::now();
   CHECK(judge.cancelled_after(std::chrono::milliseconds(700), call({"slow", "next"})));
   CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(4));

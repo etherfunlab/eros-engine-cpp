@@ -145,8 +145,12 @@ TEST_CASE("transcript::a_stored_fkk_is_worded_for_the_pair") {
 }
 
 TEST_CASE("transcript::skips_a_row_a_channel_and_other_roles") {
-  std::vector<ChatMessage> rows{row("user", "own"), row("assistant", "voice"),
-                                row("system", "system"), row("user", "kept")};
+  std::vector<ChatMessage> rows{
+      row("user", "own"),
+      row("assistant", "voice"),
+      row("system", "system"),
+      row("user", "kept"),
+  };
   rows[0].id = id(kCurrent);
   rows[1].channel = "voice";
   CHECK(pipeline::fold_transcript(rows, id(kCurrent), false).transcript == "用户: kept");

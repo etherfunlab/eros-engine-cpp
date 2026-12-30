@@ -118,10 +118,10 @@ asio::awaitable<std::string> transcript_before(store::Pool pool, core::Uuid sess
 
 asio::awaitable<std::string> recent_scene(store::Pool pool, core::Uuid session_id,
                                           bool romance_compatible) {
+  auto newest = chat::history(std::move(pool), session_id, INPUT_FILTER_CONTEXT_TURNS, 0);
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
-  const auto rows =
-      co_await chat::history(std::move(pool), session_id, INPUT_FILTER_CONTEXT_TURNS, 0);
+  const auto rows = co_await std::move(newest);
   if (!rows) {
     co_return std::string{};
   }
