@@ -57,6 +57,8 @@ Add the module to `SCENARIOS` in `driver.py`; the driver knows nothing else abou
 - Follow it with `Calls` and `Sql` checks that the turn did its work.
 - Put a `Within` of 60 seconds around the turns of one session: affinity decays by the whole minute.
 - Give two turns different texts, or their generation ids are the same.
+- `SECRETS` in `steps.py` holds the secret of every service route, set on both servers. Send one with `headers`.
+- The feeds of `/svc/v1` show the rows of every scenario. Those of `service_feeds` lie in 1980 and in 2100, so a page that starts at either end holds them alone.
 
 ## What is normalised
 
@@ -72,6 +74,7 @@ Add the module to `SCENARIOS` in `driver.py`; the driver knows nothing else abou
 | `: ping` comments and chunk boundaries | Nothing | Timing |
 | `service` and `version` of `/healthz` | `<service>`, `<version>` | The port's name and version, a sanctioned difference |
 | `content-length` | `<body length>` | Follows from the body, which is compared. Only when it is right |
+| Key and ticket a BYOC `init` answers, and the stored `byoc_key` | `<byoc key>`, `<byoc ticket>` | Random. Only 32 bytes in base64url or in Postgres's hex form. A `Ticket` step checks the ticket against the key |
 | `execution_time` of `_sqlx_migrations` | `<nanoseconds>` | How long a migration took. Only when it is a count, not the -1 of an unfinished one |
 | Order of provider calls in a segment, and of rows in a table | Sorted | Background work is concurrent, and a table has no order |
 | Order of the rows of `engine.persona_genomes` by time | Nothing | Upstream seeds the files in the order the file system lists them |

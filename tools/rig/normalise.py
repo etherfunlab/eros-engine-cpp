@@ -218,6 +218,22 @@ def sse_frames(body: bytes) -> list[str]:
     return [event for event in events if event != ": ping"]
 
 
+_BYOC_ISSUED = re.compile(r'\{"key":"[\w-]{43}","ticket":"[\w-]{43}"\}', re.ASCII)
+_BYOC_KEY = re.compile(r"\\x[0-9a-f]{64}")
+
+
+def byoc_issued(text: str) -> str:
+    """The body of a BYOC `init`, whose key is random and whose ticket follows from the key."""
+    if not _BYOC_ISSUED.fullmatch(text):
+        return text
+    return '{"key":"<byoc key>","ticket":"<byoc ticket>"}'
+
+
+def byoc_key(cell: str) -> str:
+    """A cell of `persona_instances.byoc_key`: 32 bytes in Postgres's text form."""
+    return "<byoc key>" if _BYOC_KEY.fullmatch(cell) else cell
+
+
 def identity(text: str) -> str:
     """The body of `/healthz` without the two fields in which the servers name themselves."""
     text = re.sub(r'"service":"eros-engine(-cpp)?"', '"service":"<service>"', text)
