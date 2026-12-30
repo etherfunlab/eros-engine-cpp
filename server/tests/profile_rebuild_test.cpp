@@ -45,7 +45,7 @@ using eros::core::Value;
 using eros::server::testing::answers;
 using eros::server::testing::Bench;
 using eros::server::testing::completion;
-using eros::server::testing::fails;
+using eros::server::testing::refuses;
 using eros::server::testing::says;
 using eros::server::testing::says_late;
 using eros::server::testing::script;
@@ -322,7 +322,7 @@ TEST_CASE("profile_rebuild::the_ledger_bounds_the_profile", "[db]") {
 }
 
 TEST_CASE("profile_rebuild::the_last_failure_clears_a_profile_a_deletion_left", "[db]") {
-  Bench bench(script({fails(kModel)}), kModels,
+  Bench bench(script({refuses(kModel)}), kModels,
               ledger(kUser, "是后端工程师", "career") + ledger(kOther, "是后端工程师", "career") +
                   profile(kUser) + profile(kOther) + pending(kUser, 1, 1, true) +
                   pending(kOther, 1, 2, false));
