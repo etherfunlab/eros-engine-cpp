@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The output filter's judgment of a rewrite, and a burst that sends the reply through it: what the
 // user is shown, what is stored, and what happens when the filter fails.
+#include "byok.hpp"
 #include "pipeline/burst.hpp"
 #include "pipeline/frames.hpp"
 #include "pipeline/output_filter.hpp"
@@ -120,6 +121,7 @@ BurstInputs inputs(const FilterTurn& turn, ResolvedOutputFilter filter) {
       .user_message_id = turn_message(),
       .plan_action = core::ActionType::ReplyText,
       .req = std::move(req),
+      .chain = {},
       .display_override = std::nullopt,
       .trait_tags = {},
       .tier = std::nullopt,
@@ -174,10 +176,18 @@ struct Burst {
   }
 };
 
+// `in` with the platform's chain of its request.
+BurstInputs chained(BurstInputs in) {
+  in.chain = eros::server::byok::reply_chain(in.req, nullptr);
+  return in;
+}
+
 Burst drive(FilterTurn& turn, BurstInputs in) {
   Burst out;
-  out.outcome = turn.run(pipeline::drive_chat_burst_for(
-      std::move(in), [&out](ProtocolFrame frame) { out.frames.push_back(std::move(frame)); }));
+  out.outcome =
+      turn.run(pipeline::drive_chat_burst_for(chained(std::move(in)), [&out](ProtocolFrame frame) {
+        out.frames.push_back(std::move(frame));
+      }));
   return out;
 }
 
@@ -201,7 +211,7 @@ asio::awaitable<void> guarded(BurstInputs in, pipeline::FrameSink sink) {
     }
     sink(std::move(frame));
   };
-  co_await pipeline::drive_chat_burst_for(std::move(in), std::move(guard));
+  co_await pipeline::drive_chat_burst_for(chained(std::move(in)), std::move(guard));
 }
 
 // The frames of a burst cancelled half a second after the first text of its rewrite.
@@ -750,5 +760,5 @@ TEST_CASE("output_filter::a_reply_cancelled_as_it_is_stored_logs_no_failure", "[
   BurstInputs in = inputs(turn);
   in.filter = std::nullopt;
   turn.check_cancelled_in_write(
-      pipeline::drive_chat_burst_for(std::move(in), [](const ProtocolFrame&) {}));
+      pipeline::drive_chat_burst_for(chained(std::move(in)), [](const ProtocolFrame&) {}));
 }
