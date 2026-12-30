@@ -107,12 +107,7 @@ std::optional<core::Value> filter_usage_keys(std::optional<core::Value> usage,
 // The `error` frame of a chain none of whose models served, by its last failure.
 ProtocolFrame chain_failed(std::span<const llm::failure::AttemptFailure> failures);
 
-// A provider that accepts the connection and never sends headers gives the attempt up.
-inline constexpr std::chrono::seconds STREAM_OPEN_TIMEOUT{20};
-// The cap on one model's whole generation.
-inline constexpr std::chrono::seconds STREAM_TOTAL_TIMEOUT{120};
-
-// The failure of an attempt given up by either of them.
+// The failure of an attempt that ran into either limit.
 llm::failure::AttemptFailure stream_open_timed_out(std::string task, std::string model);
 llm::failure::AttemptFailure stream_total_timed_out(std::string task, std::string model);
 
