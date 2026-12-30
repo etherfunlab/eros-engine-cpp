@@ -15,11 +15,14 @@
 #include "eros/core/tz.hpp"
 #include "eros/core/uuid.hpp"
 #include "eros/llm/failure.hpp"
+#include "eros/store/error.hpp"
+#include "eros/store/pool.hpp"
 
 #include <boost/asio/awaitable.hpp>
 
 #include <chrono>
 #include <cstddef>
+#include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -109,5 +112,9 @@ struct AffinityTurn {
 // tier ends her intimate event; a turn that moved rewrites the feeling clause; and after a judged
 // one she may put a choice to the user. Runs on a strand.
 boost::asio::awaitable<void> run_affinity_turn(AffinityTurn turn);
+
+// A turn she answered ends a streak of silences.
+boost::asio::awaitable<std::expected<void, store::Error>> reset_ghost_streak(store::Pool pool,
+                                                                             core::Uuid session_id);
 
 } // namespace eros::server::pipeline

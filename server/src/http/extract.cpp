@@ -10,6 +10,7 @@
 #include <boost/beast/http/field.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -200,6 +201,29 @@ std::expected<core::Uuid, Rejection> parse_param(std::string_view key, std::stri
   return *id;
 }
 
+// The parameters `keys` as ids, each checked for UTF-8 before the first is parsed.
+template <std::size_t N>
+std::expected<std::array<core::Uuid, N>, Rejection>
+parse_params(const Request& request, const std::array<std::string_view, N>& keys) {
+  std::array<std::string, N> texts;
+  for (std::size_t i = 0; i < N; ++i) {
+    auto decoded = decoded_param(request, keys.at(i));
+    if (!decoded) {
+      return std::unexpected(std::move(decoded.error()));
+    }
+    texts.at(i) = std::move(*decoded);
+  }
+  std::array<core::Uuid, N> ids;
+  for (std::size_t i = 0; i < N; ++i) {
+    const auto id = parse_param(keys.at(i), texts.at(i));
+    if (!id) {
+      return std::unexpected(id.error());
+    }
+    ids.at(i) = *id;
+  }
+  return ids;
+}
+
 } // namespace
 
 bool json_content_type(const boost::beast::http::request_header<>& head) {
@@ -299,23 +323,18 @@ std::expected<core::Uuid, Rejection> path_uuid(const Request& request, std::stri
 
 std::expected<std::pair<core::Uuid, core::Uuid>, Rejection>
 path_uuids(const Request& request, std::string_view first, std::string_view second) {
-  const auto first_text = decoded_param(request, first);
-  if (!first_text) {
-    return std::unexpected(first_text.error());
+  const auto ids = parse_params(request, std::array{first, second});
+  if (!ids) {
+    return std::unexpected(ids.error());
   }
-  const auto second_text = decoded_param(request, second);
-  if (!second_text) {
-    return std::unexpected(second_text.error());
-  }
-  const auto first_id = parse_param(first, *first_text);
-  if (!first_id) {
-    return std::unexpected(first_id.error());
-  }
-  const auto second_id = parse_param(second, *second_text);
-  if (!second_id) {
-    return std::unexpected(second_id.error());
-  }
-  return std::pair{*first_id, *second_id};
+  return std::pair{(*ids)[0], (*ids)[1]};
+}
+
+std::expected<std::array<core::Uuid, 3>, Rejection> path_uuids(const Request& request,
+                                                               std::string_view first,
+                                                               std::string_view second,
+                                                               std::string_view third) {
+  return parse_params(request, std::array{first, second, third});
 }
 
 boost::asio::awaitable<std::expected<std::string, Rejection>> json_body(Request request) {

@@ -940,14 +940,7 @@ StreamSendRequest read_stream_send_request(JsonReader& reader) {
           client_msg_id = reader.read_string();
           break;
         case 2:
-          out.prompt_traits = dto::optional(reader, [](JsonReader& r) {
-            r.begin_array("a sequence");
-            std::vector<PromptTraitDto> traits;
-            while (r.next_element()) {
-              traits.push_back(read_prompt_trait_dto(r));
-            }
-            return traits;
-          });
+          out.prompt_traits = read_optional_prompt_traits(reader);
           break;
         case 3:
           out.audit = dto::optional(reader, read_llm_audit_dto);
