@@ -14,3 +14,5 @@ Checks: >
   -readability-magic-numbers
 WarningsAsErrors: '*'
 HeaderFilterRegex: '.*/(core|llm|store|server)/(src|include|tests)/.*'
+# The compile commands are GCC's, whose warning options clang does not all know.
+ExtraArgs: [-Wno-unknown-warning-option]
