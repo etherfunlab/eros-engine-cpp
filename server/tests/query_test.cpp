@@ -35,11 +35,10 @@ struct Probe {
 };
 
 Line line_of(const Probe& probe) {
-  Line line = {{"cursor", nullptr},
-               {"limit", nullptr},
-               {"wait", nullptr},
-               {"after", nullptr},
-               {"before", nullptr}};
+  Line line = {
+      {"cursor", nullptr}, {"limit", nullptr},  {"wait", nullptr},
+      {"after", nullptr},  {"before", nullptr},
+  };
   if (probe.cursor) {
     line["cursor"] = *probe.cursor;
   }
