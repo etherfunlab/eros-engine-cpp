@@ -71,6 +71,7 @@ add_library(eros_server_cli STATIC
   src/prompt_log.cpp
   src/reaction.cpp
   src/routes/byoc_routes.cpp
+  src/routes/bff_affinity.cpp
   src/routes/bff_companion.cpp
   src/routes/companion.cpp
   src/routes/companion_async.cpp
@@ -78,11 +79,15 @@ add_library(eros_server_cli STATIC
   src/routes/companion_stream_send.cpp
   src/routes/genomes.cpp
   src/routes/health.cpp
+  src/routes/insight.cpp
+  src/routes/owned.cpp
+  src/routes/persona_items.cpp
   src/routes/reaction.cpp
   src/routes/receipts.cpp
   src/routes/router.cpp
   src/routes/world_town.cpp
   src/routes/svc.cpp
+  src/routes/user_rows.cpp
   src/routes/views.cpp
   src/task.cpp
   "${embedded_openapi_cpp}")
@@ -141,6 +146,7 @@ add_executable(eros_server_tests
   tests/action_rules_test.cpp
   tests/async_test.cpp
   tests/auth_test.cpp
+  tests/bff_affinity_test.cpp
   tests/byoc_routes_test.cpp
   tests/byoc_test.cpp
   tests/byok_test.cpp
@@ -163,9 +169,11 @@ add_executable(eros_server_tests
   tests/input_filter_test.cpp
   tests/insights_test.cpp
   tests/judge_test.cpp
+  tests/insight_test.cpp
   tests/life_choice_test.cpp
   tests/log_test.cpp
   tests/output_filter_test.cpp
+  tests/persona_items_test.cpp
   tests/personas_test.cpp
   tests/picture_prompt_test.cpp
   tests/picture_state_test.cpp
@@ -198,6 +206,7 @@ add_executable(eros_server_tests
   tests/transcript_test.cpp
   tests/turn_test.cpp
   tests/svc_test.cpp
+  tests/user_rows_test.cpp
   tests/vision_test.cpp
   tests/wardrobe_test.cpp
   tests/world_test.cpp

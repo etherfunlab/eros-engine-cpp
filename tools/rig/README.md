@@ -59,6 +59,8 @@ Add the module to `SCENARIOS` in `driver.py`; the driver knows nothing else abou
 - Put a `Within` of 60 seconds around the turns of one session: affinity decays by the whole minute.
 - Give two turns different texts, or their generation ids are the same.
 - Give a seeded row a fixed time, not one counted from `now()`: a time outside the run is compared as it is.
+- To have something happen while a server holds its answer, give the request the SQL in `during`. A `Within` then shows that the answer came before the limit of the wait.
+- Affinity decays by the minute, and the two servers read a seeded row minutes apart. Give such a row an `updated_at` ahead of the clock, or one so old that nothing is left to decay.
 - `SECRETS` in `steps.py` holds the secret of every service route, set on both servers. Send one with `headers`.
 - The feeds of `/svc/v1` show the rows of every scenario. Those of `service_feeds` lie in 1980 and in 2100, so a page that starts at either end holds them alone.
 
