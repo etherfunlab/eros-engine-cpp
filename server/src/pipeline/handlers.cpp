@@ -2,6 +2,7 @@
 #include "pipeline/handlers.hpp"
 
 #include "app_state.hpp"
+#include "cancelled.hpp"
 #include "log.hpp"
 #include "pipeline/turn.hpp"
 #include "prompt/action.hpp"
@@ -27,8 +28,10 @@
 #include "eros/store/repo/human_insight.hpp"
 #include "eros/store/repo/journal.hpp"
 #include "eros/store/repo/memory.hpp"
+#include "eros/store/repo/persona.hpp"
 
 #include <boost/asio/awaitable.hpp>
+#include <boost/asio/this_coro.hpp>
 
 #include <algorithm>
 #include <array>
@@ -177,13 +180,16 @@ asio::awaitable<Recalled> search_layers(store::Pool pool, core::Uuid user_id,
     // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
     auto grouped =
         co_await memory::search_profile_grouped(pool, user_id, embedding, tier.grouped_k);
+    throw_if_cancelled(co_await asio::this_coro::cancellation_state);
     recalled.grouped = or_warn(std::move(grouped), "profile-layer grouped search failed");
     auto raw = co_await memory::search(pool, user_id, std::nullopt, embedding, tier.raw_k);
+    throw_if_cancelled(co_await asio::this_coro::cancellation_state);
     recalled.raw = or_warn(std::move(raw), "profile-layer raw search failed");
   }
   if (x_on || y_on) {
     auto relationship =
         co_await memory::search(pool, user_id, instance_id, embedding, tier.relationship_k);
+    throw_if_cancelled(co_await asio::this_coro::cancellation_state);
     recalled.relationship =
         contents_of(or_warn(std::move(relationship), "relationship-layer memory search failed"));
   }
@@ -412,6 +418,7 @@ recall_memory(AppState state, core::Uuid user_id, core::Uuid instance_id, std::s
     co_return Out{std::move(empty), std::nullopt};
   }
   auto embedding = co_await state.embed->embed_query(query_text);
+  throw_if_cancelled(co_await asio::this_coro::cancellation_state);
   if (!embedding) {
     log::warn(kTarget, std::format("embed_query failed: {}", to_string(embedding.error())));
     co_return Out{std::move(empty), std::nullopt};
@@ -533,6 +540,17 @@ load_needs(store::Pool pool, core::Uuid instance_id, std::optional<core::Uuid> b
   const std::int64_t millis = since.num_microseconds().value_or(0) / 1000;
   co_return std::optional{
       core::carried(rating.needs, static_cast<double>(millis) / 3'600'000.0, habits)};
+}
+
+asio::awaitable<std::expected<core::Habits, store::Error>> load_habits(store::Pool pool,
+                                                                       core::Uuid instance_id) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto persona = co_await store::repo::persona::load_companion(pool, instance_id);
+  if (!persona) {
+    co_return std::unexpected(persona.error());
+  }
+  co_return *persona ? prompt::persona_habits(**persona) : core::Habits{};
 }
 
 asio::awaitable<std::optional<relationship_context::RelationshipContext>>

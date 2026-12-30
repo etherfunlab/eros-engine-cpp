@@ -64,6 +64,7 @@ from scenarios import (
     town_routes,
     user_erasure,
     user_rows,
+    voice_turns,
     world_rounds,
     world_town,
 )
@@ -100,6 +101,7 @@ SCENARIOS = (
     reactions,
     byok_turns,
     judged_turns,
+    voice_turns,
 )
 
 HERE = Path(__file__).resolve().parent

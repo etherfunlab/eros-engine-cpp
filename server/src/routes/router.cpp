@@ -15,6 +15,7 @@
 #include "routes/reaction.hpp"
 #include "routes/svc.hpp"
 #include "routes/user_rows.hpp"
+#include "routes/voice.hpp"
 #include "routes/world_town.hpp"
 
 namespace eros::server::routes {
@@ -24,6 +25,7 @@ http::Router router(const AppState& state) {
   health(router);
   companion(router, state);
   companion_stream(router, state);
+  voice(router, state);
   world_town(router, state);
   byoc(router, state);
   group(router, state);
