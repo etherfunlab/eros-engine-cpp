@@ -4,7 +4,12 @@
 #include "app_state.hpp"
 #include "error.hpp"
 #include "log.hpp"
+#include "pipeline/handlers.hpp"
+#include "pipeline/proactive.hpp"
+#include "pipeline/proactive_cue.hpp"
+#include "prompt/holiday.hpp"
 #include "prompt/prompt.hpp"
+#include "rng.hpp"
 
 #include "eros/core/affinity.hpp"
 #include "eros/core/affinity_fwd.hpp"
@@ -40,7 +45,9 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace eros::server::pipeline::life_choice {
@@ -107,10 +114,11 @@ struct Judged {
 };
 using Turn = std::shared_ptr<const Judged>;
 
-// `LifeChoiceCue::Ask`: an ask that is due, and the streak anchor its check read.
+// An ask that is due, the streak anchor its check read, and the check's moment.
 struct Ask {
   LifeChoiceKind kind{};
   std::optional<core::Timestamp> anchor_seen;
+  core::Timestamp now = {};
 };
 using Due = std::optional<Ask>;
 
@@ -210,6 +218,7 @@ Checked<Due> when_clear(Turn turn, core::Timestamp now, Ask ask) {
   if (!*clear) {
     co_return std::nullopt;
   }
+  ask.now = now;
   co_return ask;
 }
 
@@ -264,11 +273,77 @@ bool newest_n(std::span<const JudgedEndpoints> endpoints, std::size_t n, Pred pr
   return endpoints.size() >= n && std::ranges::all_of(endpoints.first(n), pred);
 }
 
-// Her words on an occasion, through the proactive path. True when they were written.
-bool speak(const Judged& turn, std::string_view occasion) {
-  log::warn(kTarget, std::format("life-choice asks are not sent yet session_id={} kind={}",
-                                 turn.session_id.to_string(), core::json::debug_str(occasion)));
-  return false;
+// The text under `key` of a row's metadata.
+std::optional<std::string> text_of(const std::optional<core::Value>& metadata,
+                                   std::string_view key) {
+  if (!metadata || !metadata->is_object()) {
+    return std::nullopt;
+  }
+  const auto found = metadata->find(key);
+  if (found == metadata->end() || !found->is_string()) {
+    return std::nullopt;
+  }
+  return found->get<std::string>();
+}
+
+// Her words on an occasion, through the proactive path. The locale and the tier are the ones the
+// newest user row recorded. An ask is written under the scopes the pair's replies recorded, a pair
+// with none reading as romance-compatible; the cold-war message under the defaults. True when it
+// was written: a reply that is blank or strips to nothing writes nothing. An ask is made again on a
+// later turn that calls for it; the cold-war message is not, its flag already committed.
+Checked<bool> speak(Turn turn, core::Timestamp now, proactive::Occasion occasion) {
+  const store::Pool& pool = turn->state.pool;
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto read = lift(co_await store::repo::chat::latest_user_message(pool, turn->session_id));
+  if (!read) {
+    co_return std::unexpected(read.error());
+  }
+  const std::optional<store::repo::chat::ChatMessage>& latest = *read;
+  const std::optional<core::Value> recorded = latest ? latest->metadata : std::nullopt;
+  const auto timezone = text_of(recorded, "user_timezone");
+  const auto country = text_of(recorded, "user_country");
+  const auto region = text_of(recorded, "user_region");
+  core::Value metadata = core::Value::object();
+  holiday::record_raw(metadata, timezone, country, region);
+
+  core::MemoryScope memory_scope = core::MemoryScope_default();
+  core::AffinityScope affinity_scope = core::AffinityScope::bond();
+  if (std::holds_alternative<proactive::Occasion::LifeChoice>(occasion.value)) {
+    affinity_scope = core::AffinityScope::full();
+    const auto scopes = lift(co_await store::repo::chat::latest_scopes(pool, turn->session_id));
+    if (!scopes) {
+      co_return std::unexpected(scopes.error());
+    }
+    if (*scopes) {
+      std::tie(memory_scope, affinity_scope) = **scopes;
+    }
+  }
+
+  // Upstream draws from its thread's source.
+  ThreadRng rng;
+  const auto spoken = co_await proactive::greet(
+      turn->state,
+      proactive::Greeting{
+          .session_id = turn->session_id,
+          .user_id = turn->user_id,
+          .instance_id = turn->instance_id,
+          .persona = turn->persona,
+          .now = prompt::NowContext::for_user(
+              holiday::UserLocale::resolve(timezone, country, region), now),
+          .occasion = std::move(occasion),
+          .recall_query = latest ? handlers::recall_query_text(*latest) : std::string{},
+          .since = now,
+          .tier = text_of(recorded, "tier"),
+          .memory_scope = memory_scope,
+          .affinity_scope = affinity_scope,
+          .metadata = std::move(metadata),
+      },
+      &rng);
+  if (!spoken) {
+    co_return std::unexpected(spoken.error());
+  }
+  co_return spoken->has_value();
 }
 
 // `try_bail`: a persona who loves stealing, whose newest police event started within the hour and
@@ -321,7 +396,7 @@ Checked<Due> try_bail(Turn turn) {
   if (!anchor) {
     co_return std::unexpected(anchor.error());
   }
-  co_return Ask{.kind = LifeChoiceKind::BailOut, .anchor_seen = *anchor};
+  co_return Ask{.kind = LifeChoiceKind::BailOut, .anchor_seen = *anchor, .now = now};
 }
 
 // `try_cold_war`: starts or ends the session's cold war on the judge's patience levels. The flag is
@@ -362,7 +437,11 @@ Checked<bool> try_cold_war(Turn turn, core::Affinity affinity) {
     co_return true;
   }
   log::info(kTarget, std::format("a cold war started session_id={}", session));
-  if (!speak(*turn, "cold_war")) {
+  const auto said = co_await speak(turn, now, proactive::Occasion::ColdWar{});
+  if (!said) {
+    log::warn(kTarget, std::format("the cold war started, its message failed: {} session_id={}",
+                                   to_string(said.error()), session));
+  } else if (!*said) {
     log::warn(kTarget,
               std::format("the cold war started with nothing said session_id={}", session));
   }
@@ -726,23 +805,41 @@ Checked<Due> try_meal(Turn turn, core::Affinity affinity, LifeChoiceKind kind) {
   co_return co_await when_clear(turn, now, {.kind = kind, .anchor_seen = streak->since});
 }
 
-// Runs one check and speaks the ask it finds due. `failed` and `asked` are its two log lines.
-// A failure names the `kind` where one check serves two.
-asio::awaitable<void> put(Turn turn, Checked<Due> check, std::string failed, std::string asked,
-                          std::optional<LifeChoiceKind> kind = std::nullopt) {
+// The log lines of one check. The line of an ask that was written names its kind where the check
+// has several; the line of a failure where the caller chose the kind.
+struct Lines {
+  std::string_view failed;
+  std::string_view asked;
+  bool names_kind = false;
+  std::optional<LifeChoiceKind> chosen = std::nullopt;
+};
+
+std::string kind_field(LifeChoiceKind kind) {
+  return " kind=" + core::json::debug_str(life_choices::as_str(kind));
+}
+
+// Runs one check and speaks the ask it finds due.
+asio::awaitable<void> put(Turn turn, Checked<Due> check, Lines lines) {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   const auto due = co_await std::move(check);
+  std::expected<bool, AppError> written = false;
   if (!due) {
-    const std::string of =
-        kind ? " kind=" + core::json::debug_str(life_choices::as_str(*kind)) : std::string{};
-    log::warn(kTarget, std::format("{}: {} session_id={}{}", failed, to_string(due.error()),
-                                   turn->session_id.to_string(), of));
+    written = std::unexpected(due.error());
+  } else if (*due) {
+    written = co_await speak(turn, (*due)->now,
+                             proactive::Occasion::LifeChoice{proactive::LifeChoiceCue::Ask{
+                                 .kind = (*due)->kind, .anchor_seen = (*due)->anchor_seen}});
+  }
+  if (!written) {
+    log::warn(kTarget, std::format("{}: {} session_id={}{}", lines.failed,
+                                   to_string(written.error()), turn->session_id.to_string(),
+                                   lines.chosen ? kind_field(*lines.chosen) : std::string{}));
     co_return;
   }
-  if (*due && speak(*turn, life_choices::as_str((*due)->kind))) {
-    log::info(kTarget, std::format("{} session_id={} kind={}", asked, turn->session_id.to_string(),
-                                   core::json::debug_str(life_choices::as_str((*due)->kind))));
+  if (*written) {
+    log::info(kTarget, std::format("{} session_id={}{}", lines.asked, turn->session_id.to_string(),
+                                   lines.names_kind ? kind_field((*due)->kind) : std::string{}));
   }
 }
 
@@ -848,21 +945,34 @@ asio::awaitable<void> maybe_ask(AppState state, core::Uuid session_id, core::Uui
   const core::Affinity a = *affinity;
   // A written ask is pending, which closes the runway for the next. The arrest goes first: it has
   // an hour.
-  co_await put(turn, try_bail(turn), "bail ask failed", "she asked to be bailed out");
-  co_await put(turn, try_break_up(turn, a), "break-up ask failed", "she asked to break up");
-  co_await put(turn, try_confess(turn, a), "confession failed", "she confessed");
-  co_await put(turn, try_partner_up(turn, a), "partnership ask failed",
-               "she offered a partnership");
-  co_await put(turn, try_romance(turn, a), "romantic choice failed", "she made a romantic choice");
-  co_await put(turn, try_bathe(turn, a), "bath choice failed", "she asked for a bath together");
+  co_await put(turn, try_bail(turn),
+               {.failed = "bail ask failed", .asked = "she asked to be bailed out"});
+  co_await put(turn, try_break_up(turn, a),
+               {.failed = "break-up ask failed", .asked = "she asked to break up"});
+  co_await put(turn, try_confess(turn, a),
+               {.failed = "confession failed", .asked = "she confessed"});
+  co_await put(turn, try_partner_up(turn, a),
+               {.failed = "partnership ask failed", .asked = "she offered a partnership"});
+  co_await put(turn, try_romance(turn, a),
+               {.failed = "romantic choice failed",
+                .asked = "she made a romantic choice",
+                .names_kind = true});
+  co_await put(turn, try_bathe(turn, a),
+               {.failed = "bath choice failed", .asked = "she asked for a bath together"});
   // The formal dinner before the trip, whose bar every pair at its own meets; the everyday meal
   // last, so that it starves neither.
-  co_await put(turn, try_meal(turn, a, LifeChoiceKind::FormalDinner), "meal choice failed",
-               "she asked the user to a meal", LifeChoiceKind::FormalDinner);
-  co_await put(turn, try_travel(turn, a), "travel choice failed",
-               "she suggested going away together");
-  co_await put(turn, try_meal(turn, a, LifeChoiceKind::EatTogether), "meal choice failed",
-               "she asked the user to a meal", LifeChoiceKind::EatTogether);
+  const auto meal = [](LifeChoiceKind kind) {
+    return Lines{.failed = "meal choice failed",
+                 .asked = "she asked the user to a meal",
+                 .names_kind = true,
+                 .chosen = kind};
+  };
+  co_await put(turn, try_meal(turn, a, LifeChoiceKind::FormalDinner),
+               meal(LifeChoiceKind::FormalDinner));
+  co_await put(turn, try_travel(turn, a),
+               {.failed = "travel choice failed", .asked = "she suggested going away together"});
+  co_await put(turn, try_meal(turn, a, LifeChoiceKind::EatTogether),
+               meal(LifeChoiceKind::EatTogether));
 }
 
 bool arrested(const core::Uuid& police_event) {

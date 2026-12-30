@@ -56,6 +56,8 @@ add_library(eros_server_cli STATIC
   src/pipeline/picture_prompt.cpp
   src/pipeline/picture_state.cpp
   src/pipeline/post_process.cpp
+  src/pipeline/proactive.cpp
+  src/pipeline/proactive_cue.cpp
   src/pipeline/product_answer.cpp
   src/pipeline/reaction.cpp
   src/pipeline/profile_rebuild.cpp
@@ -196,6 +198,8 @@ add_executable(eros_server_tests
   tests/picture_prompt_test.cpp
   tests/picture_state_test.cpp
   tests/post_process_test.cpp
+  tests/proactive_cue_test.cpp
+  tests/proactive_test.cpp
   tests/profile_rebuild_test.cpp
   tests/prompt_action_test.cpp
   tests/prompt_arc_test.cpp

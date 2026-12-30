@@ -9,6 +9,7 @@
 #include "eros/core/json.hpp"
 #include "eros/core/json_struct_write.hpp"
 #include "eros/core/needs.hpp"
+#include "eros/core/time.hpp"
 #include "eros/core/types_fwd.hpp"
 #include "eros/core/uuid.hpp"
 #include "eros/llm/failure.hpp"
@@ -69,6 +70,8 @@ std::string_view as_str(StreamErrorCode code) {
     return "timeout";
   case StreamErrorCode::GenerationTimeout:
     return "generation_timeout";
+  case StreamErrorCode::Superseded:
+    return "superseded";
   }
   return "";
 }
@@ -85,6 +88,8 @@ std::string_view as_str(FrameActionType action) {
     return "reply_text_image";
   case FrameActionType::ProductQa:
     return "product_qa";
+  case FrameActionType::Proactive:
+    return "proactive";
   }
   return "";
 }
@@ -248,6 +253,36 @@ struct WriteFrame {
         .value(f.message);
   }
   void operator()(const ProtocolFrame::SpeechFinal& /*f*/) const { std::ignore = begin("final"); }
+  void operator()(const ProtocolFrame::Event& f) const {
+    begin("event").field("event");
+    if (f.event) {
+      routes::write(out, *f.event);
+    } else {
+      out.value(nullptr);
+    }
+  }
+  void operator()(const ProtocolFrame::Resolved& f) const {
+    begin("resolved").field("status").value(f.status);
+    routes::write_affinity_snapshot(out.field("affinity"), f.affinity);
+    if (f.event) {
+      routes::write(out.field("event"), *f.event);
+    }
+  }
+  void operator()(const ProtocolFrame::ProactiveDone& f) const {
+    begin("done")
+        .field("message_id")
+        .value(f.message_id)
+        .field("truncated")
+        .value(f.truncated)
+        .field("usage")
+        .value(f.usage)
+        .field("generation_id")
+        .value(f.generation_id)
+        .field("sent_at")
+        .value(core::format_rfc3339(f.sent_at))
+        .field("occasion")
+        .value(routes::as_str(f.occasion));
+  }
 };
 
 template <class T> std::optional<core::Value> column(const std::vector<T>& failures) {

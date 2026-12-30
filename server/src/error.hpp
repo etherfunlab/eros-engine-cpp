@@ -8,6 +8,7 @@
 
 #include "eros/core/json_error.hpp"
 #include "eros/core/uuid.hpp"
+#include "eros/llm/failure.hpp"
 #include "eros/store/error.hpp"
 
 #include <cstdint>
@@ -30,7 +31,7 @@ struct StreamPreError {
   bool operator==(const StreamPreError&) const = default;
 };
 
-// `AppError`, without `Upstream`, which only the standalone compose route returns.
+// `AppError`.
 struct AppError {
   enum class Kind : std::uint8_t {
     NotFound,
@@ -41,6 +42,9 @@ struct AppError {
     Unprocessable,
     NotImplemented,
     TooManyRequests,
+    // A provider's failure, answered with the provider's own status. Only a route whose whole work
+    // is one call of a composer returns it: a chat turn has its own ways to go on.
+    Upstream,
     Internal,
     // `#[error(transparent)]` over `sqlx::Error`.
     Sqlx,
@@ -54,6 +58,8 @@ struct AppError {
   std::string text;
   // `StreamPre`'s error.
   StreamPreError pre;
+  // `Upstream`'s failure, set for that kind alone.
+  std::optional<llm::failure::AttemptFailure> failure;
 
   static AppError not_found(std::string s) { return of(Kind::NotFound, std::move(s)); }
   static AppError unauthorized(std::string s) { return of(Kind::Unauthorized, std::move(s)); }
@@ -65,6 +71,7 @@ struct AppError {
   static AppError too_many_requests(std::string s) {
     return of(Kind::TooManyRequests, std::move(s));
   }
+  static AppError upstream(llm::failure::AttemptFailure failure);
   static AppError internal(std::string s) { return of(Kind::Internal, std::move(s)); }
   // `AppError::Sqlx`, from the `?` on a repository call.
   static AppError sqlx(const store::Error& error);
@@ -91,8 +98,10 @@ private:
 // text for `Sqlx` and `Json`, and `stream pre-error: <code>`.
 std::string to_string(const AppError& error);
 
-// `IntoResponse`: a stream pre-error's status and body; otherwise the variant's status and
-// `{"error": <code>, "message": <Display>}`, 500 `internal` for `Internal`, `Sqlx` and `Json`.
+// `IntoResponse`: a stream pre-error's status and body; a provider's failure under its own status
+// with `error` `upstream`, what the provider or the gateway said, `retryable`, and the provider's
+// `retry-after`; otherwise the variant's status and `{"error": <code>, "message": <Display>}`, 500
+// `internal` for `Internal`, `Sqlx` and `Json`.
 http::Response into_response(const AppError& error);
 
 } // namespace eros::server

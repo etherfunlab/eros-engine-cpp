@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: MIT
-// Her choices: the rules, upstream's tables, and what `maybe_ask` makes of a session's judged
-// turns.
+// Her choices: the rules, upstream's tables, what `maybe_ask` makes of a session's judged turns,
+// and what it writes.
 #include "app_state.hpp"
 #include "log.hpp"
 #include "pipeline/life_choice.hpp"
+#include "pipeline/proactive_cue.hpp"
 #include "support/app_test.hpp"
+#include "support/fake_provider.hpp"
+#include "support/filter_turn.hpp"
+#include "support/provider_app.hpp"
 #include "support/repo_test.hpp"
+#include "support/side_call.hpp"
 #include "support/test_database.hpp"
 
+#include "eros/core/json.hpp"
 #include "eros/core/relationship.hpp"
 #include "eros/core/time.hpp"
 #include "eros/core/uuid.hpp"
-#include "eros/llm/model_config.hpp"
 #include "eros/store/pool.hpp"
 #include "eros/store/repo/affinity.hpp"
 #include "eros/store/repo/life_choices.hpp"
@@ -21,10 +26,10 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <format>
-#include <memory>
 #include <optional>
 #include <regex>
 #include <sstream>
@@ -38,11 +43,17 @@ namespace {
 namespace asio = boost::asio;
 namespace core = eros::core;
 namespace life_choice = eros::server::pipeline::life_choice;
+namespace proactive = eros::server::pipeline::proactive;
 using core::RelationshipStatus;
 using core::Uuid;
 using eros::server::AppState;
+using eros::server::testing::answers;
+using eros::server::testing::fails;
+using eros::server::testing::kOneModel;
+using eros::server::testing::on_own_strand;
+using eros::server::testing::provider_state;
 using eros::server::testing::run_until_done;
-using eros::server::testing::test_state;
+using eros::server::testing::script;
 using eros::store::testing::at;
 using eros::store::testing::id;
 using eros::store::testing::must;
@@ -105,14 +116,44 @@ struct Scene {
   // The hour on her clock.
   int hour = 3;
   std::string sql = {};
+  // `[tasks.*]` blocks beside the chat's.
   std::string config = {};
   // NOLINTEND(readability-redundant-member-init)
 };
 
-// A migrated database whose one session is set to a scene at a time, and the log.
+// Every kind she asks for.
+constexpr std::array kAsks{
+    LifeChoiceKind::SleepTogether,  LifeChoiceKind::FallAsleepTogether,
+    LifeChoiceKind::Propose,        LifeChoiceKind::Confess,
+    LifeChoiceKind::PartnerUp,      LifeChoiceKind::BreakUp,
+    LifeChoiceKind::TravelTogether, LifeChoiceKind::BatheTogether,
+    LifeChoiceKind::EatTogether,    LifeChoiceKind::FormalDinner,
+    LifeChoiceKind::BailOut,
+};
+
+// What the request for her message was made for, by its last message: the kind she asks for, or
+// `cold_war`.
+std::string kind_asked(const core::Value& request) {
+  const auto cue = request["body"]["messages"].back()["content"].get<std::string>();
+  for (const LifeChoiceKind kind : kAsks) {
+    const proactive::LifeChoiceCue ask =
+        proactive::LifeChoiceCue::Ask{.kind = kind, .anchor_seen = std::nullopt};
+    if (cue == ask.text()) {
+      return std::string(eros::store::repo::life_choices::as_str(kind));
+    }
+  }
+  const proactive::Occasion cold_war = proactive::Occasion::ColdWar{};
+  CHECK(cue == cold_war.cue(0, {}, std::nullopt));
+  return "cold_war";
+}
+
+// A migrated database whose one session is set to a scene at a time, the model she speaks through,
+// and the log. By default she says nothing when asked to, so that no ask is written and each one
+// that is due shows.
 class Stage {
 public:
-  Stage() {
+  explicit Stage(const core::Value& model = answers("fake/primary", " "))
+      : provider_(script({model})) {
     eros::server::log::init([](std::string_view) { return std::optional<std::string>{}; }, logged_,
                             errors_);
   }
@@ -155,32 +196,28 @@ public:
 
   Kinds again(const std::string& config = "") {
     const std::string before = rows();
+    const std::size_t requests = provider_.requests().size();
     ask(config);
     CHECK(rows() == before);
+    CHECK_FALSE(logged_.str().contains("failed"));
     Kinds kinds;
-    static const std::regex asked(
-        "life-choice asks are not sent yet session_id=\\S+ kind=\"(\\w+)\"");
-    const std::string log = logged_.str();
-    for (std::sregex_iterator it(log.begin(), log.end(), asked), end; it != end; ++it) {
-      kinds.push_back((*it)[1]);
+    const auto all = provider_.requests();
+    for (std::size_t i = requests; i < all.size(); ++i) {
+      kinds.push_back(kind_asked(all[i]));
     }
-    CHECK_FALSE(log.contains("failed"));
     return kinds;
   }
 
   // One `maybe_ask`, whose lines are then the log's only ones.
   void ask(const std::string& config = "") {
-    AppState state = test_state(pool_);
-    if (!config.empty()) {
-      state.model_config = std::make_shared<const eros::llm::model_config::ModelConfig>(
-          eros::llm::model_config::ModelConfig::from_toml_str(config).value());
-    }
+    AppState state = provider_state(pool_, provider_, std::string(kOneModel) + config);
     const auto persona =
         run_until_done(io_, eros::store::repo::persona::load_companion(pool_, id(kInstance)));
     logged_.str("");
-    run_until_done(io_, life_choice::maybe_ask(std::move(state), id(kSession),
-                                               id("00000000-0000-0000-0000-0000000000c1"),
-                                               id(kInstance), must(persona.value())));
+    run_until_done(io_,
+                   on_own_strand(life_choice::maybe_ask(std::move(state), id(kSession),
+                                                        id("00000000-0000-0000-0000-0000000000c1"),
+                                                        id(kInstance), must(persona.value()))));
   }
 
   bool asks_for(std::string_view kind, const Scene& scene) {
@@ -205,6 +242,7 @@ public:
   }
 
   [[nodiscard]] std::string log() const { return logged_.str(); }
+  [[nodiscard]] std::size_t requests() const { return provider_.requests().size(); }
 
 private:
   std::string rows() {
@@ -215,6 +253,7 @@ private:
   std::ostringstream logged_;
   std::ostringstream errors_;
   TestDatabase database_;
+  eros::llm::testing::FakeProvider provider_;
   asio::io_context io_;
   eros::store::Pool pool_ = run_until_done(io_, seeded_pool(database_.url(), ""));
 };
@@ -673,4 +712,87 @@ TEST_CASE("life_choice::a_failed_check_is_logged", "[db]") {
     CAPTURE(line, log);
     CHECK(std::regex_search(log, std::regex(line)));
   }
+}
+
+// What she says goes out under what the pair recorded, with the choice that waits for its answer;
+// the next judged turn finds it pending and asks nothing.
+TEST_CASE("life_choice::an_ask_is_written_with_its_choice", "[db]") {
+  Stage stage(answers("fake/primary", "一起去旅行吧"));
+  stage.set({
+      .status = "partner",
+      .bond = 0.5,
+      .judged = hot(3),
+      .chemistry_scope = false,
+      .sql = std::format(
+          "INSERT INTO engine.chat_messages (session_id, role, content, metadata, sent_at) VALUES "
+          "('{}', 'user', '周末干嘛', '{{\"tier\": \"plus\", \"user_timezone\": "
+          "\"Asia/Singapore\", \"user_country\": \"SG\"}}', now() - interval '1 minute');",
+          kSession),
+  });
+  stage.ask();
+  CHECK(stage.text("SELECT concat_ws('|', content, assistant_action_type) FROM "
+                   "engine.chat_messages WHERE metadata ? 'proactive'") ==
+        "一起去旅行吧|proactive");
+  CHECK(core::Value::parse(stage.text("SELECT metadata::text FROM engine.chat_messages WHERE "
+                                      "metadata ? 'proactive'")) ==
+        core::Value::parse(R"({"proactive":"life_choice","prompt_traits":[],"tier":"plus",
+                               "user_timezone":"Asia/Singapore","user_country":"SG",
+                               "memory_scope":"full","affinity_scope":{"trust":false,
+                               "warmth":false,"tension":false,"intimacy":false,"intrigue":false,
+                               "patience":false}})"));
+  CHECK(stage.text("SELECT concat_ws('|', c.kind, c.status, m.content) FROM engine.life_choices c "
+                   "JOIN engine.chat_messages m ON m.id = c.message_id") ==
+        "travel_together|pending|一起去旅行吧");
+  CHECK(
+      stage.log().ends_with("INFO eros_engine_cpp: she suggested going away together session_id=" +
+                            std::string(kSession) + "\n"));
+  const std::size_t asked = stage.requests();
+  stage.ask();
+  CHECK(stage.requests() == asked);
+  CHECK(stage.text("SELECT count(*)::text FROM engine.life_choices") == "1");
+}
+
+// A pair whose replies recorded no scopes reads as compatible.
+TEST_CASE("life_choice::an_ask_without_recorded_scopes", "[db]") {
+  Stage stage(answers("fake/primary", "一起去旅行吧"));
+  stage.set({.status = "partner",
+             .bond = 0.5,
+             .judged = hot(3),
+             .sql = "DELETE FROM engine.chat_messages;"});
+  stage.ask();
+  CHECK(core::Value::parse(
+            stage.text("SELECT metadata->>'affinity_scope' FROM engine.chat_messages")) ==
+        core::Value::parse(R"({"trust":true,"warmth":true,"tension":true,"intimacy":true,
+                               "intrigue":true,"patience":true})"));
+}
+
+// The cold war's message is a plain one: no choice waits for an answer, and it goes out under the
+// default scopes, whatever the pair recorded.
+TEST_CASE("life_choice::a_cold_war_is_told", "[db]") {
+  Stage stage(answers("fake/primary", "我现在不想跟你说话"));
+  stage.set({.judged = turns(3, 0.5, 0.1, 1)});
+  stage.ask();
+  CHECK(stage.cold_war() == "entered|t");
+  CHECK(stage.text("SELECT concat_ws('|', content, metadata->>'proactive', "
+                   "metadata->'affinity_scope'->>'trust', metadata->'affinity_scope'->>'warmth') "
+                   "FROM engine.chat_messages WHERE metadata ? 'proactive'") ==
+        "我现在不想跟你说话|cold_war|false|true");
+  CHECK(stage.text("SELECT count(*)::text FROM engine.life_choices") == "0");
+  CHECK(stage.log().contains("a cold war started session_id="));
+  CHECK_FALSE(stage.log().contains("nothing said"));
+}
+
+// Her model down: the ask is lost to this turn, the cold war stands.
+TEST_CASE("life_choice::a_message_no_model_serves", "[db]") {
+  Stage stage(fails("fake/primary", 503));
+  stage.set({.status = "partner", .bond = 0.5, .judged = hot(3)});
+  stage.ask();
+  CHECK(std::regex_search(
+      stage.log(), std::regex("WARN eros_engine_cpp: travel choice failed: .* session_id=")));
+  CHECK(stage.text("SELECT count(*)::text FROM engine.life_choices") == "0");
+  stage.set({.judged = turns(3, 0.5, 0.1, 1)});
+  stage.ask();
+  CHECK(std::regex_search(stage.log(), std::regex("WARN eros_engine_cpp: the cold war started, its "
+                                                  "message failed: .* session_id=")));
+  CHECK(stage.cold_war() == "entered|t");
 }

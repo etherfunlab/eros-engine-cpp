@@ -31,6 +31,21 @@ std::optional<std::string> instant(const std::optional<core::Timestamp>& at) {
   return at ? std::optional(core::format_rfc3339(*at)) : std::nullopt;
 }
 
+// `EventCategoryDto`.
+std::string_view as_str(core::EventCategory category) {
+  switch (category) {
+  case core::EventCategory::Short:
+    return "short";
+  case core::EventCategory::Mid:
+    return "mid";
+  case core::EventCategory::Body:
+    return "body";
+  case core::EventCategory::Trip:
+    return "trip";
+  }
+  return "";
+}
+
 void write_transition(StructWriter& w, const core::LabelTransition& transition) {
   w.begin_object()
       .field("from")
@@ -190,6 +205,77 @@ std::optional<GreetingOccasion> GreetingOccasion_from_name(std::string_view name
     return std::nullopt;
   }
   return static_cast<GreetingOccasion>(found - OCCASION_NAMES.begin());
+}
+
+GreetingDto GreetingDto::from_message(const store::repo::chat::ChatMessage& message) {
+  GreetingDto out{
+      .message_id = message.id,
+      .content = message.content,
+      .sent_at = message.sent_at,
+  };
+  if (message.metadata && message.metadata->is_object()) {
+    const auto name = message.metadata->find("proactive");
+    if (name != message.metadata->end() && name->is_string()) {
+      out.occasion = GreetingOccasion_from_name(name->get_ref<const std::string&>())
+                         .value_or(GreetingOccasion::Holiday);
+    }
+  }
+  return out;
+}
+
+void write(StructWriter& w, const GreetingDto& greeting) {
+  w.begin_object()
+      .field("message_id")
+      .value(greeting.message_id.to_string())
+      .field("content")
+      .value(greeting.content)
+      .field("sent_at")
+      .value(core::format_rfc3339(greeting.sent_at))
+      .field("occasion")
+      .value(as_str(greeting.occasion))
+      .end_object();
+}
+
+EventView EventView::of(const store::repo::events::EventRecord& event,
+                        const core::PersonaTraits& traits) {
+  return {
+      .kind = event.kind,
+      .offline = core::is_offline(event.kind, traits),
+      .started_at = event.started_at,
+      .ends_at = event.ends_at,
+      .message_id = event.message_id,
+      .text = event.text,
+  };
+}
+
+EventView EventView::from_cycle(const store::repo::events::CycleEvent& event) {
+  return {
+      .kind = event.kind,
+      .offline = false,
+      .started_at = event.started_at,
+      .ends_at = event.ends_at,
+      .message_id = event.message_id,
+      .text = std::nullopt,
+  };
+}
+
+void write(StructWriter& w, const EventView& view) {
+  w.begin_object()
+      .field("kind")
+      .value(core::as_str(view.kind))
+      .field("category")
+      .value(as_str(core::category(view.kind)))
+      .field("offline")
+      .value(view.offline)
+      .field("started_at")
+      .value(core::format_rfc3339(view.started_at))
+      .field("ends_at")
+      .value(core::format_rfc3339(view.ends_at))
+      .field("message_id")
+      .value(view.message_id ? std::optional(view.message_id->to_string()) : std::nullopt)
+      .field("text")
+      .value(view.text)
+      .end_object();
 }
 
 ImageCompanion read_image_companion(JsonReader& reader) {
