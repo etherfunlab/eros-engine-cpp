@@ -54,6 +54,7 @@ from scenarios import (
     judged_turns,
     malformed_bodies,
     malformed_queries,
+    picture_turns,
     profile_rebuild,
     reactions,
     refusals,
@@ -100,6 +101,7 @@ SCENARIOS = (
     reactions,
     byok_turns,
     judged_turns,
+    picture_turns,
 )
 
 HERE = Path(__file__).resolve().parent

@@ -12,6 +12,7 @@ everything at once.
 
 import collections
 import dataclasses
+import itertools
 import json
 import re
 import sys
@@ -84,7 +85,9 @@ def load(root: Path) -> Run:
         if exchange["request"].endswith(" /v2/comp/byoc/init"):
             text = normalise.byoc_issued(text)
         if ["content-type", "text/event-stream"] in exchange["headers"]:
-            frames[step] = [clean(frame) for frame in normalise.sse_frames(body)]
+            frames[step] = [
+                clean(normalise.date_end(frame)) for frame in normalise.sse_frames(body)
+            ]
             text = "<frames>"
         during = tuple(exchange["window"])
         headers = sorted(header_line(*h, len(body), during) for h in exchange["headers"])
@@ -127,10 +130,10 @@ def load(root: Path) -> Run:
         name: clean_table(table["columns"], table["rows"], windows)
         for name, table in json.loads((root / "tables.json").read_text("utf-8")).items()
     }
-    # The audit rows of the scene calls hold the local time their models were told.
-    scenes = tables.get("engine.chat_scene_events")
-    for segment in meta["segments"]:
-        for row in scenes.rows if scenes else []:
+    # The audit rows of the scene and wardrobe calls hold the local time their models were told.
+    timed = ("engine.chat_scene_events", "engine.chat_images_events")
+    for segment, name in itertools.product(meta["segments"], timed):
+        for row in tables[name].rows if name in tables else []:
             where = segment["zone"], tuple(segment["window"])
             row[:] = [cell and normalise.now_line(cell, *where) for cell in row]
     name_rows(tables, names)
