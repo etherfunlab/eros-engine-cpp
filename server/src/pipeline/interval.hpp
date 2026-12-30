@@ -13,11 +13,15 @@
 namespace eros::server::pipeline {
 
 // The first tick is due at once, each other one `period` after the one before was due, or, when
-// that one came late, `period` after it came. For one coroutine; `period` is more than zero.
+// that one came late, `period` after it came. For one coroutine; `period` is more than zero, and
+// one the clock cannot hold counts as about 30 years, as in tokio.
 class Interval {
 public:
-  Interval(const boost::asio::any_io_executor& executor, std::chrono::steady_clock::duration period)
-      : timer_(executor), period_(period), due_(std::chrono::steady_clock::now()) {}
+  template <class Rep, class Ratio>
+  Interval(const boost::asio::any_io_executor& executor, std::chrono::duration<Rep, Ratio> period)
+      : timer_(executor), period_(period < kFar ? std::chrono::steady_clock::duration(period)
+                                                : std::chrono::steady_clock::duration(kFar)),
+        due_(std::chrono::steady_clock::now()) {}
 
   // Waits for the next tick. A cancelled wait throws `operation_aborted` and takes no tick.
   boost::asio::awaitable<void> tick() {
@@ -29,6 +33,8 @@ public:
   }
 
 private:
+  static constexpr std::chrono::seconds kFar{946'080'000};
+
   boost::asio::steady_timer timer_;
   std::chrono::steady_clock::duration period_;
   std::chrono::steady_clock::time_point due_;

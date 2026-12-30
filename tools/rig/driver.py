@@ -39,6 +39,7 @@ import steps
 from scenarios import (
     broken_streams,
     byoc_keys,
+    byok_turns,
     fact_groups,
     genome_writes,
     history,
@@ -46,6 +47,7 @@ from scenarios import (
     malformed_bodies,
     malformed_queries,
     profile_rebuild,
+    reactions,
     refusals,
     service_feeds,
     sessions,
@@ -79,6 +81,8 @@ SCENARIOS = (
     history,
     sessions,
     malformed_queries,
+    reactions,
+    byok_turns,
 )
 
 HERE = Path(__file__).resolve().parent
@@ -104,6 +108,8 @@ ENVIRONMENT = {
     "FACT_GROUPING_DISABLED": "1",
     "OPENROUTER_API_KEY": "rig-openrouter-key",
     "SUPABASE_JWT_SECRET": JWT_SECRET,
+    "BYOK_CALLER_SECRET": byok_turns.SECRET,
+    "BYOK_ALLOW_PRIVATE_NETWORK": "true",  # The user's provider is on this host too.
     "RUST_LOG": "info",
     "NO_COLOR": "1",
 } | steps.SECRETS
@@ -456,7 +462,7 @@ class Run:
         name = module.__name__.rpartition(".")[2]
         if not module.STEPS:
             raise RigError(f"scenario {name} has no steps")
-        self._variables = {}
+        self._variables = {"provider": self.provider.origin}
         self._began = {}
         self._zone = module.ZONE
         self.fixed_ids |= fixed_ids(module)

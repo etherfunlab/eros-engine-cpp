@@ -2,7 +2,8 @@
 """The steps a scenario is made of.
 
 In a path, a body and an SQL text, `{name}` stands for a value an earlier step saved, and
-`{user:<name>}` for the id of that user. A step's name is unique within its scenario.
+`{user:<name>}` for the id of that user. `{provider}` is the origin of the fake provider. A step's
+name is unique within its scenario.
 """
 
 import dataclasses
