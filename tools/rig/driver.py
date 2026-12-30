@@ -54,12 +54,14 @@ from scenarios import (
     judged_turns,
     malformed_bodies,
     malformed_queries,
+    picture_prompt,
     profile_rebuild,
     reactions,
     refusals,
     service_feeds,
     sessions,
     snapshot,
+    speech_markup,
     text_reply,
     town_routes,
     user_erasure,
@@ -100,6 +102,8 @@ SCENARIOS = (
     reactions,
     byok_turns,
     judged_turns,
+    speech_markup,
+    picture_prompt,
 )
 
 HERE = Path(__file__).resolve().parent

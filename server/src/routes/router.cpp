@@ -11,8 +11,10 @@
 #include "routes/group.hpp"
 #include "routes/health.hpp"
 #include "routes/insight.hpp"
+#include "routes/persona.hpp"
 #include "routes/persona_items.hpp"
 #include "routes/reaction.hpp"
+#include "routes/speech.hpp"
 #include "routes/svc.hpp"
 #include "routes/user_rows.hpp"
 #include "routes/world_town.hpp"
@@ -24,7 +26,9 @@ http::Router router(const AppState& state) {
   health(router);
   companion(router, state);
   companion_stream(router, state);
+  speech(router, state);
   world_town(router, state);
+  persona(router, state);
   byoc(router, state);
   group(router, state);
   svc(router, state);
