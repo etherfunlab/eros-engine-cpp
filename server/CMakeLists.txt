@@ -41,6 +41,7 @@ add_library(eros_server_cli STATIC
   src/pipeline/frames.cpp
   src/pipeline/handlers.cpp
   src/pipeline/judge.cpp
+  src/pipeline/input_filter.cpp
   src/pipeline/life_choice.cpp
   src/pipeline/output_filter.cpp
   src/pipeline/post_process.cpp
@@ -50,6 +51,7 @@ add_library(eros_server_cli STATIC
   src/pipeline/stream.cpp
   src/pipeline/transcript.cpp
   src/pipeline/turn.cpp
+  src/pipeline/vision.cpp
   src/prompt_log.cpp
   src/reaction.cpp
   src/routes/companion.cpp
@@ -125,8 +127,10 @@ add_executable(eros_server_tests
   tests/holiday_test.cpp
   tests/http_test.cpp
   tests/judge_test.cpp
+  tests/input_filter_test.cpp
   tests/life_choice_test.cpp
   tests/log_test.cpp
+  tests/output_filter_test.cpp
   tests/personas_test.cpp
   tests/prompt_action_test.cpp
   tests/prompt_arc_test.cpp
@@ -147,6 +151,7 @@ add_executable(eros_server_tests
   tests/stream_request_test.cpp
   tests/stream_test.cpp
   tests/transcript_test.cpp
+  tests/vision_test.cpp
   "${PROJECT_SOURCE_DIR}/llm/tests/support/fake_provider.cpp")
 target_include_directories(eros_server_tests PRIVATE tests "${PROJECT_SOURCE_DIR}/store/tests"
   "${PROJECT_SOURCE_DIR}/llm/tests")
