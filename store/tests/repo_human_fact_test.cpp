@@ -100,8 +100,12 @@ asio::awaitable<void> upserts(std::string url) {
 
   // Within a run the punctuation variant merges into the first; the roleplay line of the same
   // words stays apart.
-  std::vector<FactInput> batch{fact("  喜欢爵士乐。"), fact("喜欢「爵士乐」"),
-                               fact("喜欢爵士乐", "roleplay_expression"), fact("养猫"),};
+  std::vector<FactInput> batch{
+      fact("  喜欢爵士乐。"),
+      fact("喜欢「爵士乐」"),
+      fact("喜欢爵士乐", "roleplay_expression"),
+      fact("养猫"),
+  };
   batch[1].domain = "other";
   const auto inserted = co_await upsert(pool, c1(), batch, source(d1(), r1));
   CHECK(inserted == 3);
@@ -239,6 +243,19 @@ asio::awaitable<void> places(std::string url) {
   CHECK(rest->empty());
 }
 
+// Opens a transaction on `holder` that holds the lock of user `c1`'s groups.
+asio::awaitable<void> hold_group_lock(eros::store::Connection* holder) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto begun = co_await eros::store::begin(*holder);
+  REQUIRE(begun.has_value());
+  const auto locked =
+      co_await eros::store::query("SELECT pg_advisory_xact_lock(hashtextextended("
+                                  "'fact_groups:00000000-0000-0000-0000-0000000000c1', 0))")
+          .execute(*holder);
+  REQUIRE(locked.has_value());
+}
+
 asio::awaitable<void> placing_waits_for_the_lock(std::string url) {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
@@ -248,13 +265,7 @@ asio::awaitable<void> placing_waits_for_the_lock(std::string url) {
   REQUIRE(queue.has_value());
   REQUIRE(queue->size() == 1);
   auto holder = (co_await pool.acquire()).value();
-  const auto begun = co_await eros::store::begin(*holder);
-  REQUIRE(begun.has_value());
-  const auto locked =
-      co_await eros::store::query("SELECT pg_advisory_xact_lock(hashtextextended("
-                                  "'fact_groups:00000000-0000-0000-0000-0000000000c1', 0))")
-          .execute(*holder);
-  REQUIRE(locked.has_value());
+  co_await hold_group_lock(&*holder);
 
   const auto placing = eros::store::testing::start(executor, place(pool, queue->front(), 0));
   co_await eros::store::testing::wait_for_lock_wait(pool);
@@ -374,15 +385,61 @@ asio::awaitable<void> deletes(std::string url) {
   CHECK(left == std::vector<Uuid>{fact_id(4), fact_id(5), fact_id(6)});
 }
 
+asio::awaitable<bool> delete_one(Pool pool, Uuid user, Uuid fact) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto deleted = co_await human_fact::delete_owned(pool, user, fact);
+  REQUIRE(deleted.has_value());
+  co_return *deleted;
+}
+
+asio::awaitable<void> deleting_waits_for_the_lock(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url), std::string(FACTS));
+  const auto executor = co_await asio::this_coro::executor;
+  auto holder = (co_await pool.acquire()).value();
+  co_await hold_group_lock(&*holder);
+
+  const auto deleting = eros::store::testing::start(executor, delete_one(pool, c1(), fact_id(1)));
+  co_await eros::store::testing::wait_for_lock_wait(pool);
+  CHECK_FALSE(deleting->has_value());
+  const auto released = co_await eros::store::commit(*holder);
+  REQUIRE(released.has_value());
+  const bool deleted = co_await eros::store::testing::finish(deleting);
+  CHECK(deleted);
+}
+
+// A fact stamped ahead of the database's clock keeps its stamp when it recurs.
+asio::awaitable<void> last_seen_never_moves_back(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url), "");
+  const std::vector<FactInput> cats{fact("养猫")};
+  constexpr std::string_view r1 = "00000000-0000-0000-0000-0000000000e1";
+  const auto inserted = co_await upsert(pool, c1(), cats, source(d1(), r1));
+  CHECK(inserted == 1);
+  co_await run_script(pool, "UPDATE engine.human_facts SET last_seen_at = '2100-01-01T00:00:00Z'");
+  const auto again = co_await upsert(pool, c1(), cats, source(d1(), r1));
+  CHECK(again == 1);
+  const auto rows = co_await human_fact::list_for_user(pool, c1());
+  REQUIRE(rows.has_value());
+  REQUIRE(rows->size() == 1);
+  CHECK(rows->front().occurrences == 2);
+  CHECK(rows->front().last_seen_at == at("2100-01-01T00:00:00Z"));
+}
+
 } // namespace
 
 TEST_CASE("repo_human_fact::fact_input_from_json") {
-  const auto parsed = FactInput::from_json(Value{{"content", " 养猫\u3000"},
-                                                 {"category", "habit"},
-                                                 {"domain", "religion"},
-                                                 {"evidence_type", "Explicit_Statement"},
-                                                 {"temporality", 3},
-                                                 {"persistence", "ongoing"},});
+  const auto parsed = FactInput::from_json(Value{
+      {"content", " 养猫\u3000"},
+      {"category", "habit"},
+      {"domain", "religion"},
+      {"evidence_type", "Explicit_Statement"},
+      {"temporality", 3},
+      {"persistence", "ongoing"},
+  });
   CHECK(must(parsed) == FactInput{.content = "养猫",
                                   .category = "habit",
                                   .domain = "ideology",
@@ -439,4 +496,16 @@ TEST_CASE("repo_human_fact::deletes", "[db]") {
   const TestDatabase database;
   asio::io_context io;
   run(io, deletes(database.url()));
+}
+
+TEST_CASE("repo_human_fact::delete_owned_waits_for_the_group_lock", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, deleting_waits_for_the_lock(database.url()));
+}
+
+TEST_CASE("repo_human_fact::last_seen_at_never_moves_back", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, last_seen_never_moves_back(database.url()));
 }

@@ -18,6 +18,8 @@ enum class NeedLevel : std::uint8_t { Low, Mid, High };
 
 void to_json(Json& j, NeedLevel value);
 void from_json(const Json& j, NeedLevel& value);
+// `NeedLevel` as serde's derived `Deserialize` reads it from JSON text.
+NeedLevel read_need_level(json::JsonReader& reader);
 
 // The needs at one moment. Stored as a user row's `metadata.needs` and in a voice call's snapshot,
 // so the serde shape is a persisted contract. A value stored before `outing` and `indulgence`

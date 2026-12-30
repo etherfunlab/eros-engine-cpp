@@ -11,12 +11,15 @@
 #include "eros/store/connection.hpp"
 #include "eros/store/error.hpp"
 #include "eros/store/pool.hpp"
+#include "eros/store/query.hpp"
 #include "eros/store/repo/journal.hpp"
+#include "support/background.hpp"
 #include "support/repo_test.hpp"
 #include "support/test_database.hpp"
 
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/io_context.hpp>
+#include <boost/asio/this_coro.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
@@ -47,6 +50,7 @@ using eros::core::Uuid;
 using eros::core::Value;
 using eros::store::Pool;
 using eros::store::testing::at;
+using eros::store::testing::finish;
 using eros::store::testing::id;
 using eros::store::testing::must;
 using eros::store::testing::row;
@@ -54,7 +58,9 @@ using eros::store::testing::run;
 using eros::store::testing::run_script;
 using eros::store::testing::scalar;
 using eros::store::testing::seeded_pool;
+using eros::store::testing::start;
 using eros::store::testing::TestDatabase;
+using eros::store::testing::wait_for_lock_wait;
 
 Uuid D1() { return id("00000000-0000-0000-0000-0000000000d1"); }
 Uuid C1() { return id("00000000-0000-0000-0000-0000000000c1"); }
@@ -959,6 +965,75 @@ asio::awaitable<void> lists_events(std::string url) {
   CHECK(must(*turn).id == id("00000000-0000-0000-0000-000000000e06"));
 }
 
+// Sets the row's trust and intimacy in a transaction it opens on `connection` and leaves open.
+asio::awaitable<void> write_in_flight(eros::store::Connection* connection, double trust,
+                                      double intimacy) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto begun = co_await eros::store::begin(*connection);
+  REQUIRE(begun.has_value());
+  const auto written =
+      co_await eros::store::query("UPDATE engine.companion_affinity SET trust = $1, intimacy = $2, "
+                                  "updated_at = now()")
+          .bind(trust)
+          .bind(intimacy)
+          .execute(*connection);
+  REQUIRE(written.has_value());
+}
+
+// Two turns at once: the second waits for the first and adds to what it committed.
+asio::awaitable<void> concurrent_turns(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto executor = co_await asio::this_coro::executor;
+  const Pool pool = co_await seeded_pool(std::move(url), "");
+  const Affinity a = co_await fresh(pool);
+  auto first = (co_await pool.acquire()).value();
+  const double step = 2 * AffinityTuning().grade_unit_bond;
+  co_await write_in_flight(&*first, step, 0.0);
+
+  Turn graded;
+  graded.grades.trust = 2;
+  const auto second = start(executor, persist(pool, a, graded));
+  co_await wait_for_lock_wait(pool);
+  CHECK_FALSE(second->has_value());
+  const auto committed = co_await eros::store::commit(*first);
+  REQUIRE(committed.has_value());
+  co_await finish(second);
+  const auto stored = co_await affinity::load(pool, D1());
+  REQUIRE(stored.has_value());
+  CHECK(near(must(*stored).trust, a.trust + (2 * step), 1e-9));
+}
+
+// A drop while a turn is being written: it falls from the lines that turn committed.
+asio::awaitable<void> concurrent_drop(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto executor = co_await asio::this_coro::executor;
+  const Pool pool = co_await seeded_pool(std::move(url), "");
+  co_await fresh(pool);
+  co_await put(pool, 0.10, 0.10, 0.9, 0.7, "{}");
+  auto turn = (co_await pool.acquire()).value();
+  co_await write_in_flight(&*turn, 0.2, 0.5);
+
+  const std::vector<AffinityLine> chemistry{AffinityLine::Chemistry};
+  const auto dropping = start(executor, affinity::persist_life_choice_drop(
+                                            pool, D1(), id("00000000-0000-0000-0000-0000000000e1"),
+                                            "decline", chemistry, AffinityTuning()));
+  co_await wait_for_lock_wait(pool);
+  CHECK_FALSE(dropping->has_value());
+  const auto committed = co_await eros::store::commit(*turn);
+  REQUIRE(committed.has_value());
+  const auto dropped = co_await finish(dropping);
+  REQUIRE(dropped.has_value());
+  const auto stored = co_await affinity::load(pool, D1());
+  REQUIRE(stored.has_value());
+  CHECK(near(must(*stored).trust, 0.2, 1e-6));
+  const auto before =
+      co_await scalar<Value>(pool, "SELECT state_before FROM engine.companion_affinity_events");
+  CHECK(near(number(before, "intimacy"), 0.5, 1e-6));
+}
+
 } // namespace
 
 TEST_CASE("repo_affinity::load_or_create_and_load", "[db]") {
@@ -1019,4 +1094,16 @@ TEST_CASE("repo_affinity::list_events_and_latest_turn_event", "[db]") {
   const TestDatabase database;
   asio::io_context io;
   run(io, lists_events(database.url()));
+}
+
+TEST_CASE("repo_affinity::concurrent_persist_with_event_does_not_lose_updates", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, concurrent_turns(database.url()));
+}
+
+TEST_CASE("repo_affinity::a_drop_waits_for_a_write_in_flight", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, concurrent_drop(database.url()));
 }

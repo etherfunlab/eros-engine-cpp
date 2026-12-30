@@ -44,6 +44,7 @@ substring of the body text. The first rule in order that matches and has uses le
 default 1) wins and loses one use. `respond`:
 
     status        200 unless given.
+    delay_ms      the wait before the response's head, none unless given.
     headers       sent as given; a script `content-length` replaces the computed one. In a value,
                   `{{query:<name>}}` is the request's query parameter `<name>`, form-decoded
                   (empty when it has none), so a `location` can name an origin the case knows.
@@ -421,6 +422,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             raise ValueError(f"unknown end {end!r}")
 
     def send_scripted(self, spec: dict, query: dict[str, list[str]]) -> None:
+        time.sleep(spec.get("delay_ms", 0) / 1000)
         status = spec.get("status", 200)
         headers = {
             name: QUERY_PLACEHOLDER.sub(lambda m: query.get(m.group(1), [""])[0], value)

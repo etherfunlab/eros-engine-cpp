@@ -212,8 +212,8 @@ insert_ask(Pool pool, core::Uuid session_id, LifeChoiceKind kind,
   if (!connection) {
     co_return std::unexpected(std::move(connection.error()));
   }
-  // An early return past `begin` returns the connection inside the transaction: the pool closes
-  // it and the server rolls the transaction back, as dropping sqlx's `Transaction` does.
+  // An early return past `begin` returns the connection inside the transaction, and the pool
+  // rolls it back, as dropping sqlx's `Transaction` does.
   auto begun = co_await begin(**connection);
   if (!begun) {
     co_return std::unexpected(std::move(begun.error()));
@@ -361,8 +361,8 @@ resolve(Pool pool, core::Uuid choice_id, std::string status, core::Timestamp now
   if (!connection) {
     co_return std::unexpected(std::move(connection.error()));
   }
-  // An error past `begin` returns the connection inside the transaction: the pool closes it and
-  // the server rolls the transaction back.
+  // An error past `begin` returns the connection inside the transaction, and the pool rolls it
+  // back, as dropping sqlx's `Transaction` does.
   auto begun = co_await begin(**connection);
   if (!begun) {
     co_return std::unexpected(std::move(begun.error()));
@@ -479,8 +479,8 @@ asio::awaitable<std::expected<void, Error>> set_event(Pool pool, core::Uuid choi
   if (!connection) {
     co_return std::unexpected(std::move(connection.error()));
   }
-  // An early return past `begin` returns the connection inside the transaction: the pool closes
-  // it and the server rolls the transaction back, as dropping sqlx's `Transaction` does.
+  // An early return past `begin` returns the connection inside the transaction, and the pool
+  // rolls it back, as dropping sqlx's `Transaction` does.
   auto begun = co_await begin(**connection);
   if (!begun) {
     co_return std::unexpected(std::move(begun.error()));

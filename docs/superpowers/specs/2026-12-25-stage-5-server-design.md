@@ -10,7 +10,7 @@ Done when the coverage bar of the overall design is met: every operation has at 
 |---|---|
 | Turn | The judge and the ghost arm, tones, needs, user actions, outfits, dates, scenes and wardrobe, pictures, vision, input and output filters, product answers, holidays and the user's locale, the queue worker and `message/async` |
 | Sessions | `open`, `events`, `effects`, `activities`, `life-choices`, reactions, `read`, `image-request` |
-| Background | Insight, fact and profile chains, the relationship scan, world, stories, the town and its routes, proactive messages, `backfill-dreaming` |
+| Background | Insight, fact and profile chains, the relationship scan, world, stories, the town and its routes, proactive messages with the words of her asks and of a cold war, `backfill-dreaming` |
 | Data | History, sessions, profiles, `/bff/v1`, `/svc/v1`, facts, memories, insights, items, BYOC, `/docs` |
 | Media and groups | Voice, speech, image compose and edit, the video prompt job, group chat |
 | BYOK | The per-turn client and its hop chain |

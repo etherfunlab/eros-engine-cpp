@@ -192,6 +192,24 @@ asio::awaitable<void> claims_due(std::string url) {
   CHECK(rest == std::vector<Uuid>{id("00000000-0000-0000-0000-000000000001")});
 }
 
+// A state row that outlived its user's erasure is not counted on.
+asio::awaitable<void> bump_leaves_an_erased_user_alone(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url), "");
+  const Uuid c1 = id("00000000-0000-0000-0000-0000000000c1");
+  co_await bump(pool, c1, 2);
+  const auto before = co_await state(pool, c1);
+  co_await run_script(pool, "INSERT INTO engine.user_erasures (user_id, erased_at) VALUES "
+                            "('00000000-0000-0000-0000-0000000000c1', now())");
+  const auto bumped = co_await profile_state::bump(pool, c1, 5);
+  REQUIRE(bumped.has_value());
+  CHECK_FALSE(*bumped);
+  const auto after = co_await state(pool, c1);
+  CHECK(after.pending_facts == 2);
+  CHECK(after.last_fact_at == before.last_fact_at);
+}
+
 } // namespace
 
 TEST_CASE("repo_profile_state::claims_and_settles", "[db]") {
@@ -204,4 +222,10 @@ TEST_CASE("repo_profile_state::claim_due", "[db]") {
   const TestDatabase database;
   asio::io_context io;
   run(io, claims_due(database.url()));
+}
+
+TEST_CASE("repo_profile_state::bump_leaves_an_erased_users_row_alone", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, bump_leaves_an_erased_user_alone(database.url()));
 }

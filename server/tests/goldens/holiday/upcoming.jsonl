@@ -1,0 +1,12 @@
+{"given":["Asia/Shanghai",null,null],"now":1777521600,"upcoming":[[1,["Labor Day"]],[2,["Labor Day"]]]}
+{"given":["Asia/Taipei","TW",null],"now":1790262000,"upcoming":[[1,["中秋节","Mid-Autumn Festival"]],[4,["Confucius' Birthday"]]]}
+{"given":["Asia/Taipei","TW",null],"now":1790265600,"upcoming":[[0,["中秋节","Mid-Autumn Festival"]],[3,["Confucius' Birthday"]]]}
+{"given":["America/Los_Angeles","US",null],"now":1790280000,"upcoming":[[1,["中秋节"]]]}
+{"given":["America/Los_Angeles","US","CA"],"now":1798182000,"upcoming":[[0,["平安夜"]],[1,["Christmas Day"]]]}
+{"given":["Europe/Berlin",null,null],"now":1798153200,"upcoming":[[0,["Christmas Day"]],[1,["Second Day of Christmas"]]]}
+{"given":["Europe/London",null,null],"now":2555668800,"upcoming":[[0,["Boxing Day"]],[6,["新年快乐"]]]}
+{"given":["Pacific/Kiritimati",null,null],"now":1830243600,"upcoming":[[1,["新年快乐"]],[4,["腊八节"]]]}
+{"given":["Asia/Kolkata","XX",null],"now":1801396800,"upcoming":[[5,["除夕"]],[6,["春节"]]]}
+{"given":["Asia/Tokyo",null,null],"now":1781092800,"upcoming":[]}
+{"given":[null,"CN",null],"now":1790308800,"upcoming":[]}
+{"given":["Not/AZone","CN",null],"now":1790308800,"upcoming":[]}

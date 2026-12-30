@@ -1392,6 +1392,9 @@ void to_json(Json& j, ActionResponse value) { enum_to_json(j, value, ACTION_RESP
 void from_json(const Json& j, ActionResponse& value) {
   enum_from_json(j, value, ACTION_RESPONSE_WIRE);
 }
+ActionResponse read_action_response(json::JsonReader& reader) {
+  return json::read_unit_enum(reader, ACTION_RESPONSE_WIRE);
+}
 
 std::string_view as_str(ActionResponse self) {
   switch (self) {
@@ -1405,6 +1408,9 @@ std::string_view as_str(ActionResponse self) {
 
 void to_json(Json& j, ImageRef value) { enum_to_json(j, value, IMAGE_REF_WIRE); }
 void from_json(const Json& j, ImageRef& value) { enum_from_json(j, value, IMAGE_REF_WIRE); }
+ImageRef read_image_ref(json::JsonReader& reader) {
+  return json::read_unit_enum(reader, IMAGE_REF_WIRE);
+}
 
 bool is_text_reply(ActionType self) {
   return self == ActionType::ReplyText || self == ActionType::ReplyImage ||

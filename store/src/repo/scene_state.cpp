@@ -102,8 +102,8 @@ set_place_if_live(Pool pool, core::Uuid live_session_id, core::Uuid instance_id,
   if (!connection) {
     co_return std::unexpected(std::move(connection.error()));
   }
-  // An early return past `begin` returns the connection inside the transaction: the pool closes
-  // it and the server rolls the transaction back, as dropping sqlx's `Transaction` does.
+  // An early return past `begin` returns the connection inside the transaction, and the pool
+  // rolls it back, as dropping sqlx's `Transaction` does.
   auto begun = co_await begin(**connection);
   if (!begun) {
     co_return std::unexpected(std::move(begun.error()));
@@ -136,8 +136,8 @@ set_outfit_if_live(Pool pool, core::Uuid live_session_id, core::Uuid instance_id
   if (!connection) {
     co_return std::unexpected(std::move(connection.error()));
   }
-  // An early return past `begin` returns the connection inside the transaction: the pool closes
-  // it and the server rolls the transaction back, as dropping sqlx's `Transaction` does.
+  // An early return past `begin` returns the connection inside the transaction, and the pool
+  // rolls it back, as dropping sqlx's `Transaction` does.
   auto begun = co_await begin(**connection);
   if (!begun) {
     co_return std::unexpected(std::move(begun.error()));

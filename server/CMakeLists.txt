@@ -26,11 +26,13 @@ add_library(eros_server_cli STATIC
   src/cli.cpp
   src/config/dotenv.cpp
   src/config/env.cpp
+  src/cron.cpp
   src/dto.cpp
   src/error.cpp
   src/openapi.cpp
   src/panic.cpp
   src/personas.cpp
+  src/pipeline/action_rules.cpp
   src/pipeline/activity.cpp
   src/pipeline/affinity_turn.cpp
   src/pipeline/burst.cpp
@@ -39,16 +41,21 @@ add_library(eros_server_cli STATIC
   src/pipeline/frames.cpp
   src/pipeline/handlers.cpp
   src/pipeline/inner_state.cpp
+  src/pipeline/judge.cpp
+  src/pipeline/input_filter.cpp
   src/pipeline/life_choice.cpp
   src/pipeline/output_filter.cpp
   src/pipeline/picture_state.cpp
   src/pipeline/post_process.cpp
+  src/pipeline/reasoning_call.cpp
   src/pipeline/reply_request.cpp
   src/pipeline/scene.cpp
   src/pipeline/signals.cpp
   src/pipeline/stream.cpp
+  src/pipeline/transcript.cpp
   src/pipeline/turn.cpp
   src/pipeline/wardrobe.cpp
+  src/pipeline/vision.cpp
   src/prompt_log.cpp
   src/reaction.cpp
   src/routes/companion.cpp
@@ -103,15 +110,20 @@ add_library(eros_server_prompt STATIC
   src/prompt/state.cpp
   src/prompt/tone.cpp)
 target_include_directories(eros_server_prompt PUBLIC src)
-target_link_libraries(eros_server_prompt PUBLIC eros_core eros_store PRIVATE eros_warnings)
+target_link_libraries(eros_server_prompt PUBLIC eros_core eros_store
+  PRIVATE eros_server_log eros_warnings)
 
 add_executable(eros-engine-cpp src/main.cpp)
 target_link_libraries(eros-engine-cpp PRIVATE eros_server_cli eros_server_http eros_warnings)
 
 add_executable(eros_server_tests
+  tests/action_rules_test.cpp
+  tests/async_test.cpp
   tests/auth_test.cpp
   tests/cli_test.cpp
   tests/companion_test.cpp
+  tests/cron_test.cpp
+  tests/disconnect_test.cpp
   tests/dotenv_test.cpp
   tests/env_test.cpp
   tests/frames_test.cpp
@@ -119,8 +131,11 @@ add_executable(eros_server_tests
   tests/holiday_test.cpp
   tests/http_test.cpp
   tests/inner_state_test.cpp
+  tests/judge_test.cpp
+  tests/input_filter_test.cpp
   tests/life_choice_test.cpp
   tests/log_test.cpp
+  tests/output_filter_test.cpp
   tests/personas_test.cpp
   tests/picture_state_test.cpp
   tests/prompt_action_test.cpp
@@ -134,6 +149,7 @@ add_executable(eros_server_tests
   tests/prompt_tone_test.cpp
   tests/query_test.cpp
   tests/reaction_test.cpp
+  tests/reasoning_call_test.cpp
   tests/rejection_test.cpp
   tests/repetition_test.cpp
   tests/reply_request_test.cpp
@@ -143,6 +159,8 @@ add_executable(eros_server_tests
   tests/stream_test.cpp
   tests/turn_test.cpp
   tests/wardrobe_test.cpp
+  tests/transcript_test.cpp
+  tests/vision_test.cpp
   "${PROJECT_SOURCE_DIR}/llm/tests/support/fake_provider.cpp")
 target_include_directories(eros_server_tests PRIVATE tests "${PROJECT_SOURCE_DIR}/store/tests"
   "${PROJECT_SOURCE_DIR}/llm/tests")

@@ -200,8 +200,8 @@ create_with_members(Pool pool, core::Uuid user_id, std::optional<std::string> ti
   if (!connection) {
     co_return std::unexpected(std::move(connection.error()));
   }
-  // An early return past `begin` returns the connection inside the transaction: the pool closes
-  // it and the server rolls the transaction back, as dropping sqlx's `Transaction` does.
+  // An early return past `begin` returns the connection inside the transaction, and the pool
+  // rolls it back, as dropping sqlx's `Transaction` does.
   auto begun = co_await begin(**connection);
   if (!begun) {
     co_return std::unexpected(std::move(begun.error()));
@@ -386,8 +386,8 @@ add_member(Pool pool, core::Uuid group_id, core::Uuid user_id, core::Uuid member
   if (!connection) {
     co_return std::unexpected(std::move(connection.error()));
   }
-  // An early return past `begin` returns the connection inside the transaction: the pool closes
-  // it and the server rolls the transaction back, as dropping sqlx's `Transaction` does.
+  // An early return past `begin` returns the connection inside the transaction, and the pool
+  // rolls it back, as dropping sqlx's `Transaction` does.
   auto begun = co_await begin(**connection);
   if (!begun) {
     co_return std::unexpected(std::move(begun.error()));
@@ -504,8 +504,8 @@ add_reaction_if_live(Pool pool, core::Uuid group_session_id, core::Uuid message_
   if (!connection) {
     co_return std::unexpected(std::move(connection.error()));
   }
-  // An early return past `begin` returns the connection inside the transaction: the pool closes
-  // it and the server rolls the transaction back, as dropping sqlx's `Transaction` does.
+  // An early return past `begin` returns the connection inside the transaction, and the pool
+  // rolls it back, as dropping sqlx's `Transaction` does.
   auto begun = co_await begin(**connection);
   if (!begun) {
     co_return std::unexpected(std::move(begun.error()));
