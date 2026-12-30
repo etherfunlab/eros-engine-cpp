@@ -175,8 +175,8 @@ Large sweeps are compared by seed and digest, not by checked-in files. The C++ s
   - A repeated `client_msg_id` after settlement takes upstream's replay path.
   - The limit of three concurrent streams per user, and the generation timeout, apply as upstream sets them.
 - **What a field changes in stage 4.**
-  - **Applied now**, because their effect stays inside this stage's code: `memory_scope`, `affinity_scope`, `tier`, `prompt_traits`, `audit` and `user_gender`.
-  - **Decoded and validated only**, their effect left to stage 5: `byok` and `character` (their admission included: caller secrets, the URL guard, limits and rule compilation), `image_url`, `image`, `action`, `outfit`, `reply_to_message_id`, `user_timezone`, `user_country` and `user_region`. The three locale fields drive public-holiday tables and the lunar calendar, which arrive in stage 5 with their generators. A request that sets one answers with upstream's validation result for the payload, then takes the plain path.
+  - **Applied now**, because their effect stays inside this stage's code: `memory_scope`, `affinity_scope`, `tier`, `prompt_traits` and `audit`.
+  - **Decoded and validated only**, their effect left to stage 5: `byok` and `character` (their admission included: caller secrets, the URL guard, limits and rule compilation), `image_url`, `image`, `action`, `outfit`, `reply_to_message_id`, `user_timezone`, `user_country`, `user_region` and `user_gender`. The three locale fields drive public-holiday tables and the lunar calendar, which arrive in stage 5 with their generators. A request that sets one answers with upstream's validation result for the payload, then takes the plain path.
   - The rig sends none of the second group.
 - **The pipeline** follows upstream's `run_stream_with` on a plain text turn:
   - affinity loaded or created, with time decay;
