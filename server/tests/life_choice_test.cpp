@@ -769,6 +769,23 @@ TEST_CASE("life_choice::an_ask_without_recorded_scopes", "[db]") {
                                "intrigue":true,"patience":true})"));
 }
 
+// The write takes an ask whose streak began where the newest choice before it ended, and no other.
+TEST_CASE("life_choice::an_ask_after_an_answered_choice", "[db]") {
+  Stage stage(answers("fake/primary", "好不好"));
+  const std::string earlier = answered("bathe_together", "accepted", 1);
+  const auto asked = [&stage] {
+    return stage.text("SELECT string_agg(kind || ':' || status, ' ' ORDER BY asked_at) FROM "
+                      "engine.life_choices");
+  };
+  stage.set({.status = "partner", .bond = 0.5, .judged = hot(3), .sql = earlier});
+  stage.ask();
+  CHECK(asked() == "bathe_together:accepted travel_together:pending");
+  // The bail reads its anchor apart from the others.
+  stage.set({.art = R"("loves_stealing": true)", .sql = police(kArrest, 40) + earlier});
+  stage.ask();
+  CHECK(asked() == "bathe_together:accepted bail_out:pending");
+}
+
 // The cold war's message is a plain one: no choice waits for an answer, and it goes out under the
 // default scopes, whatever the pair recorded.
 TEST_CASE("life_choice::a_cold_war_is_told", "[db]") {

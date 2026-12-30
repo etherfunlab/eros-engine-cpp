@@ -78,6 +78,15 @@ constexpr std::string_view kTwoModels = R"(
 model = "fake/primary"
 fallback = ["fake/backup"]
 )";
+// A rule that is judged on the whole reply holds the primary's text back to the end of its stream.
+constexpr std::string_view kHeldToTheEnd = R"(
+[tasks.chat_companion]
+model = "fake/primary"
+fallback = ["fake/backup"]
+[[tasks.chat_companion.output_regex]]
+models = ["fake/primary"]
+pattern = '^\s*\[[^\]]*\]\s*$'
+)";
 constexpr std::string_view kDressed = R"(
 [tasks.chat_companion]
 model = "fake/primary"
@@ -133,6 +142,20 @@ Value streamed(std::string_view model, const std::vector<std::string>& texts) {
     pieces.push_back({.text = text});
   }
   return streams(model, pieces);
+}
+
+// `model` streams `text` and then an error.
+Value breaks_off(std::string_view model, const std::string& text) {
+  Value said;
+  said["choices"] = Value::array();
+  said["choices"].push_back(Value{{"delta", {{"content", text}}}});
+  Value respond;
+  respond["chunks"] = Value::array();
+  respond["chunks"].push_back(event_chunk(said.dump()));
+  respond["chunks"].push_back(event_chunk(R"({"choices":[{"delta":{},"finish_reason":"error"}],)"
+                                          R"("error":{"code":502,"message":"upstream died"}})"));
+  respond["chunks"].push_back(event_chunk("[DONE]"));
+  return rule_for(model, std::move(respond));
 }
 
 // The system messages of the first request to `model`, and its last message.
@@ -328,14 +351,46 @@ TEST_CASE("proactive::a_stream_falls_back_before_her_first_word", "[db]") {
   CHECK(her.text("SELECT jsonb_array_length(llm_attempts)::text FROM engine.chat_messages") == "1");
 }
 
+TEST_CASE("proactive::white_space_of_a_model_given_up_on_is_dropped", "[db]") {
+  Speaker her({breaks_off(kPrimary, " "), streamed(kBackup, {"在呢"})});
+  const Frames frames = her.stream(her.greeting());
+  CHECK(types(frames) == "meta delta done final ");
+  CHECK(deltas(frames) == "在呢");
+  CHECK(her.rows().ends_with("|在呢"));
+  CHECK(frames.back()["retries_chat"] == 1);
+}
+
+// Undecoded byte-level BPE is a failed model, with no failure of the provider's to report.
+TEST_CASE("proactive::a_garbled_stream", "[db]") {
+  const std::vector<std::string> garbled{"Hey,Ġare", "ĠyouĠthere?"};
+  const std::string logged =
+      "ERROR eros_engine_cpp: proactive stream: byte-BPE garbled completion model=";
+  SECTION("before her first word") {
+    Speaker her({streamed(kPrimary, garbled), streamed(kBackup, {"在呢"})}, kHeldToTheEnd);
+    const Frames frames = her.stream(her.greeting());
+    CHECK(types(frames) == "meta delta done final ");
+    CHECK(deltas(frames) == "在呢");
+    CHECK(her.rows().ends_with("|在呢"));
+    CHECK(frames.back()["retries_chat"] == 1);
+    CHECK_FALSE(frames.back().contains("llm_attempts"));
+    CHECK(her.logged().contains(logged + "fake/primary"));
+  }
+  SECTION("after it") {
+    // What the model before it failed with is not this one's.
+    Speaker her({fails(kPrimary, 429), streamed(kBackup, garbled)});
+    const Frames frames = her.stream(her.greeting());
+    CHECK(types(frames) == "meta delta delta error ");
+    CHECK(frames.back()["code"] == "upstream_unavailable");
+    CHECK(frames.back()["retryable"] == true);
+    CHECK(frames.back()["message"] == "generation failed mid-reply");
+    CHECK_FALSE(frames.back().contains("upstream_status"));
+    CHECK(her.rows().empty());
+    CHECK(her.logged().contains(logged + "fake/backup"));
+  }
+}
+
 TEST_CASE("proactive::a_stream_that_breaks_off_stores_nothing", "[db]") {
-  Value respond;
-  respond["chunks"] = Value::array();
-  respond["chunks"].push_back(event_chunk(R"({"choices":[{"delta":{"content":"我刚"}}]})"));
-  respond["chunks"].push_back(event_chunk(R"({"choices":[{"delta":{},"finish_reason":"error"}],)"
-                                          R"("error":{"code":502,"message":"upstream died"}})"));
-  respond["chunks"].push_back(event_chunk("[DONE]"));
-  Speaker her({rule_for(kPrimary, std::move(respond)), streamed(kBackup, {"不该用到"})});
+  Speaker her({breaks_off(kPrimary, "我刚"), streamed(kBackup, {"不该用到"})});
   const Frames frames = her.stream(her.greeting());
   CHECK(types(frames) == "meta delta error ");
   CHECK(frames.back()["message"] == "generation failed mid-reply");
@@ -394,15 +449,8 @@ TEST_CASE("proactive::a_stream_that_cannot_store_ends_in_an_error", "[db]") {
   CHECK(her.logged().contains("WARN eros_engine_cpp: proactive stream: prepare failed: "));
 }
 
-// A rule that is judged on the whole reply holds her text back to the end of the stream.
 TEST_CASE("proactive::text_held_to_the_end_still_goes_out", "[db]") {
-  Speaker her({streamed(kPrimary, {"想", "你了"})}, R"(
-[tasks.chat_companion]
-model = "fake/primary"
-[[tasks.chat_companion.output_regex]]
-models = ["fake/primary"]
-pattern = '^\s*\[[^\]]*\]\s*$'
-)");
+  Speaker her({streamed(kPrimary, {"想", "你了"})}, kHeldToTheEnd);
   const Frames frames = her.stream(her.greeting());
   CHECK(types(frames) == "meta delta done final ");
   CHECK(deltas(frames) == "想你了");

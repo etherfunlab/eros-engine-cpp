@@ -2,6 +2,7 @@
 #include "pipeline/reply_request.hpp"
 
 #include "app_state.hpp"
+#include "cancelled.hpp"
 #include "error.hpp"
 #include "log.hpp"
 #include "pipeline/activity.hpp"
@@ -37,6 +38,7 @@
 #include "eros/store/repo/world.hpp"
 
 #include <boost/asio/awaitable.hpp>
+#include <boost/asio/this_coro.hpp>
 
 #include <algorithm>
 #include <cstddef>
@@ -430,6 +432,7 @@ build_reply_request_with(AppState state, core::DecisionInput input, core::Action
   if (!focused) {
     auto reasons = co_await store::repo::affinity::recent_emotional_reasons(
         state.pool, session->relationship, user_message_id, 1);
+    throw_if_cancelled(co_await asio::this_coro::cancellation_state);
     if (reasons) {
       emotional_context = std::move(*reasons);
     } else {

@@ -42,8 +42,9 @@ struct AppError {
     Unprocessable,
     NotImplemented,
     TooManyRequests,
-    // A provider's failure, answered with the provider's own status. Only a route whose whole work
-    // is one call of a composer returns it: a chat turn has its own ways to go on.
+    // A provider's failure, answered with the provider's own status. Work that is nothing without
+    // one call returns it: a composer's route, a message she starts. A chat turn has its own ways
+    // to go on.
     Upstream,
     Internal,
     // `#[error(transparent)]` over `sqlx::Error`.
