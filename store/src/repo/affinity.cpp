@@ -669,7 +669,7 @@ persist_activity(Connection* connection, core::Uuid session_id, ActivityVerdict 
                                        GradedWrite{
                                            .grades = v.grades,
                                            .activity_weight = v.weight,
-                                           .rule_deltas = {},
+                                           .rule_deltas = core::AffinityDeltas(),
                                            .tier_drop = {},
                                            .boost = v.boost,
                                            .growth_scale = v.growth_scale,

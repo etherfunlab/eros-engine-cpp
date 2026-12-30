@@ -780,7 +780,7 @@ affinity::ActivityVerdict verdict(AxisGrades grades, double weight) {
   return affinity::ActivityVerdict{
       .activity_id = id("00000000-0000-0000-0000-0000000000a1"),
       .grades = grades,
-      .levels = EndpointLevelReads{},
+      .levels = EndpointLevelReads(),
       .weight = weight,
       .turns = 6,
       .reason = "约会很愉快",
@@ -812,7 +812,7 @@ asio::awaitable<void> activities(std::string url) {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   const Pool pool = co_await seeded_pool(std::move(url), "");
-  const auto no_row = co_await settle(pool, verdict(AxisGrades{}, 1.0), AffinityTuning());
+  const auto no_row = co_await settle(pool, verdict(AxisGrades(), 1.0), AffinityTuning());
   CHECK(no_row == std::nullopt);
   co_await fresh(pool);
 

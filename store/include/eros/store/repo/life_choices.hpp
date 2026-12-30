@@ -80,7 +80,7 @@ struct LifeChoiceRecord {
   // The stored status, but `expired` for a `pending` that has lapsed at `now`. The text may be the
   // record's own.
   [[nodiscard]] std::string_view status_at(core::Timestamp now) const&;
-  std::string_view status_at(core::Timestamp now) const&& = delete;
+  [[nodiscard]] std::string_view status_at(core::Timestamp now) const&& = delete;
 
   bool operator==(const LifeChoiceRecord&) const = default;
 };

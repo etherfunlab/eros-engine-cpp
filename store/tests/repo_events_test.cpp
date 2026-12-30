@@ -263,11 +263,10 @@ asio::awaitable<void> afters(std::string url) {
   CHECK(must(*earlier).second);
 }
 
-std::string starts_and_ends_sql() {
-  return "SELECT string_agg(kind || ' ' || to_char(ends_at AT TIME ZONE 'UTC', 'HH24:MI'), ',' "
-         "ORDER BY started_at, id) FROM engine.persona_events WHERE instance_id = "
-         "'00000000-0000-0000-0000-0000000000b1'";
-}
+constexpr std::string_view KINDS_AND_ENDS =
+    "SELECT string_agg(kind || ' ' || to_char(ends_at AT TIME ZONE 'UTC', 'HH24:MI'), ',' "
+    "ORDER BY started_at, id) FROM engine.persona_events WHERE instance_id = "
+    "'00000000-0000-0000-0000-0000000000b1'";
 
 events::NewEvent new_event(std::string key, EventKind kind, std::string_view started,
                            std::string_view ends) {
@@ -403,14 +402,14 @@ asio::awaitable<void> places_together(std::string url) {
       pool,
       new_event("t1", EventKind::JoggingTogether, "2026-12-10T11:20:00Z", "2026-12-10T12:20:00Z"),
       tango);
-  const auto still = co_await scalar<std::string>(pool, starts_and_ends_sql());
+  const auto still = co_await scalar<std::string>(pool, std::string(KINDS_AND_ENDS));
   CHECK(still == "dancing_together 12:00");
   // The message's action places another kind: neither its words nor its flag are this event's.
   co_await place(
       pool,
       new_event("t2", EventKind::JoggingTogether, "2026-12-10T11:30:00Z", "2026-12-10T12:30:00Z"),
       id("00000000-0000-0000-0000-0000000000f2"));
-  const auto moved = co_await scalar<std::string>(pool, starts_and_ends_sql());
+  const auto moved = co_await scalar<std::string>(pool, std::string(KINDS_AND_ENDS));
   CHECK(moved == "dancing_together 11:30,jogging_together 12:30");
   const auto jog = co_await events::by_key(pool, d1, "t2");
   REQUIRE(jog.has_value());
@@ -478,8 +477,10 @@ asio::awaitable<void> ends_after_and_ever(std::string url) {
             "FROM engine.persona_events WHERE kind IN ('bathing_together', 'having_sex_together')");
   CHECK(ends == "12:00,13:00");
 
-  const std::vector<EventKind> trip_or_police{EventKind::PoliceEncounter,
-                                              EventKind::TravelingTogether};
+  const std::vector<EventKind> trip_or_police{
+      EventKind::PoliceEncounter,
+      EventKind::TravelingTogether,
+  };
   const std::vector<EventKind> police{EventKind::PoliceEncounter};
   const auto traveled = co_await events::ever(pool, b1, trip_or_police);
   REQUIRE(traveled.has_value());
