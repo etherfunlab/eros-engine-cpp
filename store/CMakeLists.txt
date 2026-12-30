@@ -116,9 +116,8 @@ add_executable(eros_store_tests
   tests/repo_scene_state_test.cpp
   tests/repo_scene_test.cpp
   tests/repo_session_archive_test.cpp
+  tests/repo_user_insight_test.cpp
   tests/repo_video_events_test.cpp)
-  tests/repo_session_archive_test.cpp
-  tests/repo_user_insight_test.cpp)
 target_include_directories(eros_store_tests PRIVATE src tests)
 target_compile_definitions(eros_store_tests PRIVATE EROS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_link_libraries(eros_store_tests PRIVATE eros_store eros_warnings PostgreSQL::PostgreSQL
