@@ -70,8 +70,8 @@ from scenarios import (
     town_routes,
     user_erasure,
     user_rows,
-    voice_turns,
     video_prompts,
+    voice_turns,
     world_rounds,
     world_town,
 )
