@@ -20,6 +20,7 @@ import datetime
 import hashlib
 import hmac
 import http.client
+import itertools
 import json
 import os
 import re
@@ -29,12 +30,14 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.parse
 import uuid
 import zoneinfo
 from pathlib import Path
 
+import normalise
 import steps
 from scenarios import malformed_bodies, text_reply
 
@@ -48,7 +51,8 @@ START_SECONDS = 60  # For the server to answer /healthz.
 SETTLE_SECONDS = 45  # For background work to finish after a turn.
 IDLE_SECONDS = 1.0  # Without a change, before a server counts as idle.
 STUCK_SECONDS = 10.0  # Without a change, before what is still awaited counts as not coming.
-ANSWER_SECONDS = 120  # For one response.
+ANSWER_SECONDS = 120  # For one response, from the request to its end.
+STOP_SECONDS = 10  # For a server to end once it is told to.
 RUN_SECONDS = 600  # More than two runs take.
 LOOPBACK = "127.0.0.1"
 
@@ -141,8 +145,9 @@ class Database:
     def read_schema(self) -> None:
         self._tables = [json.loads(line) for line in psql(self.url, TABLES).splitlines()]
 
-    def state(self) -> str:
-        """A digest of every table, and how many statements are running."""
+    def state(self) -> tuple[int, str]:
+        """How many connections have a query or a transaction open, and a digest of every
+        table."""
         parts = [
             f"SELECT count(*), sum(hashtextextended(t::text, 0)) FROM {table['from']} t"
             for table in self._tables
@@ -152,7 +157,9 @@ class Database:
             "AND backend_type = 'client backend' AND state <> 'idle' "
             "AND pid <> pg_backend_pid()"
         )
-        return psql(self.url, "\nUNION ALL ".join([running, *parts]) + ";")
+        answer = psql(self.url, "\nUNION ALL ".join([running, *parts]) + ";")
+        busy, _, digest = answer.partition("|")
+        return int(busy), digest
 
     def dump(self) -> dict:
         """Every row of every table, each cell in Postgres's text form."""
@@ -244,7 +251,7 @@ class Binary:
     def stop(self) -> None:
         self._process.terminate()
         try:
-            self._process.wait(timeout=10)
+            self._process.wait(timeout=STOP_SECONDS)
         except subprocess.TimeoutExpired:
             self._process.kill()
             self._process.wait()
@@ -290,8 +297,19 @@ class Image:
 
     def stop(self) -> None:
         # The engine is the container's first process and handles no signal, so only a kill ends it.
-        subprocess.run(["docker", "kill", self._container], capture_output=True, check=False)
+        for command in (["docker", "kill"], ["docker", "rm", "-f"]):
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                subprocess.run(
+                    [*command, self._container],
+                    capture_output=True,
+                    check=False,
+                    timeout=STOP_SECONDS,
+                )
+                self._process.wait(timeout=STOP_SECONDS)
+                return
+        self._process.kill()
         self._process.wait()
+        raise RigError(f"the container {self._container} could not be stopped")
 
 
 # ─── One run ────────────────────────────────────────────────────────────────────────────────────
@@ -299,6 +317,25 @@ class Image:
 
 def user_id(name: str) -> str:
     return str(uuid.uuid5(uuid.NAMESPACE_URL, f"rig/{name}"))
+
+
+def fixed_ids(module) -> set[str]:
+    """The UUIDs a scenario chooses itself: those in its steps, and its users'."""
+    text = repr(module.STEPS)
+    users = set(re.findall(r"\{user:(\w+)\}", text))
+    users |= {step.user for step in module.STEPS if getattr(step, "user", None)}
+    return normalise.uuids(text) | {user_id(user) for user in users}
+
+
+def frame_types(body: str) -> str:
+    """The types of the frames of a stream, repeats of one after another left out."""
+    types = []
+    for frame in normalise.sse_frames(body.encode("utf-8", "surrogateescape")):
+        try:
+            types.append(str(json.loads(frame.removeprefix("data: "))["type"]))
+        except (ValueError, KeyError, TypeError):
+            types.append("?")
+    return " ".join(kind for kind, _ in itertools.groupby(types))
 
 
 def bearer(user: str) -> str:
@@ -317,10 +354,24 @@ def bearer(user: str) -> str:
 def exchange(
     port: int, method: str, path: str, body: bytes | None, headers: dict[str, str]
 ) -> dict:
-    """One request on a connection of its own; the response is read to its end."""
+    """One request on a connection of its own; the response is read to its end, or until
+    ANSWER_SECONDS have passed."""
     answer = {"status": None, "headers": [], "body": "", "error": None}
     connection = http.client.HTTPConnection(LOOPBACK, port, timeout=ANSWER_SECONDS)
+    late = threading.Event()
+
+    def cut(sock: socket.socket) -> None:
+        # The socket's own timeout starts again with every byte that comes.
+        late.set()
+        with contextlib.suppress(OSError):
+            sock.shutdown(socket.SHUT_RDWR)
+
+    timer = None
     try:
+        connection.connect()
+        timer = threading.Timer(ANSWER_SECONDS, cut, [connection.sock])
+        timer.daemon = True
+        timer.start()
         # A server may answer a body it refuses before it has read it all.
         with contextlib.suppress(BrokenPipeError, ConnectionResetError):
             connection.request(method, path, body=body, headers=headers)
@@ -336,7 +387,11 @@ def exchange(
     except (OSError, http.client.HTTPException) as error:
         answer["error"] = type(error).__name__
     finally:
+        if timer is not None:
+            timer.cancel()
         connection.close()
+    if late.is_set():
+        answer["error"] = "Late"
     return answer
 
 
@@ -351,6 +406,7 @@ class Run:
         self.server = server
         self.segments: list[dict] = []
         self.expectations: list[dict] = []
+        self.fixed_ids: set[str] = set()
         self._exchanges = (results / "exchanges.jsonl").open("w", encoding="utf-8")
         self._variables: dict[str, str] = {}
         self._began: dict[str, float] = {}
@@ -362,9 +418,12 @@ class Run:
 
     def scenario(self, module) -> None:
         name = module.__name__.rpartition(".")[2]
+        if not module.STEPS:
+            raise RigError(f"scenario {name} has no steps")
         self._variables = {}
         self._began = {}
         self._zone = module.ZONE
+        self.fixed_ids |= fixed_ids(module)
         for step in module.STEPS:
             if step.name in self._began:
                 raise RigError(f"scenario {name} has two steps named {step.name}")
@@ -394,8 +453,14 @@ class Run:
             return [self.fill(item) for item in value]
         return value
 
-    def record(self, where: str, method: str, path: str, body: bytes | None, headers) -> dict:
+    def record(
+        self, where: str, method: str, path: str, body: bytes | None, headers, error=None
+    ) -> dict:
+        """Does an exchange that is to end with `error`, None being a whole response."""
         answer = exchange(self.port, method, path, body, headers)
+        if answer["error"] != error:
+            expected = error or "a response that comes to its end"
+            self.expect(where, expected, str(answer["error"]), False)
         sent = (body or b"")[:2000].decode("utf-8", "surrogateescape")
         entry = {"step": where, "request": f"{method} {path}", "sent": sent, **answer}
         self._exchanges.write(json.dumps(entry) + "\n")
@@ -413,7 +478,14 @@ class Run:
             headers["Authorization"] = bearer(step.user)
         if step.content_type is not None and body is not None:
             headers["Content-Type"] = step.content_type
-        answer = self.record(where, step.method, self.fill(step.path), body, headers)
+        path = self.fill(step.path)
+        answer = self.record(where, step.method, path, body, headers, step.error)
+        if step.status is not None:
+            status = answer["status"]
+            self.expect(where, f"status {step.status}", str(status), status == step.status)
+        if step.frames is not None:
+            want, types = " ".join(step.frames), frame_types(answer["body"])
+            self.expect(where, f"frames {want}", types or "none", types == want)
         for variable, key in step.save.items():
             try:
                 self._variables[variable] = str(json.loads(answer["body"])[key])
@@ -429,20 +501,26 @@ class Run:
 
     def settle(self, where: str, step: steps.Settle) -> None:
         deadline = time.monotonic() + SETTLE_SECONDS
-        waiting = [self.fill(query) for query in step.until]
+        until = [self.fill(query) for query in step.until]
         last, since = None, time.monotonic()
         while True:
-            waiting = [query for query in waiting if self.database.value(query) != "t"]
-            state = self.database.state(), len(self.provider.calls())
+            # All of them every time: one that wants no rows is true before the work begins.
+            waiting = [query for query in until if self.database.value(query) != "t"]
+            busy, digest = self.database.state()
+            state = busy, digest, len(self.provider.calls())
             now = time.monotonic()
             if state != last:
                 last, since = state, now
-            idle = now - since >= (STUCK_SECONDS if waiting else IDLE_SECONDS)
+            idle = now - since >= (STUCK_SECONDS if waiting or busy else IDLE_SECONDS)
             if idle or now >= deadline:
                 break
             time.sleep(0.1)
-        found = f"still waiting for: {'; '.join(waiting)}" if waiting else "still changing"
-        settled = idle and not waiting
+        found = "still changing"
+        if waiting:
+            found = f"still waiting for: {'; '.join(waiting)}"
+        elif busy:
+            found = f"{busy} connections with a query or a transaction open"
+        settled = idle and not waiting and not busy
         self.expect(where, "the server settles", "settled" if settled else found, settled)
         self.end_segment(where)
 
@@ -494,20 +572,22 @@ def run_server(results: Path, server) -> None:
 
         port = free_port()
         environment["BIND_ADDR"] = f"{LOOPBACK}:{port}"
-        server.serve(environment, config, log)
-        run = Run(results, port, database, provider, server)
-        try:
-            wait_for_health(run)
+        with contextlib.closing(Run(results, port, database, provider, server)) as run:
+            server.serve(environment, config, log)
             try:
-                for module in SCENARIOS:
-                    run.scenario(module)
-            except RigError as error:
-                # What was done until then is still worth comparing.
-                run.expect("run", "every step runs", str(error), False)
+                wait_for_health(run)
+                try:
+                    if not SCENARIOS:
+                        raise RigError("there is no scenario")
+                    for module in SCENARIOS:
+                        run.scenario(module)
+                except RigError as error:
+                    # What was done until then is still worth comparing.
+                    run.expect("run", "every step runs", str(error), False)
+            finally:
+                server.stop()
+            # The server can call the provider until it has stopped.
             run.end_segment("end")
-        finally:
-            server.stop()
-            run.close()
         (results / "tables.json").write_text(json.dumps(database.dump()), "utf-8")
         report = re.search(
             rb"AddressSanitizer|LeakSanitizer|runtime error:", (results / "server.log").read_bytes()
@@ -518,6 +598,7 @@ def run_server(results: Path, server) -> None:
             "window": [started - 1, time.time() + 1],
             "segments": run.segments,
             "expectations": run.expectations,
+            "fixed_ids": sorted(run.fixed_ids),
         }
         (results / "meta.json").write_text(json.dumps(meta, indent=1), "utf-8")
 
@@ -552,7 +633,8 @@ def main(argv: list[str]) -> int:
     if len(argv) != 3:
         print("usage: driver.py <results> <cpp-binary> (<image> | --cpp-only)", file=sys.stderr)
         return 2
-    results, binary, other = Path(argv[0]), argv[1], argv[2]
+    # The C++ server runs in another directory.
+    results, binary, other = Path(argv[0]).resolve(), argv[1], argv[2]
     second = (
         ("cpp-again", Binary(binary)) if other == "--cpp-only" else ("upstream", Image(other))
     )

@@ -20,6 +20,14 @@
 //   ends within one more frame of what has already arrived; otherwise, or when reading it failed,
 //   the connection closes. The response head does not show this: it is written while the request
 //   is still in hand.
+// - A client that goes takes what is running for it with it, as hyper drops a handler's future or a
+//   response's body: the handler, or the stream's producer (`sse.hpp`), is cancelled, with Asio's
+//   `terminal` cancellation, and nothing more is written. What was started with `spawn`
+//   (`task.hpp`) goes on.
+//   hyper reads the connection to notice this, once the request's body has been read and until a
+//   byte of the next request has come. It takes the end of what the client sends for the client's
+//   leaving, since axum's `serve` leaves hyper's `half_close` off: a client that shuts down its
+//   sending side before the response has been written gets no more of it.
 // - A handler that throws, as upstream's would panic, ends its connection with no response; the
 //   server goes on. The panic's message goes to stderr, as Rust's panic hook writes it there.
 

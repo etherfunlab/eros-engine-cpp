@@ -1,5 +1,6 @@
 /build/
 /tools/emoji-golden/target/
+/tools/holiday-golden/target/
 /tools/json-golden/target/
 /tools/llm-golden/target/
 /tools/lowercase-golden/target/

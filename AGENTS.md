@@ -21,8 +21,8 @@ New features go design → spec → plan → implementation. Specs go in `docs/s
 | `docs/superpowers/` | Specs and plans |
 | `core/` | The `eros_core` library: value types every module uses (JSON, timestamps, UUIDs, numeric casts), and the port of `eros-engine-core` built on them |
 | `llm/` | The `eros_llm` library: the port of `eros-engine-llm` (model configuration, provider clients, streaming), its golden suite and unit tests |
-| `store/` | The `eros_store` library: the port of `eros-engine-store`'s connection, pool, query and migration layer over libpq, and its unit and database tests |
-| `server/` | The `eros-engine-cpp` executable: command line, and later the HTTP server and pipelines |
+| `store/` | The `eros_store` library: the port of `eros-engine-store` over libpq (connection, pool, queries, migrations, and one repository per upstream module), and its unit and database tests |
+| `server/` | The `eros-engine-cpp` executable: command line, configuration, authentication, HTTP server and routes, the prompt, and the pipelines of a chat turn |
 | `carried/` | Files carried byte-for-byte from eros-engine at the tag in `UPSTREAM`, at their upstream paths |
 | `tools/` | Repository scripts and the pinned lint tool versions |
 | `tools/llm-golden/` | The Rust generator that runs `eros-engine-llm` at the tag in `UPSTREAM` over the golden cases and writes the goldens. After changing a case, regenerate from the repository root with `cargo +1.98.1 run --release --locked --manifest-path tools/llm-golden/Cargo.toml -- --check-twice` (`--area <a>` for one area) and commit the goldens with the cases |
@@ -30,10 +30,12 @@ New features go design → spec → plan → implementation. Specs go in `docs/s
 | `tools/tz-golden/` | The Rust generator that reads every zone of the chrono-tz version upstream's lock pins and writes `core/src/tz_table.inc` and `core/tests/goldens/tz/`. Regenerate from the repository root with `cargo +1.98.1 run --release --locked --manifest-path tools/tz-golden/Cargo.toml -- --check-twice` and commit the table with the goldens |
 | `tools/emoji-golden/` | The Rust generator that reads every string the emojis version upstream's lock pins looks up and writes `server/src/emoji_table.inc`. Regenerate from the repository root with `cargo +1.98.1 run --release --locked --manifest-path tools/emoji-golden/Cargo.toml -- --check-twice` and commit the table |
 | `tools/lowercase-golden/` | The Rust generator that reads `char::to_lowercase` of every code point from the pinned toolchain's standard library and writes `server/src/prompt/lowercase_table.inc`. Regenerate from the repository root with `cargo +1.98.1 run --release --locked --manifest-path tools/lowercase-golden/Cargo.toml -- --check-twice` and commit the table |
+| `tools/holiday-golden/` | The Rust generator that asks the tyme4rs, py-holidays-rs and iso-rs versions upstream's lock pins for every holiday they know and writes `server/src/prompt/holiday_table.inc` and `server/tests/goldens/holiday/`. Regenerate from the repository root with `cargo +1.98.1 run --release --locked --manifest-path tools/holiday-golden/Cargo.toml -- --check-twice` and commit the table with the goldens |
 | `tools/fake-provider/` | The deterministic fake LLM provider the `llm` tests and the differential rig run against |
 | `tools/rig/` | The differential rig: runs the same scenarios against this port's server and upstream's image and compares responses, provider requests and tables. `tools/rig/README.md` says how to run it, read it and add a scenario |
 | `UPSTREAM` | The one eros-engine tag this version follows |
 | `NOTICE` | Licence notices: the files under `carried/`, and the third-party code ported into `core/`, `llm/`, `store/` and `server/` |
+| `LICENSES/` | The licence texts `NOTICE` refers to, other than MIT |
 
 ## Engineering
 

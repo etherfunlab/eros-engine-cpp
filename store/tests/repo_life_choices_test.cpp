@@ -9,11 +9,14 @@
 #include "eros/store/error.hpp"
 #include "eros/store/pool.hpp"
 #include "eros/store/repo/chat.hpp"
+#include "eros/store/repo/events.hpp"
+#include "support/background.hpp"
 #include "support/repo_test.hpp"
 #include "support/test_database.hpp"
 
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/io_context.hpp>
+#include <boost/asio/this_coro.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdint>
@@ -33,13 +36,17 @@ using eros::core::Timestamp;
 using eros::core::Uuid;
 using eros::store::Pool;
 using eros::store::testing::at;
+using eros::store::testing::finish;
 using eros::store::testing::id;
 using eros::store::testing::must;
 using eros::store::testing::row;
 using eros::store::testing::run;
 using eros::store::testing::run_script;
+using eros::store::testing::scalar;
 using eros::store::testing::seeded_pool;
+using eros::store::testing::start;
 using eros::store::testing::TestDatabase;
+using eros::store::testing::wait_for_lock_wait;
 using life_choices::LifeChoiceKind;
 
 void kinds() {
@@ -339,11 +346,12 @@ INSERT INTO engine.persona_events (id, instance_id, session_id, event_key, kind,
 
 asio::awaitable<std::optional<life_choices::LifeChoiceRecord>>
 ask(Pool pool, LifeChoiceKind kind, std::optional<std::int16_t> tier_gap,
-    std::optional<Timestamp> anchor, std::string_view message) {
+    std::optional<Timestamp> anchor, std::string_view message,
+    std::string_view session = "00000000-0000-0000-0000-0000000000d1") {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   auto asked = co_await life_choices::insert_ask(
-      pool, id("00000000-0000-0000-0000-0000000000d1"), kind, tier_gap, anchor,
+      pool, id(session), kind, tier_gap, anchor,
       eros::store::repo::chat::ProactiveInsert{
           .id = id(message),
           .content = "will you?",
@@ -412,6 +420,44 @@ asio::awaitable<void> asks(std::string url) {
   CHECK(no_session.error().kind == eros::store::ErrorKind::RowNotFound);
 }
 
+// Asks from two sessions of one instance meet at its lock, which a third transaction holds until
+// both have started: one lands, and the other leaves no message.
+asio::awaitable<void> sibling_asks(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto executor = co_await asio::this_coro::executor;
+  const Pool pool = co_await seeded_pool(std::move(url), "");
+  auto holder = (co_await pool.acquire()).value();
+  const auto begun = co_await eros::store::begin(*holder);
+  REQUIRE(begun.has_value());
+  const auto held = co_await eros::store::repo::events::lock_instance(
+      *holder, id("00000000-0000-0000-0000-0000000000b1"));
+  REQUIRE(held.has_value());
+
+  const auto first = start(executor, ask(pool, LifeChoiceKind::AskForSpace, std::int16_t{3},
+                                         std::nullopt, "00000000-0000-0000-0000-0000000000f1"));
+  const auto second = start(executor, ask(pool, LifeChoiceKind::AskForSpace, std::int16_t{3},
+                                          std::nullopt, "00000000-0000-0000-0000-0000000000f2",
+                                          "00000000-0000-0000-0000-0000000000d2"));
+  co_await wait_for_lock_wait(pool);
+  CHECK_FALSE(first->has_value());
+  CHECK_FALSE(second->has_value());
+  const auto released = co_await eros::store::commit(*holder);
+  REQUIRE(released.has_value());
+  const auto a = co_await finish(first);
+  const auto b = co_await finish(second);
+  REQUIRE(a.has_value() != b.has_value());
+
+  const auto messages = co_await row<std::tuple<std::int64_t, Uuid>>(
+      pool, "SELECT count(*) OVER (), id FROM engine.chat_messages");
+  CHECK(messages ==
+        std::tuple<std::int64_t, Uuid>{1, id(a ? "00000000-0000-0000-0000-0000000000f1"
+                                               : "00000000-0000-0000-0000-0000000000f2")});
+  const auto choices =
+      co_await scalar<std::int64_t>(pool, "SELECT count(*) FROM engine.life_choices");
+  CHECK(choices == 1);
+}
+
 } // namespace
 
 TEST_CASE("repo_life_choices::kind_wire_strings") { kinds(); }
@@ -434,4 +480,10 @@ TEST_CASE("repo_life_choices::insert_ask_waits_for_an_answer", "[db]") {
   const TestDatabase database;
   asio::io_context io;
   run(io, asks(database.url()));
+}
+
+TEST_CASE("repo_life_choices::concurrent_asks_from_sibling_sessions_land_one", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, sibling_asks(database.url()));
 }

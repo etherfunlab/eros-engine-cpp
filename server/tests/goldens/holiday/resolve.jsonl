@@ -1,0 +1,30 @@
+{"country":null,"given":[null,null,null],"region":null,"timezone":null}
+{"country":null,"given":[""," ",""],"region":null,"timezone":null}
+{"country":"TW","given":["Asia/Taipei",null,null],"region":null,"timezone":"Asia/Taipei"}
+{"country":"TW","given":[" Asia/Taipei\n"," TW ",null],"region":null,"timezone":"Asia/Taipei"}
+{"country":"TW","given":["　Asia/Taipei ","",null],"region":null,"timezone":"Asia/Taipei"}
+{"country":null,"given":["Asia/Taipei","XX",null],"region":null,"timezone":"Asia/Taipei"}
+{"country":null,"given":["Asia/Taipei","XX","CA"],"region":null,"timezone":"Asia/Taipei"}
+{"country":"US","given":["Asia/Taipei","US","CA"],"region":"CA","timezone":"Asia/Taipei"}
+{"country":null,"given":["Asia/Calcutta",null,null],"region":null,"timezone":"Asia/Calcutta"}
+{"country":"IN","given":["Asia/Kolkata",null,null],"region":null,"timezone":"Asia/Kolkata"}
+{"country":null,"given":["asia/taipei",null,null],"region":null,"timezone":null}
+{"country":null,"given":["Not/AZone",null,null],"region":null,"timezone":null}
+{"country":"CN","given":["Not/AZone","CN",null],"region":null,"timezone":null}
+{"country":null,"given":["UTC",null,null],"region":null,"timezone":"UTC"}
+{"country":null,"given":["Etc/GMT+8","us",null],"region":null,"timezone":"Etc/GMT+8"}
+{"country":"US","given":["America/Los_Angeles",null,"CA"],"region":null,"timezone":"America/Los_Angeles"}
+{"country":"US","given":[null,"US","CA"],"region":"CA","timezone":null}
+{"country":"US","given":[null,"US"," CA "],"region":"CA","timezone":null}
+{"country":"US","given":[null,"US","ca"],"region":null,"timezone":null}
+{"country":"US","given":[null,"US","ZZZ"],"region":null,"timezone":null}
+{"country":"US","given":[null,"US",""],"region":null,"timezone":null}
+{"country":"US","given":[null,"US","National"],"region":"National","timezone":null}
+{"country":null,"given":[null,"USA",null],"region":null,"timezone":null}
+{"country":"AT","given":[null,"AT","9"],"region":"_9","timezone":null}
+{"country":"AT","given":[null,"AT","_9"],"region":"_9","timezone":null}
+{"country":"AD","given":[null,"AD","07"],"region":"_07","timezone":null}
+{"country":"AD","given":[null,"AD"," 7"],"region":"_7","timezone":null}
+{"country":"FR","given":[null,"FR","971"],"region":null,"timezone":null}
+{"country":"CH","given":[null,"CH","ZH"],"region":"ZH","timezone":null}
+{"country":"IT","given":[null,"IT","Urbino"],"region":"Urbino","timezone":null}
