@@ -247,6 +247,11 @@ struct UserActionDto {
   bool operator==(const UserActionDto&) const = default;
 };
 
+UserActionDto read_user_action(core::json::JsonReader& reader);
+
+// The fields `Serialize` writes, in declaration order: `type`, then each that is set.
+std::vector<std::pair<std::string_view, core::Value>> wire_fields(const UserActionDto& dto);
+
 core::Value to_value(const UserActionDto& dto);
 
 // `UserGender::read`: `"male"` or `"female"` exactly; anything else, a non-string included, is

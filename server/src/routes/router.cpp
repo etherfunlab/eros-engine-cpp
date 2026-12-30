@@ -2,6 +2,7 @@
 #include "routes/router.hpp"
 
 #include "auth/middleware.hpp"
+#include "routes/bff_companion.hpp"
 #include "routes/byoc_routes.hpp"
 #include "routes/companion.hpp"
 #include "routes/companion_stream.hpp"
@@ -19,6 +20,7 @@ http::Router router(const AppState& state) {
   byoc(router, state);
   svc(router, state);
   genomes(router, state);
+  bff_companion(router, state);
   return router;
 }
 

@@ -40,9 +40,12 @@ from scenarios import (
     broken_streams,
     byoc_keys,
     genome_writes,
+    history,
     malformed_bodies,
+    malformed_queries,
     refusals,
     service_feeds,
+    sessions,
     text_reply,
     user_erasure,
 )
@@ -57,6 +60,9 @@ SCENARIOS = (
     user_erasure,
     genome_writes,
     byoc_keys,
+    history,
+    sessions,
+    malformed_queries,
 )
 
 HERE = Path(__file__).resolve().parent

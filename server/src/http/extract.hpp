@@ -36,6 +36,10 @@ std::string percent_decode(std::string_view text);
 // decoded segment that is not UTF-8 is 400 `Invalid URL: Invalid UTF-8 in `<key>``; one the uuid
 // crate refuses is `path_uuid_rejection`.
 std::expected<core::Uuid, Rejection> path_uuid(const Request& request, std::string_view key);
+// `Path<(Uuid, Uuid)>`, for a route with two parameters: both are checked for UTF-8, in path
+// order, before the first is parsed.
+std::expected<std::pair<core::Uuid, core::Uuid>, Rejection>
+path_uuids(const Request& request, std::string_view first, std::string_view second);
 
 // `Json::<T>::from_bytes`: `serde_path_to_error::deserialize` over `from_slice`, then `end()`.
 template <class T>

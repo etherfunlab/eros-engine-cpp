@@ -98,10 +98,11 @@ public:
   explicit JsonReader(core::StringTemporary auto&&, Source = Source::Str) = delete;
   JsonReader(core::StringTemporary auto&&, Source, Options) = delete;
 
-  // `String`, `u64`, `u32`, `u8`, `usize`, `f64`, `f32`, `bool`: one value of that type, with
-  // serde's `invalid type` / `invalid value` error for any other. A type that serde reads from a
-  // string names itself in `expected`.
+  // `String`, `i64`, `u64`, `u32`, `u8`, `usize`, `f64`, `f32`, `bool`: one value of that type,
+  // with serde's `invalid type` / `invalid value` error for any other. A type that serde reads from
+  // a string names itself in `expected`.
   std::string read_string(std::string_view expected = "a string");
+  std::int64_t read_i64();
   std::uint64_t read_u64();
   std::uint32_t read_u32();
   std::uint8_t read_u8();

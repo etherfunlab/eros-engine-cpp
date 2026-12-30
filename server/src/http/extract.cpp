@@ -174,6 +174,28 @@ bool visible_ascii(std::string_view value) {
   });
 }
 
+// The parameter `key`, percent-decoded.
+std::expected<std::string, Rejection> decoded_param(const Request& request, std::string_view key) {
+  const std::string* raw = request.param(key);
+  std::string decoded =
+      percent_decode(raw == nullptr ? std::string_view{} : std::string_view{*raw});
+  if (!core::is_valid_utf8(decoded)) {
+    return std::unexpected(Rejection{
+        .status = 400,
+        .body = "Invalid URL: Invalid UTF-8 in `" + std::string{key} + "`",
+    });
+  }
+  return decoded;
+}
+
+std::expected<core::Uuid, Rejection> parse_param(std::string_view key, std::string_view text) {
+  const auto id = core::Uuid::parse_str(text);
+  if (!id) {
+    return std::unexpected(path_uuid_rejection(key, text, id.error()));
+  }
+  return *id;
+}
+
 } // namespace
 
 bool json_content_type(const boost::beast::http::request_header<>& head) {
@@ -222,20 +244,32 @@ std::string percent_decode(std::string_view text) {
 }
 
 std::expected<core::Uuid, Rejection> path_uuid(const Request& request, std::string_view key) {
-  const std::string* raw = request.param(key);
-  const std::string decoded =
-      percent_decode(raw == nullptr ? std::string_view{} : std::string_view{*raw});
-  if (!core::is_valid_utf8(decoded)) {
-    return std::unexpected(Rejection{
-        .status = 400,
-        .body = "Invalid URL: Invalid UTF-8 in `" + std::string{key} + "`",
-    });
+  const auto decoded = decoded_param(request, key);
+  if (!decoded) {
+    return std::unexpected(decoded.error());
   }
-  auto id = core::Uuid::parse_str(decoded);
-  if (!id) {
-    return std::unexpected(path_uuid_rejection(key, decoded, id.error()));
+  return parse_param(key, *decoded);
+}
+
+std::expected<std::pair<core::Uuid, core::Uuid>, Rejection>
+path_uuids(const Request& request, std::string_view first, std::string_view second) {
+  const auto first_text = decoded_param(request, first);
+  if (!first_text) {
+    return std::unexpected(first_text.error());
   }
-  return *id;
+  const auto second_text = decoded_param(request, second);
+  if (!second_text) {
+    return std::unexpected(second_text.error());
+  }
+  const auto first_id = parse_param(first, *first_text);
+  if (!first_id) {
+    return std::unexpected(first_id.error());
+  }
+  const auto second_id = parse_param(second, *second_text);
+  if (!second_id) {
+    return std::unexpected(second_id.error());
+  }
+  return std::pair{*first_id, *second_id};
 }
 
 boost::asio::awaitable<std::expected<std::string, Rejection>> json_body(Request request) {

@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// Upstream's `routes/companion.rs`, as far as stage 4 serves it: `POST /comp/chat/start`, and the
-// prompt-trait and audit fields the send routes share with it.
+// Upstream's `routes/companion.rs`: starting a chat, its history, its sessions, the two profiles,
+// and the prompt-trait and audit fields the send routes share with it.
 
 #include "app_state.hpp"
 #include "error.hpp"
 #include "http/router.hpp"
+#include "routes/views.hpp"
 
 #include "eros/core/json.hpp"
 #include "eros/core/json_read.hpp"
+#include "eros/core/json_struct_write.hpp"
 #include "eros/core/types_fwd.hpp"
 #include "eros/core/uuid.hpp"
+#include "eros/store/repo/chat.hpp"
 
 #include <boost/asio/awaitable.hpp>
 
@@ -116,8 +119,32 @@ struct ResolvedSession {
 boost::asio::awaitable<std::expected<ResolvedSession, AppError>>
 resolve_or_create_session(AppState state, core::Uuid user_id, StartChatRequest req);
 
-// `companion::router()` as far as stage 4 serves it: `POST /comp/chat/start` behind the
-// authenticated tree's layers.
+// `require_session_for_user`: the session, owned by `user_id`: `NotFound` when there is none or it
+// is archived, `Forbidden` when it is another user's.
+boost::asio::awaitable<std::expected<store::repo::chat::ChatSession, AppError>>
+require_session_for_user(AppState state, core::Uuid session_id, core::Uuid user_id);
+
+// `ImageRequestPayloadResponse`: an `image_request` frame rebuilt from what its turn stored.
+struct ImageRequestPayloadResponse {
+  core::Uuid message_id;
+  // The prompt in padded standard base64.
+  std::string composed_prompt;
+  // Each omitted when none.
+  std::optional<std::string> image_ref;
+  std::optional<std::string> aspect_ratio;
+  std::optional<ImageCompanion> companion;
+
+  bool operator==(const ImageRequestPayloadResponse&) const = default;
+};
+
+void write(core::json::StructWriter& w, const ImageRequestPayloadResponse& payload);
+
+// `image_request_payload`: from the row's `metadata.image` and the prompt on its compose event.
+// `NotFound` when the row is no image turn or the prompt was never recorded.
+boost::asio::awaitable<std::expected<ImageRequestPayloadResponse, AppError>>
+image_request_payload(AppState state, core::Uuid session_id, store::repo::chat::ChatMessage msg);
+
+// `companion::router()`, behind the authenticated tree's layers.
 void companion(http::Router& router, const AppState& state);
 
 } // namespace eros::server::routes
