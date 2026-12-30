@@ -9,6 +9,7 @@
 #include "routes/companion.hpp"
 #include "routes/companion_stream.hpp"
 #include "routes/genomes.hpp"
+#include "routes/group.hpp"
 #include "routes/health.hpp"
 #include "routes/insight.hpp"
 #include "routes/persona_items.hpp"
@@ -29,6 +30,7 @@ http::Router router(const AppState& state) {
   activities(router, state);
   world_town(router, state);
   byoc(router, state);
+  group(router, state);
   svc(router, state);
   genomes(router, state);
   bff_companion(router, state);

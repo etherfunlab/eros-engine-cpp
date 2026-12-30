@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Turns on the user's own provider: one that is served, chains that fail with and without the
-platform behind them, the primary that takes its turn, a redirect, and requests that are refused.
+platform behind them, the primary that takes its turn, a redirect, headers of the user's that say
+how long the request is, and requests that are refused.
 
 The user's provider is the fake one at another path, which BYOK_ALLOW_PRIVATE_NETWORK lets the
 servers reach. Its scripted errors repeat the credentials they were sent, so that the texts the
@@ -23,12 +24,24 @@ HEADER = "rig-end-user-organisation"
 PLATFORM = "/api/v1/chat/completions\n"
 OWN = "/v1/chat/completions?key=rig-end-user-query\n"
 MOVED = "/v1/moved\n"
+FRAMED = "/v1/framed\n"
 
 SERVED = "Is the loan desk open on Sundays"
 FAILING = "Do you ever read the last page first"
 RESCUED = "What did you shelve this morning"
 REDIRECTED = "Does the back door still stick"
 TURNS = "Which of you is it tonight"
+FRAMING = "How long is the queue at the desk"
+
+# Headers that frame a request, each of which reaches the provider whole or cut as upstream sends
+# it. A length beyond the body is left out: the provider waits for the rest until the turn gives up.
+LENGTHS = [
+    {"Content-Length": "40"},
+    {"Content-Length": "forty"},
+    {"Transfer-Encoding": "chunked"},
+    {"Transfer-Encoding": "gzip"},
+    {"Transfer-Encoding": "chunked", "Content-Length": "40"},
+]
 
 
 def refuses(message: str, model: str) -> dict:
@@ -59,7 +72,13 @@ RULES = [
     breaks(RESCUED, "own-b"),
     {
         "match": {"path": "/v1/moved"},
+        "times": 1 + len(LENGTHS),
         "respond": {"status": 307, "headers": {"location": OWN.strip()}},
+    },
+    {
+        "match": {"path": FRAMED.strip()},
+        "times": len(LENGTHS),
+        "respond": {"status": 401, "body": {"error": {"message": "no"}}},
     },
     *(
         refuses(TURNS, model)
@@ -153,6 +172,25 @@ def takes_turns(user: str, models: tuple[str, ...]) -> list:
     return steps
 
 
+def framed(user: str) -> list:
+    """A turn for each of `LENGTHS`, and after each one that has to arrive whole."""
+    steps = [start(user)]
+    for turn, headers in enumerate(LENGTHS, 1):
+        name = f"{user}_{turn}"
+        byok = block(FRAMED)
+        byok["providers"]["mine"]["headers"] |= headers
+        steps += [
+            send(f"{name}_send", user, FRAMING, byok, frames=("meta", "done", "error")),
+            Settle(f"{name}_settled", until=settled(2 * turn - 1)),
+            Calls(f"{name}_calls", {PLATFORM: 0, FRAMED: 1}),
+            send(f"{name}_next", user, FRAMING, block(MOVED), frames=("meta", "done", "error")),
+            Settle(f"{name}_next_settled", until=settled(2 * turn)),
+            # The recall of memories embeds the message too.
+            Calls(f"{name}_next_calls", {PLATFORM: 0, MOVED: 1, EMBEDDING: 1, FRAMING: 2}),
+        ]
+    return steps
+
+
 def refused(name: str, byok: dict, status: int = 400, **options) -> Http:
     return send(f"refused_{name}", "byok_refused", "Hello?", byok, status=status, **options)
 
@@ -214,6 +252,7 @@ STEPS = [
     *unserved(
         "byok_redirected", REDIRECTED, block(MOVED), {MOVED: 1, OWN: 0}, ("meta", "done", "error")
     ),
+    *framed("byok_framed"),
     *takes_turns("byok_first", ("own-a", "own-b", "own-c")),
     *takes_turns("byok_second", ("own-a",)),
     start("byok_refused"),

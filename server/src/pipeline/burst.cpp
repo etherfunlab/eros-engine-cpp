@@ -63,11 +63,6 @@ using llm::openrouter::DeltaStream;
 using log::kTarget;
 using Clock = std::chrono::steady_clock;
 
-// A provider that accepts the connection and never sends headers gives the attempt up.
-constexpr std::chrono::seconds STREAM_OPEN_TIMEOUT{20};
-// The cap on one model's whole generation.
-constexpr std::chrono::seconds STREAM_TOTAL_TIMEOUT{120};
-
 std::uint64_t millis_since(Clock::time_point start) {
   return static_cast<std::uint64_t>(
       std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start).count());

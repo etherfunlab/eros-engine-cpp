@@ -1,0 +1,14 @@
+.git/
+.github/
+.claude/
+.superpowers/
+build/
+vcpkg_installed/
+docs/
+tools/
+.env
+.env.local
+.DS_Store
+.vscode/
+.idea/
+*.md

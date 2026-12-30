@@ -22,6 +22,9 @@
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/read.hpp>
 #include <boost/asio/read_until.hpp>
+#include <boost/asio/ssl/context.hpp>
+#include <boost/asio/ssl/stream.hpp>
+#include <boost/asio/ssl/stream_base.hpp>
 #include <boost/asio/steady_timer.hpp>
 #include <boost/asio/strand.hpp>
 #include <boost/asio/this_coro.hpp>
@@ -41,10 +44,12 @@
 #include <exception>
 #include <expected>
 #include <filesystem>
+#include <format>
 #include <functional>
 #include <future>
 #include <latch>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -931,11 +936,13 @@ TEST_CASE("http::a read in flight outlives its response") {
 namespace {
 
 // A server that answers the requests it gets, in the order they arrive on any connection, with
-// `replies` (raw responses, written as given), and keeps every connection open.
+// `replies` (raw responses, written as given), and keeps every connection open. A request's body is
+// as long as its `content-length` says, or as `bodies` says when it names a length for it.
 class ScriptedServer {
 public:
-  explicit ScriptedServer(std::vector<std::string> replies)
-      : replies_(std::move(replies)), acceptor_(io_, {asio::ip::address_v4::loopback(), 0}) {
+  explicit ScriptedServer(std::vector<std::string> replies, std::vector<std::size_t> bodies = {})
+      : replies_(std::move(replies)), bodies_(std::move(bodies)),
+        acceptor_(io_, {asio::ip::address_v4::loopback(), 0}) {
     asio::co_spawn(io_, accept(), asio::detached);
     thread_ = std::thread([this] { io_.run(); });
   }
@@ -954,6 +961,20 @@ public:
 
   [[nodiscard]] std::size_t connections() const { return connections_; }
 
+  // The bytes of each request, in the order they were answered, with the server's own address as
+  // `HOST`.
+  [[nodiscard]] std::vector<std::string> requests() const {
+    const std::string address = "127.0.0.1:" + std::to_string(acceptor_.local_endpoint().port());
+    const std::scoped_lock lock{mutex_};
+    std::vector<std::string> out = requests_;
+    for (std::string& request : out) {
+      if (const std::size_t at = request.find(address); at != std::string::npos) {
+        request.replace(at, address.size(), "HOST");
+      }
+    }
+    return out;
+  }
+
 private:
   asio::awaitable<void> accept() {
     while (true) {
@@ -964,7 +985,7 @@ private:
     }
   }
 
-  // Answers until the peer closes `socket`.
+  // Answers until the peer closes `socket`, or leaves a body unfinished for five seconds.
   asio::awaitable<void> serve(tcp::socket socket) {
     // The analyzer does not model the frame, and stops at its first finding on a path: here, where
     // it can be told so, rather than inside Boost.
@@ -979,12 +1000,20 @@ private:
       }
       constexpr std::string_view LENGTH = "content-length: ";
       const std::size_t at = buffer.find(LENGTH);
-      const std::size_t length =
-          at < head ? std::stoul(buffer.substr(at + LENGTH.size())) : std::size_t{0};
+      std::size_t length = 0;
+      if (next_ < bodies_.size()) {
+        length = bodies_[next_];
+      } else if (at < head) {
+        length = std::stoul(buffer.substr(at + LENGTH.size()));
+      }
       if (buffer.size() < head + length) {
         co_await asio::async_read(socket, asio::dynamic_buffer(buffer),
                                   asio::transfer_exactly(head + length - buffer.size()),
-                                  asio::use_awaitable);
+                                  asio::cancel_after(5s, asio::use_awaitable));
+      }
+      {
+        const std::scoped_lock lock{mutex_};
+        requests_.push_back(buffer.substr(0, head + length));
       }
       buffer.erase(0, head + length);
       const std::string reply = next_ < replies_.size() ? replies_[next_++] : std::string{};
@@ -993,7 +1022,10 @@ private:
   }
 
   std::vector<std::string> replies_;
+  std::vector<std::size_t> bodies_;
   std::size_t next_ = 0;
+  mutable std::mutex mutex_;
+  std::vector<std::string> requests_;
   asio::io_context io_;
   tcp::acceptor acceptor_;
   std::atomic<std::size_t> connections_ = 0;
@@ -1002,7 +1034,232 @@ private:
 
 constexpr std::string_view OK_REPLY = "HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok";
 
+// A request of one user's own headers, with the body `body of A`.
+struct OwnHeaders {
+  std::vector<std::pair<std::string, std::string>> headers;
+  // What the server reads after the request line, and how much of it is the body.
+  std::string sent;
+  std::size_t body = 0;
+  // Whether the next user's request goes over the same connection.
+  bool shared = false;
+};
+
+// Sends the request, which the server refuses and keeps the connection of, and then another
+// user's to the same server, which has to arrive whole.
+void check_own_headers(const OwnHeaders& own) {
+  constexpr std::string_view REFUSED = "HTTP/1.1 401 Unauthorized\r\ncontent-length: 2\r\n\r\nno";
+  constexpr std::string_view NEXT = "the next user's";
+  const ScriptedServer server{{std::string{REFUSED}, std::string{OK_REPLY}},
+                              {own.body, NEXT.size()}};
+  http::Request request = post(server.url(), "body of A");
+  std::string described;
+  for (const auto& [name, value] : own.headers) {
+    request.headers.insert(name, value);
+    described += std::format("{}: {}; ", name, value);
+  }
+  INFO(described);
+  asio::io_context io;
+  const http::Client client;
+  const auto results =
+      run(io, exchanges(client, {std::move(request), post(server.url(), std::string{NEXT})}));
+  CHECK(value_of(results.at(0)).status == 401);
+  CHECK(value_of(results.at(1)).text == "ok");
+  const auto requests = server.requests();
+  REQUIRE(requests.size() == 2);
+  CHECK(requests[0] == "POST /v1/x HTTP/1.1\r\n" + own.sent);
+  CHECK(requests[1] == "POST /v1/x HTTP/1.1\r\naccept: */*\r\nhost: HOST\r\n"
+                       "content-length: 15\r\n\r\nthe next user's");
+  CHECK(server.connections() == (own.shared ? std::size_t{1} : std::size_t{2}));
+}
+
+// Answers the first request of every connection with a response in two TLS records, and a second
+// response in a third that nobody asked for. Every connection stays open.
+asio::awaitable<void> answer_twice(tcp::acceptor& acceptor, asio::ssl::context& tls,
+                                   std::atomic<std::size_t>& connections) {
+  std::vector<std::unique_ptr<asio::ssl::stream<tcp::socket>>> open;
+  while (true) {
+    // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): the analyzer does not model the frame.
+    auto socket = co_await acceptor.async_accept(asio::use_awaitable);
+    ++connections;
+    open.push_back(std::make_unique<asio::ssl::stream<tcp::socket>>(std::move(socket), tls));
+    auto& stream = *open.back();
+    co_await stream.async_handshake(asio::ssl::stream_base::server, asio::use_awaitable);
+    std::string request;
+    co_await asio::async_read_until(stream, asio::dynamic_buffer(request), "\r\n\r\n",
+                                    asio::use_awaitable);
+    for (const std::string_view record : {
+             std::string_view{"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\n"},
+             std::string_view{"ok"},
+             std::string_view{"HTTP/1.1 200 OK\r\ncontent-length: 5\r\n\r\nstale"},
+         }) {
+      co_await asio::async_write(stream, asio::buffer(record), asio::use_awaitable);
+    }
+  }
+}
+
+// The text of a response whose body is read 100 ms after its head.
+asio::awaitable<std::string> read_late(http::Client client, http::Request request) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto response = co_await client.send(std::move(request));
+  const auto executor = co_await asio::this_coro::executor;
+  asio::steady_timer timer{executor, 100ms};
+  co_await timer.async_wait(asio::use_awaitable);
+  std::ignore = value_of(response);
+  const auto text = co_await response->text();
+  co_return value_of(text);
+}
+
+// Runs a context on a thread of its own until it goes.
+struct Serving {
+  explicit Serving(asio::io_context& io) : context(io), thread([&io] { io.run(); }) {}
+  Serving(const Serving&) = delete;
+  Serving& operator=(const Serving&) = delete;
+  Serving(Serving&&) = delete;
+  Serving& operator=(Serving&&) = delete;
+  ~Serving() {
+    context.stop();
+    thread.join();
+  }
+  asio::io_context& context;
+  std::thread thread;
+};
+
 } // namespace
+
+TEST_CASE("http::a length of the caller's own frames the bytes that are sent") {
+  const EnvGuard clean({});
+  const std::string end = "accept: */*\r\nhost: HOST\r\n\r\n";
+  // Smaller than the body: the body is cut to it.
+  check_own_headers({
+      .headers = {{"content-length", "5"}},
+      .sent = "content-length: 5\r\n" + end + "body ",
+      .body = 5,
+      .shared = true,
+  });
+  check_own_headers({
+      .headers = {{"content-length", "0"}},
+      .sent = "content-length: 0\r\n" + end,
+      .body = 0,
+      .shared = true,
+  });
+  // Larger: the server still waits for the rest, wherever it comes from.
+  check_own_headers({
+      .headers = {{"content-length", "50"}},
+      .sent = "content-length: 50\r\n" + end + "body of A",
+      .body = 9,
+  });
+  // No number: the body's own.
+  for (const std::string value : {"x", "", "+5", "5, 6", "99999999999999999999", "\xc3\xa9"}) {
+    check_own_headers({
+        .headers = {{"content-length", value}},
+        .sent = "content-length: 9\r\n" + end + "body of A",
+        .body = 9,
+        .shared = true,
+    });
+  }
+  // A list of one number is that number to hyper, and whatever it likes to a server.
+  check_own_headers({
+      .headers = {{"content-length", "5, 5"}},
+      .sent = "content-length: 5, 5\r\n" + end + "body ",
+      .body = 5,
+  });
+}
+
+TEST_CASE("http::a transfer coding of the caller's own frames the bytes that are sent") {
+  const EnvGuard clean({});
+  const std::string end = "accept: */*\r\nhost: HOST\r\n\r\n9\r\nbody of A\r\n0\r\n\r\n";
+  const std::size_t body = 19;
+  check_own_headers({
+      .headers = {{"transfer-encoding", "chunked"}},
+      .sent = "transfer-encoding: chunked\r\n" + end,
+      .body = body,
+      .shared = true,
+  });
+  check_own_headers({
+      .headers = {{"transfer-encoding", "chunked"}, {"content-length", "5"}},
+      .sent = "transfer-encoding: chunked\r\n" + end,
+      .body = body,
+      .shared = true,
+  });
+  for (const auto& [value, sent] : std::vector<std::pair<std::string, std::string>>{
+           {"gzip", "gzip, chunked"},
+           {"chunked, gzip", "chunked, gzip, chunked"},
+           {"gzip, Chunked", "gzip, Chunked"},
+           {"", ", chunked"},
+       }) {
+    check_own_headers({
+        .headers = {{"transfer-encoding", value}},
+        .sent = std::format("transfer-encoding: {}\r\n{}", sent, end),
+        .body = body,
+    });
+  }
+  // hyper removes only a length it can read.
+  check_own_headers({
+      .headers = {{"transfer-encoding", "chunked"}, {"content-length", "x"}},
+      .sent = "transfer-encoding: chunked\r\ncontent-length: x\r\n" + end,
+      .body = body,
+  });
+}
+
+TEST_CASE("http::a caller's word about the connection keeps it out of the pool") {
+  const EnvGuard clean({});
+  const auto check = [](const std::string& name, const std::string& value, bool shared) {
+    check_own_headers({
+        .headers = {{name, value}},
+        .sent = std::format("{}: {}\r\naccept: */*\r\n{}content-length: 9\r\n\r\nbody of A", name,
+                            value, name == "host" ? "" : "host: HOST\r\n"),
+        .body = 9,
+        .shared = shared,
+    });
+  };
+  check("connection", "close", false);
+  check("connection", "keep-alive, content-length", false);
+  check("expect", "100-continue", false);
+  check("host", "other.test", false);
+  check("keep-alive", "timeout=1", false);
+  check("proxy-connection", "close", false);
+  check("upgrade", "h2c", false);
+  check("accept-encoding", "gzip", true);
+  check("te", "trailers", true);
+  check("trailer", "x-a", true);
+}
+
+TEST_CASE("http::a connection to an HTTP/1.0 server is not used again") {
+  const EnvGuard clean({});
+  const ScriptedServer server{{
+      "HTTP/1.0 200 OK\r\nconnection: keep-alive\r\ncontent-length: 2\r\n\r\nok",
+      std::string{OK_REPLY},
+  }};
+  asio::io_context io;
+  const http::Client client;
+  const auto results = run(io, exchanges(client, {post(server.url()), post(server.url())}));
+  REQUIRE(value_of(results.at(1)).text == "ok");
+  REQUIRE(server.connections() == 2);
+}
+
+TEST_CASE("http::a TLS connection with an answer nobody asked for is not used again") {
+  const EnvGuard clean({});
+  asio::io_context served;
+  asio::ssl::context tls{asio::ssl::context::tls_server};
+  const auto certificates = test_ca().parent_path();
+  tls.use_certificate_chain_file((certificates / "server.pem").string());
+  tls.use_private_key_file((certificates / "server-key.pem").string(), asio::ssl::context::pem);
+  tcp::acceptor acceptor{served, {asio::ip::address_v4::loopback(), 0}};
+  const auto port = acceptor.local_endpoint().port();
+  std::atomic<std::size_t> connections = 0;
+  asio::co_spawn(served, answer_twice(acceptor, tls, connections), asio::detached);
+  const Serving serving{served};
+  asio::io_context io;
+  http::ClientOptions options;
+  options.extra_ca_file = test_ca();
+  options.resolver = std::make_shared<LoopbackResolver>();
+  const http::Client client{options};
+  const std::string url = "https://localhost:" + std::to_string(port) + "/v1/x";
+  REQUIRE(run(io, read_late(client, post(url))) == "ok");
+  REQUIRE(run(io, read_late(client, post(url))) == "ok");
+  REQUIRE(connections == 2);
+}
 
 TEST_CASE("http::a request that asks to close its connection leaves it out of the pool") {
   const EnvGuard clean({});
