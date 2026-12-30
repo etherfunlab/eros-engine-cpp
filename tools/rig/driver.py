@@ -36,9 +36,9 @@ import zoneinfo
 from pathlib import Path
 
 import steps
-from scenarios import malformed_bodies, text_reply
+from scenarios import history, malformed_bodies, malformed_queries, sessions, text_reply
 
-SCENARIOS = (text_reply, malformed_bodies)
+SCENARIOS = (text_reply, malformed_bodies, history, sessions, malformed_queries)
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
