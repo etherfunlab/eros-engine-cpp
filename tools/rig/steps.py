@@ -20,6 +20,7 @@ class Http:
     path: str
     body: object = None  # bytes and str are sent as they are, anything else as JSON.
     user: str | None = None  # Whose bearer token it carries.
+    authorization: str | None = None  # The header as it is, for a request without a user.
     content_type: str | None = JSON
     save: dict[str, str] = dataclasses.field(default_factory=dict)  # Variable: response key.
     status: int | None = None  # The status it must have, when the scenario depends on it.

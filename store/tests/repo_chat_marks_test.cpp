@@ -7,22 +7,19 @@
 #include "eros/store/connection.hpp"
 #include "eros/store/pool.hpp"
 #include "eros/store/query.hpp"
+#include "support/lock_test.hpp"
 #include "support/repo_test.hpp"
 #include "support/test_database.hpp"
 
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/co_spawn.hpp>
 #include <boost/asio/io_context.hpp>
-#include <boost/asio/steady_timer.hpp>
 #include <boost/asio/this_coro.hpp>
-#include <boost/asio/use_awaitable.hpp>
 #include <boost/asio/use_future.hpp>
 #include <catch2/catch_test_macros.hpp>
 
-#include <chrono>
 #include <cstdint>
 #include <format>
-#include <future>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -41,6 +38,7 @@ using eros::core::Uuid;
 using eros::core::Value;
 using eros::store::Pool;
 using eros::store::testing::at;
+using eros::store::testing::finished;
 using eros::store::testing::id;
 using eros::store::testing::must;
 using eros::store::testing::run;
@@ -48,6 +46,7 @@ using eros::store::testing::run_script;
 using eros::store::testing::scalar;
 using eros::store::testing::seeded_pool;
 using eros::store::testing::TestDatabase;
+using eros::store::testing::until_waiting;
 
 // The message `...00NN`.
 Uuid m(int n) { return id(std::format("00000000-0000-0000-0000-{:012}", n)); }
@@ -154,32 +153,15 @@ asio::awaitable<void> her_reaction_time(std::string url) {
 
   auto writer = asio::co_spawn(
       executor, chat::set_character_reaction_if_live(pool, D1(), m(1), "🎉"), asio::use_future);
-  // Until the writer waits on the session's lock.
-  asio::steady_timer timer(executor);
-  std::int64_t waiting = 0;
-  for (int tries = 0; waiting == 0 && tries < 200; ++tries) {
-    timer.expires_after(std::chrono::milliseconds(25));
-    co_await timer.async_wait(asio::use_awaitable);
-    waiting = co_await scalar<std::int64_t>(
-        pool, "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND "
-              "wait_event_type = 'Lock'");
-  }
-  REQUIRE(waiting == 1);
+  co_await until_waiting(pool, 1);
   const auto meanwhile =
       co_await eros::store::query_scalar<Timestamp>("SELECT clock_timestamp()").fetch_one(*holder);
   REQUIRE(meanwhile.has_value());
   const auto released = co_await eros::store::commit(*holder);
   REQUIRE(released.has_value());
 
-  for (int tries = 0;
-       writer.wait_for(std::chrono::seconds(0)) != std::future_status::ready && tries < 200;
-       ++tries) {
-    timer.expires_after(std::chrono::milliseconds(25));
-    co_await timer.async_wait(asio::use_awaitable);
-  }
-  // `get` on a writer that never finished would block the thread it runs on.
-  REQUIRE(writer.wait_for(std::chrono::seconds(0)) == std::future_status::ready);
-  CHECK(writer.get().value());
+  const auto written = (co_await finished(std::move(writer))).value();
+  CHECK(written);
   const auto reacted_at = co_await column<std::optional<Timestamp>>(pool, "reacted_at", m(1));
   CHECK(must(reacted_at) > *meanwhile);
 }

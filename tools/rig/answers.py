@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Rules for the fake provider: what it answers the calls a scenario writes the answers of."""
 
+import hashlib
 import itertools
 import json
 
@@ -11,8 +12,9 @@ def says(model: str, reply: object, containing: str = "") -> dict:
     """One call to `model` whose body holds `containing` gets `reply`: text, or a value that is
     written as JSON. Rules are used in their order, each of them once."""
     text = reply if isinstance(reply, str) else json.dumps(reply, ensure_ascii=False)
+    number = hashlib.sha256(f"{model} {next(_numbers)}".encode()).hexdigest()[:16]
     body = {
-        "id": f"fake-gen-{next(_numbers):016x}",
+        "id": f"fake-gen-{number}",
         "model": model,
         "choices": [{"message": {"role": "assistant", "content": text}, "finish_reason": "stop"}],
         "usage": {

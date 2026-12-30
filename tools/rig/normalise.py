@@ -14,6 +14,7 @@ import zoneinfo
 from collections.abc import Iterable
 
 Window = tuple[float, float]  # Seconds since the epoch, both ends included.
+Windows = list[tuple[str, Window]]  # The segments of a run, one after the other, by name.
 
 _CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 _IDS = re.compile(
@@ -90,8 +91,9 @@ def _digits(match: re.Match) -> int:
     return len(match.group(4) or ".") - 1
 
 
-def _instant(match: re.Match, window: Window, trimmed: bool) -> int | None:
-    """The nanoseconds since the epoch of a timestamp of the window, None for any other."""
+def _instant(match: re.Match, windows: Windows, trimmed: bool) -> tuple[int, str] | None:
+    """The nanoseconds since the epoch of a timestamp and the name of the window it lies in, None
+    when it lies in none."""
     date, separator, clock, fraction, zone = match.groups()
     digits = _digits(match)
     if digits > 9:
@@ -104,16 +106,19 @@ def _instant(match: re.Match, window: Window, trimmed: bool) -> int | None:
     except ValueError:
         return None
     instant = seconds * 10**9 + int((fraction or ".")[1:].ljust(9, "0"))
-    return instant if window[0] <= instant / 10**9 <= window[1] else None
+    for name, window in windows:
+        if window[0] <= instant / 10**9 <= window[1]:
+            return instant, name
+    return None
 
 
-def instants(text: str, window: Window, trimmed: bool = False) -> list[tuple[int, int]]:
+def instants(text: str, windows: Windows, trimmed: bool = False) -> list[tuple[int, int]]:
     """The timestamps `timestamps` replaces, each as its nanoseconds since the epoch and the
     digits of its fraction."""
     found = (
-        (_instant(match, window, trimmed), _digits(match)) for match in _TIMESTAMP.finditer(text)
+        (_instant(match, windows, trimmed), _digits(match)) for match in _TIMESTAMP.finditer(text)
     )
-    return [(instant, digits) for instant, digits in found if instant is not None]
+    return [(place[0], digits) for place, digits in found if place is not None]
 
 
 def ranks(found: Iterable[int]) -> dict[int, int]:
@@ -123,25 +128,27 @@ def ranks(found: Iterable[int]) -> dict[int, int]:
 
 def timestamps(
     text: str,
-    window: Window,
+    windows: Windows,
     places: dict[int, int] | None = None,
     digits: int | None = None,
     trimmed: bool = False,
 ) -> str:
     """Replaces a timestamp with a zone, in Postgres's text form or in RFC 3339, whose instant
-    lies in the window. What stays is its place among those of `places` (by default those of the
-    text), the form (the separator when it is a `T`, and the zone) and the unit its fraction goes
-    down to: that of `digits`, by default its own. An RFC 3339 fraction has 0, 3, 6 or 9 digits,
-    or with `trimmed` any number up to 6, as Postgres writes a time into a JSON value."""
+    lies in one of the windows. What stays is the window's name, the time's place among those of
+    `places` (by default those of the text), the form (the separator when it is a `T`, and the
+    zone) and the unit its fraction goes down to: that of `digits`, by default its own. An
+    RFC 3339 fraction has 0, 3, 6 or 9 digits, or with `trimmed` any number up to 6, as Postgres
+    writes a time into a JSON value."""
     if places is None:
-        places = ranks(instant for instant, _ in instants(text, window, trimmed))
+        places = ranks(instant for instant, _ in instants(text, windows, trimmed))
 
     def replace(match: re.Match) -> str:
-        instant = _instant(match, window, trimmed)
-        if instant is None:
+        found = _instant(match, windows, trimmed)
+        if found is None:
             return match.group()
+        instant, name = found
         unit = ("s", "ms", "µs", "ns")[((_digits(match) if digits is None else digits) + 2) // 3]
-        return f"<time {places[instant]} {match.group(2).strip()}{match.group(5)} {unit}>"
+        return f"<time {places[instant]} {match.group(2).strip()}{match.group(5)} {unit} {name}>"
 
     return _TIMESTAMP.sub(replace, text)
 

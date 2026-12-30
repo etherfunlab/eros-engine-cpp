@@ -48,7 +48,7 @@ A scenario is a module in `scenarios/` with these names:
 
 - `ZONE`: the time zone of the persona's clock, which the prompt's `[now]` line reads;
 - `STEPS`: a list of the steps in `steps.py`;
-- `RULES`, if it writes answers of the model provider itself: a list made with `answers.py`. The rules of all scenarios are one script (`provider_rules.json` in the results), so name the model of a rule after the scenario, or a text that only its call holds.
+- `RULES`, if it writes answers of the model provider itself: a list of them, as `fake_provider.py` describes them; `answers.py` makes the usual ones. They come before the provider's own. The rules of all scenarios are one script (`provider.script.json` in the results), so name the model of a rule after the scenario, or a text that only its call holds.
 
 Add the module to `SCENARIOS` in `driver.py`; the driver knows nothing else about it. The scenarios run in that order on one database, so each takes users of its own. In a path, a JSON body or an SQL text, `{name}` is a value an earlier step saved and `{user:<name>}` that user's id.
 
@@ -74,8 +74,8 @@ Add the module to `SCENARIOS` in `driver.py`; the driver knows nothing else abou
 | What | Becomes | Why |
 |---|---|---|
 | UUIDs, ULIDs, generation ids, but not the UUIDs in a scenario's steps and its users' ids | Their place of first appearance and a number, such as `<uuid text_reply/recalling_start#1>` | Random, or a hash of a prompt that holds the time. A ULID and the UUID of the same bits get one name, so a frame's message id must be the id of the stored row |
-| Timestamps with a zone, within the run | `<time 2 +00 µs>`: the place among the times of the row or the text, the separator when it is a `T`, the zone, and the unit the fraction goes down to | The clock. A time outside the run, or an RFC 3339 fraction that is not 0, 3, 6 or 9 digits, stays; in a table it may have any number up to 6, since Postgres writes no trailing zeros into JSON either. In a table the unit is that of the column's finest time, because one time in a thousand happens to end in zeros; a column with a single time, or a time in a response, can differ for that reason alone |
-| `date` header | `<date>` | The clock; only when well formed and within the run |
+| Timestamps with a zone, within the run | `<time 2 +00 µs text_reply/recalling_settled>`: the place among the times of the row or the text, the separator when it is a `T`, the zone, the unit the fraction goes down to, and the segment it lies in (`setup` before the first) | The clock. A time outside the run, or an RFC 3339 fraction that is not 0, 3, 6 or 9 digits, stays; in a table it may have any number up to 6, since Postgres writes no trailing zeros into JSON either. In a table the unit is that of the column's finest time, because one time in a thousand happens to end in zeros; a column with a single time, or a time in a response, can differ for that reason alone |
+| `date` header | `<date>` | The clock; only when well formed and within the exchange |
 | `[now]` time | `<now>` | The clock; only a minute of the segment, in the scenario's zone and upstream's format |
 | `[this_turn]` block | `<nudges>` | Dice. Only the eight renderings they allow, no block being one of them |
 | `: ping` comments and chunk boundaries | Nothing | Timing |

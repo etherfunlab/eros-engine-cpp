@@ -14,11 +14,8 @@ recorded for compare.py to report. The exit status is 1 when a server could not 
 0 otherwise. `DATABASE_URL` and `PSQL` are as in run.sh.
 """
 
-import base64
 import contextlib
 import datetime
-import hashlib
-import hmac
 import http.client
 import itertools
 import json
@@ -33,7 +30,6 @@ import sys
 import threading
 import time
 import urllib.parse
-import uuid
 import zoneinfo
 from collections.abc import Iterable
 from pathlib import Path
@@ -41,19 +37,24 @@ from pathlib import Path
 import normalise
 import steps
 from scenarios import (
+    broken_streams,
     fact_groups,
     insight_chains,
     malformed_bodies,
     profile_rebuild,
+    refusals,
     snapshot,
     text_reply,
 )
+from tokens import JWT_SECRET, bearer, user_id
 
 # A sweeper takes every row that is due, of whichever scenario, so theirs come before those that
 # leave more rows of its kind.
 SCENARIOS = (
     text_reply,
+    broken_streams,
     malformed_bodies,
+    refusals,
     fact_groups,
     profile_rebuild,
     insight_chains,
@@ -63,7 +64,6 @@ SCENARIOS = (
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 PERSONAS = REPO / "carried" / "examples" / "personas"
-JWT_SECRET = "rig-jwt-secret"
 START_SECONDS = 60  # For the server to answer /healthz.
 SETTLE_SECONDS = 45  # For background work to finish after a turn.
 IDLE_SECONDS = 1.0  # Without a change, before a server counts as idle.
@@ -206,17 +206,16 @@ def free_port() -> int:
 
 
 class Provider:
-    """The fake provider, whose log is `provider.jsonl`. It answers by `rules`, those of its
-    script, before it makes up an answer."""
+    """The fake provider, whose log is `provider.jsonl`. It answers by `rules` first."""
 
     def __init__(self, results: Path, rules: Iterable[dict] = ()) -> None:
+        script = results / "provider.script.json"
+        script.write_text(json.dumps({"rules": list(rules)}, indent=1), "utf-8")
         self.log = results / "provider.jsonl"
-        script = results / "provider_rules.json"
-        script.write_text(json.dumps({"rules": list(rules)}), "utf-8")
         self._errors = (results / "provider.err").open("wb")
         self._process = subprocess.Popen(
             [sys.executable, str(REPO / "tools/fake-provider/fake_provider.py")]
-            + ["--port", "0", "--turn", "--log", str(self.log), "--script", str(script)],
+            + ["--port", "0", "--turn", "--script", str(script), "--log", str(self.log)],
             stdout=subprocess.PIPE,
             stderr=self._errors,
         )
@@ -336,10 +335,6 @@ class Image:
 # ─── One run ────────────────────────────────────────────────────────────────────────────────────
 
 
-def user_id(name: str) -> str:
-    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"rig/{name}"))
-
-
 def fixed_ids(module) -> set[str]:
     """The UUIDs a scenario chooses itself: those in its steps, and its users'."""
     text = repr(module.STEPS)
@@ -357,19 +352,6 @@ def frame_types(body: str) -> str:
         except (ValueError, KeyError, TypeError):
             types.append("?")
     return " ".join(kind for kind, _ in itertools.groupby(types))
-
-
-def bearer(user: str) -> str:
-    """An HS256 token for `user`, good for an hour."""
-
-    def part(data: bytes) -> str:
-        return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
-
-    claims = {"sub": user_id(user), "exp": int(time.time()) + 3600}
-    header = {"alg": "HS256", "typ": "JWT"}
-    signed = ".".join(part(json.dumps(p).encode()) for p in (header, claims))
-    signature = hmac.digest(JWT_SECRET.encode(), signed.encode(), hashlib.sha256)
-    return f"Bearer {signed}.{part(signature)}"
 
 
 def exchange(
@@ -493,12 +475,15 @@ class Run:
         self, where: str, method: str, path: str, body: bytes | None, headers, error=None
     ) -> dict:
         """Does an exchange that is to end with `error`, None being a whole response."""
+        began = time.time()
         answer = exchange(self.port, method, path, body, headers)
         if answer["error"] != error:
             expected = error or "a response that comes to its end"
             self.expect(where, expected, str(answer["error"]), False)
         sent = (body or b"")[:2000].decode("utf-8", "surrogateescape")
-        entry = {"step": where, "request": f"{method} {path}", "sent": sent, **answer}
+        window = [began, time.time()]
+        entry = {"step": where, "request": f"{method} {path}", "sent": sent, "window": window}
+        entry |= answer
         self._exchanges.write(json.dumps(entry) + "\n")
         self._exchanges.flush()
         return answer
@@ -512,6 +497,8 @@ class Run:
         headers = {}
         if step.user is not None:
             headers["Authorization"] = bearer(step.user)
+        elif step.authorization is not None:
+            headers["Authorization"] = step.authorization
         if step.content_type is not None and body is not None:
             headers["Content-Type"] = step.content_type
         path = self.fill(step.path)
@@ -630,7 +617,7 @@ def run_server(results: Path, server) -> None:
         found = report.group().decode() if report else "none"
         run.expect("server.log", "no sanitiser report", found, report is None)
         meta = {
-            "window": [started - 1, time.time() + 1],
+            "began": started - 1,
             "segments": run.segments,
             "expectations": run.expectations,
             "fixed_ids": sorted(run.fixed_ids),

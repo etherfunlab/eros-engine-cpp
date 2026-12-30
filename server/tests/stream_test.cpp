@@ -207,6 +207,16 @@ public:
     return statuses;
   }
 
+  // The number of affinity events once there is one, or nought after ten seconds.
+  std::int64_t affinity_events() {
+    std::int64_t events = 0;
+    for (int i = 0; i < 400 && events == 0; ++i) {
+      events = scalar<std::int64_t>("SELECT count(*) FROM engine.companion_affinity_events");
+      std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    }
+    return events;
+  }
+
   // Whether the user comes to hold no stream slot within ten seconds.
   [[nodiscard]] bool slots_free() const {
     for (int i = 0; i < 400; ++i) {
@@ -481,6 +491,7 @@ TEST_CASE("stream::replay_returns_settled_turn", "[db]") {
   const Texts live = chat.turn(body_of("hello there", 1));
   REQUIRE(chat.settled() == "done");
   REQUIRE(reply_calls(chat).size() == 1);
+  REQUIRE(chat.affinity_events() == 1);
 
   // The same frames under the same ids, the text in one piece.
   const Texts replay = chat.turn(body_of("hello there", 1));
@@ -522,6 +533,9 @@ TEST_CASE("stream::replay_returns_settled_turn", "[db]") {
         R"~("all fallback models truncated (replayed)","user_message":)~"
         R"("AI 服务暂时不可用，稍后再试"})");
   CHECK(chat.slots_free());
+
+  // Not one of the replays was post-processed.
+  CHECK(chat.affinity_events() == 1);
 }
 
 TEST_CASE("stream::duplicate_in_progress_is_409", "[db]") {

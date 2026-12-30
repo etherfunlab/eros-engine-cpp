@@ -7,6 +7,7 @@ Run: python3 -m unittest tools/tests/rig_compare_test.py
 import contextlib
 import copy
 import datetime
+import email.utils
 import io
 import json
 import sys
@@ -35,14 +36,20 @@ class Side:
         later = f"2026-12-25 14:{5 + minute:02}:12.123456+00"
         self.meta = {
             "fixed_ids": [USER],
-            "window": [start, start + 30],
+            "began": start - 60,
             "segments": [
                 {
                     "name": "text/settled",
                     "zone": "UTC",
                     "window": [start, start + 20],
                     "calls": [0, 3],
-                }
+                },
+                {
+                    "name": "end",
+                    "zone": "UTC",
+                    "window": [start + 20, start + 30],
+                    "calls": [3, 3],
+                },
             ],
             "expectations": [
                 {"step": "text/rows", "expected": "2", "actual": "2", "ok": True},
@@ -57,6 +64,7 @@ class Side:
                 "headers": [["content-type", "application/json"], ["content-length", "57"]],
                 "body": json.dumps({"session_id": self.session}),
                 "error": None,
+                "window": [start, start + 1],
             },
             {
                 "step": "text/send",
@@ -65,6 +73,7 @@ class Side:
                 "headers": [["content-type", "text/event-stream"]],
                 "body": f": ping\n\ndata: {frame}\n\ndata: {{}}\n\n",
                 "error": None,
+                "window": [start + 1, start + 2],
             },
         ]
         self.exchanges[0]["headers"][1][1] = str(len(self.exchanges[0]["body"]))
@@ -208,9 +217,24 @@ class CompareTest(unittest.TestCase):
     def test_the_order_of_the_times_of_a_row(self) -> None:
         row = self.cpp.tables["engine.chat_messages"]["rows"][0]
         row[3], row[4] = row[4], row[3]
-        self.assert_differs("sent_at", "read_at", "<time 2 +00 µs>")
+        self.assert_differs("sent_at", "read_at", "<time 2 +00 µs text/settled>")
         row[3] = row[4]
-        self.assert_differs("read_at", "<time 1 +00 µs>")
+        self.assert_differs("read_at", "<time 1 +00 µs text/settled>")
+
+    def test_a_time_of_another_segment(self) -> None:
+        for row in self.cpp.tables["engine.chat_messages"]["rows"]:
+            row[4] = row[4].replace(":12.", ":35.")
+        self.assert_differs("read_at", "µs text/settled>", "µs end>")
+
+    def test_a_date_header_of_another_exchange(self) -> None:
+        for side in (self.cpp, self.upstream):
+            instant = side.exchanges[0]["window"][0]
+            date = email.utils.formatdate(instant, usegmt=True)
+            side.exchanges[0]["headers"].append(["date", date])
+        self.assertEqual(self.compare()[0], 0)
+        late = email.utils.formatdate(self.cpp.exchanges[0]["window"][0] + 5, usegmt=True)
+        self.cpp.exchanges[0]["headers"][-1][1] = late
+        self.assert_differs(f"date: {late}")
 
     def test_the_order_of_the_rows(self) -> None:
         rows = self.cpp.tables["engine.chat_messages"]["rows"]
@@ -228,7 +252,7 @@ class CompareTest(unittest.TestCase):
         self.assertEqual(self.compare()[0], 0)
         rows = self.cpp.tables["engine.chat_messages"]["rows"]
         rows[1][3] = rows[1][4] = rows[0][4]
-        self.assert_differs("read_at", "<time 2 +00 ms>")
+        self.assert_differs("read_at", "<time 2 +00 ms text/settled>")
 
     def test_rows_upstream_writes_in_no_order(self) -> None:
         for side, seconds in ((self.cpp, (1, 2)), (self.upstream, (2, 1))):

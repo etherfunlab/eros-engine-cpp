@@ -62,7 +62,9 @@ def header_line(name: str, value: str, body_length: int, window: normalise.Windo
 
 def load(root: Path) -> Run:
     meta = json.loads((root / "meta.json").read_text("utf-8"))
-    window = tuple(meta["window"])
+    # Before the first segment the server migrated and seeded its database.
+    windows = [("setup", (meta["began"], meta["segments"][0]["window"][0]))]
+    windows += [(segment["name"], tuple(segment["window"])) for segment in meta["segments"]]
     names = normalise.Names(meta["fixed_ids"])
 
     http: dict[str, str] = {}
@@ -72,7 +74,7 @@ def load(root: Path) -> Run:
         body = exchange["body"].encode("utf-8", "surrogateescape")
 
         def clean(text: str) -> str:
-            return names.apply(normalise.timestamps(text, window), step)
+            return names.apply(normalise.timestamps(text, windows), step)
 
         text = exchange["body"]
         if exchange["request"].endswith(" /healthz"):
@@ -80,7 +82,8 @@ def load(root: Path) -> Run:
         if ["content-type", "text/event-stream"] in exchange["headers"]:
             frames[step] = [clean(frame) for frame in normalise.sse_frames(body)]
             text = "<frames>"
-        headers = sorted(header_line(*h, len(body), window) for h in exchange["headers"])
+        during = tuple(exchange["window"])
+        headers = sorted(header_line(*h, len(body), during) for h in exchange["headers"])
         answer = [f"status {exchange['status']}", *headers, "", f"body: {clean(text)}"]
         if exchange["error"]:
             answer.insert(0, f"the exchange failed: {exchange['error']}")
@@ -95,7 +98,7 @@ def load(root: Path) -> Run:
         texts = []
         for call in calls[first:last]:
             raw = normalise.now_line(call["raw"], segment["zone"], tuple(segment["window"]))
-            raw = normalise.timestamps(normalise.nudges(raw), window)
+            raw = normalise.timestamps(normalise.nudges(raw), windows)
             headers = sorted(f"{name}: {value}" for name, value in call["headers"].items())
             texts.append("\n".join([f"{call['method']} {call['path']}", *headers, "", raw]))
         # Concurrent calls arrive in no fixed order, so the order is that of their text.
@@ -105,7 +108,7 @@ def load(root: Path) -> Run:
         ]
 
     tables = {
-        name: clean_table(table["columns"], table["rows"], window)
+        name: clean_table(table["columns"], table["rows"], windows)
         for name, table in json.loads((root / "tables.json").read_text("utf-8")).items()
     }
     name_rows(tables, names)
@@ -119,12 +122,14 @@ def lines(path: Path):
 
 
 def clean_table(
-    columns: list[str], rows: list[list[str | None]], window: normalise.Window
+    columns: list[str], rows: list[list[str | None]], windows: normalise.Windows
 ) -> Table:
     """The times of a row keep their order among each other. The unit of a time is that of its
     column: Postgres writes no trailing zeros, so one time in a thousand looks like whole
     milliseconds."""
-    found = [[normalise.instants(cell or "", window, trimmed=True) for cell in row] for row in rows]
+    found = [
+        [normalise.instants(cell or "", windows, trimmed=True) for cell in row] for row in rows
+    ]
     digits = [
         max((digits for cell in cells for _, digits in cell), default=0) for cells in zip(*found)
     ]
@@ -135,7 +140,7 @@ def clean_table(
         for column, cell, most in zip(columns, row, digits):
             if cell is not None and column == "execution_time" and cell.isdigit():
                 cell = "<nanoseconds>"  # What a migration took; -1 while it has not finished.
-            cleaned.append(cell and normalise.timestamps(cell, window, places, most, True))
+            cleaned.append(cell and normalise.timestamps(cell, windows, places, most, True))
         table.rows.append(cleaned)
         table.times.append(
             [
