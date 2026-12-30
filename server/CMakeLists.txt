@@ -32,6 +32,7 @@ add_library(eros_server_cli STATIC
   src/openapi.cpp
   src/panic.cpp
   src/personas.cpp
+  src/pipeline/action_rules.cpp
   src/pipeline/activity.cpp
   src/pipeline/affinity_turn.cpp
   src/pipeline/burst.cpp
@@ -41,16 +42,23 @@ add_library(eros_server_cli STATIC
   src/pipeline/frames.cpp
   src/pipeline/handlers.cpp
   src/pipeline/insights.cpp
+  src/pipeline/inner_state.cpp
+  src/pipeline/judge.cpp
   src/pipeline/input_filter.cpp
   src/pipeline/life_choice.cpp
   src/pipeline/output_filter.cpp
+  src/pipeline/picture_state.cpp
   src/pipeline/post_process.cpp
   src/pipeline/profile_rebuild.cpp
+  src/pipeline/reasoning_call.cpp
   src/pipeline/reply_request.cpp
+  src/pipeline/scene.cpp
   src/pipeline/signals.cpp
   src/pipeline/snapshot.cpp
   src/pipeline/stream.cpp
+  src/pipeline/transcript.cpp
   src/pipeline/turn.cpp
+  src/pipeline/wardrobe.cpp
   src/pipeline/vision.cpp
   src/prompt_log.cpp
   src/reaction.cpp
@@ -114,6 +122,7 @@ add_executable(eros-engine-cpp src/main.cpp)
 target_link_libraries(eros-engine-cpp PRIVATE eros_server_cli eros_server_http eros_warnings)
 
 add_executable(eros_server_tests
+  tests/action_rules_test.cpp
   tests/async_test.cpp
   tests/auth_test.cpp
   tests/cli_test.cpp
@@ -128,12 +137,15 @@ add_executable(eros_server_tests
   tests/holiday_test.cpp
   tests/http_test.cpp
   tests/insights_test.cpp
+  tests/inner_state_test.cpp
+  tests/judge_test.cpp
   tests/input_filter_test.cpp
   tests/life_choice_test.cpp
   tests/log_test.cpp
   tests/output_filter_test.cpp
   tests/personas_test.cpp
   tests/profile_rebuild_test.cpp
+  tests/picture_state_test.cpp
   tests/prompt_action_test.cpp
   tests/prompt_arc_test.cpp
   tests/prompt_clothing_test.cpp
@@ -145,6 +157,7 @@ add_executable(eros_server_tests
   tests/prompt_tone_test.cpp
   tests/query_test.cpp
   tests/reaction_test.cpp
+  tests/reasoning_call_test.cpp
   tests/rejection_test.cpp
   tests/repetition_test.cpp
   tests/reply_request_test.cpp
@@ -153,6 +166,13 @@ add_executable(eros_server_tests
   tests/stream_request_test.cpp
   tests/stream_test.cpp
   tests/town_routes_test.cpp
+  tests/scene_test.cpp
+  tests/sse_test.cpp
+  tests/stream_request_test.cpp
+  tests/stream_test.cpp
+  tests/turn_test.cpp
+  tests/wardrobe_test.cpp
+  tests/transcript_test.cpp
   tests/vision_test.cpp
   "${PROJECT_SOURCE_DIR}/llm/tests/support/fake_provider.cpp")
 target_include_directories(eros_server_tests PRIVATE tests "${PROJECT_SOURCE_DIR}/store/tests"
