@@ -17,11 +17,11 @@
 //   hyper's reading of `Transfer-Encoding` and `Content-Length` too (`head.hpp`); neither is among
 //   the headers a handler sees.
 // - A request body is read when a handler asks for it (`Request::read_body`), and `Expect:
-//   100-continue` is answered then; unless the client waits for that, one frame of the body is
-//   taken before the handler runs. After the response, what is left of the body is drained if it
-//   ends within one more frame of what has already arrived; otherwise, or when reading it failed,
-//   the connection closes. The response head does not show this: it is written while the request
-//   is still in hand.
+//   100-continue` is answered then; unless the client waits for that, what has been read of the
+//   body, or one read of what has arrived, is taken before the handler runs. After the response,
+//   as much again is taken of what is left of the body, and the connection closes when that does
+//   not end it or when reading it failed. The response head does not show this: it is written while
+//   the request is still in hand.
 // - A client that goes takes what is running for it with it, as hyper drops a handler's future or a
 //   response's body: the handler, or the stream's producer (`sse.hpp`), is cancelled, with Asio's
 //   `terminal` cancellation, and nothing more is written. What was started with `spawn`

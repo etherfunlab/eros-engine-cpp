@@ -291,8 +291,9 @@ void decode_buffered(Connection& connection) {
   connection.buffer.consume(used.value_or(0));
 }
 
-// One of hyper's `poll_read_body` that does not wait: the body as far as it has been read, else one
-// read of what has arrived, no larger than hyper's read buffer.
+// Takes of the body, without waiting, all that has been read of it, else all that one read of what
+// has arrived brings, no larger than hyper's read buffer. hyper's `poll_read_body` stops after one
+// chunk of a body in chunks.
 void take_frame(Connection& connection) {
   if (connection.read_failed || connection.decoder.done()) {
     return;
@@ -314,7 +315,8 @@ void take_frame(Connection& connection) {
 }
 
 // hyper's `poll_drain_or_close_read` once the handler is done with the request: whether the body,
-// as far as it was left unread, ends within one more frame, so that the connection can be reused.
+// as far as it was left unread, ends with one more `take_frame`, so that the connection can be
+// reused. hyper, which stops after one chunk, gives up on a body that has a chunk left.
 bool drained(Connection& connection) {
   take_frame(connection);
   return !connection.read_failed && connection.decoder.done();
@@ -557,8 +559,7 @@ asio::awaitable<void> serve_connection(std::shared_ptr<Connection> connection,
     }
     const Parser& parser = *connection->parser;
     connection->body.clear();
-    // Unless the client waits for `100 Continue`, hyper takes a frame of the body before the
-    // handler runs.
+    // Unless the client waits for `100 Continue`, hyper starts on the body before the handler runs.
     if (!expects_continue(parser.get())) {
       take_frame(*connection);
     }
