@@ -71,6 +71,9 @@ public:
     return testing::call(server_, method, path, headers, body);
   }
 
+  // The database's, for a connection beside the pool.
+  [[nodiscard]] std::string url() const { return database_.url(); }
+
   // The one text a query gives.
   std::string text(std::string sql) {
     return run_until_done(io_, store::testing::scalar<std::string>(pool_, std::move(sql)));
