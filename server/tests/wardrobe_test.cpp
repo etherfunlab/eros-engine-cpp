@@ -7,6 +7,7 @@
 #include "pipeline/turn.hpp"
 #include "pipeline/wardrobe.hpp"
 #include "prompt/prompt.hpp"
+#include "support/filter_turn.hpp"
 #include "support/prompt_fixtures.hpp"
 #include "support/repo_test.hpp"
 #include "support/side_call.hpp"
@@ -630,33 +631,30 @@ TEST_CASE("wardrobe::topless_over_the_last_picture") {
 }
 
 TEST_CASE("wardrobe::an_outfit_is_kept_into_every_wet_kind_but_naturism") {
-  for (const EventKind kind : {
-           EventKind::SwimmingTogether,
-           EventKind::ScubaDivingTogether,
-           EventKind::SurfingTogether,
-           EventKind::WindsurfingTogether,
-           EventKind::HotSpringTogether,
-           EventKind::SaunaTogether,
-           EventKind::SunbathingTogether,
+  for (const auto& [kind, kept] : std::vector<std::pair<EventKind, bool>>{
+           {EventKind::SwimmingTogether, true},
+           {EventKind::ScubaDivingTogether, true},
+           {EventKind::SurfingTogether, true},
+           {EventKind::WindsurfingTogether, true},
+           {EventKind::HotSpringTogether, true},
+           {EventKind::SaunaTogether, true},
+           {EventKind::SunbathingTogether, true},
+           {EventKind::SkinnyDippingTogether, false},
+           {EventKind::FreeDivingTogether, false},
+           {EventKind::JoggingTogether, false},
        }) {
-    CHECK(wardrobe::keeps_into_the_water(kind));
-  }
-  for (const EventKind kind : {
-           EventKind::SkinnyDippingTogether,
-           EventKind::FreeDivingTogether,
-           EventKind::JoggingTogether,
-       }) {
-    CHECK_FALSE(wardrobe::keeps_into_the_water(kind));
+    INFO(core::as_str(kind));
+    CHECK(wardrobe::keeps_into_the_water(kind) == kept);
   }
 }
 
 TEST_CASE("wardrobe::the_steward_dresses_her", "[db]") {
-  Steward turn({answers("steward", "gen_w1", " 白色连衣裙 ")});
+  Steward turn({answers("steward", " 白色连衣裙 ")});
   const auto dressed = turn.dress();
   CHECK(dressed.clothing == Text("白色连衣裙"));
   CHECK(dressed.failures.empty());
   CHECK(dressed.audit == jv(R"({
-      "status":"ok","generation_id":"gen_w1","brief":"平时穿白衬衫配百褶裙","items":"",
+      "status":"ok","generation_id":"gen-steward","brief":"平时穿白衬衫配百褶裙","items":"",
       "last_worn":"米色开衫（10 分钟前）","now":"2026-11-01（周日）20:00，傍晚"})"));
   const auto sent = turn.payloads_to("steward");
   REQUIRE(sent.size() == 1);
@@ -666,20 +664,20 @@ TEST_CASE("wardrobe::the_steward_dresses_her", "[db]") {
         "\n\n[最近场景]\nSCENE\n\n[对方最新消息]\nhi");
   CHECK(turn.requests().front()["body"]["messages"][0]["content"] == "DRESS");
   CHECK(turn.text("SELECT string_agg(concat_ws('|', task, generation_id), ' ') FROM "
-                  "engine.llm_generations") == "pde_wardrobe|gen_w1");
+                  "engine.llm_generations") == "pde_wardrobe|gen-steward");
 }
 
 TEST_CASE("wardrobe::a_blank_answer_moves_on", "[db]") {
-  Steward turn({answers("steward", "gen_w1", "  "), answers("steward2", "gen_w2", "毛衣")});
+  Steward turn({answers("steward", "  "), answers("steward2", "毛衣")});
   const auto dressed = turn.dress();
   CHECK(dressed.clothing == Text("毛衣"));
   CHECK(dressed.failures.empty());
   CHECK(dressed.audit["status"] == "ok");
-  CHECK(dressed.audit["generation_id"] == "gen_w2");
+  CHECK(dressed.audit["generation_id"] == "gen-steward2");
 }
 
 TEST_CASE("wardrobe::a_chain_without_an_answer_is_exhausted", "[db]") {
-  Steward turn({fails("steward"), fails("steward2")});
+  Steward turn({fails("steward", 500), fails("steward2", 500)});
   const auto dressed = turn.dress();
   CHECK_FALSE(dressed.clothing);
   CHECK(dressed.audit["status"] == "exhausted");
@@ -704,7 +702,7 @@ TEST_CASE("wardrobe::the_answer_is_sanitised", "[db]") {
       kept += "裙";
     }
   }
-  Steward turn({answers("steward", "gen_w1", long_answer)});
+  Steward turn({answers("steward", long_answer)});
   CHECK(turn.dress().clothing == Text(kept));
 }
 

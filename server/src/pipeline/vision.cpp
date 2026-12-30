@@ -2,6 +2,7 @@
 #include "pipeline/vision.hpp"
 
 #include "app_state.hpp"
+#include "cancelled.hpp"
 #include "dto.hpp"
 #include "log.hpp"
 #include "pipeline/frames.hpp"
@@ -24,6 +25,7 @@
 #include "eros/store/repo/image_events.hpp"
 
 #include <boost/asio/awaitable.hpp>
+#include <boost/asio/this_coro.hpp>
 
 #include <array>
 #include <chrono>
@@ -243,6 +245,7 @@ asio::awaitable<turn::UserImage> describe_picture(AppState state, PictureMessage
     const auto stored = co_await store::repo::chat::set_user_image_vision(
         state.pool, message.user_message_id, run.outcome->vision, run.outcome->vision_model,
         run.outcome->v_generation_id);
+    throw_if_cancelled(co_await asio::this_coro::cancellation_state);
     if (stored) {
       out.described = std::move(run.outcome->vision);
     } else {

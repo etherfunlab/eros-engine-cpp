@@ -59,6 +59,7 @@ default 1) wins and loses one use. `respond`:
                   terminating chunk), "stall" holds it open writing nothing until the client
                   closes, "reset" closes it with SO_LINGER 0 so the client sees a reset.
                   Without `end` a chunked body is terminated and the connection stays usable.
+    delay_ms      the head goes out this long after the request came.
     openrouter_error  {"status", "code", "message", "metadata"?}: that status and the body
                   {"error": {"code", "message", "metadata"?}}; it replaces `status` and `body*`.
 

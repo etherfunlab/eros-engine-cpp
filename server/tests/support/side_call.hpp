@@ -8,6 +8,7 @@
 #include "log.hpp"
 #include "support/app_test.hpp"
 #include "support/fake_provider.hpp"
+#include "support/filter_turn.hpp"
 #include "support/provider_app.hpp"
 #include "support/repo_test.hpp"
 #include "support/test_database.hpp"
@@ -36,45 +37,6 @@ namespace eros::server::testing {
 inline constexpr std::string_view kSideSession = "00000000-0000-0000-0000-0000000000d1";
 inline constexpr std::string_view kSideInstance = "00000000-0000-0000-0000-0000000000b1";
 
-// The provider's rule that gives every call to `model` this `respond`.
-inline core::Value responding(std::string_view model, core::Value respond) {
-  core::Value out = core::Value::parse(R"({"match":{},"times":100})");
-  out["match"]["model"] = model;
-  out["respond"] = std::move(respond);
-  return out;
-}
-
-// `model` answers `content` under the generation id `generation`.
-inline core::Value answers(std::string_view model, std::string_view generation,
-                           std::string_view content) {
-  core::Value respond = core::Value::parse(
-      R"({"body":{"model":"served/model","choices":[{"message":{"role":"assistant"},
-      "finish_reason":"stop"}],"usage":{"total_tokens":10}}})");
-  respond["body"]["id"] = generation;
-  respond["body"]["choices"][0]["message"]["content"] = content;
-  return responding(model, std::move(respond));
-}
-
-// `model` refuses every call with a 500.
-inline core::Value fails(std::string_view model) {
-  return responding(
-      model,
-      core::Value::parse(R"({"openrouter_error":{"status":500,"code":500,"message":"down"}})"));
-}
-
-// `model` never finishes its answer.
-inline core::Value stalls(std::string_view model) {
-  return responding(model, core::Value::parse(R"({"chunks":[{"data":"{"}],"end":"stall"})"));
-}
-
-inline core::Value rules_of(const std::vector<core::Value>& rules) {
-  core::Value out = core::Value::parse(R"({"rules":[]})");
-  for (const core::Value& rule : rules) {
-    out["rules"].push_back(rule);
-  }
-  return out;
-}
-
 template <class T> boost::asio::awaitable<T> on_own_strand(boost::asio::awaitable<T> task) {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
@@ -86,7 +48,7 @@ template <class T> boost::asio::awaitable<T> on_own_strand(boost::asio::awaitabl
 class SideCall {
 public:
   SideCall(const std::vector<core::Value>& rules, std::string_view tasks, std::string sql)
-      : provider_(rules_of(rules)),
+      : provider_(script(rules)),
         pool_(run_until_done(io_, store::testing::seeded_pool(database_.url(), std::move(sql)))),
         state_(provider_state(pool_, provider_, tasks)) {
     log::init([](std::string_view) { return std::optional<std::string>{}; }, logged_, errors_);
