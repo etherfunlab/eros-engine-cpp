@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "http/extract.hpp"
 
+#include "rust_parse.hpp"
+
 #include "eros/core/text.hpp"
 #include "eros/core/uuid.hpp"
 
@@ -16,6 +18,8 @@
 namespace eros::server::http {
 
 namespace {
+
+constexpr std::string_view EVENT_STREAM = "text/event-stream";
 
 // mime's `TOKEN_MAP`: RFC 7230's `tchar`.
 bool is_token(unsigned char c) {
@@ -214,6 +218,48 @@ bool json_content_type(const boost::beast::http::request_header<>& head) {
   return boost::beast::iequals(mime->type, std::string_view{"application"}) &&
          (boost::beast::iequals(mime->subtype, std::string_view{"json"}) ||
           (mime->suffix && boost::beast::iequals(*mime->suffix, std::string_view{"json"})));
+}
+
+bool wants_stream(const boost::beast::http::request_header<>& head, bool body_flag) {
+  if (body_flag) {
+    return true;
+  }
+  // What comes before the next `separator`; `rest` moves past it.
+  const auto next = [](std::string_view& rest, char separator) {
+    const std::size_t end = std::min(rest.find(separator), rest.size());
+    const std::string_view piece = core::trim(rest.substr(0, end));
+    rest.remove_prefix(std::min(end + 1, rest.size()));
+    return piece;
+  };
+  const auto refuses = [](std::string_view parameter) {
+    const std::size_t equals = parameter.find('=');
+    if (equals == std::string_view::npos ||
+        !boost::beast::iequals(core::trim(parameter.substr(0, equals)), std::string_view{"q"})) {
+      return false;
+    }
+    const auto q = llm::detail::parse_f64(core::trim(parameter.substr(equals + 1)));
+    // Upstream reads an `f32`, in which a tiny number is zero.
+    return q && static_cast<float>(*q) == 0.0F;
+  };
+  const auto accepts = head.equal_range(boost::beast::http::field::accept);
+  for (auto field = accepts.first; field != accepts.second; ++field) {
+    std::string_view ranges = field->value();
+    if (!visible_ascii(ranges)) {
+      continue;
+    }
+    while (!ranges.empty()) {
+      const std::string_view range = next(ranges, ',');
+      std::string_view parameters = range;
+      bool asked = boost::beast::iequals(next(parameters, ';'), EVENT_STREAM);
+      while (asked && !parameters.empty()) {
+        asked = !refuses(next(parameters, ';'));
+      }
+      if (asked) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 std::string percent_decode(std::string_view text) {

@@ -46,6 +46,7 @@ add_library(eros_server_cli STATIC
   src/pipeline/output_filter.cpp
   src/pipeline/post_process.cpp
   src/pipeline/reasoning_call.cpp
+  src/pipeline/relationship_line.cpp
   src/pipeline/reply_request.cpp
   src/pipeline/signals.cpp
   src/pipeline/stream.cpp
@@ -87,7 +88,7 @@ add_library(eros_server_http STATIC
   src/http/router.cpp
   src/http/server.cpp
   src/http/sse.cpp)
-target_include_directories(eros_server_http PUBLIC src)
+target_include_directories(eros_server_http PUBLIC src PRIVATE "${PROJECT_SOURCE_DIR}/llm/src")
 target_link_libraries(eros_server_http PUBLIC eros_core Boost::asio Boost::beast
   PRIVATE eros_server_log eros_warnings)
 
@@ -148,6 +149,7 @@ add_executable(eros_server_tests
   tests/query_test.cpp
   tests/reaction_test.cpp
   tests/reasoning_call_test.cpp
+  tests/relationship_line_test.cpp
   tests/rejection_test.cpp
   tests/repetition_test.cpp
   tests/reply_request_test.cpp

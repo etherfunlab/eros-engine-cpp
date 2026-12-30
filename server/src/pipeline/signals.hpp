@@ -14,12 +14,16 @@
 
 #include <boost/asio/awaitable.hpp>
 
+#include <chrono>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 
 namespace eros::server::pipeline {
+
+// How long a turn waits for an audit write.
+inline constexpr std::chrono::seconds AUDIT_WRITE_TIMEOUT{2};
 
 // The signals of a session over its text-channel user rows, those before `before` when set, so the
 // turn's own row is neither counted nor read as a gap of zero. A failed read counts none.
