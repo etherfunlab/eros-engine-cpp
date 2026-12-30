@@ -9,6 +9,7 @@
 #include "routes/genomes.hpp"
 #include "routes/health.hpp"
 #include "routes/svc.hpp"
+#include "routes/world_town.hpp"
 
 namespace eros::server::routes {
 
@@ -17,6 +18,7 @@ http::Router router(const AppState& state) {
   health(router);
   companion(router, state);
   companion_stream(router, state);
+  world_town(router, state);
   byoc(router, state);
   svc(router, state);
   genomes(router, state);

@@ -1047,9 +1047,8 @@ std::vector<std::string> lines_from(const std::string& text, std::string_view ma
 
 } // namespace
 
-// The background tasks keep their switches: switched off, each logs upstream's line; on, it logs
-// once that it is not part of this build. Then the bind, whose failure refuses boot with the
-// `io::Error` text.
+// The background tasks keep their switches: switched off, each logs upstream's line. Then the bind,
+// whose failure refuses boot with the `io::Error` text.
 TEST_CASE("cli::serve_bind_error_is_anyhow_text", "[db]") {
   const TestDatabase database;
   const ScratchDirectory directory;
@@ -1067,19 +1066,25 @@ TEST_CASE("cli::serve_bind_error_is_anyhow_text", "[db]") {
   REQUIRE(on.status == 1);
   CHECK(on.err == std::format("Error: {} (os error {})\n",
                               std::generic_category().message(EADDRINUSE), EADDRINUSE));
-  const auto warned = [](std::string_view module, std::string_view name) {
-    return std::format(" WARN eros_engine_cpp::pipeline::{}: {} is not part of this build", module,
-                       name);
-  };
-  CHECK(lines_from(on.out, "dreaming") == std::vector<std::string>{
-                                              warned("dreaming", "dreaming sweeper"),
-                                              warned("snapshot", "snapshot sweeper"),
-                                              warned("world", "world sweeper"),
-                                              warned("world_town", "world_town sweeper"),
-                                              warned("chat_queue", "chat-queue worker"),
-                                              warned("profile_rebuild", "profile rebuild sweeper"),
-                                              warned("fact_groups", "fact-group sweeper"),
-                                          });
+  // The tasks that are ported have started and may have logged that by now; the others say once
+  // that they are not part of this build.
+  auto warned = lines_from(on.out, "dreaming");
+  std::erase_if(warned,
+                [](const std::string& line) { return !line.contains("not part of this build"); });
+  std::vector<std::string> expected;
+  for (const auto& [module, name] : std::initializer_list<std::pair<const char*, const char*>>{
+           {"dreaming", "dreaming sweeper"},
+           {"chat_queue", "chat-queue worker"},
+       }) {
+    expected.push_back(std::format(
+        " WARN eros_engine_cpp::pipeline::{}: {} is not part of this build", module, name));
+  }
+  CHECK(warned == expected);
+  // The configuration has no world section.
+  CHECK(on.out.contains(" INFO eros_engine_cpp::pipeline::world: world_director not configured — "
+                        "world sweeper inert\n"));
+  CHECK(on.out.contains(" INFO eros_engine_cpp::pipeline::world_town: world_director not "
+                        "configured — world_town sweeper inert\n"));
 
   const auto off =
       call({"serve"}, variables(boot_variables(directory, {
@@ -1103,7 +1108,7 @@ TEST_CASE("cli::serve_bind_error_is_anyhow_text", "[db]") {
         std::vector<std::string>{
             said("dreaming", "dreaming sweeper disabled (DREAMING_DISABLED=1 or tick=0)"),
             said("snapshot", "snapshot sweeper disabled (SNAPSHOT_DISABLED=1)"),
-            said("world", "world sweeper disabled (WORLD_TICK_SECS=0)"),
+            said("world", "world_director not configured — world sweeper inert"),
             said("world_town", "world_town sweeper disabled (WORLD_TOWN_DISABLED)"),
             said("chat_queue", "chat-queue worker disabled (CHAT_QUEUE_DISABLED)"),
             said("profile_rebuild",

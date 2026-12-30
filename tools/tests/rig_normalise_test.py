@@ -104,6 +104,15 @@ class TimestampsTest(unittest.TestCase):
             self.stamps(text), "<time 2 +00 ms b> <time 1 +00 ms b> <time 2 T+08:00 ms b>"
         )
 
+    def test_a_time_in_json_of_postgres(self) -> None:
+        text = '{"at": "2026-12-25T05:11:00.12345+00:00"}'
+        self.assertEqual(self.stamps(text), text)
+        self.assertEqual(
+            normalise.timestamps(text, self.WINDOWS, trimmed=True), '{"at": "<time 1 T+00:00 µs b>"}'
+        )
+        longer = text.replace(".12345", ".1234567")
+        self.assertEqual(normalise.timestamps(longer, self.WINDOWS, trimmed=True), longer)
+
     def test_other_times_stay(self) -> None:
         for text in (
             "1970-01-01 00:00:00+00",

@@ -75,6 +75,17 @@ class Calls:
 
 
 @dataclasses.dataclass
+class Restart:
+    """Ends the server and starts it again on the same database, with these environment variables
+    and model sections beside those every scenario has. Without any it is the plain server, which
+    the next scenario gets in any case."""
+
+    name: str
+    environment: dict[str, str] = dataclasses.field(default_factory=dict)
+    sections: str = ""  # TOML, put after rig.toml.
+
+
+@dataclasses.dataclass
 class Within:
     """The time since the step `since` began is under `seconds`."""
 

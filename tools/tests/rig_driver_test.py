@@ -29,11 +29,12 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS / "rig"))
 sys.path.insert(0, str(TOOLS / "fake-provider"))
 
+import answers  # noqa: E402
 import driver  # noqa: E402
 import fake_provider  # noqa: E402
 import normalise  # noqa: E402
 from scenarios import broken_streams, malformed_bodies, text_reply  # noqa: E402
-from steps import Calls, Http, Settle, Sql, Ticket, Within  # noqa: E402
+from steps import Calls, Http, Restart, Settle, Sql, Ticket, Within  # noqa: E402
 
 SESSION = "018f0000-aaaa-7bbb-8ccc-000000000001"
 
@@ -318,12 +319,16 @@ class FakeDatabase(Store):
 class FakeServer:
     """A server that calls the provider while it stops."""
 
+    def __init__(self) -> None:
+        self.served: list[tuple[dict[str, str], str]] = []
+
     def run(self, arguments: list[str], environment: dict[str, str], log) -> int:
         return 0
 
     def serve(self, environment: dict[str, str], config: Path, log) -> None:
         host, _, port = environment["BIND_ADDR"].partition(":")
-        self.provider = re.search(r"http://127\.0\.0\.1:\d+", config.read_text("utf-8")).group()
+        self.served.append((environment, config.read_text("utf-8")))
+        self.provider = re.search(r"http://127\.0\.0\.1:\d+", self.served[-1][1]).group()
         self.http = http.server.ThreadingHTTPServer((host, int(port)), Engine)
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
 
@@ -338,13 +343,14 @@ class FakeServer:
 
 class RunServerTest(unittest.TestCase):
     def run_server(self, *modules) -> dict:
+        self.server = FakeServer()
         with (
             tempfile.TemporaryDirectory() as tmp,
             mock.patch.object(driver, "SCENARIOS", modules),
             mock.patch.object(driver, "Database", FakeDatabase),
             mock.patch.dict("os.environ", DATABASE_URL="postgres://h/a"),
         ):
-            driver.run_server(Path(tmp) / "x", FakeServer())
+            driver.run_server(Path(tmp) / "x", self.server)
             return json.loads((Path(tmp) / "x" / "meta.json").read_text("utf-8"))
 
     def module(self, *steps):
@@ -354,6 +360,31 @@ class RunServerTest(unittest.TestCase):
         meta = self.run_server(self.module(Sql("rows", "q", want="1")))
         self.assertEqual([c for c in meta["expectations"] if not c["ok"]], [])
         self.assertEqual([s["calls"] for s in meta["segments"]], [[0, 1]])
+
+    def test_a_restart_lasts_until_the_next_scenario(self) -> None:
+        swept = self.module(
+            Restart("sweeper", {"SNAPSHOT_DISABLED": "0"}, '[tasks.x]\nmodel = "rig/x"\n'),
+            Settle("settled"),
+        )
+        plain = self.module(Http("get", "POST", "/stream", {}))
+        plain.__name__ = "scenarios.plain"
+        meta = self.run_server(swept, plain, plain)
+        self.assertEqual([c for c in meta["expectations"] if not c["ok"]], [])
+        self.assertEqual(
+            [(e["SNAPSHOT_DISABLED"], "[tasks.x]" in c) for e, c in self.server.served],
+            [("1", False), ("0", True), ("1", False)],
+        )
+
+    def test_the_rules_of_the_scenarios(self) -> None:
+        module = self.module(Settle("settled"))
+        module.RULES = [answers.embeds("late", [[1.0]]), answers.says("m", {"a": "值"}, "x")]
+        with mock.patch.object(driver, "Provider", wraps=driver.Provider) as provider:
+            self.run_server(module)
+        (_, rules), _ = provider.call_args
+        self.assertEqual(list(rules), module.RULES)
+        spoken = rules[1]["respond"]["body"]["choices"][0]["message"]["content"]
+        self.assertEqual(spoken, '{"a": "值"}')
+        self.assertEqual(len(rules[0]["respond"]["body"]["data"][0]["embedding"]), 512)
 
     def test_nothing_to_run(self) -> None:
         for modules, found in (((), "no scenario"), ((self.module(),), "no steps")):
