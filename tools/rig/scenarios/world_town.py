@@ -8,7 +8,7 @@ from world_sections import COMMENT, ENVIRONMENT, REPLY, SECTIONS
 
 ZONE = "UTC"
 
-ARIA = "0a0c0000-0000-4000-8000-0000000000a1"
+MIRA = "0a0c0000-0000-4000-8000-0000000000a1"
 RIN = "0a0c0000-0000-4000-8000-0000000000a2"
 ASKED = "0a0c0000-0000-4000-8000-0000000000e1"
 RINS = "0a0c0000-0000-4000-8000-0000000000e2"
@@ -19,10 +19,10 @@ OLD = "0a0c0000-0000-4000-8000-0000000000e5"
 # The director has nothing to do: it ran just now, and there is no worldview.
 SEED = f"""
 INSERT INTO engine.persona_genomes (id, name, system_prompt, tip_personality, art_metadata) VALUES
-  ('0a0c0000-0000-4000-8000-0000000000b1', 'Aria', 'p', '话 "不多"', '{{"setting": "medieval"}}'),
+  ('0a0c0000-0000-4000-8000-0000000000b1', 'Mira', 'p', '话 "不多"', '{{"setting": "medieval"}}'),
   ('0a0c0000-0000-4000-8000-0000000000b2', 'Rin', 'p', NULL, '{{}}');
 INSERT INTO engine.persona_instances (id, genome_id, owner_uid, created_at) VALUES
-  ('{ARIA}', '0a0c0000-0000-4000-8000-0000000000b1', '{{user:town}}', '2026-10-01T12:00:00Z'),
+  ('{MIRA}', '0a0c0000-0000-4000-8000-0000000000b1', '{{user:town}}', '2026-10-01T12:00:00Z'),
   ('{RIN}', '0a0c0000-0000-4000-8000-0000000000b2', '{{user:town}}', '2026-10-02T12:00:00Z');
 INSERT INTO engine.world_enrollments (owner_uid, town_enabled) VALUES ('{{user:town}}', true);
 INSERT INTO engine.world_states
@@ -32,7 +32,7 @@ VALUES ('{{user:town}}', '{{"arc": "市集", "days": 3}}', '{{}}', now(),
 INSERT INTO engine.world_posts
   (id, owner_uid, instance_id, content, scheduled_at, published_at, last_user_comment_at,
    created_at) VALUES
-  ('{ASKED}', '{{user:town}}', '{ARIA}', '面包 "出炉" 了\n🥖', '2026-12-01T12:00:00Z',
+  ('{ASKED}', '{{user:town}}', '{MIRA}', '面包 "出炉" 了\n🥖', '2026-12-01T12:00:00Z',
    '2026-12-01T12:00:00.25Z', '2026-12-03T12:00:00Z', '2026-12-01T06:00:00Z'),
   ('{RINS}', '{{user:town}}', '{RIN}', '有人要去赶集吗', '2026-12-02T12:00:00Z',
    '2026-12-02T12:00:00Z', NULL, '2026-12-02T06:00:00Z'),
@@ -58,12 +58,12 @@ RULES = [
         COMMENT,
         {
             "comments": [
-                comment(RINS, ARIA, " 我去，等我收摊 "),
-                comment(DUE, ARIA, "这就来"),
+                comment(RINS, MIRA, " 我去，等我收摊 "),
+                comment(DUE, MIRA, "这就来"),
                 comment(DUE, RIN, "自己夸自己"),
-                comment(OLD, ARIA, "太久以前了"),
-                comment(LATER, ARIA, "还没看到"),
-                comment(RINS, ARIA, "  "),
+                comment(OLD, MIRA, "太久以前了"),
+                comment(LATER, MIRA, "还没看到"),
+                comment(RINS, MIRA, "  "),
                 {"post_id": RINS, "content": "谁说的"},
                 "不是评论",
             ]
