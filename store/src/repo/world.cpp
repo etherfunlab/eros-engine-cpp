@@ -259,8 +259,8 @@ asio::awaitable<std::expected<void, Error>> persist_round(Pool pool, core::Uuid 
   if (!connection) {
     co_return std::unexpected(std::move(connection.error()));
   }
-  // An error past `begin` returns the connection inside the transaction: the pool closes it and
-  // the server rolls the transaction back.
+  // An error past `begin` returns the connection inside the transaction, and the pool rolls it
+  // back.
   auto begun = co_await begin(**connection);
   if (!begun) {
     co_return std::unexpected(std::move(begun.error()));
