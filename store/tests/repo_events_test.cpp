@@ -628,6 +628,23 @@ asio::awaitable<void> draws(std::string url) {
   CHECK(messages == 1);
 }
 
+asio::awaitable<void> scare_blocks_nothing(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(
+      std::move(url), event_sql("00000000-0000-0000-0000-0000000000e1", EventKind::PeriodScare,
+                                "2026-12-09T12:00:00Z", "2026-12-13T12:00:00Z"));
+  const bool background = co_await inserts(
+      pool, new_event("sick", EventKind::Sick, "2026-12-10T12:00:00Z", "2026-12-12T12:00:00Z"),
+      std::nullopt);
+  CHECK(background);
+  const bool foreground = co_await inserts(
+      pool,
+      new_event("reading", EventKind::Reading, "2026-12-10T13:00:00Z", "2026-12-10T14:00:00Z"),
+      std::nullopt);
+  CHECK(foreground);
+}
+
 } // namespace
 
 TEST_CASE("repo_events::current_and_recent", "[db]") {
@@ -676,4 +693,10 @@ TEST_CASE("repo_events::insert_waits_for_what_is_under_way", "[db]") {
   const TestDatabase database;
   asio::io_context io;
   run(io, draws(database.url()));
+}
+
+TEST_CASE("repo_events::a_scare_under_way_blocks_no_write", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, scare_blocks_nothing(database.url()));
 }
