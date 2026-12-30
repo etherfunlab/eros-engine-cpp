@@ -368,13 +368,14 @@ public:
 
   // The turn of `voice_message()`, the session's metadata as it is now.
   VoiceTurn turn(core::MemoryScope scope = core::MemoryScope_default()) {
+    const core::AffinityScope axes{};
     return {
         .session_id = voice_session(),
         .instance_id = id("00000000-0000-0000-0000-0000000000b1"),
         .user_id = turn_user(),
         .user_message_id = voice_message(),
         .content = "带我去东京吧",
-        .affinity_scope = {},
+        .affinity_scope = axes,
         .memory_scope = scope,
         .session_metadata = json(std::string(kMetadata)),
         .recall_budget = 10s,
