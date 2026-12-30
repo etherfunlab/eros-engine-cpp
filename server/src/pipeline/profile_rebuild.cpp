@@ -139,9 +139,10 @@ llm::openrouter::ChatRequest rebuild_request(const AppState& state,
   llm::openrouter::ChatRequest request;
   request.model = resolved.model;
   request.fallback_model = resolved.fallback_model;
-  request.messages.push_back(
-      {.role = "user",
-       .content = prompt::profile_rebuild_prompt(render_ledger(rows, LEDGER_BUDGET_CHARS))});
+  request.messages.push_back({
+      .role = "user",
+      .content = prompt::profile_rebuild_prompt(render_ledger(rows, LEDGER_BUDGET_CHARS)),
+  });
   request.temperature = static_cast<float>(resolved.temperature);
   request.max_tokens = resolved.max_tokens;
   request.sampling = resolved.sampling;
@@ -274,9 +275,10 @@ std::string render_ledger(std::span<const HumanFactRow> rows, std::size_t budget
     }
     used += cost;
     if (group == groups.end()) {
-      groups.emplace_back(row->domain, header + "\n" + line);
+      groups.emplace_back(row->domain, std::format("{}\n{}", header, line));
     } else {
-      group->second += "\n" + line;
+      group->second += '\n';
+      group->second += line;
     }
   }
 

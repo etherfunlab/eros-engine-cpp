@@ -78,10 +78,18 @@ struct Chain {
   asio::awaitable<void> (*run)(eros::server::AppState, InsightTurn, eros::core::Uuid,
                                eros::core::Uuid);
 };
-constexpr Chain kCharacter{"character", "fake/her-facts", "fake/her-fields",
-                           pipeline::extract_character_insights};
-constexpr Chain kUserChain{"user", "fake/his-facts", "fake/his-fields",
-                           pipeline::extract_user_insights};
+constexpr Chain kCharacter{
+    .who = "character",
+    .facts_model = "fake/her-facts",
+    .fields_model = "fake/her-fields",
+    .run = pipeline::extract_character_insights,
+};
+constexpr Chain kUserChain{
+    .who = "user",
+    .facts_model = "fake/his-facts",
+    .fields_model = "fake/his-fields",
+    .run = pipeline::extract_user_insights,
+};
 
 void run(Bench& bench, const Chain& chain, InsightTurn of = turn()) {
   bench.run(chain.run(bench.state(), std::move(of), id(kSession), id(kInstance)));
@@ -107,25 +115,74 @@ TEST_CASE("insights::the_human_chain_reads_what_can_be_read", "[db]") {
   const std::string fact = R"({"content":"爱爬山","domain":"hobby"})";
   const std::string stored = R"({"facts": [{"domain": "hobby", "content": "爱爬山"}]})";
   const std::vector<Case> cases{
-      {R"({"facts":[)" + fact + "]}", "facts|ok|" + stored, 1},
-      {"```json\n{\"facts\":[" + fact + "]}\n```", "facts|ok|" + stored, 1},
-      {"好的，结果是 {\"facts\":[" + fact + "]}，请查收", "facts|ok|" + stored, 1},
+      {
+          .answer = R"({"facts":[)" + fact + "]}",
+          .event = "facts|ok|" + stored,
+          .ledger = 1,
+      },
+      {
+          .answer = "```json\n{\"facts\":[" + fact + "]}\n```",
+          .event = "facts|ok|" + stored,
+          .ledger = 1,
+      },
+      {
+          .answer = "好的，结果是 {\"facts\":[" + fact + "]}，请查收",
+          .event = "facts|ok|" + stored,
+          .ledger = 1,
+      },
       // Items that are no fact are left out of the ledger and kept in the row.
-      {R"({"facts":["爱爬山"]})", R"(facts|empty|{"facts": ["爱爬山"]})", 0, 1},
-      {R"({"facts":[{"content":" "},{"content":"爱爬山"},3]})",
-       R"(facts|ok|{"facts": [{"content": " "}, {"content": "爱爬山"}, 3]})", 1, 2},
+      {
+          .answer = R"({"facts":["爱爬山"]})",
+          .event = R"(facts|empty|{"facts": ["爱爬山"]})",
+          .ledger = 0,
+          .ignored = 1,
+      },
+      {
+          .answer = R"({"facts":[{"content":" "},{"content":"爱爬山"},3]})",
+          .event = R"(facts|ok|{"facts": [{"content": " "}, {"content": "爱爬山"}, 3]})",
+          .ledger = 1,
+          .ignored = 2,
+      },
       // Any label but the vocabulary's folds.
-      {R"({"facts":[{"content":"爱爬山","domain":7}]})",
-       R"(facts|ok|{"facts": [{"domain": 7, "content": "爱爬山"}]})", 1},
-      {R"({"facts":{"content":"爱爬山"}})", R"(facts|empty|{"facts": {"content": "爱爬山"}})", 0},
-      {R"({"facts":null})", R"(facts|empty|{"facts": null})", 0},
-      {R"({"fact":[]})", R"(facts|empty|{"facts": []})", 0},
+      {
+          .answer = R"({"facts":[{"content":"爱爬山","domain":7}]})",
+          .event = R"(facts|ok|{"facts": [{"domain": 7, "content": "爱爬山"}]})",
+          .ledger = 1,
+      },
+      {
+          .answer = R"({"facts":{"content":"爱爬山"}})",
+          .event = R"(facts|empty|{"facts": {"content": "爱爬山"}})",
+          .ledger = 0,
+      },
+      {
+          .answer = R"({"facts":null})",
+          .event = R"(facts|empty|{"facts": null})",
+          .ledger = 0,
+      },
+      {
+          .answer = R"({"fact":[]})",
+          .event = R"(facts|empty|{"facts": []})",
+          .ledger = 0,
+      },
       // An array is JSON, so the object in it is not looked for.
-      {"[" + fact + "]", R"(facts|empty|{"facts": []})", 0},
-      {R"({"facts":[)", "facts|parse_error|NULL", 0},
-      {"没有什么值得记的", "facts|parse_error|NULL", 0},
+      {
+          .answer = "[" + fact + "]",
+          .event = R"(facts|empty|{"facts": []})",
+          .ledger = 0,
+      },
+      {
+          .answer = R"({"facts":[)",
+          .event = "facts|parse_error|NULL",
+          .ledger = 0,
+      },
+      {
+          .answer = "没有什么值得记的",
+          .event = "facts|parse_error|NULL",
+          .ledger = 0,
+      },
   };
   std::vector<Value> rules;
+  rules.reserve(cases.size());
   for (const Case& one : cases) {
     rules.push_back(says("fake/facts", one.answer, std::format("gen-{}", rules.size())));
   }
@@ -189,9 +246,11 @@ TEST_CASE("insights::a_chain_without_input_section_or_answer_does_nothing", "[db
   for (const char* who : {"human", "character", "user"}) {
     CHECK(events(bench, who).empty());
   }
-  for (const char* line : {"WARN eros_engine_cpp: fact extraction LLM call failed: ",
-                           "WARN eros_engine_cpp: character fact extraction LLM call failed: ",
-                           "WARN eros_engine_cpp: user fact extraction LLM call failed: "}) {
+  for (const char* line : {
+           "WARN eros_engine_cpp: fact extraction LLM call failed: ",
+           "WARN eros_engine_cpp: character fact extraction LLM call failed: ",
+           "WARN eros_engine_cpp: user fact extraction LLM call failed: ",
+       }) {
     CHECK(bench.logged().contains(line));
   }
 
@@ -218,29 +277,80 @@ TEST_CASE("insights::the_relationship_chains_read_what_can_be_read", "[db]") {
     // JSON that is no object: only the character chain looks inside it.
     const bool looks_inside = chain.who == "character";
     return std::vector<Case>{
-        {facts, R"({"location":"东京"})", extracted + filled, "东京"},
-        {"```json\n" + facts + "\n```", "结果：\n```\n{\"location\":\"东京\"}\n```",
-         extracted + filled, "东京"},
-        {facts, R"([{"location":"东京"}])",
-         extracted + (looks_inside
-                          ? filled
-                          : "\nstructuring|parse_error|{\"raw\": \"[{\\\"location\\\":\\\"东京"
-                            "\\\"}]\"}"),
-         looks_inside ? "东京" : ""},
-        {facts, "{}", extracted + "\nstructuring|empty|{\"_existing_keys\": []}", ""},
+        {
+            .facts = facts,
+            .fields = R"({"location":"东京"})",
+            .events = extracted + filled,
+            .location = "东京",
+        },
+        {
+            .facts = "```json\n" + facts + "\n```",
+            .fields = "结果：\n```\n{\"location\":\"东京\"}\n```",
+            .events = extracted + filled,
+            .location = "东京",
+        },
+        {
+            .facts = facts,
+            .fields = R"([{"location":"东京"}])",
+            .events =
+                extracted +
+                (looks_inside ? filled
+                              : "\nstructuring|parse_error|{\"raw\": \"[{\\\"location\\\":\\\"东京"
+                                "\\\"}]\"}"),
+            .location = looks_inside ? "东京" : "",
+        },
+        {
+            .facts = facts,
+            .fields = "{}",
+            .events = extracted + "\nstructuring|empty|{\"_existing_keys\": []}",
+            .location = "",
+        },
         // A field of the wrong type is not written.
-        {facts, R"({"location":5,"likes":"x"})",
-         extracted + "\nstructuring|ok|{\"likes\": \"x\", \"location\": 5, \"_existing_keys\": []}",
-         ""},
-        {facts, "抱歉", extracted + "\nstructuring|parse_error|{\"raw\": \"抱歉\"}", ""},
+        {
+            .facts = facts,
+            .fields = R"({"location":5,"likes":"x"})",
+            .events =
+                extracted +
+                "\nstructuring|ok|{\"likes\": \"x\", \"location\": 5, \"_existing_keys\": []}",
+            .location = "",
+        },
+        {
+            .facts = facts,
+            .fields = "抱歉",
+            .events = extracted + "\nstructuring|parse_error|{\"raw\": \"抱歉\"}",
+            .location = "",
+        },
         // Items that are no string are dropped, and `details` that is no array.
-        {R"({"facts":["住在东京",1,{"content":"x"}],"details":{"n":1}})", R"({"location":"东京"})",
-         "extraction|ok|{\"facts\": [\"住在东京\"], \"details\": []}" + filled, "东京"},
-        {R"({"facts":[{"content":"住在东京"}]})", "",
-         R"(extraction|empty|{"facts": [], "details": []})", ""},
-        {R"({"facts":"住在东京"})", "", R"(extraction|empty|{"facts": [], "details": []})", ""},
-        {"[]", "", R"(extraction|empty|{"facts": [], "details": []})", ""},
-        {"抱歉", "", R"(extraction|parse_error|{"raw": "抱歉"})", ""},
+        {
+            .facts = R"({"facts":["住在东京",1,{"content":"x"}],"details":{"n":1}})",
+            .fields = R"({"location":"东京"})",
+            .events = "extraction|ok|{\"facts\": [\"住在东京\"], \"details\": []}" + filled,
+            .location = "东京",
+        },
+        {
+            .facts = R"({"facts":[{"content":"住在东京"}]})",
+            .fields = "",
+            .events = R"(extraction|empty|{"facts": [], "details": []})",
+            .location = "",
+        },
+        {
+            .facts = R"({"facts":"住在东京"})",
+            .fields = "",
+            .events = R"(extraction|empty|{"facts": [], "details": []})",
+            .location = "",
+        },
+        {
+            .facts = "[]",
+            .fields = "",
+            .events = R"(extraction|empty|{"facts": [], "details": []})",
+            .location = "",
+        },
+        {
+            .facts = "抱歉",
+            .fields = "",
+            .events = R"(extraction|parse_error|{"raw": "抱歉"})",
+            .location = "",
+        },
     };
   };
   for (const Chain& chain : {kCharacter, kUserChain}) {

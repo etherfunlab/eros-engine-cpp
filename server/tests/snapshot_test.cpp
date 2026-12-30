@@ -49,10 +49,7 @@ TEST_CASE("snapshot::copies_every_profile_once_a_second", "[db]") {
     }
     throw std::runtime_error("no snapshots");
   };
-  bench.run([](boost::asio::awaitable<void> sweeper,
-               boost::asio::awaitable<void> until) -> boost::asio::awaitable<void> {
-    co_await (std::move(sweeper) || std::move(until));
-  }(eros::server::pipeline::snapshot::sweeper(bench.state()), copied(bench.pool())));
+  bench.run(eros::server::pipeline::snapshot::sweeper(bench.state()) || copied(bench.pool()));
   // Each second fires once, at its start.
   CHECK(bench.text("SELECT string_agg(DISTINCT n::text, ',') FROM (SELECT count(*) AS n FROM "
                    "engine.human_insights_snapshot GROUP BY date_trunc('second', captured_at), "

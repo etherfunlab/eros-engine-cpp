@@ -160,9 +160,11 @@ asio::awaitable<Extracted<human_fact::FactInput>> extract_facts(AppState state, 
   }
   const auto parsed = read_json(answer->raw);
   if (!parsed) {
-    out.audit = CallAudit{.status = "parse_error",
-                          .payload = std::nullopt,
-                          .generation_id = std::move(answer->generation_id)};
+    out.audit = CallAudit{
+        .status = "parse_error",
+        .payload = std::nullopt,
+        .generation_id = std::move(answer->generation_id),
+    };
     co_return out;
   }
   if (const Value* const items = array_of(*parsed, "facts")) {
@@ -187,9 +189,11 @@ asio::awaitable<Extracted<human_fact::FactInput>> extract_facts(AppState state, 
   Value payload = Value::object();
   const Value* const emitted = core::detail::find_field(*parsed, "facts");
   payload["facts"] = emitted != nullptr ? *emitted : Value::array();
-  out.audit = CallAudit{.status = out.facts.empty() ? "empty" : "ok",
-                        .payload = std::move(payload),
-                        .generation_id = std::move(answer->generation_id)};
+  out.audit = CallAudit{
+      .status = out.facts.empty() ? "empty" : "ok",
+      .payload = std::move(payload),
+      .generation_id = std::move(answer->generation_id),
+  };
   co_return out;
 }
 
@@ -294,9 +298,11 @@ asio::awaitable<Extracted<std::string>> extract_strings(AppState state, InsightT
   }
   const auto parsed = read_json(answer->raw);
   if (!parsed) {
-    out.audit = CallAudit{.status = "parse_error",
-                          .payload = store::repo::parse_error_payload(answer->raw),
-                          .generation_id = std::move(answer->generation_id)};
+    out.audit = CallAudit{
+        .status = "parse_error",
+        .payload = store::repo::parse_error_payload(answer->raw),
+        .generation_id = std::move(answer->generation_id),
+    };
     co_return out;
   }
   if (const Value* const items = array_of(*parsed, "facts")) {
@@ -310,9 +316,11 @@ asio::awaitable<Extracted<std::string>> extract_strings(AppState state, InsightT
   payload["facts"] = out.facts;
   const Value* const details = array_of(*parsed, "details");
   payload["details"] = details != nullptr ? *details : Value::array();
-  out.audit = CallAudit{.status = out.facts.empty() ? "empty" : "ok",
-                        .payload = std::move(payload),
-                        .generation_id = std::move(answer->generation_id)};
+  out.audit = CallAudit{
+      .status = out.facts.empty() ? "empty" : "ok",
+      .payload = std::move(payload),
+      .generation_id = std::move(answer->generation_id),
+  };
   co_return out;
 }
 
@@ -337,18 +345,22 @@ asio::awaitable<Structured> structure(AppState state, InsightTurn turn,
   }
   auto parsed = Chain::read(answer->raw);
   if (!parsed) {
-    out.audit = CallAudit{.status = "parse_error",
-                          .payload = store::repo::parse_error_payload(answer->raw),
-                          .generation_id = std::move(answer->generation_id)};
+    out.audit = CallAudit{
+        .status = "parse_error",
+        .payload = store::repo::parse_error_payload(answer->raw),
+        .generation_id = std::move(answer->generation_id),
+    };
     co_return out;
   }
   out.insights = std::move(*parsed);
   // Which fields were filled already tells a fact that was dropped from one that was covered.
   Value audited = out.insights;
   audited["_existing_keys"] = store::repo::existing_keys(existing);
-  out.audit = CallAudit{.status = out.insights.empty() ? "empty" : "ok",
-                        .payload = std::move(audited),
-                        .generation_id = std::move(answer->generation_id)};
+  out.audit = CallAudit{
+      .status = out.insights.empty() ? "empty" : "ok",
+      .payload = std::move(audited),
+      .generation_id = std::move(answer->generation_id),
+  };
   co_return out;
 }
 

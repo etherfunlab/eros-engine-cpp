@@ -95,9 +95,11 @@ TEST_CASE("fact_groups::a_batch_is_one_call_and_a_paraphrase_joins", "[db]") {
 }
 
 TEST_CASE("fact_groups::a_failed_call_places_nothing", "[db]") {
-  Bench bench(script({Value::parse(
-                  R"({"match":{"path":"/v1/embeddings"},"times":9,"respond":{"status":500}})")}),
-              "", fact(kUser, 1) + fact(kUser, 2));
+  Bench bench(
+      script({
+          Value::parse(R"({"match":{"path":"/v1/embeddings"},"times":9,"respond":{"status":500}})"),
+      }),
+      "", fact(kUser, 1) + fact(kUser, 2));
   CHECK(bench.run(groups::drain(bench.state())) == PlaceTally{});
   CHECK(placed(bench) == "--");
   CHECK(bench.logged().contains(

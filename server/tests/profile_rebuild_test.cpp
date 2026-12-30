@@ -196,24 +196,72 @@ TEST_CASE("profile_rebuild::answers", "[db]") {
   const std::string cleared = "-|{}|-|{}|t";
   const std::string kept = "后端工程师|{爬山}|-|{}|f";
   const std::vector<Case> cases{
-      {R"({"occupation":"编辑"})", "stop", RebuildOutcome::Ok,
-       R"(profile|ok|{"occupation": "编辑"})", written},
-      {"```json\n{\"occupation\":\"编辑\"}\n```", "", RebuildOutcome::Ok,
-       R"(profile|ok|{"occupation": "编辑"})", written},
-      {"整理如下 {\"occupation\":\"编辑\"} 完毕", "", RebuildOutcome::Ok,
-       R"(profile|ok|{"occupation": "编辑"})", written},
+      {
+          .answer = R"({"occupation":"编辑"})",
+          .finish_reason = "stop",
+          .outcome = RebuildOutcome::Ok,
+          .event = R"(profile|ok|{"occupation": "编辑"})",
+          .profile = written,
+      },
+      {
+          .answer = "```json\n{\"occupation\":\"编辑\"}\n```",
+          .finish_reason = "",
+          .outcome = RebuildOutcome::Ok,
+          .event = R"(profile|ok|{"occupation": "编辑"})",
+          .profile = written,
+      },
+      {
+          .answer = "整理如下 {\"occupation\":\"编辑\"} 完毕",
+          .finish_reason = "",
+          .outcome = RebuildOutcome::Ok,
+          .event = R"(profile|ok|{"occupation": "编辑"})",
+          .profile = written,
+      },
       // The row holds what the model wrote, the profile what is of the right type.
-      {R"({"occupation":"编辑","interests":"爬山","mental_health":"焦虑"})", "", RebuildOutcome::Ok,
-       R"(profile|ok|{"interests": "爬山", "occupation": "编辑", "mental_health": "焦虑"})",
-       written},
-      {"{}", "", RebuildOutcome::Empty, "profile|empty|{}", cleared},
-      {R"({"occupation":5})", "", RebuildOutcome::Empty, R"(profile|empty|{"occupation": 5})",
-       cleared},
-      {R"([{"occupation":"编辑"}])", "", RebuildOutcome::Failed,
-       R"(profile|parse_error|{"raw": "[{\"occupation\":\"编辑\"}]"})", kept},
-      {R"({"interests":["爬)", "length", RebuildOutcome::Failed,
-       R"(profile|parse_error|{"raw": "{\"interests\":[\"爬", "finish_reason": "length"})", kept},
-      {"抱歉", "", RebuildOutcome::Failed, R"(profile|parse_error|{"raw": "抱歉"})", kept},
+      {
+          .answer = R"({"occupation":"编辑","interests":"爬山","mental_health":"焦虑"})",
+          .finish_reason = "",
+          .outcome = RebuildOutcome::Ok,
+          .event =
+              R"(profile|ok|{"interests": "爬山", "occupation": "编辑", "mental_health": "焦虑"})",
+          .profile = written,
+      },
+      {
+          .answer = "{}",
+          .finish_reason = "",
+          .outcome = RebuildOutcome::Empty,
+          .event = "profile|empty|{}",
+          .profile = cleared,
+      },
+      {
+          .answer = R"({"occupation":5})",
+          .finish_reason = "",
+          .outcome = RebuildOutcome::Empty,
+          .event = R"(profile|empty|{"occupation": 5})",
+          .profile = cleared,
+      },
+      {
+          .answer = R"([{"occupation":"编辑"}])",
+          .finish_reason = "",
+          .outcome = RebuildOutcome::Failed,
+          .event = R"(profile|parse_error|{"raw": "[{\"occupation\":\"编辑\"}]"})",
+          .profile = kept,
+      },
+      {
+          .answer = R"({"interests":["爬)",
+          .finish_reason = "length",
+          .outcome = RebuildOutcome::Failed,
+          .event =
+              R"(profile|parse_error|{"raw": "{\"interests\":[\"爬", "finish_reason": "length"})",
+          .profile = kept,
+      },
+      {
+          .answer = "抱歉",
+          .finish_reason = "",
+          .outcome = RebuildOutcome::Failed,
+          .event = R"(profile|parse_error|{"raw": "抱歉"})",
+          .profile = kept,
+      },
   };
   std::vector<Value> rules;
   for (const Case& one : cases) {
@@ -358,9 +406,11 @@ TEST_CASE("profile_rebuild::a_claim_lost_during_the_call", "[db]") {
 
 TEST_CASE("profile_rebuild::no_connection_is_held_during_the_call", "[db]") {
   using namespace asio::experimental::awaitable_operators;
-  Bench bench(script({says_late(kModel, R"({"occupation":"编辑"})", "gen-1",
-                                std::chrono::milliseconds(500))}),
-              kModels, ledger(kUser, "是后端工程师", "career") + pending(kUser));
+  Bench bench(
+      script({
+          says_late(kModel, R"({"occupation":"编辑"})", "gen-1", std::chrono::milliseconds(500)),
+      }),
+      kModels, ledger(kUser, "是后端工程师", "career") + pending(kUser));
   const ClaimToken token = claim(bench, kUser);
   bool all_idle = false;
   const auto look = [](const Bench* of, bool* idle) -> asio::awaitable<void> {
@@ -418,10 +468,8 @@ TEST_CASE("profile_rebuild::two_sweepers_share_the_users", "[db]") {
     }
     throw std::runtime_error("the sweepers did not finish");
   };
-  bench.run([](asio::awaitable<void> one, asio::awaitable<void> other,
-               asio::awaitable<void> until) -> asio::awaitable<void> {
-    co_await (std::move(one) || std::move(other) || std::move(until));
-  }(rebuilds::sweeper(bench.state()), rebuilds::sweeper(bench.state()), done(bench.pool())));
+  bench.run(rebuilds::sweeper(bench.state()) || rebuilds::sweeper(bench.state()) ||
+            done(bench.pool()));
   CHECK(bench.asked(kModel) == 8);
   CHECK(bench.text("SELECT count(*)::text FROM engine.human_insights") == "8");
   CHECK(state_of(bench, kUser) == "1|0|f|f");
