@@ -26,6 +26,8 @@
 #include "eros/llm/openrouter.hpp"
 #include "eros/llm/openrouter_types.hpp"
 #include "eros/store/error.hpp"
+#include "eros/store/pool.hpp"
+#include "eros/store/query.hpp"
 #include "eros/store/repo/affinity.hpp"
 #include "eros/store/repo/chat.hpp"
 #include "eros/store/repo/events.hpp"
@@ -37,6 +39,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <format>
 #include <optional>
 #include <string>
@@ -515,6 +518,25 @@ asio::awaitable<void> run_affinity_turn(AffinityTurn turn) {
     co_await life_choice::maybe_ask(turn.state, turn.session_id, turn.user_id, turn.instance_id,
                                     turn.persona);
   }
+}
+
+asio::awaitable<std::expected<void, store::Error>> reset_ghost_streak(store::Pool pool,
+                                                                      core::Uuid session_id) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  const auto done =
+      co_await store::query("UPDATE engine.companion_affinity SET ghost_streak = 0, updated_at = "
+                            "now() WHERE session_id = $1 AND ghost_streak <> 0")
+          .bind(session_id)
+          .execute(**connection);
+  if (!done) {
+    co_return std::unexpected(done.error());
+  }
+  co_return std::expected<void, store::Error>{};
 }
 
 } // namespace eros::server::pipeline

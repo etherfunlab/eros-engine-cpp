@@ -59,6 +59,12 @@ struct ComposeSlots {
   // NOLINTEND(readability-redundant-member-init)
 };
 
+// How she looks, as her card has it, trimmed; empty without one. The view is into `persona`.
+std::string_view appearance_of(const core::CompanionPersona& persona);
+
+// The name a request gives the style.
+std::string wire_name(llm::model_config::StyleKey style);
+
 // `render_compose_payload[_with]`: the composer's user message. A slot every picture has says
 // `（无）` when it is blank, and the aspect ratio `（未指定）` when there is none; the section of
 // any other blank slot is left out.

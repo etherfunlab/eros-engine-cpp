@@ -100,8 +100,6 @@ AppError in_progress() {
                   "你们正在约会中");
 }
 
-AppError ended() { return conflict("activity_ended", "this date has ended", "这次约会已经结束"); }
-
 AppError choice_pending() {
   return conflict("choice_pending", "a life choice of this persona awaits an answer",
                   "对方还在等你回答之前的事");
@@ -665,6 +663,8 @@ asio::awaitable<void> settle_task(AppState state, core::Uuid activity_id, core::
 }
 
 } // namespace
+
+AppError ended() { return conflict("activity_ended", "this date has ended", "这次约会已经结束"); }
 
 DateVerdict parse_date_verdict(std::string_view raw) {
   AffinityVerdict scored = parse_affinity_eval(raw);

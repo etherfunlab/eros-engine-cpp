@@ -75,6 +75,7 @@ add_library(eros_server_cli STATIC
   src/pipeline/turn_rules.cpp
   src/pipeline/turn_tone.cpp
   src/pipeline/wardrobe.cpp
+  src/pipeline/video.cpp
   src/pipeline/vision.cpp
   src/pipeline/voice.cpp
   src/pipeline/world.cpp
@@ -94,6 +95,7 @@ add_library(eros_server_cli STATIC
   src/routes/group.cpp
   src/routes/health.cpp
   src/routes/persona.cpp
+  src/routes/image_edit.cpp
   src/routes/insight.cpp
   src/routes/owned.cpp
   src/routes/persona_items.cpp
@@ -105,6 +107,7 @@ add_library(eros_server_cli STATIC
   src/routes/world_town.cpp
   src/routes/svc.cpp
   src/routes/user_rows.cpp
+  src/routes/video_compose.cpp
   src/routes/views.cpp
   src/routes/voice.cpp
   src/task.cpp
@@ -191,6 +194,7 @@ add_executable(eros_server_tests
   tests/body_test.cpp
   tests/http_test.cpp
   tests/image_compose_test.cpp
+  tests/image_edit_test.cpp
   tests/inner_state_test.cpp
   tests/input_filter_test.cpp
   tests/insights_test.cpp
@@ -237,6 +241,7 @@ add_executable(eros_server_tests
   tests/turn_test.cpp
   tests/svc_test.cpp
   tests/user_rows_test.cpp
+  tests/video_test.cpp
   tests/vision_test.cpp
   tests/voice_test.cpp
   tests/wardrobe_test.cpp

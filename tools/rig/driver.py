@@ -57,6 +57,7 @@ from scenarios import (
     judged_turns,
     malformed_bodies,
     malformed_queries,
+    picture_edits,
     picture_prompt,
     profile_rebuild,
     reactions,
@@ -70,6 +71,7 @@ from scenarios import (
     user_erasure,
     user_rows,
     voice_turns,
+    video_prompts,
     world_rounds,
     world_town,
 )
@@ -112,6 +114,8 @@ SCENARIOS = (
     picture_prompt,
     judged_turns,
     voice_turns,
+    picture_edits,
+    video_prompts,
 )
 
 HERE = Path(__file__).resolve().parent
