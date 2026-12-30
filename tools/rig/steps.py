@@ -42,6 +42,9 @@ class Http:
     frames: tuple[str, ...] | None = None
     error: str | None = None
     headers: dict[str, str] = dataclasses.field(default_factory=dict)  # Sent as they are.
+    # A script that seeds rows half a second after the request was sent, for a server that holds
+    # its answer until something happens.
+    during: str | None = None
 
 
 @dataclasses.dataclass
