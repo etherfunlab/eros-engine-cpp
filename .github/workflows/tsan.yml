@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: MIT
+name: TSan
+# The test suites under ThreadSanitizer. They take too long for every pull request, whose CI has the
+# concurrent run of stress.py instead: start this one by hand after a change to what threads share.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  suites:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      CC: gcc-14
+      CXX: g++-14
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q g++-14 ninja-build pkg-config locales
+          sudo locale-gen de_DE.UTF-8
+      # ThreadSanitizer maps its memory where a more random address space may have put a library.
+      - name: Less random addresses
+        run: sudo sysctl vm.mmap_rnd_bits=28
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-tsan-${{ hashFiles('vcpkg.json', 'tools/tsan/x64-linux-tsan.cmake') }}
+      - name: vcpkg at the manifest's baseline
+        run: |
+          git clone -q https://github.com/microsoft/vcpkg "$RUNNER_TEMP/vcpkg"
+          git -C "$RUNNER_TEMP/vcpkg" checkout -q "$(jq -r '."builtin-baseline"' vcpkg.json)"
+          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+          echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
+      - run: cmake --preset tsan
+      - run: cmake --build --preset tsan -- -k 0
+      # The preset leaves out one test: every f32 on one thread takes longer than all the others.
+      - run: ctest --preset tsan -j 4

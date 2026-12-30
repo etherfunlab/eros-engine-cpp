@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MIT
+# Reports of ThreadSanitizer that are not races of this program, each with its reason.
+
+# libpq keeps two settings of the newest connection in globals as well, for PQescapeString and
+# PQescapeBytea, which take no connection. Nothing here calls those two.
+race:static_client_encoding
+race:static_std_strings
