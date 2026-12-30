@@ -176,14 +176,11 @@ asio::awaitable<http::Response> get_feed(AppState state, http::Request request) 
 
 // `POST /world/town/{user_id}/posts/{post_id}/comments`.
 asio::awaitable<http::Response> create_comment(AppState state, http::Request request) {
-  const auto user_id = http::path_uuid(request, "user_id");
-  if (!user_id) {
-    co_return http::rejection_response(user_id.error());
+  const auto ids = http::path_uuids(request, "user_id", "post_id");
+  if (!ids) {
+    co_return http::rejection_response(ids.error());
   }
-  const auto post_id = http::path_uuid(request, "post_id");
-  if (!post_id) {
-    co_return http::rejection_response(post_id.error());
-  }
+  const auto [user_id, post_id] = *ids;
   const auto caller = request.user;
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
@@ -195,7 +192,7 @@ asio::awaitable<http::Response> create_comment(AppState state, http::Request req
   if (!comment) {
     co_return http::rejection_response(comment.error());
   }
-  if (*user_id != caller) {
+  if (user_id != caller) {
     co_return into_response(AppError::forbidden("not your data"));
   }
   std::string content(core::trim(*comment));
@@ -207,7 +204,7 @@ asio::awaitable<http::Response> create_comment(AppState state, http::Request req
         AppError::bad_request(std::format("content exceeds {} chars", COMMENT_MAX_CHARS)));
   }
   const auto created =
-      co_await repo::insert_user_comment(state.pool, *user_id, *post_id, std::move(content));
+      co_await repo::insert_user_comment(state.pool, user_id, post_id, std::move(content));
   throw_if_cancelled(co_await asio::this_coro::cancellation_state);
   if (!created) {
     co_return into_response(AppError::sqlx(created.error()));
