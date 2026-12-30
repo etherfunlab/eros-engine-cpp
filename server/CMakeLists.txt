@@ -77,6 +77,7 @@ add_library(eros_server_cli STATIC
   src/routes/companion_stream_send.cpp
   src/routes/genomes.cpp
   src/routes/health.cpp
+  src/routes/persona.cpp
   src/routes/receipts.cpp
   src/routes/router.cpp
   src/routes/speech.cpp
@@ -164,6 +165,7 @@ add_executable(eros_server_tests
   tests/life_choice_test.cpp
   tests/log_test.cpp
   tests/output_filter_test.cpp
+  tests/persona_test.cpp
   tests/personas_test.cpp
   tests/picture_state_test.cpp
   tests/post_process_test.cpp
