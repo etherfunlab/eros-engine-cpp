@@ -424,6 +424,7 @@ asio::awaitable<void> run_stream_with(AppState state, TurnInputs in, FrameSink s
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   const auto session = co_await activity::turn_session(state.pool, message.session_id);
+  throw_if_cancelled(co_await asio::this_coro::cancellation_state);
   if (!session) {
     broken(std::format("turn session read failed: {}", store::to_string(session.error())));
     co_return;
@@ -431,6 +432,7 @@ asio::awaitable<void> run_stream_with(AppState state, TurnInputs in, FrameSink s
   const bool on_date = session->activity.has_value();
   auto affinity = co_await repo::affinity::load_or_create(state.pool, session->relationship,
                                                           message.user_id, message.instance_id);
+  throw_if_cancelled(co_await asio::this_coro::cancellation_state);
   if (!affinity) {
     broken(std::format("affinity load failed: {}", store::to_string(affinity.error())));
     co_return;

@@ -4,7 +4,7 @@ A C++ implementation of [eros-engine](https://github.com/etherfunlab/eros-engine
 
 It follows the eros-engine release named in [`UPSTREAM`](UPSTREAM) and behaves the same, apart from the differences listed in [the design](docs/superpowers/specs/2026-12-13-eros-engine-cpp-0-1-design.md#sanctioned-differences). For what the engine does, how to configure it and its API, read the [eros-engine documentation](https://github.com/etherfunlab/eros-engine#readme).
 
-The repository is also an example of [etherfunlab/workflow](https://github.com/etherfunlab/workflow) in use, and the basis of a benchmark comparing the two implementations.
+The repository is also an example of [etherfunlab/workflow](https://github.com/etherfunlab/workflow) in use, and holds a [benchmark comparing the two implementations](docs/benchmark/README.md).
 
 ## State of the port
 
