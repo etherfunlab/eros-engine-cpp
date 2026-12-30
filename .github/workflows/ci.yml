@@ -265,6 +265,57 @@ jobs:
           path: ${{ runner.temp }}/rig
           if-no-files-found: ignore
 
+  # Many clients at once against a server built with ThreadSanitizer, which must have nothing to
+  # report. The test suites run under it in tsan.yml. tools/rig/README.md says how to read a failure.
+  stress-tsan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      CC: gcc-14
+      CXX: g++-14
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: sudo apt-get update -q && sudo apt-get install -y -q g++-14 ninja-build pkg-config
+      # ThreadSanitizer maps its memory where a more random address space may have put a library.
+      - name: Less random addresses
+        run: sudo sysctl vm.mmap_rnd_bits=28
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-tsan-${{ hashFiles('vcpkg.json', 'tools/tsan/x64-linux-tsan.cmake') }}
+      - name: vcpkg at the manifest's baseline
+        run: |
+          git clone -q https://github.com/microsoft/vcpkg "$RUNNER_TEMP/vcpkg"
+          git -C "$RUNNER_TEMP/vcpkg" checkout -q "$(jq -r '."builtin-baseline"' vcpkg.json)"
+          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+          echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
+      - run: cmake --preset tsan
+      - run: cmake --build --preset tsan --target eros-engine-cpp
+      - name: Many clients at once
+        run: tools/rig/stress.py "$RUNNER_TEMP/stress" build/tsan/server/eros-engine-cpp
+      # Everything in it is synthetic.
+      - name: Keep the results of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stress-tsan
+          path: ${{ runner.temp }}/stress
+          if-no-files-found: ignore
+
   carried:
     runs-on: ubuntu-24.04
     steps:

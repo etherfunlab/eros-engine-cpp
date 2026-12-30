@@ -76,6 +76,17 @@ A `Command` runs a subcommand of the program beside the running server, with the
 - When the number of rounds depends on time, delete the rows of all but the last once the plain server runs.
 - The world's sweepers take the model sections and the switches of `world_sections.py`. Delete the enrolments at the end: an enrolled owner is due in every later pass.
 
+## Many clients at once
+
+```
+cmake --preset tsan && cmake --build --preset tsan --target eros-engine-cpp
+DATABASE_URL=postgres://…/postgres tools/rig/stress.py <results> build/tsan/server/eros-engine-cpp
+```
+
+`stress.py` compares nothing. It lets many clients loose on one server built with ThreadSanitizer, with every sweeper on: turns that stream, bursts, clients that leave midway, one message id sent several times at once, turns on the user's own provider over TLS, reads, groups, deletions, and the erasure of a user whose turns run. It fails on a report of a sanitiser, a server that ends or a task that panics, a request without a definite end or with a status it should not have, and a turn that never ends. It needs Linux on x86-64 and four CPUs, since the server runs a thread for each. `--seconds` and `--clients` set how much it does.
+
+It ends with what was done, by action, status and last frame, then `PROBLEM` lines and the first `REPORT` of each kind. The results directory holds the server's log with all of them. A report that is no race of this program goes into `tools/tsan/suppressions.txt` with its reason.
+
 ## What is normalised
 
 `normalise.py` and `compare.py` replace a value only where it has the form and the range that a second run of the same server could give it. Anything else stays and is reported.

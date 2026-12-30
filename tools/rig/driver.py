@@ -103,6 +103,8 @@ SCENARIOS = (
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 PERSONAS = REPO / "carried" / "examples" / "personas"
+CERTIFICATES = REPO / "tools" / "fake-provider" / "testdata"
+TLS_AUTHORITY = CERTIFICATES / "ca.pem"
 START_SECONDS = 60  # For the server to answer /healthz.
 SETTLE_SECONDS = 45  # For background work to finish after a turn.
 IDLE_SECONDS = 1.0  # Without a change, before a server counts as idle.
@@ -248,20 +250,27 @@ def free_port() -> int:
 
 
 class Provider:
-    """The fake provider, whose log is `provider.jsonl`. It answers by `rules` first."""
+    """The fake provider, whose log is `provider.jsonl`. It answers by `rules` first. With `tls`
+    it has a certificate for `localhost`, which TLS_AUTHORITY signed."""
 
-    def __init__(self, results: Path, rules: Iterable[dict] = ()) -> None:
+    def __init__(self, results: Path, rules: Iterable[dict] = (), tls: bool = False) -> None:
         script = results / "provider.script.json"
         script.write_text(json.dumps({"rules": list(rules)}, indent=1), "utf-8")
         self.log = results / "provider.jsonl"
         self._errors = (results / "provider.err").open("wb")
+        options = []
+        if tls:
+            options = ["--tls-cert", str(CERTIFICATES / "server.pem")]
+            options += ["--tls-key", str(CERTIFICATES / "server-key.pem")]
         self._process = subprocess.Popen(
             [sys.executable, str(REPO / "tools/fake-provider/fake_provider.py")]
-            + ["--port", "0", "--turn", "--script", str(script), "--log", str(self.log)],
+            + ["--port", "0", "--turn", "--script", str(script), "--log", str(self.log)]
+            + options,
             stdout=subprocess.PIPE,
             stderr=self._errors,
         )
-        self.origin = f"http://{LOOPBACK}:{int(self._process.stdout.readline())}"
+        port = int(self._process.stdout.readline())
+        self.origin = f"https://localhost:{port}" if tls else f"http://{LOOPBACK}:{port}"
 
     def calls(self) -> list[dict]:
         return [json.loads(line) for line in self.log.read_text("utf-8").splitlines()]
