@@ -21,6 +21,7 @@ add_library(eros_server_cli STATIC
   src/app_state.cpp
   src/auth/jwt.cpp
   src/auth/middleware.cpp
+  src/backfill.cpp
   src/byoc.cpp
   src/byok.cpp
   src/cli.cpp
@@ -39,6 +40,8 @@ add_library(eros_server_cli STATIC
   src/pipeline/chat_queue.cpp
   src/pipeline/dreaming.cpp
   src/pipeline/dreaming/parse.cpp
+  src/pipeline/dreaming/render.cpp
+  src/pipeline/dreaming/scan.cpp
   src/pipeline/fact_groups.cpp
   src/pipeline/frames.cpp
   src/pipeline/handlers.cpp
@@ -51,6 +54,7 @@ add_library(eros_server_cli STATIC
   src/pipeline/output_filter.cpp
   src/pipeline/picture_state.cpp
   src/pipeline/post_process.cpp
+  src/pipeline/reaction.cpp
   src/pipeline/profile_rebuild.cpp
   src/pipeline/reasoning_call.cpp
   src/pipeline/relationship_line.cpp
@@ -71,6 +75,7 @@ add_library(eros_server_cli STATIC
   src/reaction.cpp
   src/routes/activities.cpp
   src/routes/byoc_routes.cpp
+  src/routes/bff_affinity.cpp
   src/routes/bff_companion.cpp
   src/routes/companion.cpp
   src/routes/companion_async.cpp
@@ -78,11 +83,16 @@ add_library(eros_server_cli STATIC
   src/routes/companion_stream_send.cpp
   src/routes/genomes.cpp
   src/routes/health.cpp
+  src/routes/insight.cpp
+  src/routes/owned.cpp
+  src/routes/persona_items.cpp
+  src/routes/reaction.cpp
   src/routes/receipts.cpp
   src/routes/router.cpp
   src/routes/session_effects.cpp
   src/routes/world_town.cpp
   src/routes/svc.cpp
+  src/routes/user_rows.cpp
   src/routes/views.cpp
   src/task.cpp
   "${embedded_openapi_cpp}")
@@ -142,14 +152,19 @@ add_executable(eros_server_tests
   tests/activity_test.cpp
   tests/async_test.cpp
   tests/auth_test.cpp
+  tests/bff_affinity_test.cpp
+  tests/backfill_test.cpp
   tests/byoc_routes_test.cpp
   tests/byoc_test.cpp
   tests/byoc_turn_test.cpp
+  tests/byok_test.cpp
   tests/cli_test.cpp
   tests/companion_test.cpp
   tests/cron_test.cpp
   tests/disconnect_test.cpp
   tests/dotenv_test.cpp
+  tests/dreaming_parse_test.cpp
+  tests/dreaming_test.cpp
   tests/env_test.cpp
   tests/fact_groups_test.cpp
   tests/frames_test.cpp
@@ -164,9 +179,11 @@ add_executable(eros_server_tests
   tests/input_filter_test.cpp
   tests/insights_test.cpp
   tests/judge_test.cpp
+  tests/insight_test.cpp
   tests/life_choice_test.cpp
   tests/log_test.cpp
   tests/output_filter_test.cpp
+  tests/persona_items_test.cpp
   tests/personas_test.cpp
   tests/picture_state_test.cpp
   tests/post_process_test.cpp
@@ -180,6 +197,8 @@ add_executable(eros_server_tests
   tests/prompt_test.cpp
   tests/prompt_tone_test.cpp
   tests/query_test.cpp
+  tests/pipeline_reaction_test.cpp
+  tests/reaction_routes_test.cpp
   tests/reaction_test.cpp
   tests/reasoning_call_test.cpp
   tests/relationship_line_test.cpp
@@ -197,6 +216,7 @@ add_executable(eros_server_tests
   tests/transcript_test.cpp
   tests/turn_test.cpp
   tests/svc_test.cpp
+  tests/user_rows_test.cpp
   tests/vision_test.cpp
   tests/wardrobe_test.cpp
   tests/world_test.cpp

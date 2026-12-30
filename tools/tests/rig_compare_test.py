@@ -42,13 +42,13 @@ class Side:
                     "name": "text/settled",
                     "zone": "UTC",
                     "window": [start, start + 20],
-                    "calls": [0, 3],
+                    "calls": [0, 4],
                 },
                 {
                     "name": "end",
                     "zone": "UTC",
                     "window": [start + 20, start + 30],
-                    "calls": [3, 3],
+                    "calls": [4, 4],
                 },
             ],
             "expectations": [
@@ -77,10 +77,27 @@ class Side:
             },
         ]
         self.exchanges[0]["headers"][1][1] = str(len(self.exchanges[0]["body"]))
+        self.commands = [
+            {
+                "step": "text/refused",
+                "command": "backfill-dreaming --force",
+                "status": 2,
+                "stdout": "",
+                "stderr": "usage: eros-engine-cpp backfill-dreaming [--dry-run]\n",
+            },
+            {
+                "step": "text/planned",
+                "command": "backfill-dreaming --dry-run",
+                "status": 0,
+                "stdout": f"session {self.session}: 2 rows\n",
+                "stderr": "",
+            },
+        ]
         now = f"现在你当地时间是 2026-12-25（周五）14:{5 + minute:02}，白天。这是你唯一的时间基准"
         self.prompt = json.dumps(f"{now}{nudge}\n\n---\n[iron_rules", ensure_ascii=False)
         self.calls = [
             self.call("/chat", '{"stream":true,"system":%s}' % self.prompt),
+            self.call("/scan", '{"input":"[#1 2026-12-25 14:%02d] a"}' % (5 + minute)),
             self.call("/embeddings", '{"input":"a"}'),
             self.call("/embeddings", '{"input":"b"}'),
         ]
@@ -105,7 +122,11 @@ class Side:
     def write(self, root: Path) -> Path:
         root.mkdir()
         (root / "meta.json").write_text(json.dumps(self.meta))
-        for name, lines in (("exchanges", self.exchanges), ("provider", self.calls)):
+        for name, lines in (
+            ("exchanges", self.exchanges),
+            ("commands", self.commands),
+            ("provider", self.calls),
+        ):
             (root / f"{name}.jsonl").write_text("".join(json.dumps(l) + "\n" for l in lines))
         (root / "tables.json").write_text(json.dumps(self.tables))
         return root
@@ -117,6 +138,8 @@ NUDGE = "\n\n[this_turn]（这一轮自然融入，别刻意）\n- 主动分享�
 class CompareTest(unittest.TestCase):
     def setUp(self) -> None:
         self.cpp, self.upstream = Side(0), Side(3, NUDGE)
+        usage = self.upstream.commands[0]
+        usage["stderr"] = usage["stderr"].replace("eros-engine-cpp", "eros-engine")
 
     def compare(self) -> tuple[int, str]:
         with tempfile.TemporaryDirectory() as tmp:
@@ -143,12 +166,14 @@ class CompareTest(unittest.TestCase):
     def test_every_category_is_reported(self) -> None:
         self.cpp.exchanges[0]["status"] = 500
         self.cpp.exchanges[1]["body"] += "data: {}\n\n"
-        self.cpp.calls[1]["raw"] = '{"input":"z"}'
+        self.cpp.calls[2]["raw"] = '{"input":"z"}'
+        self.cpp.commands[1]["stdout"] = "none"
         self.cpp.tables["engine.chat_messages"]["rows"][0][2] = "hullo"
         self.cpp.meta["expectations"][0].update(actual="1", ok=False)
         output = self.assert_differs(
             "text/start",
             "text/send",
+            "text/planned",
             "engine.chat_messages",
             '"input":"z"',
             '"input":"a"',
@@ -157,7 +182,7 @@ class CompareTest(unittest.TestCase):
             "text/rows",
         )
         summary = output.strip().splitlines()[-1]
-        for category in ("expectations", "http", "frames", "provider", "tables"):
+        for category in ("expectations", "http", "commands", "frames", "provider", "tables"):
             self.assertIn(category, summary)
 
     def test_status_header_and_body(self) -> None:
@@ -174,16 +199,34 @@ class CompareTest(unittest.TestCase):
                 change(self.cpp.exchanges[0])
                 self.assert_differs(text)
 
+    def test_the_outputs_and_the_status_of_a_command(self) -> None:
+        for key, value, text in (
+            ("status", 1, "exit 1"),
+            ("stdout", "usage", "stdout: usage"),
+            ("stderr", "usage: eros-engine-cp backfill-dreaming", "eros-engine-cp "),
+        ):
+            with self.subTest(key):
+                self.cpp = Side(0)
+                self.cpp.commands[0][key] = value
+                self.assert_differs("commands", "text/refused", text)
+        self.cpp = Side(0)
+        self.cpp.commands.pop()
+        self.assert_differs("commands", "text/planned")
+
+    def test_a_row_of_a_transcript_outside_the_segment(self) -> None:
+        self.cpp.calls[1]["raw"] = self.cpp.calls[1]["raw"].replace("14:05", "13:05")
+        self.assert_differs("[#1 2026-12-25 13:05]")
+
     def test_provider_bodies_are_compared_as_bytes(self) -> None:
-        self.cpp.calls[1]["raw"] = '{"input": "a"}'
+        self.cpp.calls[2]["raw"] = '{"input": "a"}'
         self.assert_differs("provider")
 
     def test_a_missing_and_a_repeated_call(self) -> None:
-        self.cpp.calls[2] = copy.deepcopy(self.cpp.calls[1])
+        self.cpp.calls[3] = copy.deepcopy(self.cpp.calls[2])
         self.assert_differs('"input":"b"')
         self.cpp = Side(0)
         self.cpp.calls.pop()
-        self.cpp.meta["segments"][0]["calls"][1] = 2
+        self.cpp.meta["segments"][0]["calls"][1] = 3
         self.assert_differs("only upstream", '"input":"b"')
 
     def test_provider_headers(self) -> None:

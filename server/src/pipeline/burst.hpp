@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// Upstream's `drive_chat_burst_for` (`pipeline/stream.rs`) for a 1:1 turn on the deployment's own
-// models: the reply request sent to each model of the chain until one serves it. Its text is
-// streamed as it arrives, or, on a turn the output filter takes, held back and rewritten first.
+// Upstream's `drive_chat_burst_for` (`pipeline/stream.rs`) for a 1:1 turn: the reply request sent
+// to each model of the chain until one serves it. Its text is streamed as it arrives, or, on a turn
+// the output filter takes, held back and rewritten first.
 
 #include "app_state.hpp"
+#include "byok.hpp"
 #include "pipeline/frames.hpp"
 #include "pipeline/post_process.hpp"
 
@@ -52,6 +53,8 @@ struct BurstInputs {
   core::Uuid user_message_id;
   core::ActionType plan_action = core::ActionType::ReplyText;
   llm::openrouter::ChatRequest req;
+  // `byok::reply_chain` of `req`: the models to try, in order. The models `req` names are not read.
+  std::vector<byok::ChatHop> chain;
   std::optional<llm::model_config::DisplayOverride> display_override;
   // What the assistant rows' `metadata` records of the turn.
   std::vector<std::string> trait_tags;
@@ -67,8 +70,12 @@ struct BurstInputs {
   // NOLINTEND(readability-redundant-member-init)
 };
 
-// Walks the chain, `req.model` and then `req.fallback_model`. When none serves, a stored fallback
-// phrase takes the reply's place; without one the burst ends on an `error` frame and gives none.
+// Walks the chain. When none of its models serves, a stored fallback phrase takes the reply's
+// place; without one the burst ends on an `error` frame and gives none. A chain that ends on a BYOK
+// hop gets no phrase, which would hide from the user that their own provider failed.
+//
+// A BYOK hop posts through its turn's client, is scrubbed by its turn's rules, always shows its
+// model, and is recorded as `<id>@byok`. The output filter's own calls go to the platform.
 //
 // Live, each model tried is a message of its own: `meta`, its deltas, its stored row, `done`. One
 // that fails, is cut short, is empty with models left, or comes back as byte-BPE garble is
@@ -83,10 +90,6 @@ struct BurstInputs {
 // Runs on a strand.
 boost::asio::awaitable<std::optional<BurstOutcome>> drive_chat_burst_for(BurstInputs in,
                                                                          FrameSink sink);
-
-// `reply_chain` of a turn on the deployment's own models: `model` and then the fallbacks, the empty
-// ones left out.
-std::vector<std::string> reply_chain(const llm::openrouter::ChatRequest& req);
 
 // `filter_usage_keys`: `usage` without the top-level keys in `hidden`.
 std::optional<core::Value> filter_usage_keys(std::optional<core::Value> usage,

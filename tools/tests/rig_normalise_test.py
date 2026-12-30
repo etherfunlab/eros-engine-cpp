@@ -55,6 +55,12 @@ class IdsTest(unittest.TestCase):
         text = '"fake-gen-0123456789abcdef" "fake-gen-0123456789abcdef"'
         self.assertEqual(names.apply(text, "p"), '"<generation p#1>" "<generation p#1>"')
 
+    def test_a_generation_id_the_engine_minted(self) -> None:
+        minted = "byok-0123456789abcdef0123456789abcdef"
+        self.assertEqual(normalise.Names().apply(minted, "p"), "<generation p#1>")
+        for text in (minted[:-1], minted + "0", minted.replace("a", "A")):
+            self.assertEqual(normalise.Names().apply(text, "p"), text)
+
     def test_only_the_canonical_forms_are_ids(self) -> None:
         names = normalise.Names()
         for text in (
@@ -176,6 +182,34 @@ class NowTest(unittest.TestCase):
 AFFIRM = "给对方「小小有成就感」的反应，留余地"
 SHARE = "主动分享一个自己的生活片段"
 QUESTION = "抛一个开放性问题，别问得刻意"
+
+
+class RowStampsTest(unittest.TestCase):
+    def test_a_minute_of_the_window_in_the_zone(self) -> None:
+        window = epoch(2026, 12, 25, 14, 5, 50), epoch(2026, 12, 25, 14, 6, 10)
+        text = "\\n".join(
+            f"[#{n} 2026-12-25 {time}] user: 08:06"
+            for n, time in enumerate(("08:04", "08:05", "08:06", "08:07", "14:05"), 1)
+        )
+        self.assertEqual(
+            normalise.row_stamps(text, "America/Chicago", window),
+            text.replace("2026-12-25 08:05", "<minute>").replace("2026-12-25 08:06", "<minute>"),
+        )
+
+    def test_another_form_stays(self) -> None:
+        window = epoch(2026, 12, 25, 14, 5), epoch(2026, 12, 25, 14, 6)
+        for text in ("2026-12-25 14:05", "[#1 2026-12-25 14:05]", "[1 2026-12-25 14:05] a"):
+            self.assertEqual(normalise.row_stamps(text, "UTC", window), text)
+
+
+class ProgramTest(unittest.TestCase):
+    def test_the_name_in_a_usage_line(self) -> None:
+        for name in ("eros-engine", "eros-engine-cpp"):
+            self.assertEqual(
+                normalise.program(f"no value\nusage: {name} backfill\n"),
+                "no value\nusage: <program> backfill\n",
+            )
+        self.assertEqual(normalise.program("usage: eros backfill"), "usage: eros backfill")
 
 
 def prompt(lines: list[str], rest: str = "\n\n---\n[iron_rules — 违反即失效]\n⓪ …") -> str:

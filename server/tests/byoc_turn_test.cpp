@@ -310,3 +310,28 @@ TEST_CASE("byoc_turn::the_prompt_log_holds_the_prompt_as_sent", "[db]") {
   CHECK(logged.contains("BYOC-SYSTEM-MARKER"));
   std::filesystem::remove_all(dir);
 }
+
+// The user's own model gets the card's prompt, and the platform's is not asked for the reply.
+TEST_CASE("byoc_turn::on_the_users_own_provider", "[db]") {
+  constexpr std::string_view kByokSecret = "byok-0123456789abcdef0123456789abcdef";
+  const FakeProvider own(Value::parse(R"({"rules":[]})"));
+  auto env = std::make_shared<Env>();
+  env->byok_caller_secret = std::string(kByokSecret);
+  env->byok_allow_private_network = true;
+  ByocServer byoc(env);
+  const std::string block = std::format(
+      R"(,"byok":{{"providers":{{"mine":{{"chat":"{}/v1/chat/completions","api_key":"sk-own"}}}},)"
+      R"("model":"gpt-x@mine"}})",
+      own.base_url());
+  const Reply reply = byoc.send(body_with(marker_card(key_of(7)), block), kSession, kSecret,
+                                std::format("x-byok-caller-secret: {}\r\n", kByokSecret));
+  INFO(reply.body);
+  CHECK(reply.status == 200);
+  CHECK(reply.body.contains(R"("type":"final")"));
+  CHECK(byoc.settled() == "done");
+  const auto streamed = system_prompts(own);
+  REQUIRE(streamed.size() == 1);
+  CHECK(streamed[0].contains("BYOC-SYSTEM-MARKER"));
+  CHECK(system_prompts(byoc.provider()).empty());
+  check_no_marker(byoc.at_rest());
+}

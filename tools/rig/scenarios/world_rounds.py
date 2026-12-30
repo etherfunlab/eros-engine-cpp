@@ -11,7 +11,7 @@ from world_sections import DIRECTOR, ENVIRONMENT, SECTIONS, STORIES
 
 ZONE = "UTC"
 
-ARIA = "0a0b0000-0000-4000-8000-0000000000a1"
+MIRA = "0a0b0000-0000-4000-8000-0000000000a1"
 RIN = "0a0b0000-0000-4000-8000-0000000000a2"
 GONE = "0a0b0000-0000-4000-8000-0000000000a3"
 STRANGER = "0a0b0000-0000-4000-8000-0000000000ff"
@@ -19,22 +19,22 @@ SESSION = "0a0b0000-0000-4000-8000-0000000000d1"
 
 VECTOR = "array_fill(0.5::real, ARRAY[512])::vector"
 
-# Aria's world is on her card, Rin's is not. Only Aria has a chat, so only she has a story.
+# Mira's world is on her card, Rin's is not. Only Mira has a chat, so only she has a story.
 SEED = f"""
 INSERT INTO engine.persona_genomes (id, name, system_prompt, tip_personality, art_metadata) VALUES
-  ('0a0b0000-0000-4000-8000-0000000000b1', 'Aria', 'p', '温柔',
+  ('0a0b0000-0000-4000-8000-0000000000b1', 'Mira', 'p', '温柔',
    '{{"setting": ["steampunk", "?"], "backstory": "钟表匠的\\n\\"女儿\\"", "height": 1.70}}'),
   ('0a0b0000-0000-4000-8000-0000000000b2', 'Rin', 'p', NULL, '{{}}'),
   ('0a0b0000-0000-4000-8000-0000000000b3', 'Mio', 'p', NULL, '{{}}');
 INSERT INTO engine.persona_instances (id, genome_id, owner_uid, status, created_at) VALUES
-  ('{ARIA}', '0a0b0000-0000-4000-8000-0000000000b1', '{{user:world}}', 'active',
+  ('{MIRA}', '0a0b0000-0000-4000-8000-0000000000b1', '{{user:world}}', 'active',
    '2026-10-01T12:00:00Z'),
   ('{RIN}', '0a0b0000-0000-4000-8000-0000000000b2', '{{user:world}}', 'active',
    '2026-10-02T12:00:00Z'),
   ('{GONE}', '0a0b0000-0000-4000-8000-0000000000b3', '{{user:world}}', 'archived',
    '2026-10-03T12:00:00Z');
 INSERT INTO engine.chat_sessions (id, user_id, instance_id, channel)
-VALUES ('{SESSION}', '{{user:world}}', '{ARIA}', 'text');
+VALUES ('{SESSION}', '{{user:world}}', '{MIRA}', 'text');
 INSERT INTO engine.world_enrollments (owner_uid, town_enabled, stories_enabled)
 VALUES ('{{user:world}}', true, true);
 INSERT INTO engine.world_worldviews (owner_uid, content, updated_at)
@@ -43,14 +43,14 @@ VALUES ('{{user:world}}', E' \\n蒸汽都市，没有手机。\\n', '2026-11-20T
 -- What the old world left. The town's round is not due.
 INSERT INTO engine.world_states
   (owner_uid, seed, digests, last_run_at, worldview_hash, last_comment_round_at)
-VALUES ('{{user:world}}', '{{"arc": "旧"}}', '{{"{ARIA}": "旧"}}', '2026-11-10T12:00:00Z', 'old',
+VALUES ('{{user:world}}', '{{"arc": "旧"}}', '{{"{MIRA}": "旧"}}', '2026-11-10T12:00:00Z', 'old',
         now());
 INSERT INTO engine.world_memories (owner_uid, instance_id, content, embedding, script_date)
-VALUES ('{{user:world}}', '{ARIA}', '旧世界的一天', {VECTOR}, '2026-11-10');
+VALUES ('{{user:world}}', '{MIRA}', '旧世界的一天', {VECTOR}, '2026-11-10');
 INSERT INTO engine.world_posts (owner_uid, instance_id, content, scheduled_at)
-VALUES ('{{user:world}}', '{ARIA}', '旧世界的贴子', '2100-01-01T12:00:00Z');
+VALUES ('{{user:world}}', '{MIRA}', '旧世界的贴子', '2100-01-01T12:00:00Z');
 INSERT INTO engine.persona_story_insights (instance_id, owner_uid, city, last_run_at)
-VALUES ('{ARIA}', '{{user:world}}', '旧城', '2026-11-10T12:00:00Z');
+VALUES ('{MIRA}', '{{user:world}}', '旧城', '2026-11-10T12:00:00Z');
 
 INSERT INTO engine.companion_memories
   (id, session_id, user_id, instance_id, content, embedding, category, created_at)
@@ -61,12 +61,12 @@ FROM (VALUES
   ('0a0b0000-0000-4000-8000-0000000000c2', NULL, '用户收集 "怀表"', 'fact',
    '2026-11-22T12:00:00Z'),
   ('0a0b0000-0000-4000-8000-0000000000c3', NULL, '没有分类', NULL, '2026-11-23T12:00:00Z'),
-  ('0a0b0000-0000-4000-8000-0000000000c4', '{ARIA}', '她自己的记忆', 'fact',
+  ('0a0b0000-0000-4000-8000-0000000000c4', '{MIRA}', '她自己的记忆', 'fact',
    '2026-11-24T12:00:00Z')
 ) memories (id, instance, content, category, at)
 """
 
-# Between the passes everybody is due again, and Aria has lived through a few things.
+# Between the passes everybody is due again, and Mira has lived through a few things.
 LIFE = f"""
 UPDATE engine.world_states SET last_run_at = '2026-11-25T12:00:00Z';
 UPDATE engine.persona_story_insights SET last_run_at = '2026-11-25T12:00:00Z'
@@ -76,9 +76,9 @@ INSERT INTO engine.world_memories (owner_uid, instance_id, content, embedding, s
 VALUES ('{{user:world}}', '{RIN}', '早已过期', {VECTOR}, '2026-01-01');
 INSERT INTO engine.persona_story_events
   (owner_uid, instance_id, category, content, story_date, created_at) VALUES
-  ('{{user:world}}', '{ARIA}', 'work', '太早了', '2026-11-20', '2026-11-20T12:00:00Z'),
-  ('{{user:world}}', '{ARIA}', 'work', '接了一座塔钟的活', '2026-11-26', '2026-11-26T12:00:00Z'),
-  ('{{user:world}}', '{ARIA}', 'family', '父亲来信', '2026-11-27', '2026-11-27T12:00:00Z');
+  ('{{user:world}}', '{MIRA}', 'work', '太早了', '2026-11-20', '2026-11-20T12:00:00Z'),
+  ('{{user:world}}', '{MIRA}', 'work', '接了一座塔钟的活', '2026-11-26', '2026-11-26T12:00:00Z'),
+  ('{{user:world}}', '{MIRA}', 'family', '父亲来信', '2026-11-27', '2026-11-27T12:00:00Z');
 
 INSERT INTO engine.chat_messages
   (id, session_id, role, content, sent_at, assistant_action_type, metadata) VALUES
@@ -95,13 +95,13 @@ INSERT INTO engine.chat_messages
 INSERT INTO engine.companion_affinity
   (session_id, user_id, instance_id, warmth, trust, intrigue, intimacy, patience, tension,
    relationship_status, cold_war_since)
-VALUES ('{SESSION}', '{{user:world}}', '{ARIA}', 0.5, 0.4, 0.3, 0.25, 0.75, 0.1,
+VALUES ('{SESSION}', '{{user:world}}', '{MIRA}', 0.5, 0.4, 0.3, 0.25, 0.75, 0.1,
         'dating', '2026-12-01T12:00:00Z');
 INSERT INTO engine.persona_events
   (id, instance_id, session_id, event_key, kind, started_at, ends_at, message_id) VALUES
-  ('0a0b0000-0000-4000-8000-0000000000f1', '{ARIA}', '{SESSION}', 'day:1', 'sick',
+  ('0a0b0000-0000-4000-8000-0000000000f1', '{MIRA}', '{SESSION}', 'day:1', 'sick',
    '2026-11-26T12:00:00Z', '2026-11-26T18:00:00Z', NULL),
-  ('0a0b0000-0000-4000-8000-0000000000f2', '{ARIA}', '{SESSION}', 'day:2', 'business_trip',
+  ('0a0b0000-0000-4000-8000-0000000000f2', '{MIRA}', '{SESSION}', 'day:2', 'business_trip',
    '2026-11-29T12:00:00Z', '2100-01-01T12:00:00Z', '0a0b0000-0000-4000-8000-0000000000e3');
 INSERT INTO engine.life_choices
   (session_id, kind, status, tier_gap, asked_at, resolved_at, message_id)
@@ -123,14 +123,14 @@ SOON = _soon.astimezone(datetime.timezone(datetime.timedelta(hours=8))).isoforma
 
 FIRST = f"""好的，这是第一轮：
 ```json
-{{"seed": {{"arc": "序幕", "pairs": [{{"a": "Aria", "b": "Rin", "n": 1.50}}], "0": null}},
+{{"seed": {{"arc": "序幕", "pairs": [{{"a": "Mira", "b": "Rin", "n": 1.50}}], "0": null}},
  "personas": [
-  {{"instance_id": "{ARIA}", "digest": " 在修一座塔钟 ", "script_fragments":
+  {{"instance_id": "{MIRA}", "digest": " 在修一座塔钟 ", "script_fragments":
    ["一", " 二 ", "", "三", "四", "五", "六", "七"], "extra": true}},
   {{"instance_id": "{STRANGER}", "digest": "谁？", "script_fragments": ["陌生人"]}},
   {{"instance_id": "{RIN}", "digest": "  ", "script_fragments": []}}],
  "posts": [
-  {{"instance_id": "{ARIA}", "content": " 塔钟今天响了\\n三次 ",
+  {{"instance_id": "{MIRA}", "content": " 塔钟今天响了\\n三次 ",
     "publish_at": "2026-01-01T00:00:00Z"}},
   {{"instance_id": "{RIN}", "content": "晚点见", "publish_at": "{SOON}"}},
   {{"instance_id": "{STRANGER}", "content": "谁？",
@@ -188,7 +188,7 @@ IDLE = (
     "SELECT bool_and(claimed_at IS NULL) FROM engine.world_states",
     "SELECT bool_and(claimed_at IS NULL) FROM engine.persona_story_insights",
 )
-STORY = f"FROM engine.persona_story_insights WHERE instance_id = '{ARIA}'"
+STORY = f"FROM engine.persona_story_insights WHERE instance_id = '{MIRA}'"
 
 STEPS = [
     Sql("seed", SEED),

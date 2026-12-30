@@ -1002,5 +1002,25 @@ class TurnTest(unittest.TestCase):
         )
 
 
+class StartTest(unittest.TestCase):
+    def test_starts_where_no_name_can_be_looked_up(self) -> None:
+        code = (
+            "import runpy, socket, sys, time\n"
+            "socket.getfqdn = lambda *_: time.sleep(60)\n"
+            "sys.argv = sys.argv[1:]\n"
+            "runpy.run_path(sys.argv[0], run_name='__main__')\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            command = [sys.executable, "-c", code, str(SCRIPT), "--port", "0"]
+            command += ["--log", str(Path(tmp) / "log.jsonl")]
+            with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as process:
+                try:
+                    ready, _, _ = select.select([process.stdout], [], [], SOCKET_TIMEOUT)
+                    self.assertTrue(ready)
+                    self.assertGreater(int(process.stdout.readline()), 0)
+                finally:
+                    process.kill()
+
+
 if __name__ == "__main__":
     unittest.main()

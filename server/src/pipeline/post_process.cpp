@@ -7,14 +7,17 @@
 #include "pipeline/affinity_turn.hpp"
 #include "pipeline/dreaming.hpp"
 #include "pipeline/insights.hpp"
+#include "pipeline/reaction.hpp"
 #include "pipeline/turn.hpp"
 #include "prompt/action.hpp"
 #include "prompt/prompt.hpp"
+#include "rng.hpp"
 #include "task.hpp"
 
 #include "eros/core/affinity_fwd.hpp"
 #include "eros/core/events_fwd.hpp"
 #include "eros/core/pde.hpp"
+#include "eros/core/persona.hpp"
 #include "eros/core/scope.hpp"
 #include "eros/core/text.hpp"
 #include "eros/core/types.hpp"
@@ -67,10 +70,9 @@ std::string secretary_reply(std::span<const ProducedMessage> produced,
   return text.empty() ? image_caption.value_or("") : text;
 }
 
-// The turn's passes that are not ported yet: the scene secretary and her reaction. Each is off
-// without its section, as upstream; one that is configured and due is logged as not run.
-void warn_unported(const PostProcessInputs& in, std::string_view user_msg, bool user_turn,
-                   bool on_date) {
+// The turn's pass that is not ported yet, the scene secretary. It is off without its section, as
+// upstream; when it is configured and due it is logged as not run.
+void warn_unported(const PostProcessInputs& in, bool user_turn, bool on_date) {
   const llm::model_config::ModelConfig& config = *in.state.model_config;
   const auto warn = [&in](std::string_view task) {
     log::warn(kTarget, std::format("post-process: [tasks.{}] is not available yet session_id={}",
@@ -79,12 +81,6 @@ void warn_unported(const PostProcessInputs& in, std::string_view user_msg, bool 
   if (in.secretary && user_turn && !on_date && !in.produced.empty() &&
       config.resolve_scene_secretary()) {
     warn(llm::model_config::SCENE_SECRETARY_TASK);
-  }
-  if (in.reaction && user_turn && !blank(secretary_reply(in.produced, in.plan.image_caption)) &&
-      !blank(turn::with_image(in.reaction->user_image ? &*in.reaction->user_image : nullptr,
-                              user_msg)) &&
-      config.resolve_reaction()) {
-    warn(llm::model_config::REACTION_TASK);
   }
 }
 
@@ -131,6 +127,39 @@ asio::awaitable<void> write_turn(AppState state, core::Uuid session_id, core::Uu
 
 asio::awaitable<void> nothing() { co_return; }
 
+// `rand::random::<f64>()`.
+double random_draw() {
+  ThreadRng rng;
+  return gen_f64(rng);
+}
+
+// Her reaction to the user's message, on a turn she answered and when the dice hit. A turn that
+// cannot have one neither resolves the task nor rolls.
+asio::awaitable<void> maybe_react(AppState state, core::CompanionPersona persona,
+                                  core::Uuid session_id, core::Event::UserMessage message,
+                                  std::string user_line, std::string reply) {
+  if (blank(reply) || blank(user_line)) {
+    co_return;
+  }
+  auto c = state.model_config->resolve_reaction();
+  if (!c || !reaction_due(c->probability, random_draw())) {
+    co_return;
+  }
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  co_await reaction::react({
+      .state = state,
+      .c = std::move(*c),
+      .persona = std::move(persona),
+      .session_id = session_id,
+      .user_message_id = message.message_id,
+      .user_line = std::move(user_line),
+      .reply = std::move(reply),
+      .romance_compatible = core::romance_compatible(message.affinity_scope),
+      .client_id = message.audit ? message.audit->user : std::nullopt,
+  });
+}
+
 asio::awaitable<void> human_insights(AppState state, std::vector<InsightTurn> messages,
                                      core::Uuid user_id) {
   for (const InsightTurn& message : messages) {
@@ -169,6 +198,8 @@ asio::awaitable<void> insight_chains(AppState state, std::vector<InsightTurn> me
 }
 
 } // namespace
+
+bool reaction_due(double probability, double draw) { return draw < probability; }
 
 std::span<const core::AffinityLine>
 tier_drop_for(const core::Event& event, const core::ActionPlan& plan, const core::Worlds& setting) {
@@ -249,7 +280,7 @@ asio::awaitable<void> run_with(PostProcessInputs inputs) {
   }
   const bool remembered = !on_date && !read.empty();
 
-  warn_unported(inputs, user_msg, message != nullptr, on_date);
+  warn_unported(inputs, message != nullptr, on_date);
   asio::awaitable<void> memories = remembered ? write_turn(state, inputs.session_id, inputs.user_id,
                                                            inputs.instance_id, user_msg)
                                               : nothing();
@@ -273,10 +304,25 @@ asio::awaitable<void> run_with(PostProcessInputs inputs) {
       .journal_tz = std::nullopt,
       .activity_turn = activity_turn,
   });
-  co_await join(join(std::move(memories), std::move(affinity)), std::move(insights));
+  asio::awaitable<void> reaction =
+      inputs.reaction && message != nullptr
+          ? maybe_react(state, inputs.persona, inputs.session_id, *message,
+                        turn::with_image(inputs.reaction->user_image ? &*inputs.reaction->user_image
+                                                                     : nullptr,
+                                         user_msg),
+                        secretary_reply(inputs.produced, plan.image_caption))
+          : nothing();
+  co_await join(join(join(std::move(memories), std::move(affinity)), std::move(insights)),
+                std::move(reaction));
 
   if (bumped) {
-    dreaming::scan_if_due(state, inputs.instance_id, *bumped);
+    std::vector<core::Uuid> produced;
+    produced.reserve(inputs.produced.size());
+    for (const ProducedMessage& one : inputs.produced) {
+      produced.push_back(one.message_id);
+    }
+    co_await dreaming::scan_if_due(state, inputs.instance_id, *bumped, message->message_id,
+                                   std::move(produced));
   }
 }
 
