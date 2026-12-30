@@ -20,6 +20,20 @@ EMBEDDING = "/v1/embeddings"
 FRAMES = ("meta", "delta", "done", "final")
 
 
+def post_processed(moves: bool) -> tuple[str, ...]:
+    """What a turn's background work leaves behind, as the conditions of a `Settle`."""
+    return (
+        "SELECT count(*) = 1 FROM engine.chat_turn_queue "
+        "WHERE session_id = '{session}' AND status = 'done'",
+        "SELECT count(*) = 2 FROM engine.companion_memories WHERE session_id = '{session}'",
+        "SELECT count(*) = 1 FROM engine.companion_affinity_events e "
+        "JOIN engine.companion_affinity a ON a.id = e.affinity_id "
+        "WHERE a.session_id = '{session}'",
+        f"SELECT count(feeling_clause) = {int(moves)} FROM engine.companion_affinity "
+        "WHERE session_id = '{session}'",
+    )
+
+
 def run(user: str, message: str, recalls: bool, moves: bool, **options) -> list:
     """One run. `moves` says whether the fake provider's verdict on this message moves affinity;
     only then is the feeling clause written."""
@@ -33,7 +47,6 @@ def run(user: str, message: str, recalls: bool, moves: bool, **options) -> list:
         frames=FRAMES,
     )
     embeddings = 2 + recalls  # The two memories, and the query when the scope recalls.
-    affinity = "FROM engine.companion_affinity WHERE session_id = '{session}'"
     messages = "FROM engine.chat_messages WHERE session_id = '{session}'"
     journal = "FROM engine.relationship_journal WHERE instance_id = '{instance}'"
     return [
@@ -46,19 +59,7 @@ def run(user: str, message: str, recalls: bool, moves: bool, **options) -> list:
             save={"session": "session_id", "instance": "instance_id"},
         ),
         send,
-        Settle(
-            f"{user}_settled",
-            until=(
-                "SELECT count(*) = 1 FROM engine.chat_turn_queue "
-                "WHERE session_id = '{session}' AND status = 'done'",
-                "SELECT count(*) = 2 FROM engine.companion_memories "
-                "WHERE session_id = '{session}'",
-                "SELECT count(*) = 1 FROM engine.companion_affinity_events e "
-                "JOIN engine.companion_affinity a ON a.id = e.affinity_id "
-                "WHERE a.session_id = '{session}'",
-                f"SELECT count(feeling_clause) = {int(moves)} {affinity}",
-            ),
-        ),
+        Settle(f"{user}_settled", until=post_processed(moves)),
         Within(f"{user}_in_time", since=f"{user}_start", seconds=60),
         Calls(
             f"{user}_calls",

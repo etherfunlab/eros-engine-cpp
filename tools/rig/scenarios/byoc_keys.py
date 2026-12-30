@@ -3,7 +3,7 @@
 
 import base64
 
-from steps import SECRETS, Http, Sql, Ticket
+from steps import SECRETS, Calls, Http, Settle, Sql, Ticket
 
 ZONE = "UTC"
 
@@ -102,4 +102,6 @@ STEPS = [
     post("init_without_a_token", INIT, None, 401, user=None),
     post("create_without_a_token", CREATE, "{", 401, user=None),
     instances("still_one_instance", OWNER, "1"),
+    Settle("redeemed"),
+    Calls("no_calls", {"": 0}),
 ]

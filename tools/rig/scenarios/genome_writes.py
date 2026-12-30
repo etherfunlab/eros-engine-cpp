@@ -3,7 +3,7 @@
 
 import json
 
-from steps import JSON, SECRETS, Http, Sql
+from steps import JSON, SECRETS, Calls, Http, Settle, Sql
 
 ZONE = "UTC"
 
@@ -127,4 +127,6 @@ STEPS = [
     # Whoever is not admitted is not told what is wrong with the body.
     Http("create_not_admitted", "POST", CREATE, "{", status=403),
     stored("unchanged", GIVEN, "Tansy|你是 Rowan。|-|{}"),
+    Settle("written"),
+    Calls("no_calls", {"": 0}),
 ]

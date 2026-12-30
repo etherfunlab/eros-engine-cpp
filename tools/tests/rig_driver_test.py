@@ -17,6 +17,7 @@ import sys
 import tempfile
 import threading
 import time
+import tomllib
 import types
 import unittest
 import urllib.request
@@ -31,7 +32,7 @@ sys.path.insert(0, str(TOOLS / "fake-provider"))
 import driver  # noqa: E402
 import fake_provider  # noqa: E402
 import normalise  # noqa: E402
-from scenarios import malformed_bodies, text_reply  # noqa: E402
+from scenarios import broken_streams, malformed_bodies, text_reply  # noqa: E402
 from steps import Calls, Http, Settle, Sql, Ticket, Within  # noqa: E402
 
 SESSION = "018f0000-aaaa-7bbb-8ccc-000000000001"
@@ -167,7 +168,7 @@ class RunTest(unittest.TestCase):
                 Within("in_time", since="start", seconds=60),
                 Calls("calls", {"/v1/embeddings": 1, "/chat": 0, "": 1}),
                 Sql("rows", "SELECT rows {user:ann}", want="2"),
-                Http("again", "POST", "/stream", "{"),
+                Http("again", "POST", "/stream", "{", authorization="Basic x"),
                 Settle("again_settled"),
                 Calls("no_calls", {"": 0}),
             ],
@@ -434,11 +435,13 @@ class ScenariosTest(unittest.TestCase):
             self.assertEqual(len(set(names)), len(names), module.__name__)
 
     def test_the_verdict_on_each_message_is_the_one_the_scenario_counts_on(self) -> None:
-        steps = {step.name: step for step in text_reply.STEPS}
-        for user in ("recalling", "forgetting"):
+        steps = {step.name: step for step in text_reply.STEPS + broken_streams.STEPS}
+        for user in ("recalling", "forgetting", "saved", "lost"):
             message = steps[f"{user}_send"].body["content"]
             said = {"role": "user", "content": message}
             reply, _ = fake_provider.turn_answer({"stream": True, "messages": [said]})
+            if user == "lost":
+                reply = broken_streams.PHRASE
             payload = (
                 "角色名：Aria\n当前档位：trust=低 intrigue=低 intimacy=低 tension=低\n\n"
                 f"本轮对话：\n对方：{message}\nAria：{reply}"
@@ -454,6 +457,11 @@ class ScenariosTest(unittest.TestCase):
             )
             calls = steps[f"{user}_calls"].want
             self.assertEqual(calls[text_reply.SUMMARY], int(moves), user)
+
+    def test_the_broken_models_are_those_of_the_chain(self) -> None:
+        config = tomllib.loads((TOOLS / "rig" / "rig.toml").read_text("utf-8"))
+        chat = config["tasks"]["chat_companion"]
+        self.assertEqual(broken_streams.MODELS, (chat["model"], *chat["fallback"]))
 
     def test_the_bodies_at_the_limit(self) -> None:
         steps = {step.name: step for step in malformed_bodies.STEPS}

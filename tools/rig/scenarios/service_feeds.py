@@ -6,7 +6,7 @@ The feeds show the rows of every scenario, so the rows here lie before and after
 of each kind in 1980, and seven in 2100 at three instants.
 """
 
-from steps import SECRETS, Http, Sql
+from steps import SECRETS, Calls, Http, Settle, Sql
 
 ZONE = "UTC"
 
@@ -226,4 +226,6 @@ STEPS = [
         for queries, status in ((TAKEN, 200), (REFUSED, 400))
         for name, query in queries.items()
     ),
+    Settle("read"),
+    Calls("no_calls", {"": 0}),
 ]

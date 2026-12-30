@@ -2,7 +2,7 @@
 """The erasure of a user with a row in every table it covers, twice, beside another user with the
 same rows, whom it leaves as they are."""
 
-from steps import SECRETS, Http, Sql
+from steps import SECRETS, Calls, Http, Settle, Sql
 
 ZONE = "UTC"
 
@@ -145,4 +145,6 @@ STEPS = [
             "escaped": "%61%20b",
         }.items()
     ),
+    Settle("erased"),
+    Calls("no_calls", {"": 0}),
 ]
