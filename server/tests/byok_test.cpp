@@ -31,16 +31,21 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <ios>
 #include <iterator>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
+#include <ostream>
 #include <set>
 #include <sstream>
+#include <streambuf>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -173,6 +178,33 @@ std::vector<Value> streamed(const std::vector<Value>& requests) {
   return out;
 }
 
+// What the server's threads log, which can be read while they go on.
+class SharedLog : public std::streambuf {
+public:
+  [[nodiscard]] std::string text() const {
+    const std::scoped_lock lock(mutex_);
+    return text_;
+  }
+
+protected:
+  std::streamsize xsputn(const char* from, std::streamsize count) override {
+    const std::scoped_lock lock(mutex_);
+    text_.append(from, static_cast<std::size_t>(count));
+    return count;
+  }
+  int_type overflow(int_type c) override {
+    if (!traits_type::eq_int_type(c, traits_type::eof())) {
+      const std::scoped_lock lock(mutex_);
+      text_.push_back(traits_type::to_char_type(c));
+    }
+    return traits_type::not_eof(c);
+  }
+
+private:
+  mutable std::mutex mutex_;
+  std::string text_;
+};
+
 // The stream route over a seeded database, with a provider of the platform's and one of the
 // user's. Everything the server logs is kept, and each prompt is written to a directory.
 class ByokServer {
@@ -185,7 +217,7 @@ public:
               [](std::string_view name) {
                 return name == "RUST_LOG" ? std::optional<std::string>{"trace"} : std::nullopt;
               },
-              log_, log_);
+              log_stream_, log_stream_);
           auto env = std::make_shared<Env>();
           env->byok_caller_secret = std::string(kSecret);
           env->byok_allow_private_network = allow_private_network;
@@ -276,7 +308,7 @@ public:
     return out;
   }
 
-  [[nodiscard]] std::string log_text() const { return log_.str(); }
+  [[nodiscard]] std::string log_text() const { return log_.text(); }
 
   // The prompt files of the turns, once there is one, or after ten seconds.
   [[nodiscard]] std::string prompt_text() const {
@@ -313,7 +345,8 @@ private:
       std::format("eros-byok-{}", pipeline::ulid_string(pipeline::new_ulid()));
   std::string head_;
   // The process's log for as long as the server runs.
-  std::ostringstream log_;
+  SharedLog log_;
+  std::ostream log_stream_{&log_};
   eros::server::testing::TestServer server_;
   asio::io_context io_;
   eros::store::Pool pool_;
