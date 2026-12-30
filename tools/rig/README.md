@@ -59,6 +59,8 @@ Add the module to `SCENARIOS` in `driver.py`; the driver knows nothing else abou
 - Put a `Within` of 60 seconds around the turns of one session: affinity decays by the whole minute.
 - Give two turns different texts, or their generation ids are the same.
 - Give a seeded row a fixed time, not one counted from `now()`: a time outside the run is compared as it is.
+- `SECRETS` in `steps.py` holds the secret of every service route, set on both servers. Send one with `headers`.
+- The feeds of `/svc/v1` show the rows of every scenario. Those of `service_feeds` lie in 1980 and in 2100, so a page that starts at either end holds them alone.
 
 `rig.toml` has the model sections of a plain turn, and every sweeper is off. A scenario about other work starts the server again with a `Restart` that names the environment variables and the model sections it adds. The next scenario gets the plain server back.
 
@@ -66,6 +68,7 @@ Add the module to `SCENARIOS` in `driver.py`; the driver knows nothing else abou
 - A sweeper takes every row that is due, whichever scenario left it. In `SCENARIOS` such a scenario comes before those that leave rows of its kind.
 - With a batch of one, users are taken in the order of the sweeper's query, and the order of what it writes can be compared.
 - When the number of rounds depends on time, delete the rows of all but the last once the plain server runs.
+- The world's sweepers take the model sections and the switches of `world_sections.py`. Delete the enrolments at the end: an enrolled owner is due in every later pass.
 
 ## What is normalised
 
@@ -81,6 +84,7 @@ Add the module to `SCENARIOS` in `driver.py`; the driver knows nothing else abou
 | `: ping` comments and chunk boundaries | Nothing | Timing |
 | `service` and `version` of `/healthz` | `<service>`, `<version>` | The port's name and version, a sanctioned difference |
 | `content-length` | `<body length>` | Follows from the body, which is compared. Only when it is right |
+| Key and ticket a BYOC `init` answers, and the stored `byoc_key` | `<byoc key>`, `<byoc ticket>` | Random. Only 32 bytes in base64url or in Postgres's hex form. A `Ticket` step checks the ticket against the key |
 | `execution_time` of `_sqlx_migrations` | `<nanoseconds>` | How long a migration took. Only when it is a count, not the -1 of an unfinished one |
 | Order of provider calls in a segment, and of rows in a table | Sorted | Background work is concurrent, and a table has no order |
 | Order of the rows of `engine.persona_genomes` by time | Nothing | Upstream seeds the files in the order the file system lists them |

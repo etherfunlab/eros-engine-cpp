@@ -277,6 +277,29 @@ class CompareTest(unittest.TestCase):
         self.cpp.tables["public._sqlx_migrations"]["rows"][0][1] = "-1"
         self.assert_differs("execution_time")
 
+    def test_byoc_keys(self) -> None:
+        for side, digit in ((self.cpp, "a"), (self.upstream, "b")):
+            side.exchanges.append(
+                {
+                    "step": "byoc/init",
+                    "request": "POST /v2/comp/byoc/init",
+                    "window": side.exchanges[-1]["window"],
+                    "status": 200,
+                    "headers": [["content-type", "application/json"]],
+                    "body": '{"key":"%s","ticket":"%s"}' % (digit * 43, digit * 43),
+                    "error": None,
+                }
+            )
+            side.tables["engine.persona_instances"] = {
+                "columns": ["byoc_key"],
+                "rows": [["\\x" + digit * 64], [None]],
+            }
+        self.assertEqual(self.compare()[0], 0)
+        self.cpp.tables["engine.persona_instances"]["rows"][0][0] = "\\xaa"
+        self.assert_differs("byoc_key")
+        self.cpp.exchanges[-1]["request"] = "POST /v2/comp/byoc/create"
+        self.assert_differs("byoc/init")
+
     def test_equal_runs_that_did_not_do_their_work(self) -> None:
         for side in (self.cpp, self.upstream):
             side.meta["expectations"][0].update(actual="0", ok=False)

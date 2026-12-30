@@ -19,14 +19,18 @@ NOBODY = uid("8fff", 0)
 BFF_START = "/bff/v1/comp/chat/start"
 
 
-def start(user: str, name: str, path: str = "/comp/chat/start", **body) -> Http:
+def start(
+    user: str, name: str, path: str = "/comp/chat/start", status: int = 200, **body
+) -> Http:
+    """A start; one that works saves the ids the steps after it use."""
     return Http(
         name,
         "POST",
         path,
         body or {"genome_id": "{genome}"},
         user=user,
-        save={"session": "session_id", "instance": "instance_id"},
+        save={"session": "session_id", "instance": "instance_id"} if status == 200 else {},
+        status=status,
     )
 
 
@@ -54,6 +58,18 @@ BUNDLED = [
             "three": 3,
             "many": 99,
             "null": None,
+        }.items()
+    ),
+    *(
+        start(
+            "bundled",
+            f"bundled_{name}",
+            BFF_START,
+            status=422,
+            genome_id="{genome}",
+            history_limit=limit,
+        )
+        for name, limit in {
             "too_big": 2**63,
             "too_small": -(2**63) - 1,
             "a_float": 3.0,
@@ -64,8 +80,8 @@ BUNDLED = [
     ),
     start("bundled", "bundled_by_instance", BFF_START, instance_id="{instance}", history_limit=1),
     start("bundled", "bundled_voice", BFF_START, genome_id="{genome}", channel="voice"),
-    start("bundled", "bundled_unknown", BFF_START, genome_id=NOBODY),
-    start("bundled", "bundled_no_id", BFF_START, history_limit=1),
+    start("bundled", "bundled_unknown", BFF_START, status=404, genome_id=NOBODY),
+    start("bundled", "bundled_no_id", BFF_START, status=400, history_limit=1),
     start("bundled", "bundled_forced", BFF_START, genome_id="{genome}", force_new=True),
     Http("bundled_no_body", "POST", BFF_START, "", user="bundled"),
     Http("bundled_no_type", "POST", BFF_START, "{}", user="bundled", content_type=None),
@@ -78,11 +94,6 @@ BUNDLED = [
         user="bundled",
     ),
 ]
-# Those refused above save nothing, so each still finds the ids of the last start that worked.
-REFUSED = {"too_big", "too_small", "a_float", "a_string", "a_bool", "an_array", "unknown", "no_id"}
-for step in BUNDLED:
-    if step.name.removeprefix("bundled_") in REFUSED:
-        step.save = {}
 
 EVENT, EVENT_WITHOUT_PROMPT, EVENT_OF_ANOTHER = (uid("8e10", number) for number in range(1, 4))
 ANOTHER = uid("8e70", 1)  # A session of the same user.
@@ -135,7 +146,13 @@ IMAGE_REQUESTS = [
         f"VALUES {IMAGE_ROWS}",
     ),
     *(
-        Http(f"images_{name}", "GET", image_request(uid("8e20", number)), user="images")
+        Http(
+            f"images_{name}",
+            "GET",
+            image_request(uid("8e20", number)),
+            user="images",
+            status=200 if name in ("whole", "bare", "wrong_types") else 404,
+        )
         for number, name in enumerate(IMAGES)
     ),
     Http("images_no_message", "GET", image_request(NOBODY), user="images"),
@@ -182,7 +199,7 @@ READER = [
     Http("reader_sessions", "GET", SESSIONS, user="reader"),
     Http("reader_profile", "GET", PROFILE, user="reader"),
     Http("reader_character", "GET", CHARACTER, user="reader"),
-    Http("reader_read", "POST", READ, user="reader"),
+    Http("reader_read", "POST", READ, user="reader", status=200),
     Http("reader_read_again", "POST", READ, user="reader"),
     Http("reader_read_history", "GET", "/comp/chat/{session}/history", user="reader"),
     Http("reader_read_archived", "POST", f"/comp/chat/{uid('8e30', 2)}/read", user="reader"),
@@ -194,7 +211,7 @@ READER = [
     Http("other_read", "POST", READ, user="reader_other"),
     Http("nobody_sessions", "GET", SESSIONS),
     Http("nobody_read", "POST", READ),
-    # An instance that is no longer active still has its profile.
+    # An instance that is no longer active has none.
     Sql(
         "reader_archive_instance",
         "UPDATE engine.persona_instances SET status = 'archived' WHERE id = '{instance}'",
@@ -249,7 +266,7 @@ LEAVER = [
     Http("leaver_other", "DELETE", ARCHIVE, user="leaver_other"),
     Http("leaver_nobody", "DELETE", ARCHIVE),
     Http("leaver_unknown", "DELETE", f"/comp/instance/{NOBODY}/sessions", user="leaver"),
-    Http("leaver_archive", "DELETE", ARCHIVE, user="leaver"),
+    Http("leaver_archive", "DELETE", ARCHIVE, user="leaver", status=200),
     Http("leaver_archive_again", "DELETE", ARCHIVE, user="leaver"),
     Http("leaver_sessions", "GET", "/comp/chat/{user:leaver}/sessions", user="leaver"),
     Http("leaver_history", "GET", "/comp/chat/{session}/history", user="leaver"),

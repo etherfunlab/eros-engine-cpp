@@ -94,6 +94,8 @@ page_of(store::Pool pool, std::vector<chat::ChatMessageSlim> rows, bool group) {
   for (const chat::ChatMessageSlim& row : rows) {
     ids.push_back(row.id);
   }
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   auto receipts = co_await page_receipts(std::move(pool), std::move(ids), group);
   if (!receipts) {
     co_return std::unexpected(std::move(receipts.error()));
@@ -140,7 +142,7 @@ read_page(store::Pool pool, core::Uuid session_id, BffHistoryQuery query) {
     rows = co_await chat::history_slim_before(std::move(pool), session_id, *query.before, limit);
   } else if (query.after) {
     rows = co_await chat::history_slim_after(std::move(pool), session_id, *query.after, limit);
-  } else {
+  } else if (query.around) {
     rows = co_await chat::history_slim_around(std::move(pool), session_id, *query.around, limit);
   }
   if (!rows) {

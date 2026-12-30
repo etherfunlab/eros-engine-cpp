@@ -38,32 +38,48 @@ add_library(eros_server_cli STATIC
   src/pipeline/burst.cpp
   src/pipeline/chat_queue.cpp
   src/pipeline/dreaming.cpp
+  src/pipeline/fact_groups.cpp
   src/pipeline/frames.cpp
   src/pipeline/handlers.cpp
+  src/pipeline/insights.cpp
+  src/pipeline/inner_state.cpp
   src/pipeline/judge.cpp
   src/pipeline/input_filter.cpp
   src/pipeline/life_choice.cpp
   src/pipeline/output_filter.cpp
+  src/pipeline/picture_state.cpp
   src/pipeline/post_process.cpp
   src/pipeline/reaction.cpp
+  src/pipeline/profile_rebuild.cpp
   src/pipeline/reasoning_call.cpp
   src/pipeline/reply_request.cpp
+  src/pipeline/scene.cpp
   src/pipeline/signals.cpp
+  src/pipeline/snapshot.cpp
+  src/pipeline/story.cpp
   src/pipeline/stream.cpp
   src/pipeline/transcript.cpp
   src/pipeline/turn.cpp
+  src/pipeline/wardrobe.cpp
   src/pipeline/vision.cpp
+  src/pipeline/world.cpp
+  src/pipeline/world_call.cpp
+  src/pipeline/world_town.cpp
   src/prompt_log.cpp
   src/reaction.cpp
+  src/routes/byoc_routes.cpp
   src/routes/bff_companion.cpp
   src/routes/companion.cpp
   src/routes/companion_async.cpp
   src/routes/companion_stream.cpp
   src/routes/companion_stream_send.cpp
+  src/routes/genomes.cpp
   src/routes/health.cpp
   src/routes/reaction.cpp
   src/routes/receipts.cpp
   src/routes/router.cpp
+  src/routes/world_town.cpp
+  src/routes/svc.cpp
   src/routes/views.cpp
   src/task.cpp
   "${embedded_openapi_cpp}")
@@ -82,6 +98,7 @@ target_include_directories(eros_server_log PUBLIC src PRIVATE "${PROJECT_SOURCE_
 target_link_libraries(eros_server_log PUBLIC eros_store PRIVATE eros_core eros_llm eros_warnings)
 
 add_library(eros_server_http STATIC
+  src/http/body.cpp
   src/http/extract.cpp
   src/http/query.cpp
   src/http/rejection.cpp
@@ -121,30 +138,39 @@ add_executable(eros_server_tests
   tests/action_rules_test.cpp
   tests/async_test.cpp
   tests/auth_test.cpp
+  tests/byoc_routes_test.cpp
+  tests/byoc_test.cpp
   tests/cli_test.cpp
   tests/companion_test.cpp
   tests/cron_test.cpp
   tests/disconnect_test.cpp
   tests/dotenv_test.cpp
   tests/env_test.cpp
+  tests/fact_groups_test.cpp
   tests/frames_test.cpp
+  tests/genomes_test.cpp
   tests/health_test.cpp
   tests/history_test.cpp
   tests/holiday_test.cpp
+  tests/body_test.cpp
   tests/http_test.cpp
-  tests/judge_test.cpp
+  tests/inner_state_test.cpp
   tests/input_filter_test.cpp
+  tests/insights_test.cpp
+  tests/judge_test.cpp
   tests/life_choice_test.cpp
   tests/log_test.cpp
   tests/output_filter_test.cpp
   tests/personas_test.cpp
+  tests/picture_state_test.cpp
+  tests/post_process_test.cpp
+  tests/profile_rebuild_test.cpp
   tests/prompt_action_test.cpp
   tests/prompt_arc_test.cpp
   tests/prompt_clothing_test.cpp
   tests/prompt_insight_test.cpp
   tests/prompt_judge_test.cpp
   tests/prompt_state_test.cpp
-  tests/post_process_test.cpp
   tests/prompt_test.cpp
   tests/prompt_tone_test.cpp
   tests/query_test.cpp
@@ -155,11 +181,20 @@ add_executable(eros_server_tests
   tests/rejection_test.cpp
   tests/repetition_test.cpp
   tests/reply_request_test.cpp
+  tests/scene_test.cpp
+  tests/snapshot_test.cpp
   tests/sse_test.cpp
+  tests/story_test.cpp
   tests/stream_request_test.cpp
   tests/stream_test.cpp
+  tests/town_routes_test.cpp
   tests/transcript_test.cpp
+  tests/turn_test.cpp
+  tests/svc_test.cpp
   tests/vision_test.cpp
+  tests/wardrobe_test.cpp
+  tests/world_test.cpp
+  tests/world_town_test.cpp
   "${PROJECT_SOURCE_DIR}/llm/tests/support/fake_provider.cpp")
 target_include_directories(eros_server_tests PRIVATE tests "${PROJECT_SOURCE_DIR}/store/tests"
   "${PROJECT_SOURCE_DIR}/llm/tests")

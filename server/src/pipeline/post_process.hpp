@@ -33,9 +33,10 @@ struct ProducedMessage {
   bool operator==(const ProducedMessage&) const = default;
 };
 
-// `SecretaryTurn`: what the scene secretary reads of the turn. Its `scene` is the scene director's,
-// which is stage 5's.
+// `SecretaryTurn`: what the scene secretary reads of the turn.
 struct SecretaryTurn {
+  // The scene director's scene for the turn, none when it is off or gave none.
+  std::optional<std::string> scene = std::nullopt;
   std::optional<turn::UserImage> user_image;
   // Where she was before the turn.
   std::optional<store::repo::scene_state::StoredPlace> stored_place;
@@ -72,8 +73,8 @@ tier_drop_for(const core::Event& event, const core::ActionPlan& plan, const core
 bool reaction_due(double probability, double draw);
 
 // The turn's post-processing: her relationship counts the turn, then the memory rows, the affinity
-// pass and her reaction run side by side, then her relationship's scan. Nothing when the session is
-// archived or its owner erased. Runs on a strand.
+// pass, the insight chains and her reaction run side by side, then her relationship's scan. Nothing
+// when the session is archived or its owner erased. Runs on a strand.
 boost::asio::awaitable<void> run_with(PostProcessInputs inputs);
 
 // Starts the turn's post-processing on the context of `executor` and returns at once.

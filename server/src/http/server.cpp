@@ -2,6 +2,7 @@
 #include "http/server.hpp"
 
 #include "cancelled.hpp"
+#include "http/body.hpp"
 #include "http/rejection.hpp"
 #include "http/sse.hpp"
 #include "log.hpp"
@@ -21,10 +22,9 @@
 #include <boost/asio/this_coro.hpp>
 #include <boost/asio/use_awaitable.hpp>
 #include <boost/asio/write.hpp>
-#include <boost/beast/core/buffer_traits.hpp>
-#include <boost/beast/core/buffers_range.hpp>
 #include <boost/beast/core/flat_buffer.hpp>
 #include <boost/beast/core/string.hpp>
+#include <boost/beast/http/empty_body.hpp>
 #include <boost/beast/http/error.hpp>
 #include <boost/beast/http/field.hpp>
 #include <boost/beast/http/message.hpp>
@@ -33,7 +33,6 @@
 #include <boost/beast/http/status.hpp>
 #include <boost/beast/http/verb.hpp>
 #include <boost/none.hpp>
-#include <boost/optional/optional.hpp>
 #include <boost/system/error_code.hpp>
 
 #include <netdb.h>
@@ -49,6 +48,7 @@
 #include <expected>
 #include <format>
 #include <iostream>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -69,6 +69,9 @@ using asio::ip::tcp;
 using boost::system::error_code;
 
 auto token() { return asio::as_tuple(asio::use_awaitable); }
+
+// hyper's `DEFAULT_MAX_HEADERS`.
+constexpr std::ptrdiff_t kMaxHeaders = 100;
 
 // mio's backlog.
 constexpr int kBacklog = 1024;
@@ -214,39 +217,10 @@ std::string framed(std::string_view data, bool chunked) {
   return std::format("{:X}\r\n{}\r\n", data.size(), data);
 }
 
-// A request body held as a string, its declared length not reserved up front: no more of it is read
-// than the handler asks for, whatever the head declares.
-struct RequestBody {
-  using value_type = std::string;
+using Parser = bhttp::request_parser<bhttp::empty_body>;
 
-  class reader {
-  public:
-    template <bool IsRequest, class Fields>
-    reader(bhttp::header<IsRequest, Fields>& /*head*/, value_type& body) : body_(body) {}
-
-    static void init(const boost::optional<std::uint64_t>& /*length*/, error_code& error) {
-      error = {};
-    }
-
-    template <class Buffers> std::size_t put(const Buffers& buffers, error_code& error) {
-      for (const auto buffer : beast::buffers_range_ref(buffers)) {
-        body_.append(static_cast<const char*>(buffer.data()), buffer.size());
-      }
-      error = {};
-      return beast::buffer_bytes(buffers);
-    }
-
-    static void finish(error_code& error) { error = {}; }
-
-  private:
-    value_type& body_;
-  };
-};
-
-using Parser = bhttp::request_parser<RequestBody>;
-
-// One connection: its socket, what has been read off it and not yet parsed, and the parser of the
-// request at hand, which that request's `read_body` reads through.
+// One connection: its socket, what has been read off it and not yet parsed, and the request at
+// hand, whose `read_body` reads through it.
 struct Connection {
   explicit Connection(tcp::socket socket)
       : socket(std::move(socket)),
@@ -254,7 +228,11 @@ struct Connection {
 
   tcp::socket socket;
   beast::flat_buffer buffer;
+  // The request's head.
   std::unique_ptr<Parser> parser;
+  // Its body, and what is taken of it so far.
+  BodyDecoder decoder;
+  std::string body;
   // The request's `read_body` was called.
   bool body_taken = false;
   // Its body could not be read; the connection reads nothing more.
@@ -265,14 +243,13 @@ struct Connection {
   asio::steady_timer watch_ended;
   // The client has gone.
   bool gone = false;
-  // Emitted then: cancels what the connection runs or waits for with `until_gone`.
+  // Emitted then: cancels `answer`. Nothing else may be bound to it: the slot keeps what it was
+  // last bound to after that has completed, while a coroutine clears its own slot after each
+  // operation.
   asio::cancellation_signal on_gone;
+  // The stream of the response at hand.
+  std::shared_ptr<detail::SseChannel> stream;
 };
-
-// Completes with the operation, or as aborted when the client goes first.
-auto until_gone(Connection& connection) {
-  return asio::bind_cancellation_slot(connection.on_gone.slot(), token());
-}
 
 void client_gone(Connection& connection) {
   connection.gone = true;
@@ -286,7 +263,7 @@ void watch(const std::shared_ptr<Connection>& connection) {
   // hyper's initial read buffer.
   constexpr std::size_t kWatchRead = 8192;
   if (connection->watching || connection->gone || connection->read_failed ||
-      !connection->parser->is_done() || connection->buffer.size() != 0) {
+      !connection->decoder.done() || connection->buffer.size() != 0) {
     return;
   }
   // What has already come is seen before the handler starts.
@@ -312,30 +289,22 @@ void watch(const std::shared_ptr<Connection>& connection) {
                                      });
 }
 
-// Feeds the parser what has been read, as far as it goes; marks the read failed on a body that is
-// not well framed.
-void parse_buffered(Connection& connection) {
-  while (connection.buffer.size() != 0 && !connection.parser->is_done()) {
-    error_code error;
-    const std::size_t used = connection.parser->put(connection.buffer.data(), error);
-    connection.buffer.consume(used);
-    if (error == bhttp::error::need_more) {
-      return;
-    }
-    if (error) {
-      connection.read_failed = true;
-      return;
-    }
-    if (used == 0) {
-      return;
-    }
+// Decodes what has been read of the body; marks the read failed on one that is not well framed.
+void decode_buffered(Connection& connection) {
+  if (connection.read_failed) {
+    return;
   }
+  const auto read = connection.buffer.data();
+  const auto used = connection.decoder.decode({static_cast<const char*>(read.data()), read.size()},
+                                              connection.body);
+  connection.read_failed = !used;
+  connection.buffer.consume(used.value_or(0));
 }
 
 // One of hyper's `poll_read_body` that does not wait: the body as far as it has been read, else one
 // read of what has arrived, no larger than hyper's read buffer.
 void take_frame(Connection& connection) {
-  if (connection.read_failed || connection.parser->is_done()) {
+  if (connection.read_failed || connection.decoder.done()) {
     return;
   }
   if (connection.buffer.size() == 0) {
@@ -351,14 +320,14 @@ void take_frame(Connection& connection) {
     }
     connection.buffer.commit(read);
   }
-  parse_buffered(connection);
+  decode_buffered(connection);
 }
 
 // hyper's `poll_drain_or_close_read` once the handler is done with the request: whether the body,
 // as far as it was left unread, ends within one more frame, so that the connection can be reused.
 bool drained(Connection& connection) {
   take_frame(connection);
-  return !connection.read_failed && connection.parser->is_done();
+  return !connection.read_failed && connection.decoder.done();
 }
 
 bool expects_continue(const bhttp::request_header<>& head) {
@@ -374,17 +343,16 @@ read_body(std::shared_ptr<Connection> connection) {
   if (std::exchange(connection->body_taken, true)) {
     co_return std::string{};
   }
-  Parser& parser = *connection->parser;
   // hyper writes `100 Continue` as the body is first polled.
-  if (!parser.is_done() && expects_continue(parser.get())) {
+  if (!connection->decoder.done() && expects_continue(connection->parser->get())) {
     std::ignore = co_await asio::async_write(
         connection->socket, asio::buffer(std::string_view{"HTTP/1.1 100 Continue\r\n\r\n"}),
         token());
   }
-  std::string& body = parser.get().body();
+  std::string& body = connection->body;
   for (;;) {
-    parse_buffered(*connection);
-    if (connection->read_failed || parser.is_done() || body.size() > kBodyLimit) {
+    decode_buffered(*connection);
+    if (connection->read_failed || connection->decoder.done() || body.size() > kBodyLimit) {
       break;
     }
     const auto [error, read] = co_await connection->socket.async_read_some(
@@ -395,7 +363,8 @@ read_body(std::shared_ptr<Connection> connection) {
     }
     connection->buffer.commit(read);
   }
-  if (connection->read_failed) {
+  // What is wrong after the body has passed the limit is not seen.
+  if (connection->read_failed && body.size() <= kBodyLimit) {
     co_return std::unexpected{body_read_failed()};
   }
   // With the body read, hyper is back to watching the client.
@@ -432,14 +401,14 @@ asio::awaitable<bool> write_stream(std::shared_ptr<Connection> connection,
       break;
     } else {
       channel->wake.expires_at(deadline);
-      const auto [woken] = co_await channel->wake.async_wait(until_gone(*connection));
+      const auto [woken] = co_await channel->wake.async_wait(token());
       if (woken || !channel->events.empty() || channel->closed) {
         continue;
       }
       out = framed(": ping\n\n", chunked);
     }
     const auto [error, sent] =
-        co_await asio::async_write(connection->socket, asio::buffer(out), until_gone(*connection));
+        co_await asio::async_write(connection->socket, asio::buffer(out), token());
     if (error) {
       co_return false;
     }
@@ -450,7 +419,7 @@ asio::awaitable<bool> write_stream(std::shared_ptr<Connection> connection,
   }
   if (chunked) {
     const auto [error, sent] = co_await asio::async_write(
-        connection->socket, asio::buffer(std::string_view{"0\r\n\r\n"}), until_gone(*connection));
+        connection->socket, asio::buffer(std::string_view{"0\r\n\r\n"}), token());
     if (error) {
       co_return false;
     }
@@ -494,7 +463,7 @@ asio::awaitable<bool> write_response(std::shared_ptr<Connection> connection, Res
     head += response.body;
   }
   const auto [error, written] =
-      co_await asio::async_write(connection->socket, asio::buffer(head), until_gone(*connection));
+      co_await asio::async_write(connection->socket, asio::buffer(head), token());
   if (error) {
     co_return false;
   }
@@ -504,6 +473,24 @@ asio::awaitable<bool> write_response(std::shared_ptr<Connection> connection, Res
     reusable = reusable && ended;
   }
   co_return reusable;
+}
+
+// Runs the handler and writes its response: whether the connection can go on to another request.
+// Cancelled when the client goes.
+asio::awaitable<bool> answer(std::shared_ptr<Connection> connection, Router::Match match,
+                             Request request) {
+  const auto start = std::chrono::steady_clock::now();
+  Response response = co_await (*match.handler)(std::move(request));
+  connection->stream = response.stream;
+  throw_if_cancelled(co_await asio::this_coro::cancellation_state);
+  if (response.status >= 500 && response.status < 600) {
+    log_failure(response.status, std::chrono::steady_clock::now() - start);
+  }
+  // axum's `RouteFuture`: `allow` on the fallback's answer, then the length of a whole body.
+  if (match.allow && response.find("allow") == nullptr) {
+    response.headers.push_back({.name = "allow", .value = std::move(*match.allow)});
+  }
+  co_return co_await write_response(connection, std::move(response));
 }
 
 // Reads and answers requests on one connection until it ends.
@@ -528,8 +515,9 @@ asio::awaitable<void> serve_connection(std::shared_ptr<Connection> connection,
     parser.body_limit(boost::none);
     const auto [head_error, head_bytes] =
         co_await bhttp::async_read_header(stream, connection->buffer, parser, token());
-    if (head_error) {
-      if (const auto status = parse_error_status(head_error)) {
+    const bool too_many = std::distance(parser.get().begin(), parser.get().end()) > kMaxHeaders;
+    if (head_error || too_many) {
+      if (const auto status = too_many ? std::optional{431U} : parse_error_status(head_error)) {
         const std::string answer =
             status_line(11, *status) +
             "connection: close\r\ncontent-length: 0\r\ndate: " + http_date() + "\r\n\r\n";
@@ -538,6 +526,9 @@ asio::awaitable<void> serve_connection(std::shared_ptr<Connection> connection,
       }
       co_return;
     }
+    connection->decoder = parser.chunked() ? BodyDecoder::chunked()
+                                           : BodyDecoder(parser.content_length().value_or(0));
+    connection->body.clear();
     // Unless the client waits for `100 Continue`, hyper takes a frame of the body before the
     // handler runs.
     if (!expects_continue(parser.get())) {
@@ -556,29 +547,17 @@ asio::awaitable<void> serve_connection(std::shared_ptr<Connection> connection,
     };
     Router::Match match = router->find(request.head.method(), path_of(request.head.target()));
     request.params = std::move(match.params);
-    const auto start = std::chrono::steady_clock::now();
     // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
     // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
     const auto strand = co_await asio::this_coro::executor;
-    auto [thrown, response] = co_await asio::co_spawn(strand, (*match.handler)(std::move(request)),
-                                                      until_gone(*connection));
-    const std::shared_ptr<detail::SseChannel> channel = response.stream;
-    bool reusable = false;
-    if (!connection->gone) {
-      if (thrown) {
-        std::rethrow_exception(thrown);
-      }
-      if (response.status >= 500 && response.status < 600) {
-        log_failure(response.status, std::chrono::steady_clock::now() - start);
-      }
-      // axum's `RouteFuture`: `allow` on the fallback's answer, then the length of a whole body.
-      if (match.allow && response.find("allow") == nullptr) {
-        response.headers.push_back({.name = "allow", .value = std::move(*match.allow)});
-      }
-      reusable = co_await write_response(connection, std::move(response));
-    }
-    if (channel) {
+    const auto [thrown, reusable] =
+        co_await asio::co_spawn(strand, answer(connection, std::move(match), std::move(request)),
+                                asio::bind_cancellation_slot(connection->on_gone.slot(), token()));
+    if (const auto channel = std::exchange(connection->stream, nullptr)) {
       detail::abandon(*channel);
+    }
+    if (thrown && !connection->gone) {
+      std::rethrow_exception(thrown);
     }
     if (!reusable) {
       std::ignore = stream.shutdown(tcp::socket::shutdown_send, ignored);

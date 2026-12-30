@@ -2,6 +2,7 @@
 #include "pipeline/input_filter.hpp"
 
 #include "app_state.hpp"
+#include "cancelled.hpp"
 #include "dto.hpp"
 #include "log.hpp"
 #include "pipeline/frames.hpp"
@@ -21,6 +22,7 @@
 #include "eros/store/repo/chat.hpp"
 
 #include <boost/asio/awaitable.hpp>
+#include <boost/asio/this_coro.hpp>
 
 #include <array>
 #include <cstddef>
@@ -196,6 +198,7 @@ asio::awaitable<FilteredInput> filter_user_message(AppState state, core::Uuid se
     const auto written = co_await chat::set_user_llm_failures(state.pool, user_message_id,
                                                               column_of(split.llm_attempts),
                                                               column_of(split.gateway_errors));
+    throw_if_cancelled(co_await asio::this_coro::cancellation_state);
     if (!written) {
       log::warn(kTarget, std::format("input-filter failure audit write failed: {}",
                                      store::to_string(written.error())));
@@ -205,6 +208,7 @@ asio::awaitable<FilteredInput> filter_user_message(AppState state, core::Uuid se
     const auto written = co_await chat::set_user_input_rewrite(
         state.pool, user_message_id, run.rewrite->rewritten_text, run.rewrite->filter_model,
         run.rewrite->reason, run.rewrite->f_generation_id);
+    throw_if_cancelled(co_await asio::this_coro::cancellation_state);
     if (written) {
       out.user_text = std::move(run.rewrite->rewritten_text);
     } else {

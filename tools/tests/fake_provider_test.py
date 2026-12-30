@@ -496,6 +496,13 @@ class ScriptTest(unittest.TestCase):
         stream.close()
         sock.close()
 
+    def test_a_head_can_come_late(self) -> None:
+        provider = Provider(self, [{"respond": {"body": {}, "delay_ms": 300}}])
+        before = time.monotonic()
+        status, _, _ = provider.post("/v1/chat/completions", chat_request())
+        self.assertEqual(status, 200)
+        self.assertGreaterEqual(time.monotonic() - before, 0.25)
+
     def test_reset_closes_abruptly(self) -> None:
         rules = [
             {"respond": {"chunks": [{"data": "x"}, {"data": "", "delay_ms": 200}], "end": "reset"}}

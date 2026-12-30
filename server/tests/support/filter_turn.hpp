@@ -5,6 +5,7 @@
 // `...e1`, the state of a server whose models are a fake provider's, and rules for those models.
 
 #include "app_state.hpp"
+#include "log.hpp"
 #include "support/app_test.hpp"
 #include "support/fake_provider.hpp"
 #include "support/provider_app.hpp"
@@ -16,10 +17,24 @@
 #include "eros/store/pool.hpp"
 
 #include <boost/asio/awaitable.hpp>
+#include <boost/asio/bind_cancellation_slot.hpp>
+#include <boost/asio/cancellation_signal.hpp>
+#include <boost/asio/cancellation_type.hpp>
+#include <boost/asio/co_spawn.hpp>
 #include <boost/asio/io_context.hpp>
+#include <boost/asio/steady_timer.hpp>
+#include <boost/asio/this_coro.hpp>
+#include <boost/asio/use_awaitable.hpp>
+#include <boost/asio/use_future.hpp>
+#include <boost/system/system_error.hpp>
+#include <catch2/catch_test_macros.hpp>
 
+#include <chrono>
 #include <cstddef>
+#include <format>
+#include <future>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -148,16 +163,66 @@ inline core::Value script(const std::vector<core::Value>& rules) {
   return out;
 }
 
+// SQL that makes each `write` (INSERT or UPDATE) of `table` that `when` picks out take five
+// seconds.
+inline std::string slow_write(std::string_view write, std::string_view table,
+                              std::string_view when) {
+  return std::format(
+      "CREATE FUNCTION engine.wait_a_while() RETURNS trigger LANGUAGE plpgsql AS "
+      "$$ BEGIN PERFORM pg_sleep(5); RETURN NEW; END $$; CREATE TRIGGER wait_a_while "
+      "BEFORE {} ON {} FOR EACH ROW WHEN ({}) EXECUTE FUNCTION engine.wait_a_while();",
+      write, table, when);
+}
+
+// Returns once a write is in its `slow_write`; fails the test after ten seconds.
+inline boost::asio::awaitable<void> until_a_slow_write(store::Pool pool) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  boost::asio::steady_timer timer(co_await boost::asio::this_coro::executor);
+  for (int tries = 0; tries < 1000; ++tries) {
+    const bool sleeps = co_await store::testing::scalar<bool>(
+        pool, "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() "
+              "AND wait_event = 'PgSleep')");
+    if (sleeps) {
+      co_return;
+    }
+    timer.expires_after(std::chrono::milliseconds(10));
+    co_await timer.async_wait(boost::asio::use_awaitable);
+  }
+  FAIL("no slow write began");
+}
+
 class FilterTurn {
 public:
   // `config` holds the `[tasks.*]` blocks; `sql` runs after the seed.
   FilterTurn(const core::Value& rules, std::string_view config, std::string_view sql = "")
       : provider_(rules), pool_(run(store::testing::seeded_pool(
                               database_.url(), std::string(kTurnRow) + std::string(sql)))),
-        state_(provider_state(pool_, provider_, config)) {}
+        state_(provider_state(pool_, provider_, config)) {
+    log::init([](std::string_view) { return std::optional<std::string>{}; }, logged_, errors_);
+  }
 
   template <class T> T run(boost::asio::awaitable<T> task) {
     return run_until_done(io_, std::move(task));
+  }
+
+  // Cancels `task` during its `slow_write`, and checks that it ends by the exception and logs
+  // nothing from then on.
+  template <class T> void check_cancelled_in_write(boost::asio::awaitable<T> task) {
+    boost::asio::cancellation_signal cancel;
+    auto done = boost::asio::co_spawn(
+        io_, std::move(task),
+        boost::asio::bind_cancellation_slot(cancel.slot(), boost::asio::use_future));
+    run(until_a_slow_write(pool_));
+    logged_.str("");
+    cancel.emit(boost::asio::cancellation_type::terminal);
+    while (done.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+      io_.run_one();
+    }
+    CHECK_THROWS_AS(done.get(), boost::system::system_error);
+    const std::string logged = logged_.str();
+    CAPTURE(logged);
+    CHECK(logged.empty());
   }
 
   // The text of the one value `sql` reads.
@@ -180,6 +245,8 @@ public:
   boost::asio::io_context& io() { return io_; }
 
 private:
+  std::ostringstream logged_;
+  std::ostringstream errors_;
   store::testing::TestDatabase database_;
   llm::testing::FakeProvider provider_;
   boost::asio::io_context io_;
