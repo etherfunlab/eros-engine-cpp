@@ -90,11 +90,13 @@ def _digits(match: re.Match) -> int:
     return len(match.group(4) or ".") - 1
 
 
-def _instant(match: re.Match, window: Window) -> int | None:
+def _instant(match: re.Match, window: Window, trimmed: bool) -> int | None:
     """The nanoseconds since the epoch of a timestamp of the window, None for any other."""
     date, separator, clock, fraction, zone = match.groups()
     digits = _digits(match)
-    if digits > 9 or (separator == "T" and digits not in (0, 3, 6, 9)):
+    if digits > 9:
+        return None
+    if separator == "T" and digits not in (0, 3, 6, 9) and not (trimmed and digits < 6):
         return None
     offset = "+00:00" if zone == "Z" else zone if ":" in zone else zone + ":00"
     try:
@@ -105,10 +107,12 @@ def _instant(match: re.Match, window: Window) -> int | None:
     return instant if window[0] <= instant / 10**9 <= window[1] else None
 
 
-def instants(text: str, window: Window) -> list[tuple[int, int]]:
+def instants(text: str, window: Window, trimmed: bool = False) -> list[tuple[int, int]]:
     """The timestamps `timestamps` replaces, each as its nanoseconds since the epoch and the
     digits of its fraction."""
-    found = ((_instant(match, window), _digits(match)) for match in _TIMESTAMP.finditer(text))
+    found = (
+        (_instant(match, window, trimmed), _digits(match)) for match in _TIMESTAMP.finditer(text)
+    )
     return [(instant, digits) for instant, digits in found if instant is not None]
 
 
@@ -118,17 +122,22 @@ def ranks(found: Iterable[int]) -> dict[int, int]:
 
 
 def timestamps(
-    text: str, window: Window, places: dict[int, int] | None = None, digits: int | None = None
+    text: str,
+    window: Window,
+    places: dict[int, int] | None = None,
+    digits: int | None = None,
+    trimmed: bool = False,
 ) -> str:
     """Replaces a timestamp with a zone, in Postgres's text form or in RFC 3339, whose instant
     lies in the window. What stays is its place among those of `places` (by default those of the
     text), the form (the separator when it is a `T`, and the zone) and the unit its fraction goes
-    down to: that of `digits`, by default its own."""
+    down to: that of `digits`, by default its own. An RFC 3339 fraction has 0, 3, 6 or 9 digits,
+    or with `trimmed` any number up to 6, as Postgres writes a time into a JSON value."""
     if places is None:
-        places = ranks(instant for instant, _ in instants(text, window))
+        places = ranks(instant for instant, _ in instants(text, window, trimmed))
 
     def replace(match: re.Match) -> str:
-        instant = _instant(match, window)
+        instant = _instant(match, window, trimmed)
         if instant is None:
             return match.group()
         unit = ("s", "ms", "µs", "ns")[((_digits(match) if digits is None else digits) + 2) // 3]

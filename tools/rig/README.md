@@ -40,16 +40,17 @@ DIFFERENT: provider (1)
 
 Fix `expectations` first: a step that did not happen shows up in the other categories too.
 
-The results directory holds `cpp` and `upstream` (or `cpp-again`). Each has the raw results (`exchanges.jsonl`, `provider.jsonl`, `tables.json`, `server.log`, `model_config.toml`, `meta.json`) and `normalised/`, one text file per category as it was compared, so `diff -r cpp/normalised upstream/normalised` shows everything. CI uploads the directory when the job fails.
+The results directory holds `cpp` and `upstream` (or `cpp-again`). Each has the raw results (`exchanges.jsonl`, `provider.jsonl`, `tables.json`, `server.log`, `model_config.toml` of the last start, `meta.json`) and `normalised/`, one text file per category as it was compared, so `diff -r cpp/normalised upstream/normalised` shows everything. CI uploads the directory when the job fails.
 
 ## Adding a scenario
 
-A scenario is a module in `scenarios/` with two names:
+A scenario is a module in `scenarios/` with these names:
 
 - `ZONE`: the time zone of the persona's clock, which the prompt's `[now]` line reads;
-- `STEPS`: a list of the steps in `steps.py`.
+- `STEPS`: a list of the steps in `steps.py`;
+- `RULES`, if it writes answers of the model provider itself: a list made with `answers.py`. The rules of all scenarios are one script (`provider_rules.json` in the results), so name the model of a rule after the scenario, or a text that only its call holds.
 
-Add the module to `SCENARIOS` in `driver.py`; the driver knows nothing else about it. The scenarios run in that order on one server and one database, so each takes users of its own. In a path, a JSON body or an SQL text, `{name}` is a value an earlier step saved and `{user:<name>}` that user's id.
+Add the module to `SCENARIOS` in `driver.py`; the driver knows nothing else about it. The scenarios run in that order on one database, so each takes users of its own. In a path, a JSON body or an SQL text, `{name}` is a value an earlier step saved and `{user:<name>}` that user's id.
 
 - An exchange that fails, or whose response has not ended after two minutes, fails the run. If that is what the step is for, name it in `error`.
 - Give a request whose answer the scenario depends on its `status`, and a stream its `frames`. Two servers that both refuse it are alike.
@@ -57,6 +58,14 @@ Add the module to `SCENARIOS` in `driver.py`; the driver knows nothing else abou
 - Follow it with `Calls` and `Sql` checks that the turn did its work.
 - Put a `Within` of 60 seconds around the turns of one session: affinity decays by the whole minute.
 - Give two turns different texts, or their generation ids are the same.
+- Give a seeded row a fixed time, not one counted from `now()`: a time outside the run is compared as it is.
+
+`rig.toml` has the model sections of a plain turn, and every sweeper is off. A scenario about other work starts the server again with a `Restart` that names the environment variables and the model sections it adds. The next scenario gets the plain server back.
+
+- Seed the rows of a sweeper before the `Restart`: its first tick comes at once, so one start is one pass.
+- A sweeper takes every row that is due, whichever scenario left it. In `SCENARIOS` such a scenario comes before those that leave rows of its kind.
+- With a batch of one, users are taken in the order of the sweeper's query, and the order of what it writes can be compared.
+- When the number of rounds depends on time, delete the rows of all but the last once the plain server runs.
 
 ## What is normalised
 
@@ -65,7 +74,7 @@ Add the module to `SCENARIOS` in `driver.py`; the driver knows nothing else abou
 | What | Becomes | Why |
 |---|---|---|
 | UUIDs, ULIDs, generation ids, but not the UUIDs in a scenario's steps and its users' ids | Their place of first appearance and a number, such as `<uuid text_reply/recalling_start#1>` | Random, or a hash of a prompt that holds the time. A ULID and the UUID of the same bits get one name, so a frame's message id must be the id of the stored row |
-| Timestamps with a zone, within the run | `<time 2 +00 µs>`: the place among the times of the row or the text, the separator when it is a `T`, the zone, and the unit the fraction goes down to | The clock. A time outside the run, or an RFC 3339 fraction that is not 0, 3, 6 or 9 digits, stays. In a table the unit is that of the column's finest time, because one time in a thousand happens to end in zeros; a column with a single time, or a time in a response, can differ for that reason alone |
+| Timestamps with a zone, within the run | `<time 2 +00 µs>`: the place among the times of the row or the text, the separator when it is a `T`, the zone, and the unit the fraction goes down to | The clock. A time outside the run, or an RFC 3339 fraction that is not 0, 3, 6 or 9 digits, stays; in a table it may have any number up to 6, since Postgres writes no trailing zeros into JSON either. In a table the unit is that of the column's finest time, because one time in a thousand happens to end in zeros; a column with a single time, or a time in a response, can differ for that reason alone |
 | `date` header | `<date>` | The clock; only when well formed and within the run |
 | `[now]` time | `<now>` | The clock; only a minute of the segment, in the scenario's zone and upstream's format |
 | `[this_turn]` block | `<nudges>` | Dice. Only the eight renderings they allow, no block being one of them |
@@ -75,5 +84,6 @@ Add the module to `SCENARIOS` in `driver.py`; the driver knows nothing else abou
 | `execution_time` of `_sqlx_migrations` | `<nanoseconds>` | How long a migration took. Only when it is a count, not the -1 of an unfinished one |
 | Order of provider calls in a segment, and of rows in a table | Sorted | Background work is concurrent, and a table has no order |
 | Order of the rows of `engine.persona_genomes` by time | Nothing | Upstream seeds the files in the order the file system lists them |
+| Order of the rows of `engine.llm_generations` by time | Nothing | The background work of a turn asks its models at the same time |
 
 The fake provider answers by a hash of the conversation without the system prompt, so the clock and the dice do not change a reply.
