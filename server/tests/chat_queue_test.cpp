@@ -149,6 +149,7 @@ public:
   Worker& operator=(const Worker&) = delete;
   Worker(Worker&&) = delete;
   Worker& operator=(Worker&&) = delete;
+  // A failure of the context ends the test program. NOLINTNEXTLINE(bugprone-exception-escape)
   ~Worker() {
     cancel_.emit(asio::cancellation_type::terminal);
     while (done_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
@@ -254,11 +255,12 @@ TEST_CASE("chat_queue::a_failing_turn_is_given_up_after_its_attempts", "[db]") {
   FilterTurn turn(replies(), kOneModel,
                   queued('1', "d1") + "UPDATE engine.persona_instances SET status = 'archived';");
   const AppState state = with_queue(turn, [](auto& cfg) { cfg.max_attempts = 2; });
-  CHECK(pass(turn, state) == 1);
+  // With one permit a pass takes the turn once. With more it can meet it again, released.
+  CHECK(pass(turn, state, 1) == 1);
   turn.until(kClaims, "0");
   CHECK(turn.text(kRows) == "1:pending:1:persona instance not found");
   CHECK(turn.text(kNotices).empty());
-  CHECK(pass(turn, state) == 1);
+  CHECK(pass(turn, state, 1) == 1);
   turn.until(kClaims, "0");
   CHECK(turn.text(kRows) == "1:failed:2:persona instance not found");
   CHECK(turn.text(kNotices) == "1:AI 回复失败，请稍后再试");
@@ -278,16 +280,52 @@ TEST_CASE("chat_queue::settle_turn_by_outcome_mode_and_attempts", "[db]") {
   const TurnOutcome failed{.failure = "boom"};
   const TurnOutcome unservable{.failure = "boom", .unservable = true};
   const std::vector<Case> cases{
-      {{}, SettleMode::Ladder, 1, false, "1:done:1"},
-      {failed, SettleMode::Ladder, 2, false, "1:pending:1:boom"},
-      {failed, SettleMode::Ladder, 2, true, "1:pending:1:boom"},
-      {failed, SettleMode::Ladder, 3, false, "1:failed:1:boom"},
+      {.outcome = TurnOutcome(),
+       .mode = SettleMode::Ladder,
+       .attempts = 1,
+       .answered = false,
+       .row = "1:done:1"},
+      {.outcome = failed,
+       .mode = SettleMode::Ladder,
+       .attempts = 2,
+       .answered = false,
+       .row = "1:pending:1:boom"},
+      {.outcome = failed,
+       .mode = SettleMode::Ladder,
+       .attempts = 2,
+       .answered = true,
+       .row = "1:pending:1:boom"},
+      {.outcome = failed,
+       .mode = SettleMode::Ladder,
+       .attempts = 3,
+       .answered = false,
+       .row = "1:failed:1:boom"},
       // A reply that was stored before the turn ran out of time.
-      {failed, SettleMode::Ladder, 3, true, "1:done:1"},
-      {failed, SettleMode::TerminalOnFailure, 1, false, "1:failed:1:boom"},
-      {failed, SettleMode::TerminalOnFailure, 1, true, "1:done:1"},
-      {unservable, SettleMode::Ladder, 1, false, "1:failed:1:boom"},
-      {unservable, SettleMode::Ladder, 1, true, "1:failed:1:boom"},
+      {.outcome = failed,
+       .mode = SettleMode::Ladder,
+       .attempts = 3,
+       .answered = true,
+       .row = "1:done:1"},
+      {.outcome = failed,
+       .mode = SettleMode::TerminalOnFailure,
+       .attempts = 1,
+       .answered = false,
+       .row = "1:failed:1:boom"},
+      {.outcome = failed,
+       .mode = SettleMode::TerminalOnFailure,
+       .attempts = 1,
+       .answered = true,
+       .row = "1:done:1"},
+      {.outcome = unservable,
+       .mode = SettleMode::Ladder,
+       .attempts = 1,
+       .answered = false,
+       .row = "1:failed:1:boom"},
+      {.outcome = unservable,
+       .mode = SettleMode::Ladder,
+       .attempts = 1,
+       .answered = true,
+       .row = "1:failed:1:boom"},
   };
   FilterTurn turn(replies(), kOneModel);
   for (const Case& c : cases) {
@@ -342,7 +380,7 @@ TEST_CASE("chat_queue::a_turn_that_throws_ends_alone", "[db]") {
                                    "interval '601 seconds'"));
   CHECK(drained() == 1U);
   turn.until(kClaims, "0");
-  CHECK(turn.text(kRows) == "1:done:2 3:done:1");
+  CHECK(turn.text(kRows) == "1:done:2:stale claim: worker died mid-turn 3:done:1");
   CHECK(turn.text(kReplies) == "1,3");
 }
 
@@ -374,8 +412,8 @@ TEST_CASE("chat_queue::stale_claims_are_reaped_before_anything_is_claimed", "[db
   // The defaults: 300 seconds to generate and 300 more.
   CHECK(pass(turn, turn.state()) == 1);
   turn.until("SELECT status FROM engine.chat_turn_queue WHERE id = '" + uid("f3") + "'", "done");
-  CHECK(turn.text(kRows) ==
-        "1:failed:3:stale claim: worker died mid-turn 3:done:2 4:claimed:3 5:claimed:1");
+  CHECK(turn.text(kRows) == "1:failed:3:stale claim: worker died mid-turn 3:done:2:stale claim: "
+                            "worker died mid-turn 4:claimed:3 5:claimed:1");
   CHECK(turn.text(kNotices) == "1:AI 回复失败，请稍后再试");
   CHECK(turn.logged().contains(std::format(
       " WARN eros_engine_cpp::pipeline::chat_queue: chat-queue: stale exhausted claim reaped to "
@@ -398,7 +436,8 @@ TEST_CASE("chat_queue::a_turn_that_settles_is_not_reaped", "[db]") {
                                                             .attempts = 3,
                                                             .params = std::nullopt,
                                                         },
-                                                        {}, chat_queue::SettleMode::Ladder),
+                                                        chat_queue::TurnOutcome(),
+                                                        chat_queue::SettleMode::Ladder),
                                 asio::use_future);
   turn.run(until_a_slow_write(turn.pool()));
   CHECK(pass(turn, turn.state()) == 0);

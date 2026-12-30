@@ -91,8 +91,8 @@ TEST_CASE("companion_async::a_send_is_queued_with_its_params", "[db]") {
                      R"("user_region":null,"user_timezone":"Asia/Tokyo"})"));
   const Value metadata =
       Value::parse(server.text("SELECT metadata::text FROM engine.chat_messages"));
-  CHECK(metadata["user_timezone_raw"] == "Asia/Tokyo");
-  CHECK(metadata["user_country_raw"] == "JP");
+  CHECK(metadata["user_timezone"] == "Asia/Tokyo");
+  CHECK(metadata["user_country"] == "JP");
   CHECK(metadata["outfit"] == "红色旗袍");
   CHECK(metadata["reply_to_error"] == "not_found");
 }
@@ -165,10 +165,12 @@ TEST_CASE("companion_async::a_date_takes_its_own_sends_alone", "[db]") {
   RouteServer server(
       std::make_shared<Env>(),
       std::format("INSERT INTO engine.chat_sessions (id, user_id, instance_id, channel) VALUES "
-                  "('{0}', '{1}', '{2}', 'activity'); INSERT INTO engine.activities (session_id, "
-                  "sub_session_id, duration, place, content, created_at) VALUES ('{3}', '{0}', "
-                  "'short', '海边', '看日落', now() - interval '1 minute');",
-                  uid("d9"), uid("c1"), uid("b1"), uid("d1")));
+                  "('{0}', '{1}', '{2}', 'activity'); INSERT INTO engine.persona_events (id, "
+                  "instance_id, session_id, event_key, kind, started_at, ends_at) VALUES ('{4}', "
+                  "'{2}', '{3}', 'activity:1', 'on_a_date', now(), now() + interval '1 hour'); "
+                  "INSERT INTO engine.activities (session_id, sub_session_id, event_id, duration, "
+                  "place, content) VALUES ('{3}', '{0}', '{4}', 'short', '海边', '看日落');",
+                  uid("d9"), uid("c1"), uid("b1"), uid("d1"), uid("a9")));
   refused(send(server, body("hi", 1)), 409, "activity_in_progress",
           "a date of this persona is in progress");
   CHECK(server.text(kFootprint) == "0|0");

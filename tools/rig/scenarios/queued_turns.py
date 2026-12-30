@@ -108,7 +108,7 @@ def send(user: str, name: str, content: str, status: int, number: int = 1, **opt
         f"{user}_{name}",
         "POST",
         "/v2/comp/session/{session}/message/async",
-        {"content": content, "client_msg_id": f"rig-queued-{user:->12}-{number}", **options},
+        {"content": content, "client_msg_id": f"rig-queued-{user:->14}-{number}", **options},
         user=user,
         status=status,
     )
@@ -172,7 +172,8 @@ STEPS = [
     *served("patient"),
     queue(
         "left",
-        "failed:2:stale claim: worker died mid-turn done:2 failed:1:byok_unavailable "
+        "failed:2:stale claim: worker died mid-turn done:2:stale claim: worker died mid-turn "
+        "failed:1:byok_unavailable "
         "failed:2:group_turn_not_redriven failed:2:byoc_unavailable",
     ),
     Sql(
