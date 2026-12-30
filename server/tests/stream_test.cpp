@@ -230,6 +230,19 @@ private:
   eros::store::Pool pool_;
 };
 
+// The bodies of the calls for her replies, the only streamed ones: what runs after a turn calls the
+// provider too.
+std::vector<Value> reply_calls(const ChatServer& chat) {
+  std::vector<Value> bodies;
+  for (const Value& request : chat.provider().requests()) {
+    if (request["path"] == "/api/v1/chat/completions" && request["body"].contains("stream") &&
+        request["body"]["stream"] == true) {
+      bodies.push_back(request["body"]);
+    }
+  }
+  return bodies;
+}
+
 // The user row a send left, by its client id.
 std::string user_row(int n) {
   return std::format("(SELECT id FROM engine.chat_messages WHERE client_msg_id = '{}')",
@@ -329,13 +342,7 @@ TEST_CASE("stream::plain_turn_frames_and_rows", "[db]") {
   const Texts frames = chat.turn(body_of("hello there", 1));
 
   // The provider counts the characters of the prompt it was sent.
-  const auto requests = chat.provider().requests();
-  std::vector<Value> chats;
-  for (const Value& request : requests) {
-    if (request["path"] == "/api/v1/chat/completions") {
-      chats.push_back(request["body"]);
-    }
-  }
+  const std::vector<Value> chats = reply_calls(chat);
   REQUIRE(chats.size() == 1);
   const Value& sent = chats.front();
   CHECK(sent["model"] == "fake/primary");
@@ -344,7 +351,8 @@ TEST_CASE("stream::plain_turn_frames_and_rows", "[db]") {
   CHECK(sent["messages"][0]["role"] == "system");
   CHECK(sent["messages"][1] == Value::parse(R"({"role":"user","content":"hello there"})"));
 
-  const std::string usage = chat.text("SELECT usage::text FROM engine.llm_generations");
+  const std::string usage =
+      chat.text("SELECT usage::text FROM engine.llm_generations WHERE task = 'chat_companion'");
   const Value counted = Value::parse(usage);
   CHECK(counted["completion_tokens"] == 17);
   CHECK(
@@ -421,7 +429,8 @@ TEST_CASE("stream::the_request_shapes_the_turn", "[db]") {
   CHECK(masked(first.front()) ==
         R"({"type":"meta","message_id":"<ulid>","action_type":"reply","model":"fake/primary"})");
   CHECK_FALSE(first.at(2).contains("total_tokens"));
-  CHECK(chat.text("SELECT (usage ? 'total_tokens')::text FROM engine.llm_generations") == "true");
+  CHECK(chat.text("SELECT (usage ? 'total_tokens')::text FROM engine.llm_generations "
+                  "WHERE task = 'chat_companion'") == "true");
 
   const std::string second = std::format(
       R"({{"content":"and you?","client_msg_id":"{}","tier":"gold","memory_scope":"full",)"
@@ -444,12 +453,7 @@ TEST_CASE("stream::the_request_shapes_the_turn", "[db]") {
                   "engine.chat_messages WHERE user_message_id = " +
                   user_row(2)) == R"(gold|full|["mood"]|true)");
   REQUIRE(chat.settled() == "done,done");
-  Value last_chat;
-  for (const Value& request : chat.provider().requests()) {
-    if (request["path"] == "/api/v1/chat/completions") {
-      last_chat = request["body"];
-    }
-  }
+  const Value last_chat = reply_calls(chat).back();
   CHECK(last_chat["user"] == "u-1");
   // Her one-sentence reply is not injected: the leading-sentence strip leaves nothing of it.
   CHECK(last_chat["messages"].size() == 3);
@@ -476,7 +480,7 @@ TEST_CASE("stream::replay_returns_settled_turn", "[db]") {
   ChatServer chat(no_rules(), kTwoModels);
   const Texts live = chat.turn(body_of("hello there", 1));
   REQUIRE(chat.settled() == "done");
-  const std::size_t calls = chat.provider().requests().size();
+  REQUIRE(reply_calls(chat).size() == 1);
 
   // The same frames under the same ids, the text in one piece.
   const Texts replay = chat.turn(body_of("hello there", 1));
@@ -487,7 +491,7 @@ TEST_CASE("stream::replay_returns_settled_turn", "[db]") {
         R"({"type":"delta","message_id":"<ulid>","content":"echo: hello there"})");
   CHECK(replay[2] == live[4]);
   CHECK(replay[3] == live[5]);
-  CHECK(chat.provider().requests().size() == calls);
+  CHECK(reply_calls(chat).size() == 1);
   CHECK(chat.scalar<std::int64_t>("SELECT count(*) FROM engine.chat_messages") == 2);
   CHECK(chat.slots_free());
 

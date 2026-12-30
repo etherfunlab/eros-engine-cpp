@@ -2,10 +2,12 @@
 #pragma once
 
 // What every pipeline of upstream's `pipeline/mod.rs` shares: the conversation signals a decision
-// reads, and the audit of a billable generation.
+// reads, the audit of a billable generation, and how a model's JSON answer is read.
 
 #include "eros/core/affinity.hpp"
 #include "eros/core/json.hpp"
+#include "eros/core/json_read.hpp"
+#include "eros/core/text.hpp"
 #include "eros/core/types_fwd.hpp"
 #include "eros/core/uuid.hpp"
 #include "eros/store/pool.hpp"
@@ -14,6 +16,8 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 
 namespace eros::server::pipeline {
 
@@ -39,5 +43,25 @@ struct GenerationRecord {
 // one, or when the write failed. Runs on a strand.
 boost::asio::awaitable<std::optional<std::string>> record_generation(store::Pool pool,
                                                                      GenerationRecord rec);
+
+// `find_json_block`: the text from the first `{` to the `}` that balances it, braces inside string
+// literals left out of the count; none when nothing balances it. The view is into `raw`.
+std::optional<std::string_view> find_json_block(std::string_view raw);
+std::optional<std::string_view> find_json_block(core::StringTemporary auto&&) = delete;
+
+// `parse_llm_json`: the `T` that `read` reads from a model's answer, which is JSON as a whole or
+// holds a JSON object between fences or prose; none when neither reads.
+template <class T>
+std::optional<T> parse_llm_json(std::string_view raw, T (*read)(core::json::JsonReader&)) {
+  if (auto whole = core::json::from_str(raw, read)) {
+    return std::move(*whole);
+  }
+  if (const auto block = find_json_block(raw)) {
+    if (auto inner = core::json::from_str(*block, read)) {
+      return std::move(*inner);
+    }
+  }
+  return std::nullopt;
+}
 
 } // namespace eros::server::pipeline
