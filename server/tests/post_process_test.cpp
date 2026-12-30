@@ -543,12 +543,13 @@ TEST_CASE("post_process::summary_only_when_moved_and_configured", "[db]") {
     CHECK(clause(turn) == "she warms to him");
     CHECK(turn.generations() ==
           "affinity_evaluation:gen-judge:fake/judge,affinity_summary:gen-summary:fake/summary");
-    // The judge's fresh reason is among those the summary reads.
-    CHECK(turn.provider()
-              .requests()
-              .back()["body"]["messages"][1]["content"]
-              .get<std::string>()
-              .contains("kind words"));
+    // The judge's fresh reason is among those the summary reads. The embeddings are asked for
+    // beside it and may come after.
+    for (const Value& request : turn.provider().requests()) {
+      if (request["body"]["model"] == "fake/summary") {
+        CHECK(request["body"]["messages"][1]["content"].get<std::string>().contains("kind words"));
+      }
+    }
   }
   SECTION("nothing moved") {
     Turn turn(judged(kNeutral), kModelsWithSummary);
