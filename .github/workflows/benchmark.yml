@@ -1,0 +1,136 @@
+# SPDX-License-Identifier: MIT
+name: Benchmark
+# Measures this port and upstream's release side by side on each platform. It publishes nothing: a
+# run leaves a report for each platform in its artefacts, and docs/benchmark/README.md says how
+# those reach the repository.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmark-${{ github.ref }}
+
+jobs:
+  benchmark:
+    name: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-amd64
+            runner: ubuntu-24.04
+            postgres: pgvector/pgvector:pg17
+          - platform: linux-arm64
+            runner: ubuntu-24.04-arm
+            postgres: pgvector/pgvector:pg17
+          # Service containers run on Linux only; an empty image starts none.
+          - platform: darwin-arm64
+            runner: macos-15
+            postgres: ''
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    services:
+      postgres:
+        image: ${{ matrix.postgres }}
+        env:
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Both Linux executables come out of the images they are released in.
+      - name: Both executables (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          upstream="ghcr.io/etherfunlab/eros-engine:$(sed 's/^v//' UPSTREAM)"
+          docker pull -q "$upstream"
+          docker build -q -f docker/Dockerfile -t eros-engine-cpp:benchmark .
+          tools/bench/describe.py image rust "$upstream" "$RUNNER_TEMP/executables" \
+            --source "Upstream's release image, \`$upstream\`" \
+            --build "\`cargo build --release\` with cargo's defaults: optimisation level 3, LTO within each crate only, not stripped"
+          tools/bench/describe.py image cpp eros-engine-cpp:benchmark "$RUNNER_TEMP/executables" \
+            --source "An image built by this run from \`docker/Dockerfile\`, as a release is" \
+            --build "GCC 14, CMake preset \`release\`: \`-O3\`, no LTO, stripped"
+
+      # At the container's own address, or a proxy process would copy every byte.
+      - name: Where Postgres is (Linux)
+        if: runner.os == 'Linux'
+        env:
+          CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          address=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$CONTAINER")
+          echo "DATABASE_URL=postgres://postgres:postgres@$address:5432/postgres" >> "$GITHUB_ENV"
+
+      - name: Install build tools (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja pkgconf
+      # Homebrew's pgvector bottle is built for postgresql@18 and later, not for postgresql@17.
+      - name: Postgres with pgvector (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install postgresql@18 pgvector
+          pg_bin="$(brew --prefix postgresql@18)/bin"
+          "$pg_bin/initdb" -D "$RUNNER_TEMP/pgdata" --auth=trust
+          "$pg_bin/pg_ctl" -D "$RUNNER_TEMP/pgdata" -l "$RUNNER_TEMP/postgres.log" -o "-p 5432" -w start
+          echo "DATABASE_URL=postgres://$USER@localhost:5432/postgres" >> "$GITHUB_ENV"
+          echo "PSQL=$pg_bin/psql" >> "$GITHUB_ENV"
+      # Upstream releases no executable for macOS.
+      - name: The Rust executable (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          tag=$(cat UPSTREAM)
+          git clone -q --depth 1 --branch "$tag" https://github.com/etherfunlab/eros-engine "$RUNNER_TEMP/eros-engine"
+          cd "$RUNNER_TEMP/eros-engine"
+          rustup toolchain install
+          cargo build --release --locked -p eros-engine-server
+          "$GITHUB_WORKSPACE/tools/bench/describe.py" file rust target/release/eros-engine "$RUNNER_TEMP/executables" \
+            --source "Built by this run from eros-engine \`$tag\`; upstream releases none for macOS" \
+            --build "\`cargo build --release\` with cargo's defaults: optimisation level 3, LTO within each crate only, not stripped"
+      - name: The C++ executable (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          git clone -q https://github.com/microsoft/vcpkg "$RUNNER_TEMP/vcpkg"
+          git -C "$RUNNER_TEMP/vcpkg" checkout -q "$(jq -r '."builtin-baseline"' vcpkg.json)"
+          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+          export VCPKG_ROOT="$RUNNER_TEMP/vcpkg"
+          cmake --preset release
+          cmake --build --preset release --target eros-engine-cpp
+          cmake --install build/release --prefix "$RUNNER_TEMP/install" --strip
+          tools/bench/describe.py file cpp "$RUNNER_TEMP/install/bin/eros-engine-cpp" "$RUNNER_TEMP/executables" \
+            --source "Built by this run, as a release is" \
+            --build "Apple Clang, CMake preset \`release\`: \`-O3\`, no LTO, stripped"
+
+      - name: Measure
+        env:
+          BENCH_RUNNER: GitHub-hosted `${{ matrix.runner }}`
+          BENCH_COMMIT: ${{ github.sha }}
+          BENCH_RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          tools/bench/measure.py "$RUNNER_TEMP/results" "$RUNNER_TEMP"/executables/{rust,cpp}.json
+          mkdir "$RUNNER_TEMP/report"
+          tools/bench/report.py "$RUNNER_TEMP/results" "$PLATFORM" > "$RUNNER_TEMP/report/$PLATFORM.md"
+          cp "$RUNNER_TEMP"/results/*.json "$RUNNER_TEMP/report/"
+          cat "$RUNNER_TEMP/report/$PLATFORM.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: benchmark-${{ matrix.platform }}
+          path: ${{ runner.temp }}/report
+          if-no-files-found: error
+      # Everything in it is synthetic.
+      - name: Keep the logs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: benchmark-${{ matrix.platform }}-logs
+          path: ${{ runner.temp }}/results/logs
+          if-no-files-found: ignore

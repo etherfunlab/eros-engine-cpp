@@ -20,6 +20,7 @@ New features go design → spec → plan → implementation. Specs go in `docs/s
 |---|---|
 | `docs/superpowers/` | Specs and plans |
 | `docs/releasing.md` | How to cut a release, a fix release and a pre-release, what is published, how to roll back |
+| `docs/benchmark/` | What the benchmark measures, and its report for each platform |
 | `core/` | The `eros_core` library: value types every module uses (JSON, timestamps, UUIDs, numeric casts), and the port of `eros-engine-core` built on them |
 | `llm/` | The `eros_llm` library: the port of `eros-engine-llm` (model configuration, provider clients, streaming), its golden suite and unit tests |
 | `store/` | The `eros_store` library: the port of `eros-engine-store` over libpq (connection, pool, queries, migrations, and one repository per upstream module), and its unit and database tests |
@@ -35,6 +36,7 @@ New features go design → spec → plan → implementation. Specs go in `docs/s
 | `tools/holiday-golden/` | The Rust generator that asks the tyme4rs, py-holidays-rs and iso-rs versions upstream's lock pins for every holiday they know and writes `server/src/prompt/holiday_table.inc` and `server/tests/goldens/holiday/`. Regenerate from the repository root with `cargo +1.98.1 run --release --locked --manifest-path tools/holiday-golden/Cargo.toml -- --check-twice` and commit the table with the goldens |
 | `tools/fake-provider/` | The deterministic fake LLM provider the `llm` tests and the differential rig run against |
 | `tools/rig/` | The differential rig: runs the same scenarios against this port's server and upstream's image and compares responses, provider requests and tables. `tools/rig/README.md` says how to run it, read it and add a scenario |
+| `tools/bench/` | The benchmark: measures this port's executable and upstream's in turn and writes the reports in `docs/benchmark/`. `docs/benchmark/README.md` says what is measured, how to run it and how to renew the reports |
 | `UPSTREAM` | The one eros-engine tag this version follows |
 | `NOTICE` | Licence notices: the files under `carried/`, and the third-party code ported into `core/`, `llm/`, `store/` and `server/` |
 | `LICENSES/` | The licence texts `NOTICE` refers to, other than MIT |
