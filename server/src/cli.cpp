@@ -4,12 +4,14 @@
 #include "anyhow.hpp"
 #include "app_state.hpp"
 #include "auth/jwt.hpp"
+#include "backfill.hpp"
 #include "config/env.hpp"
 #include "http/router.hpp"
 #include "http/server.hpp"
 #include "log.hpp"
 #include "openapi.hpp"
 #include "personas.hpp"
+#include "pipeline/dreaming.hpp"
 #include "pipeline/fact_groups.hpp"
 #include "pipeline/profile_rebuild.hpp"
 #include "pipeline/snapshot.hpp"
@@ -344,10 +346,13 @@ void start_background_tasks(const asio::any_io_executor& executor, const AppStat
   } else if (cfg.world.tick.count() == 0) {
     town_off = "world sweeper disabled (WORLD_TICK_SECS=0) — world_town sweeper inert";
   }
-  task("dreaming", "dreaming sweeper",
-       when(cfg.dreaming_tick.count() == 0,
-            "dreaming sweeper disabled (DREAMING_DISABLED=1 or tick=0)"),
-       nullptr);
+  std::optional<std::string_view> dreaming_off;
+  if (cfg.dreaming_tick.count() == 0) {
+    dreaming_off = "dreaming sweeper disabled (DREAMING_DISABLED=1 or tick=0)";
+  } else if (!state.model_config->resolve_dreaming_scan()) {
+    dreaming_off = "dreaming_scan not configured — dreaming sweeper inert";
+  }
+  task("dreaming", "dreaming sweeper", dreaming_off, pipeline::dreaming::sweeper);
   task("snapshot", "snapshot sweeper",
        when(cfg.snapshot.disabled, "snapshot sweeper disabled (SNAPSHOT_DISABLED=1)"),
        pipeline::snapshot::sweeper);
@@ -402,7 +407,8 @@ load_model_config(std::optional<std::string> path, std::optional<std::string> di
 struct BootInputs {
   // `std::env::var("OPENROUTER_API_KEY").context("OPENROUTER_API_KEY is required")`.
   std::expected<std::string, AnyhowError> openrouter_key;
-  auth::AuthSources auth_sources;
+  // None for a subcommand that serves no requests: its verifier refuses every token.
+  std::optional<auth::AuthSources> auth_sources;
   std::optional<std::string> model_config_path;
   std::optional<std::string> model_config_dir;
   store::EnvLookup env;
@@ -416,9 +422,13 @@ build_state(std::shared_ptr<const config::Env> cfg, store::Pool pool, BootInputs
   if (!inputs.openrouter_key) {
     co_return std::unexpected(std::move(inputs.openrouter_key.error()));
   }
-  auto verifier = co_await auth::build_verifier(std::move(inputs.auth_sources));
-  if (!verifier) {
-    co_return std::unexpected(std::move(verifier.error()));
+  auto verifier = std::make_shared<const auth::Verifier>();
+  if (inputs.auth_sources) {
+    auto built = co_await auth::build_verifier(std::move(*inputs.auth_sources));
+    if (!built) {
+      co_return std::unexpected(std::move(built.error()));
+    }
+    verifier = std::move(*built);
   }
   auto loaded =
       load_model_config(std::move(inputs.model_config_path), std::move(inputs.model_config_dir));
@@ -502,7 +512,7 @@ build_state(std::shared_ptr<const config::Env> cfg, store::Pool pool, BootInputs
   co_return AppState{
       .config = std::move(cfg),
       .pool = std::move(pool),
-      .auth = std::move(*verifier),
+      .auth = std::move(verifier),
       .openrouter = std::move(openrouter),
       .embed = std::make_shared<const llm::embedding::EmbeddingRouter>(std::move(*embed)),
       .model_config = std::move(model_config),
@@ -512,6 +522,89 @@ build_state(std::shared_ptr<const config::Env> cfg, store::Pool pool, BootInputs
       .world_configured = world_configured,
       .stories_configured = stories_configured,
   };
+}
+
+// What `build_state` reads; `auth_sources` as it asks for them.
+BootInputs boot_inputs(const store::EnvLookup& env, std::optional<auth::AuthSources> auth_sources) {
+  return {
+      .openrouter_key = config::required(env, "OPENROUTER_API_KEY"),
+      .auth_sources = std::move(auth_sources),
+      .model_config_path = config::var(env, "MODEL_CONFIG_PATH"),
+      .model_config_dir = config::var(env, "MODEL_CONFIG_DIR"),
+      .env = env,
+  };
+}
+
+// A database error that upstream's `?` turns into an anyhow error.
+AnyhowError anyhow_of(const store::Error& error) {
+  auto chain = store::error_chain(error);
+  std::string outermost = std::move(chain.front());
+  chain.erase(chain.begin());
+  return {.context = std::move(outermost), .causes = std::move(chain)};
+}
+
+// Upstream's `run_backfill` from the database on: the plan printed to `out`, then, unless this is
+// a dry run, the scans and their tally. A dry run needs no API key.
+asio::awaitable<std::optional<AnyhowError>>
+run_backfill(std::shared_ptr<const config::Env> cfg, BootInputs inputs, backfill::BackfillArgs args,
+             std::ostream* out, store::ConnectOptions options) {
+  auto pool = co_await connect(std::move(options));
+  if (!pool) {
+    co_return std::move(pool.error());
+  }
+  std::optional<AppState> state;
+  if (!args.dry_run) {
+    auto built = co_await build_state(cfg, *pool, std::move(inputs));
+    if (!built) {
+      co_return std::move(built.error());
+    }
+    state = std::move(*built);
+  }
+  auto plans = co_await backfill::plan(*pool, args, !cfg->dreaming_voice_disabled);
+  if (!plans) {
+    co_return anyhow_of(plans.error());
+  }
+  *out << backfill::render_plan(*plans) << std::flush;
+  if (!state) {
+    co_return std::nullopt;
+  }
+  const backfill::Tally tally = co_await backfill::run(*state, std::move(*plans));
+  *out << std::format("segments: {} ok, {} empty, {} failed; relationships skipped: {}\n", tally.ok,
+                      tally.empty, tally.failed, tally.skipped)
+       << std::flush;
+  co_return std::nullopt;
+}
+
+// `backfill-dreaming` with the flags `args`: a refused flag, or no `[tasks.dreaming_scan]` to scan
+// with, is a usage error.
+int backfill_command(std::span<const std::string_view> args, std::ostream& out, std::ostream& err,
+                     const store::EnvLookup& env) {
+  const auto parsed = backfill::parse_args(args);
+  if (!parsed) {
+    err << parsed.error() << '\n' << backfill::USAGE << '\n';
+    return kUsageError;
+  }
+  auto cfg = config::read_env(env);
+  if (!cfg) {
+    err << render(cfg.error());
+    return kFailed;
+  }
+  BootInputs inputs = boot_inputs(env, std::nullopt);
+  const auto model_config = load_model_config(inputs.model_config_path, inputs.model_config_dir);
+  if (!model_config) {
+    err << render(model_config.error());
+    return kFailed;
+  }
+  if (!model_config->resolve_dreaming_scan()) {
+    err << "backfill-dreaming: [tasks.dreaming_scan] is not configured; nothing to scan with\n";
+    return kUsageError;
+  }
+  return database_command(err, env,
+                          [cfg = std::make_shared<const config::Env>(std::move(*cfg)),
+                           inputs = std::move(inputs), args = *parsed,
+                           &out](store::ConnectOptions options) {
+                            return run_backfill(cfg, inputs, args, &out, std::move(options));
+                          });
 }
 
 // Upstream's `run_server` from `build_state` on: the state, the routes, the background tasks, the
@@ -595,13 +688,7 @@ int serve_command(std::ostream& err, const store::EnvLookup& env) {
   std::optional<AnyhowError> failure;
   std::exception_ptr thrown;
   // `build_state` reads its variables once the pool is up; nothing changes them before.
-  BootInputs inputs{
-      .openrouter_key = config::required(env, "OPENROUTER_API_KEY"),
-      .auth_sources = auth::auth_sources(env),
-      .model_config_path = config::var(env, "MODEL_CONFIG_PATH"),
-      .model_config_dir = config::var(env, "MODEL_CONFIG_DIR"),
-      .env = env,
-  };
+  BootInputs inputs = boot_inputs(env, auth::auth_sources(env));
   asio::co_spawn(io,
                  run_server(std::make_shared<const config::Env>(std::move(*cfg)), std::move(inputs),
                             std::move(*options)),
@@ -655,6 +742,9 @@ int run(std::span<const std::string_view> args, std::ostream& out, std::ostream&
   if (args[0] == "print-openapi") {
     out << openapi::printed_document() << std::flush;
     return 0;
+  }
+  if (args[0] == "backfill-dreaming") {
+    return backfill_command(args.subspan(1), out, err, env);
   }
   if (args[0] != "--version") {
     err << "unknown subcommand: " << args[0] << '\n';

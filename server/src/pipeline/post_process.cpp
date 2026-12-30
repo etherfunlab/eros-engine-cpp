@@ -276,7 +276,12 @@ asio::awaitable<void> run_with(PostProcessInputs inputs) {
   co_await join(join(std::move(memories), std::move(affinity)), std::move(insights));
 
   if (bumped) {
-    dreaming::scan_if_due(state, inputs.instance_id, *bumped);
+    std::vector<core::Uuid> produced;
+    for (const ProducedMessage& one : inputs.produced) {
+      produced.push_back(one.message_id);
+    }
+    co_await dreaming::scan_if_due(state, inputs.instance_id, *bumped, message->message_id,
+                                   std::move(produced));
   }
 }
 
