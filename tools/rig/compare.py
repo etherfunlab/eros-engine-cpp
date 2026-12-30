@@ -21,6 +21,7 @@ from pathlib import Path
 import normalise
 
 SHOWN = 20  # Differences printed per category; the rest are counted.
+ZEROS = 8  # Differences passed over as a time that happens to end in zeros.
 BEFORE, AFTER = 80, 240  # Characters of a text shown around its first difference.
 
 # Tables whose rows upstream itself writes in no fixed order, so that their times are not compared
@@ -283,11 +284,18 @@ def unmatched(left: list, right: list, alike) -> list[tuple]:
     return pairs + [(a, None) for a in only_left] + [(None, b) for b in only_right]
 
 
+def finest(text: str | None) -> str | None:
+    """`text` with every named time in microseconds."""
+    return text and re.sub(r"(<time \d+ \S+) m?s ", r"\1 µs ", text)
+
+
 class Report:
     def __init__(self, left: Run, right: Run) -> None:
         self.runs = left, right
         self.names = left.name, right.name
         self.found: dict[str, list[str]] = {}
+        # The differences that a time ending in zeros explains.
+        self.zeros: list[tuple[str, str, str]] = []
 
     def add(self, category: str, where: str, detail: str) -> None:
         self.found.setdefault(category, []).append(f"--- {where}\n{detail}")
@@ -297,7 +305,11 @@ class Report:
             side = self.names[0] if right is None else self.names[1]
             self.add(category, where, f"    only {side} | {excerpt(left or right or '', 0)}")
         elif left != right:
-            self.add(category, where, both(self.names, left, right))
+            detail = both(self.names, left, right)
+            if finest(left) == finest(right):
+                self.zeros.append((category, where, detail))
+            else:
+                self.add(category, where, detail)
 
     def expectations(self) -> None:
         for run in self.runs:
@@ -374,9 +386,19 @@ class Report:
                 for column, *cells in zip(left.columns, a, b)
                 if cells[0] != cells[1]
             ]
-            self.add("tables", name, "\n".join(details))
+            single = len(left.rows) == 1  # More times than one do not all end in zeros.
+            if single and all(finest(x) == finest(y) for x, y in zip(a, b)):
+                self.zeros.append(("tables", name, "\n".join(details)))
+            else:
+                self.add("tables", name, "\n".join(details))
 
     def show(self) -> int:
+        if len(self.zeros) > ZEROS:
+            for difference in self.zeros:
+                self.add(*difference)
+        elif self.zeros:
+            places = ", ".join(where for _, where, _ in self.zeros)
+            print(f"passed over, as a time that ends in zeros: {places}")
         for category, found in self.found.items():
             print(f"=== {category}")
             for text in found[:SHOWN]:

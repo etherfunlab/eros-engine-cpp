@@ -297,6 +297,21 @@ class CompareTest(unittest.TestCase):
         rows[1][3] = rows[1][4] = rows[0][4]
         self.assert_differs("read_at", "<time 2 +00 ms text/settled>")
 
+    def test_times_of_responses_that_end_in_zeros(self) -> None:
+        for side, fraction in ((self.cpp, ".123"), (self.upstream, ".123456")):
+            minute = side.tables["engine.chat_messages"]["rows"][0][3][:17].replace(" ", "T")
+            for n in range(compare.ZEROS + 1):
+                body = json.dumps({"at": f"{minute}11{fraction}Z"})
+                exchange = copy.deepcopy(side.exchanges[0])
+                exchange |= {"step": f"text/read{n}", "body": body, "headers": []}
+                side.exchanges.append(exchange)
+        self.assert_differs("text/read0", "TZ ms text/settled>")
+        for side in (self.cpp, self.upstream):
+            side.exchanges.pop()
+        code, output = self.compare()
+        self.assertEqual(code, 0, output)
+        self.assertIn("passed over, as a time that ends in zeros: text/read0", output)
+
     def test_rows_upstream_writes_in_no_order(self) -> None:
         for side, seconds in ((self.cpp, (1, 2)), (self.upstream, (2, 1))):
             minute = side.tables["engine.chat_messages"]["rows"][0][3][:17]
