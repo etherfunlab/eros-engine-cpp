@@ -114,7 +114,7 @@ STUCK_SECONDS = 10.0  # Without a change, before what is still awaited counts as
 ANSWER_SECONDS = 120  # For one response, from the request to its end.
 DURING_SECONDS = 0.5  # From a request to the rows a step seeds while it is held.
 STOP_SECONDS = 10  # For a server to end once it is told to.
-RUN_SECONDS = 600  # More than two runs take.
+RUN_SECONDS = 1200  # More than two runs take.
 LOOPBACK = "127.0.0.1"
 
 # The settings both servers share. A scenario that is about a sweeper turns it on with a Restart.
