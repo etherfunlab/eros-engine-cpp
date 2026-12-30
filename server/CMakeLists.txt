@@ -46,12 +46,15 @@ add_library(eros_server_cli STATIC
   src/pipeline/turn.cpp
   src/prompt_log.cpp
   src/reaction.cpp
+  src/routes/byoc_routes.cpp
   src/routes/companion.cpp
   src/routes/companion_async.cpp
   src/routes/companion_stream.cpp
   src/routes/companion_stream_send.cpp
+  src/routes/genomes.cpp
   src/routes/health.cpp
   src/routes/router.cpp
+  src/routes/svc.cpp
   src/task.cpp
   "${embedded_openapi_cpp}")
 # llm's TOML bridge and its Rust number parsing are internal headers of llm.
@@ -105,11 +108,14 @@ target_link_libraries(eros-engine-cpp PRIVATE eros_server_cli eros_server_http e
 
 add_executable(eros_server_tests
   tests/auth_test.cpp
+  tests/byoc_routes_test.cpp
+  tests/byoc_test.cpp
   tests/cli_test.cpp
   tests/companion_test.cpp
   tests/dotenv_test.cpp
   tests/env_test.cpp
   tests/frames_test.cpp
+  tests/genomes_test.cpp
   tests/health_test.cpp
   tests/holiday_test.cpp
   tests/http_test.cpp
@@ -133,6 +139,7 @@ add_executable(eros_server_tests
   tests/sse_test.cpp
   tests/stream_request_test.cpp
   tests/stream_test.cpp
+  tests/svc_test.cpp
   "${PROJECT_SOURCE_DIR}/llm/tests/support/fake_provider.cpp")
 target_include_directories(eros_server_tests PRIVATE tests "${PROJECT_SOURCE_DIR}/store/tests"
   "${PROJECT_SOURCE_DIR}/llm/tests")
