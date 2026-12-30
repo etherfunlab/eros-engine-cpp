@@ -55,6 +55,10 @@ class Engine(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self) -> None:
+        if self.path == "/held":
+            self.server.woken.wait(5)
+            self.answer(b'{"woken":%d}' % self.server.woken.is_set(), "application/json")
+            return
         self.answer(b"{}", "application/json")
 
     def do_POST(self) -> None:
@@ -231,6 +235,19 @@ class RunTest(unittest.TestCase):
         self.assertEqual(self.failed(good), [])
         bad = Http("bad", "POST", "/broken", {}, status=200, frames=("a", "?"))
         self.assertEqual(self.failed(bad), [("status 200", "500"), ("frames a ?", "?")])
+
+    def test_rows_seeded_while_an_answer_is_held(self) -> None:
+        self.server.woken = threading.Event()
+
+        class Waking(Store):
+            def value(store, query: str) -> str:
+                self.server.woken.set()
+                return super().value(query)
+
+        with mock.patch(f"{__name__}.Store", Waking):
+            held = Http("held", "GET", "/held", user="ann", during="wake {user:ann}", status=200)
+            self.assertEqual(self.failed(held, **{f"wake {driver.user_id('ann')}": ""}), [])
+        self.assertEqual(self.exchanges()["sample/held"]["body"], '{"woken":1}')
 
     def test_a_scenario_without_steps(self) -> None:
         with self.assertRaisesRegex(driver.RigError, "sample has no steps"):
