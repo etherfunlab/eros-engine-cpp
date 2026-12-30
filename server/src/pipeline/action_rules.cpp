@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "pipeline/action_rules.hpp"
 
+#include "cancelled.hpp"
 #include "log.hpp"
 #include "prompt/action.hpp"
 #include "prompt/clothing.hpp"
@@ -19,6 +20,7 @@
 #include "eros/store/repo/events.hpp"
 
 #include <boost/asio/awaitable.hpp>
+#include <boost/asio/this_coro.hpp>
 
 #include <format>
 #include <optional>
@@ -182,6 +184,7 @@ asio::awaitable<void> store_action_response(store::Pool pool, ActionAnswer answe
   const auto stored = co_await chat::set_action_response(pool, answer.user_message_id,
                                                          answer.response, answer.instance_id,
                                                          answer.timezone, std::move(place), status);
+  throw_if_cancelled(co_await asio::this_coro::cancellation_state);
   if (!stored) {
     log::warn(log::kTarget, "stream: action response write failed: " + to_string(stored.error()));
     co_return;
@@ -191,6 +194,7 @@ asio::awaitable<void> store_action_response(store::Pool pool, ActionAnswer answe
   }
   const auto ended = co_await events::end_intimate_after_message(
       pool, answer.instance_id, answer.user_message_id, core::utc_now());
+  throw_if_cancelled(co_await asio::this_coro::cancellation_state);
   if (!ended) {
     log::warn(log::kTarget, "stream: ending an intimate event failed: " + to_string(ended.error()));
   }
