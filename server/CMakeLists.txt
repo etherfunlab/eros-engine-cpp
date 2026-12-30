@@ -31,6 +31,7 @@ add_library(eros_server_cli STATIC
   src/openapi.cpp
   src/panic.cpp
   src/personas.cpp
+  src/pipeline/action_rules.cpp
   src/pipeline/activity.cpp
   src/pipeline/affinity_turn.cpp
   src/pipeline/burst.cpp
@@ -38,6 +39,7 @@ add_library(eros_server_cli STATIC
   src/pipeline/dreaming.cpp
   src/pipeline/frames.cpp
   src/pipeline/handlers.cpp
+  src/pipeline/judge.cpp
   src/pipeline/life_choice.cpp
   src/pipeline/post_process.cpp
   src/pipeline/reasoning_call.cpp
@@ -106,6 +108,7 @@ add_executable(eros-engine-cpp src/main.cpp)
 target_link_libraries(eros-engine-cpp PRIVATE eros_server_cli eros_server_http eros_warnings)
 
 add_executable(eros_server_tests
+  tests/action_rules_test.cpp
   tests/auth_test.cpp
   tests/cli_test.cpp
   tests/companion_test.cpp
@@ -115,6 +118,7 @@ add_executable(eros_server_tests
   tests/health_test.cpp
   tests/holiday_test.cpp
   tests/http_test.cpp
+  tests/judge_test.cpp
   tests/life_choice_test.cpp
   tests/log_test.cpp
   tests/personas_test.cpp
