@@ -27,6 +27,7 @@ BEFORE, AFTER = 80, 240  # Characters of a text shown around its first differenc
 # across rows.
 UNORDERED = {
     "engine.persona_genomes",  # `seed-personas` takes the files as the file system lists them.
+    "engine.llm_generations",  # The background work of a turn asks its models at the same time.
 }
 
 
@@ -126,7 +127,9 @@ def clean_table(
     """The times of a row keep their order among each other. The unit of a time is that of its
     column: Postgres writes no trailing zeros, so one time in a thousand looks like whole
     milliseconds."""
-    found = [[normalise.instants(cell or "", windows) for cell in row] for row in rows]
+    found = [
+        [normalise.instants(cell or "", windows, trimmed=True) for cell in row] for row in rows
+    ]
     digits = [
         max((digits for cell in cells for _, digits in cell), default=0) for cells in zip(*found)
     ]
@@ -137,7 +140,7 @@ def clean_table(
         for column, cell, most in zip(columns, row, digits):
             if cell is not None and column == "execution_time" and cell.isdigit():
                 cell = "<nanoseconds>"  # What a migration took; -1 while it has not finished.
-            cleaned.append(cell and normalise.timestamps(cell, windows, places, most))
+            cleaned.append(cell and normalise.timestamps(cell, windows, places, most, True))
         table.rows.append(cleaned)
         table.times.append(
             [

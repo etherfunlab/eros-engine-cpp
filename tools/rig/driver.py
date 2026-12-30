@@ -69,7 +69,7 @@ STOP_SECONDS = 10  # For a server to end once it is told to.
 RUN_SECONDS = 600  # More than two runs take.
 LOOPBACK = "127.0.0.1"
 
-# The background work this rig does not cover, and the settings both servers share.
+# The settings both servers share. A scenario that is about a sweeper turns it on with a Restart.
 ENVIRONMENT = {
     "DREAMING_DISABLED": "1",
     "SNAPSHOT_DISABLED": "1",
@@ -279,7 +279,7 @@ class Image:
 
     def __init__(self, image: str) -> None:
         self._image = image
-        self._container = "rig-" + secrets.token_hex(4)
+        self._container = ""
         self._process: subprocess.Popen | None = None
 
     def _command(self, environment: dict[str, str], *options: str) -> list[str]:
@@ -297,6 +297,7 @@ class Image:
         ).returncode
 
     def serve(self, environment: dict[str, str], config: Path, log) -> None:
+        self._container = "rig-" + secrets.token_hex(4)
         environment = environment | {"MODEL_CONFIG_PATH": self.CONFIG}
         mount = f"{config.resolve()}:{self.CONFIG}:ro"
         options = ("--name", self._container, "-v", mount)
@@ -410,6 +411,19 @@ class Run:
         self._began: dict[str, float] = {}
         self._segment_start = time.time()
         self._zone = "UTC"
+        self._plain = True
+
+    def start(self, health: str, environment: dict[str, str], sections: str) -> None:
+        """Starts the server and waits until it answers, in an exchange named `health`."""
+        self.port = free_port()
+        config = self.results / "model_config.toml"
+        text = (HERE / "rig.toml").read_text("utf-8") + sections
+        config.write_text(text.replace("http://provider.invalid", self.provider.origin), "utf-8")
+        shared = {"DATABASE_URL": self.database.url, "BIND_ADDR": f"{LOOPBACK}:{self.port}"}
+        self._plain = not environment and not sections
+        with (self.results / "server.log").open("ab") as log:
+            self.server.serve(ENVIRONMENT | shared | environment, config, log)
+        wait_for_health(self, health)
 
     def close(self) -> None:
         self._exchanges.close()
@@ -422,6 +436,8 @@ class Run:
         self._began = {}
         self._zone = module.ZONE
         self.fixed_ids |= fixed_ids(module)
+        if not self._plain:
+            self.restart(f"{name}/healthz", steps.Restart("healthz"))
         for step in module.STEPS:
             if step.name in self._began:
                 raise RigError(f"scenario {name} has two steps named {step.name}")
@@ -548,6 +564,10 @@ class Run:
             kind = f"provider calls with {part!r}" if part else "provider calls"
             self.expect(where, f"{want} {kind}", str(count), count == want)
 
+    def restart(self, where: str, step: steps.Restart) -> None:
+        self.server.stop()
+        self.start(where, step.environment, step.sections)
+
     def within(self, where: str, step: steps.Within) -> None:
         taken = time.monotonic() - self._began[step.since]
         expected = f"under {step.seconds} s since {step.since}"
@@ -562,24 +582,18 @@ def run_server(results: Path, server) -> None:
     with (
         Database(os.environ["DATABASE_URL"]) as database,
         contextlib.closing(Provider(results, rules)) as provider,
-        (results / "server.log").open("wb") as log,
     ):
-        config = results / "model_config.toml"
-        text = (HERE / "rig.toml").read_text("utf-8")
-        config.write_text(text.replace("http://provider.invalid", provider.origin), "utf-8")
         environment = ENVIRONMENT | {"DATABASE_URL": database.url}
         for arguments in (["migrate"], ["seed-personas"]):
-            status = server.run(arguments, environment, log)
+            with (results / "server.log").open("ab") as log:
+                status = server.run(arguments, environment, log)
             if status != 0:
                 raise RigError(f"{arguments[0]} exited {status}")
         database.read_schema()
 
-        port = free_port()
-        environment["BIND_ADDR"] = f"{LOOPBACK}:{port}"
-        with contextlib.closing(Run(results, port, database, provider, server)) as run:
-            server.serve(environment, config, log)
+        with contextlib.closing(Run(results, 0, database, provider, server)) as run:
             try:
-                wait_for_health(run)
+                run.start("healthz", {}, "")
                 try:
                     if not SCENARIOS:
                         raise RigError("there is no scenario")
@@ -607,7 +621,7 @@ def run_server(results: Path, server) -> None:
         (results / "meta.json").write_text(json.dumps(meta, indent=1), "utf-8")
 
 
-def wait_for_health(run: Run) -> None:
+def wait_for_health(run: Run, name: str) -> None:
     deadline = time.monotonic() + START_SECONDS
     while exchange(run.port, "GET", "/healthz", None, {})["status"] is None:
         if not run.server.alive():
@@ -615,7 +629,7 @@ def wait_for_health(run: Run) -> None:
         if time.monotonic() >= deadline:
             raise RigError(f"the server did not answer within {START_SECONDS} s")
         time.sleep(0.1)
-    run.record("healthz", "GET", "/healthz", None, {})
+    run.record(name, "GET", "/healthz", None, {})
 
 
 def wait_for_one_day() -> None:
