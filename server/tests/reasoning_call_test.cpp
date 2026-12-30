@@ -24,10 +24,12 @@
 #include <boost/asio/this_coro.hpp>
 #include <boost/asio/use_awaitable.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
 
 #include <chrono>
 #include <optional>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -40,6 +42,7 @@ namespace asio = boost::asio;
 namespace core = eros::core;
 namespace pipeline = eros::server::pipeline;
 using core::Value;
+using eros::llm::failure::GatewayKind;
 using eros::llm::testing::FakeProvider;
 using eros::server::AppState;
 using eros::server::testing::provider_state;
@@ -173,6 +176,12 @@ public:
     return run_until_done(io_, on_strand(started(std::move(judge_call), parse)));
   }
 
+  // The call with `sink` for its reasoning.
+  pipeline::JudgeRun<int> run_into(pipeline::ReasoningSink sink, pipeline::JudgeCall judge_call) {
+    return run_until_done(io_, on_strand(pipeline::reasoning_call<int>(
+                                   state_, std::move(judge_call), number, std::move(sink))));
+  }
+
   // Whether the call, cancelled after `limit`, has ended without a run.
   bool cancelled_after(std::chrono::milliseconds limit, pipeline::JudgeCall judge_call) {
     return !run_until_done(
@@ -212,6 +221,16 @@ private:
   std::ostringstream errors_;
   Texts reasoning_;
 };
+
+// `answering` whose response begins `delay_ms` late and, once written, stays open.
+Value late_and_stalled(std::string_view model, int delay_ms, const std::vector<Piece>& pieces) {
+  Value out = rule(model, Value::parse(R"({"chunks":[],"end":"stall"})"));
+  out["respond"]["delay_ms"] = delay_ms;
+  for (const Piece& piece : pieces) {
+    out["respond"]["chunks"].push_back(chunk_of(piece));
+  }
+  return out;
+}
 
 const eros::llm::failure::GatewayError& gateway(const pipeline::JudgeOutcome& run) {
   REQUIRE(run.failures.size() == 1);
@@ -327,9 +346,14 @@ TEST_CASE("reasoning_call::a_truncated_garble_is_not_salvaged", "[db]") {
   });
   const auto run = judge.run<std::string>(call({"a", "b"}), reply_field);
   CHECK(run.verdict == "b");
-  CHECK(run.failures.size() == 1);
+  CHECK(gateway(run).kind == GatewayKind::ChainExhausted);
   // It was served, so it is a generation all the same.
   CHECK(judge.generations().contains("gen-a|"));
+
+  const auto alone = judge.run<std::string>(call({"a"}), reply_field);
+  CHECK(alone.status == PdeStatus::GatewayError);
+  CHECK(gateway(alone).kind == GatewayKind::ChainExhausted);
+  CHECK(alone.verdict == std::nullopt);
 }
 
 TEST_CASE("reasoning_call::unparseable_content_keeps_its_cleaned_text_as_raw", "[db]") {
@@ -347,21 +371,65 @@ TEST_CASE("reasoning_call::the_attempt_budget_bounds_a_stream_and_the_chain_move
   const auto run = judge.run(call({"slow", "fast"}, std::chrono::milliseconds(1500)));
   CHECK(run.verdict == 2);
   CHECK(run.reasoning == "想");
-  CHECK(gateway(run).kind == eros::llm::failure::GatewayKind::TotalTimeout);
+  CHECK(gateway(run).kind == GatewayKind::TotalTimeout);
   CHECK(gateway(run).message == "pde_decision total timeout after 1s");
   CHECK(judge.logged("judge call: attempt failed; next task=\"pde_decision\" model=slow error="));
 }
 
-// Nothing of the port's timeouts depends on the network: a stream that opens within the budget but
-// not within the cap has an open timeout, which names the cap.
+// An open timeout names the limit it ran into: here the cap.
 TEST_CASE("reasoning_call::the_open_cap_bounds_the_opening_alone", "[db]") {
   Judge judge({answering("a", {{.content = "1"}})});
   pipeline::JudgeCall capped = call({"a"});
   capped.open_cap = std::chrono::nanoseconds(1);
   const auto run = judge.run(std::move(capped));
   CHECK(run.status == PdeStatus::GatewayError);
-  CHECK(gateway(run).kind == eros::llm::failure::GatewayKind::OpenTimeout);
+  CHECK(gateway(run).kind == GatewayKind::OpenTimeout);
   CHECK(gateway(run).message == "pde_decision open timeout after 0s");
+}
+
+TEST_CASE("reasoning_call::an_open_cap_above_the_budget_is_cut_to_it", "[db]") {
+  Judge judge({late_and_stalled("a", 6000, {})});
+  pipeline::JudgeCall capped = call({"a"}, std::chrono::seconds(1));
+  capped.open_cap = std::chrono::seconds(60);
+  const auto start = std::chrono::steady_clock::now();
+  const auto run = judge.run(std::move(capped));
+  CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(4));
+  CHECK(gateway(run).kind == GatewayKind::OpenTimeout);
+  CHECK(gateway(run).message == "pde_decision open timeout after 1s");
+}
+
+// The wait for the stream to open comes out of the budget: counted from the opening, this attempt
+// would last five seconds.
+TEST_CASE("reasoning_call::the_deadline_runs_from_the_start_of_the_attempt", "[db]") {
+  Judge judge({late_and_stalled("a", 2000, {{.reasoning = "想"}})});
+  const auto start = std::chrono::steady_clock::now();
+  const auto run = judge.run(call({"a"}, std::chrono::seconds(3)));
+  CHECK(std::chrono::steady_clock::now() - start < std::chrono::milliseconds(4500));
+  CHECK(run.reasoning == "想");
+  CHECK(gateway(run).kind == GatewayKind::TotalTimeout);
+  CHECK(gateway(run).message == "pde_decision total timeout after 3s");
+}
+
+TEST_CASE("reasoning_call::a_provider_failure_names_the_run_over_a_later_timeout", "[db]") {
+  Judge judge({down("a"), late_and_stalled("b", 0, {})});
+  const auto run = judge.run(call({"a", "b"}, std::chrono::milliseconds(1500)));
+  CHECK(run.status == PdeStatus::UpstreamError);
+  REQUIRE(run.failures.size() == 2);
+  CHECK(std::holds_alternative<eros::llm::failure::UpstreamAttempt>(run.failures[0].value));
+  CHECK(std::holds_alternative<eros::llm::failure::GatewayError>(run.failures[1].value));
+}
+
+TEST_CASE("reasoning_call::a_sink_that_throws_ends_the_call", "[db]") {
+  Judge judge({
+      answering("a", {{.reasoning = "想"}, {.content = "1", .id = "gen-a"}}),
+      answering("b", {{.content = "2", .id = "gen-b"}}),
+  });
+  CHECK_THROWS_WITH(
+      judge.run_into([](const std::string&) { throw std::runtime_error("the reader has gone"); },
+                     call({"a", "b"})),
+      "the reader has gone");
+  CHECK(judge.requests().size() == 1);
+  CHECK(judge.generations().empty());
 }
 
 TEST_CASE("reasoning_call::a_cancelled_call_stops_at_once", "[db]") {
