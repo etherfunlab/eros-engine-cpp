@@ -19,6 +19,7 @@
 #include "routes/speech.hpp"
 #include "routes/svc.hpp"
 #include "routes/user_rows.hpp"
+#include "routes/voice.hpp"
 #include "routes/world_town.hpp"
 
 namespace eros::server::routes {
@@ -29,6 +30,7 @@ http::Router router(const AppState& state) {
   companion(router, state);
   companion_stream(router, state);
   speech(router, state);
+  voice(router, state);
   session_effects(router, state);
   activities(router, state);
   world_town(router, state);

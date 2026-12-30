@@ -68,7 +68,11 @@ struct AffinityScopeDto {
   bool operator==(const AffinityScopeDto&) const = default;
 };
 
+AffinityScopeDto read_affinity_scope(core::json::JsonReader& reader);
 core::Value to_value(const AffinityScopeDto& dto);
+
+// `Option<MemoryScope>`.
+std::optional<core::MemoryScope> read_optional_memory_scope(core::json::JsonReader& reader);
 
 // `ImageReplyParams`.
 struct ImageReplyParams {
