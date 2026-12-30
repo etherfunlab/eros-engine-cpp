@@ -459,6 +459,7 @@ asio::awaitable<void> reply(Turn turn, ReplyInputs in, FrameSink sink, Rng* rng)
   }
 
   auto built = co_await reply_request(turn, in.plan, facts, in.tone.value_or(core::Tone::Default));
+  throw_if_cancelled(co_await asio::this_coro::cancellation_state);
   if (!built) {
     sink(internal_error(std::format("build_reply_request failed: {}", to_string(built.error()))));
     co_return;
@@ -489,6 +490,7 @@ asio::awaitable<void> reply(Turn turn, ReplyInputs in, FrameSink sink, Rng* rng)
           .tone = in.tone,
       },
       sink);
+  throw_if_cancelled(co_await asio::this_coro::cancellation_state);
   if (!outcome) {
     co_return;
   }

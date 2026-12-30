@@ -520,7 +520,7 @@ TEST_CASE("judged_turn::a_picture_after_her_words", "[db]") {
     auto in = chat.inputs();
     in.message.image = eros::server::routes::ImageReplyParams{};
     const Texts frames = chat.turn(std::move(in));
-    CHECK(types(frames) == "reasoning meta delta done image_request final ");
+    CHECK(types(frames) == "reasoning meta done meta delta done image_request final ");
     const Value last = Value::parse(frames.back());
     REQUIRE(last["llm_attempts"].size() == 2);
     CHECK(last["llm_attempts"][0]["task"] == "chat_companion");
