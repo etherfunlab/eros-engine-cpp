@@ -127,6 +127,12 @@ def load(root: Path) -> Run:
         name: clean_table(table["columns"], table["rows"], windows)
         for name, table in json.loads((root / "tables.json").read_text("utf-8")).items()
     }
+    # The audit rows of the scene calls hold the local time their models were told.
+    scenes = tables.get("engine.chat_scene_events")
+    for segment in meta["segments"]:
+        for row in scenes.rows if scenes else []:
+            where = segment["zone"], tuple(segment["window"])
+            row[:] = [cell and normalise.now_line(cell, *where) for cell in row]
     name_rows(tables, names)
     return Run(root.name, meta["expectations"], http, commands, frames, provider, tables)
 

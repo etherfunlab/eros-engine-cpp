@@ -159,6 +159,12 @@ class NowTest(unittest.TestCase):
             text = normalise.now_line(now_text(when), self.ZONE, self.WINDOW)
             self.assertIn("现在你当地时间是 <now>。这是你唯一的时间基准", text)
 
+    def test_the_scene_calls(self) -> None:
+        when = "2026-12-25（周五）00:00，深夜"
+        for text in (r"[此刻时间]\n{}\n\n[最近对话]\n好", '{{"role": "a", "time": "{}"}}'):
+            normal = normalise.now_line(text.format(when), self.ZONE, self.WINDOW)
+            self.assertEqual(normal, text.format("<now>"))
+
     def test_anything_else_stays(self) -> None:
         for when in (
             "2026-12-24（周四）23:58，深夜",

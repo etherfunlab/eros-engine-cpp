@@ -12,7 +12,9 @@
 
 #include "eros/core/effects.hpp"
 #include "eros/core/json.hpp"
+#include "eros/core/needs.hpp"
 #include "eros/core/scope.hpp"
+#include "eros/core/time.hpp"
 #include "eros/core/types_fwd.hpp"
 #include "eros/core/uuid.hpp"
 #include "eros/store/error.hpp"
@@ -71,8 +73,10 @@ std::string reaction_quote_source(std::string_view content, bool strip);
 // The `[用户发送了一张图片]` preamble of a stored `metadata.vision`; none without a description.
 std::optional<std::string> build_image_preamble(const core::Value& vision);
 
-// A user row as the model reads it: the effective text behind its picture's preamble.
-std::string model_facing_user_text(const store::repo::chat::ChatMessage& msg);
+// A user row as the model reads it: the effective text behind its action's marker, worded with the
+// stored `fkk` by `romance_compatible`, and its picture's preamble.
+std::string model_facing_user_text(const store::repo::chat::ChatMessage& msg,
+                                   bool romance_compatible);
 
 // The recall query of a user row: the effective text, or a described picture's description when
 // that is blank.
@@ -80,8 +84,10 @@ std::string recall_query_text(const store::repo::chat::ChatMessage& msg);
 
 // History rows, oldest first, as they reach the model: rows of a channel and of an unknown role
 // are left out, and with `strip` an assistant row that strips to nothing is too.
+// `romance_compatible` is the turn's, for the user rows' stored `fkk`.
 std::vector<repetition::Injected>
-model_facing_history(const std::vector<store::repo::chat::ChatMessage>& history, bool strip);
+model_facing_history(const std::vector<store::repo::chat::ChatMessage>& history, bool strip,
+                     bool romance_compatible);
 
 // `injected` without its duplicated rows, one log line when any was dropped; unchanged when
 // `disabled`.
@@ -125,11 +131,23 @@ load_human_insight_bullets(store::Pool pool, core::Uuid user_id, core::InsightMo
 boost::asio::awaitable<std::expected<std::vector<core::ActiveEffect>, store::Error>>
 load_effects(store::Pool pool, core::Uuid session_id, std::optional<core::Uuid> before);
 
+// The persona's needs carried to the reader's moment: the newest rating before `before`, carried to
+// that row's own time, or without one the newest of all, carried to `now`; none without a rating.
+// `habits` set how `indulgence` drifts.
+boost::asio::awaitable<std::expected<std::optional<core::Needs>, store::Error>>
+load_needs(store::Pool pool, core::Uuid instance_id, std::optional<core::Uuid> before,
+           core::Timestamp now, core::Habits habits);
+
 // The relationship context of `instance_id`; none when the relationship layer is off. Each read
 // degrades on its own. The journal search is skipped without a query embedding.
 boost::asio::awaitable<std::optional<relationship_context::RelationshipContext>>
 load_relationship_context(AppState state, core::Uuid instance_id,
                           std::optional<std::vector<float>> query_embedding,
                           bool relationship_layer_on);
+
+// The latest episodes of `instance_id` and nothing else, as `load_relationship_context` reads them;
+// none when the relationship layer is off.
+boost::asio::awaitable<std::optional<relationship_context::RelationshipContext>>
+load_recent_episodes(AppState state, core::Uuid instance_id, bool relationship_layer_on);
 
 } // namespace eros::server::pipeline::handlers

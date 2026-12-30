@@ -205,9 +205,9 @@ TEST_CASE("frames::the_wire_name_of_an_action") {
   }
 }
 
-TEST_CASE("frames::body_state_only_when_there_are_effects") {
+TEST_CASE("frames::body_state_only_when_there_is_something") {
   const Uuid message = id("00000000-0000-0000-0000-0000000000e1");
-  CHECK(pipeline::body_state_frame(message, {}) == std::nullopt);
+  CHECK(pipeline::body_state_frame(message, {}, std::nullopt) == std::nullopt);
   const core::ActiveEffect effect{
       .item = core::GivenItem::Cigarette,
       .name = std::nullopt,
@@ -217,24 +217,22 @@ TEST_CASE("frames::body_state_only_when_there_are_effects") {
       .step = 1,
       .steps = 1,
   };
-  const auto frame = pipeline::body_state_frame(message, {effect});
+  const auto frame = pipeline::body_state_frame(message, {effect}, std::nullopt);
   CHECK(to_json_text(must(frame)) ==
         R"({"type":"body_state","user_message_id":"00000000-0000-0000-0000-0000000000e1",)"
         R"("effects":[{"item":"cigarette","quantity":1,"level":3,"phase":"peak","step":1,)"
         R"("steps":1}],"needs":null})");
-  CHECK(to_json_text(ProtocolFrame::BodyState{
-            .user_message_id = message,
-            .effects = {},
-            .needs =
-                core::Needs{
-                    .social = core::NeedLevel::High,
-                    .emotional = core::NeedLevel::Mid,
-                    .outing = core::NeedLevel::Low,
-                    .indulgence = core::NeedLevel::Mid,
-                },
-        }) == R"({"type":"body_state","user_message_id":"00000000-0000-0000-0000-0000000000e1",)"
-              R"("effects":[],"needs":{"social":"high","emotional":"mid","outing":"low",)"
-              R"("indulgence":"mid"}})");
+  const auto needs_alone = pipeline::body_state_frame(message, {},
+                                                      core::Needs{
+                                                          .social = core::NeedLevel::High,
+                                                          .emotional = core::NeedLevel::Mid,
+                                                          .outing = core::NeedLevel::Low,
+                                                          .indulgence = core::NeedLevel::Mid,
+                                                      });
+  CHECK(to_json_text(must(needs_alone)) ==
+        R"({"type":"body_state","user_message_id":"00000000-0000-0000-0000-0000000000e1",)"
+        R"("effects":[],"needs":{"social":"high","emotional":"mid","outing":"low",)"
+        R"("indulgence":"mid"}})");
 }
 
 TEST_CASE("frames::message_ids_are_ulids") {
