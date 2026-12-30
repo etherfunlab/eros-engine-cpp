@@ -1,0 +1,142 @@
+{"ok":{"after":null,"before":null,"cursor":null,"limit":null,"wait":null},"target":"/x"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":null,"wait":null},"target":"/x#limit=5"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":null,"wait":null},"target":"/x#?limit=5"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":5,"wait":null},"target":"/x?limit=5#"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":null,"wait":null},"target":"/x?#limit=5"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":5,"wait":null},"target":"/x/?limit=5"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":5,"wait":null},"target":"http://localhost/x?limit=5"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":5,"wait":null},"target":"http://localhost?limit=5"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":null,"wait":null},"target":"http://localhost"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":null,"wait":null},"target":"*"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":null,"wait":null},"target":"/x?"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":null,"wait":null},"target":"/x?&"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":5,"wait":null},"target":"/x?&&limit=5&&"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":null,"wait":null},"target":"/x?="}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":null,"wait":null},"target":"/x?=5"}
+{"err":{"body":"Failed to deserialize query string: limit: cannot parse integer from empty string","status":400},"target":"/x?limit"}
+{"ok":{"after":null,"before":null,"cursor":"","limit":null,"wait":null},"target":"/x?cursor"}
+{"ok":{"after":null,"before":null,"cursor":"","limit":null,"wait":null},"target":"/x?cursor="}
+{"err":{"body":"Failed to deserialize query string: limit: cannot parse integer from empty string","status":400},"target":"/x?limit="}
+{"err":{"body":"Failed to deserialize query string: wait: cannot parse integer from empty string","status":400},"target":"/x?wait="}
+{"err":{"body":"Failed to deserialize query string: after: UUID parsing failed: invalid length: found 0","status":400},"target":"/x?after="}
+{"err":{"body":"Failed to deserialize query string: before: premature end of input","status":400},"target":"/x?before="}
+{"ok":{"after":null,"before":null,"cursor":"a","limit":null,"wait":null},"target":"/x?&=&cursor=a"}
+{"ok":{"after":null,"before":null,"cursor":"a","limit":2,"wait":3},"target":"/x?cursor=a&limit=2&wait=3"}
+{"ok":{"after":null,"before":null,"cursor":"a=b=c","limit":null,"wait":null},"target":"/x?cursor=a=b=c"}
+{"ok":{"after":null,"before":null,"cursor":"a;limit=2","limit":null,"wait":null},"target":"/x?cursor=a;limit=2"}
+{"ok":{"after":null,"before":null,"cursor":"a&limit=2","limit":null,"wait":null},"target":"/x?cursor=a%26limit=2"}
+{"ok":{"after":null,"before":null,"cursor":"a?b","limit":null,"wait":null},"target":"/x?cursor=a?b"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":null,"wait":null},"target":"/x?cursor%3Da"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":null,"wait":null},"target":"/x??limit=1"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":1,"wait":null},"target":"/x?limit=1#limit=x"}
+{"ok":{"after":null,"before":null,"cursor":"a#b","limit":null,"wait":null},"target":"/x?cursor=a%23b"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":null,"wait":null},"target":"/x?limits=x&nope=1&nope=2"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":null,"wait":null},"target":"/x?Limit=x"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":5,"wait":null},"target":"/x?%6Cimit=5"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":5,"wait":null},"target":"/x?li%6dit=5"}
+{"err":{"body":"Failed to deserialize query string: limit: invalid digit found in string","status":400},"target":"/x?%6Cimit=x"}
+{"err":{"body":"Failed to deserialize query string: duplicate field `limit`","status":400},"target":"/x?%6Cimit=5&limit=6"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":null,"wait":null},"target":"/x?+limit=5"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":null,"wait":null},"target":"/x?limit+=5"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":2,"wait":null},"target":"/x?%FF=1&limit=2"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":null,"wait":null},"target":"/x?limit%00=1"}
+{"ok":{"after":null,"before":null,"cursor":"a b c+d","limit":null,"wait":null},"target":"/x?cursor=a+b%20c%2Bd"}
+{"ok":{"after":null,"before":null,"cursor":"你好","limit":null,"wait":null},"target":"/x?cursor=%e4%bd%a0%E5%A5%BD"}
+{"ok":{"after":null,"before":null,"cursor":"é","limit":null,"wait":null},"target":"/x?cursor=é"}
+{"ok":{"after":null,"before":null,"cursor":"%","limit":null,"wait":null},"target":"/x?cursor=%"}
+{"ok":{"after":null,"before":null,"cursor":"%4","limit":null,"wait":null},"target":"/x?cursor=%4"}
+{"ok":{"after":null,"before":null,"cursor":"%zz%4","limit":null,"wait":null},"target":"/x?cursor=%zz%4"}
+{"ok":{"after":null,"before":null,"cursor":"%A","limit":null,"wait":null},"target":"/x?cursor=%%41"}
+{"ok":{"after":null,"before":null,"cursor":"%41","limit":null,"wait":null},"target":"/x?cursor=%2541"}
+{"ok":{"after":null,"before":null,"cursor":"%2","limit":null,"wait":null},"target":"/x?cursor=%2"}
+{"ok":{"after":null,"before":null,"cursor":"100% ","limit":null,"wait":null},"target":"/x?cursor=100%+"}
+{"ok":{"after":null,"before":null,"cursor":"�","limit":null,"wait":null},"target":"/x?cursor=%FF"}
+{"ok":{"after":null,"before":null,"cursor":"a�b","limit":null,"wait":null},"target":"/x?cursor=a%80b"}
+{"ok":{"after":null,"before":null,"cursor":"�","limit":null,"wait":null},"target":"/x?cursor=%F0%9F%98"}
+{"ok":{"after":null,"before":null,"cursor":"�😀","limit":null,"wait":null},"target":"/x?cursor=%F0%9F%98%F0%9F%98%80"}
+{"ok":{"after":null,"before":null,"cursor":"���","limit":null,"wait":null},"target":"/x?cursor=%ED%A0%80"}
+{"ok":{"after":null,"before":null,"cursor":"��","limit":null,"wait":null},"target":"/x?cursor=%C0%AF"}
+{"ok":{"after":null,"before":null,"cursor":"�","limit":null,"wait":null},"target":"/x?cursor=%E4%BD"}
+{"ok":{"after":null,"before":null,"cursor":"﻿x","limit":null,"wait":null},"target":"/x?cursor=%EF%BB%BFx"}
+{"ok":{"after":null,"before":null,"cursor":"\u0000","limit":null,"wait":null},"target":"/x?cursor=%00"}
+{"err":{"body":"Failed to deserialize query string: duplicate field `limit`","status":400},"target":"/x?limit=1&limit=2"}
+{"err":{"body":"Failed to deserialize query string: duplicate field `limit`","status":400},"target":"/x?limit=1&limit=x"}
+{"err":{"body":"Failed to deserialize query string: limit: invalid digit found in string","status":400},"target":"/x?limit=x&limit=1"}
+{"err":{"body":"Failed to deserialize query string: duplicate field `cursor`","status":400},"target":"/x?cursor=&cursor="}
+{"err":{"body":"Failed to deserialize query string: after: UUID parsing failed: invalid character: found `x` at 0","status":400},"target":"/x?after=x&after=x"}
+{"err":{"body":"Failed to deserialize query string: wait: invalid digit found in string","status":400},"target":"/x?limit=1&wait=x&limit=2"}
+{"err":{"body":"Failed to deserialize query string: duplicate field `limit`","status":400},"target":"/x?limit=1&limit=2&wait=x"}
+{"err":{"body":"Failed to deserialize query string: wait: invalid digit found in string","status":400},"target":"/x?wait=x&limit=y"}
+{"err":{"body":"Failed to deserialize query string: limit: invalid digit found in string","status":400},"target":"/x?limit=y&wait=x"}
+{"err":{"body":"Failed to deserialize query string: before: input contains invalid characters","status":400},"target":"/x?before=x&after=y"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":0,"wait":null},"target":"/x?limit=0"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":0,"wait":null},"target":"/x?limit=-0"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":7,"wait":null},"target":"/x?limit=007"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":-5,"wait":null},"target":"/x?limit=-5"}
+{"err":{"body":"Failed to deserialize query string: limit: invalid digit found in string","status":400},"target":"/x?limit=+5"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":5,"wait":null},"target":"/x?limit=%2B5"}
+{"err":{"body":"Failed to deserialize query string: limit: invalid digit found in string","status":400},"target":"/x?limit=%2B"}
+{"err":{"body":"Failed to deserialize query string: limit: invalid digit found in string","status":400},"target":"/x?limit=-"}
+{"err":{"body":"Failed to deserialize query string: limit: invalid digit found in string","status":400},"target":"/x?limit=--5"}
+{"err":{"body":"Failed to deserialize query string: limit: invalid digit found in string","status":400},"target":"/x?limit=%2B-5"}
+{"err":{"body":"Failed to deserialize query string: limit: invalid digit found in string","status":400},"target":"/x?limit=5+"}
+{"err":{"body":"Failed to deserialize query string: limit: invalid digit found in string","status":400},"target":"/x?limit=%205"}
+{"err":{"body":"Failed to deserialize query string: limit: invalid digit found in string","status":400},"target":"/x?limit=5.0"}
+{"err":{"body":"Failed to deserialize query string: limit: invalid digit found in string","status":400},"target":"/x?limit=1e3"}
+{"err":{"body":"Failed to deserialize query string: limit: invalid digit found in string","status":400},"target":"/x?limit=0x10"}
+{"err":{"body":"Failed to deserialize query string: limit: invalid digit found in string","status":400},"target":"/x?limit=1_0"}
+{"err":{"body":"Failed to deserialize query string: limit: invalid digit found in string","status":400},"target":"/x?limit=null"}
+{"err":{"body":"Failed to deserialize query string: limit: invalid digit found in string","status":400},"target":"/x?limit=%D9%A1"}
+{"err":{"body":"Failed to deserialize query string: limit: invalid digit found in string","status":400},"target":"/x?limit=%FF"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":9223372036854775807,"wait":null},"target":"/x?limit=9223372036854775807"}
+{"err":{"body":"Failed to deserialize query string: limit: number too large to fit in target type","status":400},"target":"/x?limit=9223372036854775808"}
+{"err":{"body":"Failed to deserialize query string: limit: number too large to fit in target type","status":400},"target":"/x?limit=9223372036854775810"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":-9223372036854775808,"wait":null},"target":"/x?limit=-9223372036854775808"}
+{"err":{"body":"Failed to deserialize query string: limit: number too small to fit in target type","status":400},"target":"/x?limit=-9223372036854775809"}
+{"err":{"body":"Failed to deserialize query string: limit: number too small to fit in target type","status":400},"target":"/x?limit=-9223372036854775810"}
+{"err":{"body":"Failed to deserialize query string: limit: number too large to fit in target type","status":400},"target":"/x?limit=99999999999999999999999"}
+{"err":{"body":"Failed to deserialize query string: limit: number too small to fit in target type","status":400},"target":"/x?limit=-99999999999999999999999"}
+{"err":{"body":"Failed to deserialize query string: limit: number too large to fit in target type","status":400},"target":"/x?limit=9223372036854775808x"}
+{"err":{"body":"Failed to deserialize query string: limit: invalid digit found in string","status":400},"target":"/x?limit=922337203685477580x"}
+{"err":{"body":"Failed to deserialize query string: limit: number too large to fit in target type","status":400},"target":"/x?limit=99999999999999999999x"}
+{"err":{"body":"Failed to deserialize query string: limit: number too large to fit in target type","status":400},"target":"/x?limit=99999999999999999999999x"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":1,"wait":null},"target":"/x?limit=000000000000000000000000000001"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":null,"wait":0},"target":"/x?wait=0"}
+{"err":{"body":"Failed to deserialize query string: wait: invalid digit found in string","status":400},"target":"/x?wait=-1"}
+{"err":{"body":"Failed to deserialize query string: wait: invalid digit found in string","status":400},"target":"/x?wait=-0"}
+{"err":{"body":"Failed to deserialize query string: wait: invalid digit found in string","status":400},"target":"/x?wait=-"}
+{"err":{"body":"Failed to deserialize query string: wait: invalid digit found in string","status":400},"target":"/x?wait=%2B"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":null,"wait":7},"target":"/x?wait=%2B7"}
+{"err":{"body":"Failed to deserialize query string: wait: invalid digit found in string","status":400},"target":"/x?wait=+7"}
+{"ok":{"after":null,"before":null,"cursor":null,"limit":null,"wait":18446744073709551615},"target":"/x?wait=18446744073709551615"}
+{"err":{"body":"Failed to deserialize query string: wait: number too large to fit in target type","status":400},"target":"/x?wait=18446744073709551616"}
+{"err":{"body":"Failed to deserialize query string: wait: number too large to fit in target type","status":400},"target":"/x?wait=18446744073709551620"}
+{"err":{"body":"Failed to deserialize query string: wait: number too large to fit in target type","status":400},"target":"/x?wait=18446744073709551616x"}
+{"err":{"body":"Failed to deserialize query string: wait: number too large to fit in target type","status":400},"target":"/x?wait=184467440737095516150"}
+{"err":{"body":"Failed to deserialize query string: wait: invalid digit found in string","status":400},"target":"/x?wait=abc"}
+{"ok":{"after":"67e55044-10b1-426f-9247-bb680e5fe0c8","before":null,"cursor":null,"limit":null,"wait":null},"target":"/x?after=67e55044-10b1-426f-9247-bb680e5fe0c8"}
+{"ok":{"after":"67e55044-10b1-426f-9247-bb680e5fe0c8","before":null,"cursor":null,"limit":null,"wait":null},"target":"/x?after=67E5504410B1426F9247BB680E5FE0C8"}
+{"ok":{"after":"67e55044-10b1-426f-9247-bb680e5fe0c8","before":null,"cursor":null,"limit":null,"wait":null},"target":"/x?after=%7B67e55044-10b1-426f-9247-bb680e5fe0c8%7D"}
+{"ok":{"after":"67e55044-10b1-426f-9247-bb680e5fe0c8","before":null,"cursor":null,"limit":null,"wait":null},"target":"/x?after=urn:uuid:67e55044-10b1-426f-9247-bb680e5fe0c8"}
+{"err":{"body":"Failed to deserialize query string: after: UUID parsing failed: invalid character: found ` ` at 36","status":400},"target":"/x?after=67e55044-10b1-426f-9247-bb680e5fe0c8+"}
+{"err":{"body":"Failed to deserialize query string: after: UUID parsing failed: invalid length: found 3","status":400},"target":"/x?after=abc"}
+{"err":{"body":"Failed to deserialize query string: after: UUID parsing failed: invalid character: found `x` at 0","status":400},"target":"/x?after=xyz"}
+{"err":{"body":"Failed to deserialize query string: after: UUID parsing failed: invalid group count: expected 5, found 3","status":400},"target":"/x?after=1-2-3"}
+{"err":{"body":"Failed to deserialize query string: after: UUID parsing failed: invalid character: found `�` at 0","status":400},"target":"/x?after=%FF"}
+{"err":{"body":"Failed to deserialize query string: after: UUID parsing failed: invalid character: found `n` at 0","status":400},"target":"/x?after=null"}
+{"ok":{"after":null,"before":"2026-12-13T06:35:31Z","cursor":null,"limit":null,"wait":null},"target":"/x?before=2026-12-13T06:35:31Z"}
+{"ok":{"after":null,"before":"2026-12-13T06:35:31.123456Z","cursor":null,"limit":null,"wait":null},"target":"/x?before=2026-12-13T06:35:31.123456Z"}
+{"ok":{"after":null,"before":"2026-12-12T22:35:31.500Z","cursor":null,"limit":null,"wait":null},"target":"/x?before=2026-12-13T06:35:31.5%2B08:00"}
+{"err":{"body":"Failed to deserialize query string: before: input contains invalid characters","status":400},"target":"/x?before=2026-12-13T06:35:31+08:00"}
+{"err":{"body":"Failed to deserialize query string: before: input contains invalid characters","status":400},"target":"/x?before=2026-12-13T06:35:31+00:00"}
+{"ok":{"after":null,"before":"2026-12-13T14:35:31Z","cursor":null,"limit":null,"wait":null},"target":"/x?before=2026-12-13T06:35:31-08:00"}
+{"ok":{"after":null,"before":"2026-12-13T06:35:31Z","cursor":null,"limit":null,"wait":null},"target":"/x?before=2026-12-13T06%3A35%3A31Z"}
+{"ok":{"after":null,"before":"2026-12-13T06:35:31Z","cursor":null,"limit":null,"wait":null},"target":"/x?before=2026-12-13+06:35:31+Z"}
+{"err":{"body":"Failed to deserialize query string: before: premature end of input","status":400},"target":"/x?before=2026-12-13T06:35:31"}
+{"err":{"body":"Failed to deserialize query string: before: trailing input","status":400},"target":"/x?before=2026-12-13T06:35:31Zx"}
+{"err":{"body":"Failed to deserialize query string: before: premature end of input","status":400},"target":"/x?before=2026-12-13"}
+{"err":{"body":"Failed to deserialize query string: before: input is out of range","status":400},"target":"/x?before=2026-13-13T06:35:31Z"}
+{"err":{"body":"Failed to deserialize query string: before: no possible date and time matching input","status":400},"target":"/x?before=%2B262142-12-31T23:59:59-01:00"}
+{"err":{"body":"Failed to deserialize query string: before: input contains invalid characters","status":400},"target":"/x?before=now"}
+{"err":{"body":"Failed to deserialize query string: before: input contains invalid characters","status":400},"target":"/x?before=1765607731"}
+{"err":{"body":"Failed to deserialize query string: before: input contains invalid characters","status":400},"target":"/x?before=null"}

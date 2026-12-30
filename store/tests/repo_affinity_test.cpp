@@ -430,6 +430,9 @@ asio::awaitable<void> reads(std::string url) {
       pool, D1(), id("00000000-0000-0000-0000-0000000000f9"), 10);
   REQUIRE(no_cutoff.has_value());
   CHECK(no_cutoff->empty());
+  const auto newest = co_await affinity::recent_reasons(pool, D1(), 2);
+  REQUIRE(newest.has_value());
+  CHECK(*newest == std::vector<std::string>{"late", "kind words"});
 
   // The clause is monotonic in state time.
   const auto set =

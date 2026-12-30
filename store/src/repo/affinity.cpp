@@ -1033,6 +1033,35 @@ recent_emotional_reasons(Pool pool, core::Uuid session_id, core::Uuid before_mes
   co_return reasons;
 }
 
+asio::awaitable<std::expected<std::vector<std::string>, Error>>
+recent_reasons(Pool pool, core::Uuid session_id, std::int64_t limit) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  auto rows = co_await query_as<std::tuple<std::optional<std::string>>>(
+                  "SELECT e.context->>'affinity_reason' FROM engine.companion_affinity_events e "
+                  "JOIN engine.companion_affinity a ON a.id = e.affinity_id WHERE a.session_id = "
+                  "$1 AND e.event_type IN ('message', 'gift') AND e.context->>'affinity_reason' IS "
+                  "NOT NULL AND length(trim(e.context->>'affinity_reason')) > 0 ORDER BY "
+                  "e.created_at DESC, e.id DESC LIMIT $2")
+                  .bind(session_id)
+                  .bind(limit)
+                  .fetch_all(**connection);
+  if (!rows) {
+    co_return std::unexpected(std::move(rows.error()));
+  }
+  std::vector<std::string> reasons;
+  for (auto& [reason] : *rows) {
+    if (reason) {
+      reasons.push_back(std::move(*reason));
+    }
+  }
+  co_return reasons;
+}
+
 asio::awaitable<std::expected<void, Error>>
 set_feeling_clause(Pool pool, core::Uuid session_id, std::string clause, core::Timestamp as_of) {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as

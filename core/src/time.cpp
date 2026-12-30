@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <format>
 #include <limits>
 #include <optional>
@@ -81,11 +82,13 @@ std::size_t whitespace_size(std::string_view text) {
   return width <= text.size() && is_whitespace(c) ? width : 0;
 }
 
-// Reads text the way chrono's relaxed RFC 3339 parser does. Each method consumes what it matches
-// and returns false at the first mismatch.
+// Reads text the way chrono's RFC 3339 parsers do. Each method consumes what it matches, and
+// returns false at the first mismatch, whose kind `error` then gives.
 class Cursor {
 public:
   explicit Cursor(std::string_view text) : rest_(text) {}
+
+  [[nodiscard]] TimeParseError error() const { return error_; }
 
   // The signed year: with a sign any number of digits, without one up to four.
   bool year(std::int32_t& out) {
@@ -94,16 +97,19 @@ public:
     if (rest_.starts_with('-') || rest_.starts_with('+')) {
       const bool negative = rest_.front() == '-';
       rest_.remove_prefix(1);
-      value = digits(1, std::numeric_limits<std::size_t>::max());
+      value = number(std::numeric_limits<std::size_t>::max());
       if (value && negative) {
         value = -*value;
       }
     } else {
-      value = digits(1, 4);
+      value = number(4);
     }
-    if (!value || *value < std::numeric_limits<std::int32_t>::min() ||
-        *value > std::numeric_limits<std::int32_t>::max()) {
+    if (!value) {
       return false;
+    }
+    if (*value < std::numeric_limits<std::int32_t>::min() ||
+        *value > std::numeric_limits<std::int32_t>::max()) {
+      return fail(TimeParseError::OutOfRange);
     }
     out = static_cast<std::int32_t>(*value);
     return true;
@@ -112,9 +118,12 @@ public:
   // A number of one or two digits within [low, high].
   bool field(std::int32_t& out, std::int32_t low, std::int32_t high) {
     skip_space();
-    const auto value = digits(1, 2);
-    if (!value || *value < low || *value > high) {
+    const auto value = number(2);
+    if (!value) {
       return false;
+    }
+    if (*value < low || *value > high) {
+      return fail(TimeParseError::OutOfRange);
     }
     out = static_cast<std::int32_t>(*value);
     return true;
@@ -123,8 +132,13 @@ public:
   // White space, then the character `c`.
   bool separator(char c) {
     skip_space();
+    return literal(c);
+  }
+
+  // The character `c`.
+  bool literal(char c) {
     if (!rest_.starts_with(c)) {
-      return false;
+      return fail(rest_.empty() ? TimeParseError::TooShort : TimeParseError::Invalid);
     }
     rest_.remove_prefix(1);
     return true;
@@ -132,11 +146,11 @@ public:
 
   // Between date and time: one `T`, `t` or space.
   bool date_time_separator() {
-    if (!rest_.starts_with('T') && !rest_.starts_with('t') && !rest_.starts_with(' ')) {
-      return false;
+    if (rest_.starts_with('t') || rest_.starts_with(' ')) {
+      rest_.remove_prefix(1);
+      return true;
     }
-    rest_.remove_prefix(1);
-    return true;
+    return literal('T');
   }
 
   // An optional `.` and one or more digits; digits beyond the ninth are dropped.
@@ -146,7 +160,7 @@ public:
     }
     rest_.remove_prefix(1);
     const std::size_t before = rest_.size();
-    const auto value = digits(1, 9);
+    const auto value = number(9);
     if (!value) {
       return false;
     }
@@ -161,14 +175,20 @@ public:
     return true;
   }
 
-  // `UTC`, `Z` or `z`, or a sign with hours and minutes; the colon between them is optional.
-  bool offset(std::int32_t& seconds) {
+  // White space, then `UTC` or an offset whose colon is optional.
+  bool relaxed_offset(std::int32_t& seconds) {
     skip_space();
     if (rest_.size() >= 3 && ascii_equal_ignore_case(rest_.substr(0, 3), "UTC")) {
       rest_.remove_prefix(3);
       seconds = 0;
       return true;
     }
+    return offset(seconds, false);
+  }
+
+  // `Z` or `z`, or a sign with hours and minutes, one colon between them when `strict`, else any
+  // number of colons and white space.
+  bool offset(std::int32_t& seconds, bool strict) {
     if (rest_.starts_with('Z') || rest_.starts_with('z')) {
       rest_.remove_prefix(1);
       seconds = 0;
@@ -176,26 +196,33 @@ public:
     }
     // U+2212 MINUS SIGN is the second spelling of a negative sign.
     constexpr std::string_view kMinusSign = "\xE2\x88\x92";
-    bool negative = false;
-    if (rest_.starts_with('+')) {
-      rest_.remove_prefix(1);
-    } else if (rest_.starts_with('-')) {
-      negative = true;
-      rest_.remove_prefix(1);
-    } else if (rest_.starts_with(kMinusSign)) {
-      negative = true;
+    bool negative = true;
+    if (rest_.starts_with(kMinusSign)) {
       rest_.remove_prefix(kMinusSign.size());
+    } else if (rest_.starts_with('-')) {
+      rest_.remove_prefix(1);
+    } else if (literal('+')) {
+      negative = false;
     } else {
       return false;
     }
-    const auto hours = two_digits('9');
+    const auto hours = two_digits();
     if (!hours) {
       return false;
     }
-    skip_colons_and_space();
-    const auto minutes = two_digits('5');
+    if (strict) {
+      if (!literal(':')) {
+        return false;
+      }
+    } else {
+      skip_colons_and_space();
+    }
+    const auto minutes = two_digits();
     if (!minutes) {
       return false;
+    }
+    if (*minutes > 59) {
+      return fail(TimeParseError::OutOfRange);
     }
     const std::int32_t magnitude = (*hours * 3600) + (*minutes * 60);
     seconds = negative ? -magnitude : magnitude;
@@ -203,12 +230,20 @@ public:
   }
 
   // Only white space is left.
-  bool at_end() {
+  bool only_space_left() {
     skip_space();
-    return rest_.empty();
+    return at_end();
   }
 
+  // Nothing is left.
+  bool at_end() { return rest_.empty() || fail(TimeParseError::TooLong); }
+
 private:
+  bool fail(TimeParseError error) {
+    error_ = error;
+    return false;
+  }
+
   void skip_space() {
     while (const std::size_t size = whitespace_size(rest_)) {
       rest_.remove_prefix(size);
@@ -229,31 +264,35 @@ private:
     }
   }
 
-  // Between `min_digits` and `max_digits` ASCII digits as a non-negative number. More digits
-  // than `max_digits` are left in place; a value beyond int64 fails.
-  std::optional<std::int64_t> digits(std::size_t min_digits, std::size_t max_digits) {
-    if (rest_.size() < min_digits) {
-      return std::nullopt;
-    }
+  // chrono's `scan::number`: one to `max_digits` ASCII digits. More digits are left in place; a
+  // value beyond int64 is out of range.
+  std::optional<std::int64_t> number(std::size_t max_digits) {
     std::int64_t value = 0;
     std::size_t used = 0;
     for (; used < max_digits && used < rest_.size() && is_digit(rest_[used]); ++used) {
       const std::int64_t digit = rest_[used] - '0';
       if (value > (std::numeric_limits<std::int64_t>::max() - digit) / 10) {
+        fail(TimeParseError::OutOfRange);
         return std::nullopt;
       }
       value = (value * 10) + digit;
     }
-    if (used < min_digits) {
+    if (used == 0) {
+      fail(rest_.empty() ? TimeParseError::TooShort : TimeParseError::Invalid);
       return std::nullopt;
     }
     rest_.remove_prefix(used);
     return value;
   }
 
-  // Two ASCII digits whose first is at most `max_tens`.
-  std::optional<std::int32_t> two_digits(char max_tens) {
-    if (rest_.size() < 2 || rest_[0] < '0' || rest_[0] > max_tens || !is_digit(rest_[1])) {
+  // Exactly two ASCII digits.
+  std::optional<std::int32_t> two_digits() {
+    if (rest_.size() < 2) {
+      fail(TimeParseError::TooShort);
+      return std::nullopt;
+    }
+    if (!is_digit(rest_[0]) || !is_digit(rest_[1])) {
+      fail(TimeParseError::Invalid);
       return std::nullopt;
     }
     const std::int32_t value = ((rest_[0] - '0') * 10) + (rest_[1] - '0');
@@ -275,6 +314,7 @@ private:
   }
 
   std::string_view rest_;
+  TimeParseError error_ = TimeParseError::Invalid;
 };
 
 struct Fields {
@@ -288,16 +328,70 @@ struct Fields {
   std::int32_t offset = 0; // seconds east of UTC
 };
 
-std::optional<Fields> scan_fields(std::string_view text) {
+// chrono's `parse_rfc3339_relaxed`.
+std::expected<Fields, TimeParseError> scan_relaxed(std::string_view text) {
   Cursor in{text};
   Fields f;
   const bool ok = in.year(f.year) && in.separator('-') && in.field(f.month, 1, 12) &&
                   in.separator('-') && in.field(f.day, 1, 31) && in.date_time_separator() &&
                   in.field(f.hour, 0, 23) && in.separator(':') && in.field(f.minute, 0, 59) &&
                   in.separator(':') && in.field(f.second, 0, 60) && in.fraction(f.nanosecond) &&
-                  in.offset(f.offset) && in.at_end();
+                  in.relaxed_offset(f.offset) && in.only_space_left();
   if (!ok) {
-    return std::nullopt;
+    return std::unexpected(in.error());
+  }
+  return f;
+}
+
+// chrono's `parse_rfc3339`: the date and time at fixed places, the date checked before what comes
+// after it, the time only once the fraction is read.
+std::expected<Fields, TimeParseError> scan_strict(std::string_view text) {
+  constexpr std::string_view kShape = "dddd-dd-ddTdd:dd:dd";
+  if (text.size() < kShape.size()) {
+    return std::unexpected(TimeParseError::TooShort);
+  }
+  const auto number = [text](std::size_t at, std::size_t count) {
+    std::int32_t value = 0;
+    for (const char c : text.substr(at, count)) {
+      value = (value * 10) + (c - '0');
+    }
+    return value;
+  };
+  constexpr std::size_t kDateSize = 10;
+  Fields f;
+  for (std::size_t i = 0; i < kShape.size(); ++i) {
+    if (i == kDateSize) {
+      f.year = number(0, 4);
+      f.month = number(5, 2);
+      f.day = number(8, 2);
+      if (!date_days(f.year, static_cast<std::uint32_t>(f.month),
+                     static_cast<std::uint32_t>(f.day))) {
+        return std::unexpected(TimeParseError::OutOfRange);
+      }
+    }
+    const char c = text[i];
+    bool matches = c == kShape[i];
+    if (kShape[i] == 'd') {
+      matches = is_digit(c);
+    } else if (kShape[i] == 'T') {
+      matches = c == 'T' || c == 't' || c == ' ';
+    }
+    if (!matches) {
+      return std::unexpected(TimeParseError::Invalid);
+    }
+  }
+  f.hour = number(11, 2);
+  f.minute = number(14, 2);
+  f.second = number(17, 2);
+  Cursor in{text.substr(kShape.size())};
+  if (!in.fraction(f.nanosecond)) {
+    return std::unexpected(in.error());
+  }
+  if (f.hour > 23 || f.minute > 59 || f.second > 60) {
+    return std::unexpected(TimeParseError::OutOfRange);
+  }
+  if (!in.offset(f.offset, true) || !in.at_end()) {
+    return std::unexpected(in.error());
   }
   return f;
 }
@@ -310,15 +404,12 @@ struct Parts {
 
 // chrono's `Parsed::to_datetime` followed by the conversion to UTC: the local date and time, a
 // leap second kept as nanoseconds past second 59, then the offset taken off.
-std::optional<Parts> to_parts(const Fields& f) {
-  // chrono's FixedOffset is under a day either side of UTC.
-  if (f.offset <= -kSecondsPerDay || f.offset >= kSecondsPerDay) {
-    return std::nullopt;
-  }
+std::expected<Parts, TimeParseError> to_parts(const Fields& f) {
   const auto local_days =
       date_days(f.year, static_cast<std::uint32_t>(f.month), static_cast<std::uint32_t>(f.day));
-  if (!local_days) {
-    return std::nullopt;
+  // chrono's FixedOffset is under a day either side of UTC.
+  if (!local_days || f.offset <= -kSecondsPerDay || f.offset >= kSecondsPerDay) {
+    return std::unexpected(TimeParseError::OutOfRange);
   }
   const bool leap = f.second == 60;
   const std::int64_t local_secs =
@@ -328,7 +419,7 @@ std::optional<Parts> to_parts(const Fields& f) {
   const auto [day_shift, secs] = floor_divmod(local_secs - f.offset, kSecondsPerDay);
   const std::int64_t days = *local_days + day_shift;
   if (days < MIN_DAYS || days > MAX_DAYS) {
-    return std::nullopt;
+    return std::unexpected(TimeParseError::Impossible);
   }
   return Parts{
       .days = static_cast<std::int32_t>(days),
@@ -620,14 +711,39 @@ Timestamp utc_now() {
                    static_cast<std::uint32_t>(nanos)};
 }
 
-std::optional<Timestamp> parse_rfc3339(std::string_view text) {
-  const auto fields = scan_fields(text);
-  if (!fields) {
-    return std::nullopt;
+std::string_view to_string(TimeParseError error) {
+  switch (error) {
+  case TimeParseError::OutOfRange:
+    return "input is out of range";
+  case TimeParseError::Impossible:
+    return "no possible date and time matching input";
+  case TimeParseError::Invalid:
+    return "input contains invalid characters";
+  case TimeParseError::TooShort:
+    return "premature end of input";
+  case TimeParseError::TooLong:
+    break;
   }
-  const auto parts = to_parts(*fields);
+  return "trailing input";
+}
+
+std::expected<Timestamp, TimeParseError> try_parse_rfc3339(std::string_view text) {
+  const auto parts = scan_relaxed(text).and_then(to_parts);
   if (!parts) {
-    return std::nullopt;
+    return std::unexpected(parts.error());
+  }
+  return Timestamp{parts->days, parts->secs, parts->frac};
+}
+
+std::optional<Timestamp> parse_rfc3339(std::string_view text) {
+  const auto parsed = try_parse_rfc3339(text);
+  return parsed ? std::optional{*parsed} : std::nullopt;
+}
+
+std::expected<Timestamp, TimeParseError> parse_rfc3339_strict(std::string_view text) {
+  const auto parts = scan_strict(text).and_then(to_parts);
+  if (!parts) {
+    return std::unexpected(parts.error());
   }
   return Timestamp{parts->days, parts->secs, parts->frac};
 }

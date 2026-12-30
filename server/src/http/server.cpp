@@ -149,14 +149,25 @@ std::string http_date() {
   return std::format("{:%a, %d %b %Y %H:%M:%S} GMT", now);
 }
 
-// The status line hyper writes: the `http` crate's reason, or `<none>` for a code it does not
-// name.
+// The `http` crate's `canonical_reason`, or `unnamed` for a code it does not name.
+std::string_view reason_of(unsigned status, std::string_view unnamed) {
+  const std::string_view reason = bhttp::obsolete_reason(static_cast<bhttp::status>(status));
+  return reason == "<unknown-status>" ? unnamed : reason;
+}
+
+// The status line hyper writes.
 std::string status_line(unsigned version, unsigned status) {
-  std::string_view reason = bhttp::obsolete_reason(static_cast<bhttp::status>(status));
-  if (reason == "<unknown-status>") {
-    reason = "<none>";
-  }
-  return std::format("HTTP/1.{} {} {}\r\n", version == 10 ? 0 : 1, status, reason);
+  return std::format("HTTP/1.{} {} {}\r\n", version == 10 ? 0 : 1, status,
+                     reason_of(status, "<none>"));
+}
+
+// tower-http's `DefaultOnFailure`, which `TraceLayer` calls for a 5xx: `latency` runs from the
+// request to its response's head.
+void log_failure(unsigned status, std::chrono::steady_clock::duration latency) {
+  log::error("tower_http::trace::on_failure",
+             std::format("response failed classification=Status code: {} {} latency={} ms", status,
+                         reason_of(status, "<unknown status code>"),
+                         std::chrono::duration_cast<std::chrono::milliseconds>(latency).count()));
 }
 
 // The target's path: hyper's `Uri::path`, the origin form without its query, or the path of an
@@ -375,14 +386,21 @@ asio::awaitable<void> serve_connection(tcp::socket socket, std::shared_ptr<const
     const unsigned version = request.head.version();
     Router::Match match = router->find(method, path_of(request.head.target()));
     request.params = std::move(match.params);
+    const auto start = std::chrono::steady_clock::now();
     Response response = co_await (*match.handler)(std::move(request));
+    if (response.status >= 500 && response.status < 600) {
+      log_failure(response.status, std::chrono::steady_clock::now() - start);
+    }
 
     // axum's `RouteFuture`: `allow` on the fallback's answer, then the length of a whole body.
     if (match.allow && response.find("allow") == nullptr) {
       response.headers.push_back({.name = "allow", .value = std::move(*match.allow)});
     }
+    // hyper leaves that length out of a 204 or a 304, unless the request was a `HEAD`.
     const bool streaming = response.stream != nullptr;
-    if (!streaming && response.find("content-length") == nullptr) {
+    const bool head_only = method == bhttp::verb::head;
+    const bool lengthless = (response.status == 204 || response.status == 304) && !head_only;
+    if (!streaming && !lengthless && response.find("content-length") == nullptr) {
       response.headers.push_back(
           {.name = "content-length", .value = std::to_string(response.body.size())});
     }
@@ -399,7 +417,6 @@ asio::awaitable<void> serve_connection(tcp::socket socket, std::shared_ptr<const
     } else if (version != 10 && !keep_alive) {
       head += "connection: close\r\n";
     }
-    const bool head_only = method == bhttp::verb::head;
     const bool chunked = streaming && !head_only && version != 10;
     if (chunked) {
       head += "transfer-encoding: chunked\r\n";

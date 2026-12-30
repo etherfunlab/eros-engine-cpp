@@ -4,6 +4,7 @@
 
 #include "eros/llm/http_client.hpp"
 
+#include "eros/core/base64.hpp"
 #include "eros/core/text.hpp"
 #include "http_client_internal.hpp"
 #include "http_proxy.hpp"
@@ -191,7 +192,8 @@ std::optional<std::string> take_basic_auth(llm::detail::CrateUrl& url) {
   }
   url.components().set_username("");
   url.components().set_password("");
-  return "Basic " + base64(username + ":" + password.value_or(""));
+  return "Basic " +
+         core::base64::encode(username + ":" + password.value_or(""), core::base64::STANDARD);
 }
 
 // One request as hyper-util's client gets it: from the caller, or from tower-http's redirect layer
@@ -638,24 +640,6 @@ std::string percent_decode(std::string_view text) {
     }
   }
   return bytes;
-}
-
-// Standard base64 with padding.
-std::string base64(std::string_view bytes) {
-  constexpr std::string_view ALPHABET =
-      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  std::string out;
-  for (std::size_t i = 0; i < bytes.size(); i += 3) {
-    const std::size_t n = std::min<std::size_t>(3, bytes.size() - i);
-    std::uint32_t group = 0;
-    for (std::size_t k = 0; k < 3; ++k) {
-      group = (group << 8U) | (k < n ? static_cast<unsigned char>(bytes[i + k]) : 0U);
-    }
-    for (std::size_t k = 0; k < 4; ++k) {
-      out.push_back(k <= n ? ALPHABET[(group >> (18U - (6U * k))) & 0x3FU] : '=');
-    }
-  }
-  return out;
 }
 
 void ResponseState::finish() {

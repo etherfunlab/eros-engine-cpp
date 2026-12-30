@@ -29,6 +29,9 @@ bool json_content_type(const boost::beast::http::request_header<>& head);
 // step that refuses.
 boost::asio::awaitable<std::expected<std::string, Rejection>> json_body(Request request);
 
+// percent_encoding's `percent_decode`: `%` and two hex digits is a byte, any other `%` itself.
+std::string percent_decode(std::string_view text);
+
 // axum's `Path<Uuid>` for the route parameter `key`: the segment percent-decoded, then parsed. A
 // decoded segment that is not UTF-8 is 400 `Invalid URL: Invalid UTF-8 in `<key>``; one the uuid
 // crate refuses is `path_uuid_rejection`.

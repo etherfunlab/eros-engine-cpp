@@ -72,9 +72,10 @@ Apache-2.0 OR MIT. The parser and its error texts in
 core/include/eros/core/uuid.hpp and core/src/uuid.cpp.
 
 chrono 0.4.45. Copyright (c) 2014--2026, Kang Seonghoon and contributors. MIT
-OR Apache-2.0. `NaiveDate`, its range, its day arithmetic and its Display in
-core/include/eros/core/time.hpp and core/src/time.cpp; the local reading of an
-instant and the panic message of `date_naive` in core/src/tz.cpp;
+OR Apache-2.0. `NaiveDate`, its range, its day arithmetic and its Display, and
+the relaxed and strict RFC 3339 parsers with their order of checks and error
+texts, in core/include/eros/core/time.hpp and core/src/time.cpp; the local
+reading of an instant and the panic message of `date_naive` in core/src/tz.cpp;
 `checked_add_months`, a day past a month's end clamped to its last day, in
 server/src/prompt/anniversary.cpp.
 
@@ -93,7 +94,17 @@ in server/src/http/response.hpp and server/src/http/response.cpp; `Sse` and
 its keep-alive in server/src/http/sse.hpp, server/src/http/sse.cpp and
 server/src/http/server.cpp; the accept loop of `serve` and its log line in
 server/src/http/server.cpp; the `Json` extractor's content-type check and its
-order of steps in server/src/http/extract.hpp and server/src/http/extract.cpp.
+order of steps in server/src/http/extract.hpp and server/src/http/extract.cpp;
+the `Query` extractor in server/src/http/query.hpp and
+server/src/http/query.cpp.
+
+serde_urlencoded 0.7.1. Copyright (c) 2016 Anthony Ramine. MIT OR Apache-2.0.
+The reading of a query's values into typed fields, in
+server/src/http/query.hpp and server/src/http/query.cpp.
+
+form_urlencoded 1.2.2 / percent-encoding 2.3.2. Copyright (c) 2013-2025 The
+rust-url developers. MIT OR Apache-2.0. The splitting and decoding of a query in
+server/src/http/query.cpp, and `percent_decode` in server/src/http/extract.cpp.
 
 mime 0.3.17. Copyright (c) 2014 Sean McArthur. MIT OR Apache-2.0. The parser
 of a media type, in server/src/http/extract.cpp.
@@ -134,7 +145,8 @@ llm/src/http_request.hpp and llm/src/http_request.cpp; `get`,
 `error_for_status` and `json` in server/src/auth/jwt.cpp.
 
 tower-http 0.6.11. Copyright (c) 2019-2021 Tower Contributors. MIT. The
-redirect-following rules in llm/src/http_client.cpp.
+redirect-following rules in llm/src/http_client.cpp; the line `TraceLayer` logs
+for a 5xx, in server/src/http/server.cpp.
 
 http 1.5.0. Copyright (c) 2017 http-rs authors. MIT OR Apache-2.0. The URI
 parser in llm/src/http_uri.hpp and llm/src/http_uri.cpp; the header name and
@@ -163,10 +175,9 @@ of a token, its order of checks and its claim validation, the reading of its
 header, JWKs and JWK sets, and the key checks and signature schemes of its
 `rust_crypto` verifiers, in server/src/auth/jwt.hpp and server/src/auth/jwt.cpp.
 
-base64 0.22.1. Copyright (c) 2015 Alice Maz. MIT OR Apache-2.0. The URL-safe
-decoder without padding, its order of checks and the Display of its errors, in
-server/src/auth/jwt.cpp; what the `STANDARD` decoder accepts, in
-server/src/routes/companion_stream.cpp.
+base64 0.22.1. Copyright (c) 2015 Alice Maz. MIT OR Apache-2.0. The
+general-purpose decoder, its padding modes, its order of checks and the Display
+of its errors, in core/include/eros/core/base64.hpp and core/src/base64.cpp.
 
 rsa 0.9.10. Its licence files name no copyright holder; its authors are the
 RustCrypto Developers and dignifiedquire. MIT OR Apache-2.0. The checks of
