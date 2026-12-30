@@ -43,6 +43,9 @@ class Http:
     frames: tuple[str, ...] | None = None
     error: str | None = None
     headers: dict[str, str] = dataclasses.field(default_factory=dict)  # Sent as they are.
+    # A script that seeds rows half a second after the request was sent, for a server that holds
+    # its answer until something happens.
+    during: str | None = None
 
 
 @dataclasses.dataclass
@@ -84,6 +87,18 @@ class Restart:
     name: str
     environment: dict[str, str] = dataclasses.field(default_factory=dict)
     sections: str = ""  # TOML, put after rig.toml.
+
+
+@dataclasses.dataclass
+class Command:
+    """Runs a subcommand of the server's program on the scenario's database and waits for its end.
+    What it prints is compared, the log aside, which is off. It has the model sections of
+    `sections` alone, whatever the running server was started with."""
+
+    name: str
+    arguments: tuple[str, ...]
+    sections: str = ""  # TOML, put after rig.toml.
+    status: int = 0  # The status it must exit with.
 
 
 @dataclasses.dataclass

@@ -196,6 +196,24 @@ def now_line(text: str, zone: str, window: Window) -> str:
     return _NOW.sub(replace, text)
 
 
+_STAMP = re.compile(r"(?<=\[#)(\d+) (\d{4}-\d\d-\d\d \d\d:\d\d)(?=\] )")
+
+
+def row_stamps(text: str, zone: str, window: Window) -> str:
+    """Replaces the local time of a numbered row in a relationship scan's transcript,
+    `[#3 2026-12-25 08:05] `, where it is one of the window's minutes in `zone`."""
+
+    def replace(match: re.Match) -> str:
+        minutes = range(int(window[0] // 60), int(window[1] // 60) + 1)
+        tz = zoneinfo.ZoneInfo(zone)
+        local = (datetime.datetime.fromtimestamp(minute * 60, tz) for minute in minutes)
+        if match.group(2) in {f"{at:%Y-%m-%d %H:%M}" for at in local}:
+            return f"{match.group(1)} <minute>"
+        return match.group()
+
+    return _STAMP.sub(replace, text)
+
+
 # The nudge block as a request body holds it: a JSON string with its line breaks escaped.
 _AFTER_NUDGES = "\\n\\n---\\n[iron_rules"
 _NUDGE_HEADER = "\\n\\n[this_turn]（这一轮自然融入，别刻意）"
@@ -254,3 +272,8 @@ def identity(text: str) -> str:
     """The body of `/healthz` without the two fields in which the servers name themselves."""
     text = re.sub(r'"service":"eros-engine(-cpp)?"', '"service":"<service>"', text)
     return re.sub(r'"version":"\d+\.\d+\.\d+(-[0-9a-z.]+)?"', '"version":"<version>"', text)
+
+
+def program(text: str) -> str:
+    """What a subcommand printed without the program's own name in its usage line."""
+    return re.sub(r"(?m)^usage: eros-engine(-cpp)? ", "usage: <program> ", text)

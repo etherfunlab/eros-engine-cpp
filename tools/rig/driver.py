@@ -14,6 +14,7 @@ recorded for compare.py to report. The exit status is 1 when a server could not 
 0 otherwise. `DATABASE_URL` and `PSQL` are as in run.sh.
 """
 
+import concurrent.futures
 import contextlib
 import datetime
 import http.client
@@ -37,13 +38,18 @@ from pathlib import Path
 import normalise
 import steps
 from scenarios import (
+    affinity,
     broken_streams,
     byoc_keys,
     byok_turns,
+    dreaming_backfill,
+    dreaming_inline,
+    dreaming_sweep,
     fact_groups,
     genome_writes,
     history,
     insight_chains,
+    instance_data,
     malformed_bodies,
     malformed_queries,
     profile_rebuild,
@@ -55,6 +61,7 @@ from scenarios import (
     text_reply,
     town_routes,
     user_erasure,
+    user_rows,
     world_rounds,
     world_town,
 )
@@ -63,6 +70,9 @@ from tokens import JWT_SECRET, bearer, byoc_ticket, user_id
 # A sweeper takes every row that is due, of whichever scenario, so theirs come before those that
 # leave more rows of its kind.
 SCENARIOS = (
+    dreaming_sweep,
+    dreaming_inline,
+    dreaming_backfill,
     text_reply,
     broken_streams,
     malformed_bodies,
@@ -80,6 +90,9 @@ SCENARIOS = (
     byoc_keys,
     history,
     sessions,
+    affinity,
+    user_rows,
+    instance_data,
     malformed_queries,
     reactions,
     byok_turns,
@@ -93,6 +106,7 @@ SETTLE_SECONDS = 45  # For background work to finish after a turn.
 IDLE_SECONDS = 1.0  # Without a change, before a server counts as idle.
 STUCK_SECONDS = 10.0  # Without a change, before what is still awaited counts as not coming.
 ANSWER_SECONDS = 120  # For one response, from the request to its end.
+DURING_SECONDS = 0.5  # From a request to the rows a step seeds while it is held.
 STOP_SECONDS = 10  # For a server to end once it is told to.
 RUN_SECONDS = 600  # More than two runs take.
 LOOPBACK = "127.0.0.1"
@@ -281,6 +295,18 @@ class Binary:
             check=False,
         ).returncode
 
+    def command(
+        self, arguments: list[str], environment: dict[str, str], config: Path
+    ) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [self._path, *arguments],
+            env=self._environment(environment) | {"MODEL_CONFIG_PATH": str(config)},
+            cwd="/",
+            capture_output=True,
+            check=False,
+            timeout=ANSWER_SECONDS,
+        )
+
     def serve(self, environment: dict[str, str], config: Path, log) -> None:
         self._process = subprocess.Popen(
             [self._path, "serve"],
@@ -326,11 +352,25 @@ class Image:
             check=False,
         ).returncode
 
+    def _mount(self, config: Path) -> tuple[str, str]:
+        return "-v", f"{config.resolve()}:{self.CONFIG}:ro"
+
+    def command(
+        self, arguments: list[str], environment: dict[str, str], config: Path
+    ) -> subprocess.CompletedProcess:
+        environment = environment | {"MODEL_CONFIG_PATH": self.CONFIG}
+        return subprocess.run(
+            self._command(environment, *self._mount(config)) + arguments,
+            env=os.environ | environment,
+            capture_output=True,
+            check=False,
+            timeout=ANSWER_SECONDS,
+        )
+
     def serve(self, environment: dict[str, str], config: Path, log) -> None:
         self._container = "rig-" + secrets.token_hex(4)
         environment = environment | {"MODEL_CONFIG_PATH": self.CONFIG}
-        mount = f"{config.resolve()}:{self.CONFIG}:ro"
-        options = ("--name", self._container, "-v", mount)
+        options = ("--name", self._container, *self._mount(config))
         self._process = subprocess.Popen(
             self._command(environment, *options) + ["serve"],
             env=os.environ | environment,
@@ -437,6 +477,7 @@ class Run:
         self.expectations: list[dict] = []
         self.fixed_ids: set[str] = set()
         self._exchanges = (results / "exchanges.jsonl").open("w", encoding="utf-8")
+        self._commands = (results / "commands.jsonl").open("w", encoding="utf-8")
         self._variables: dict[str, str] = {}
         self._began: dict[str, float] = {}
         self._segment_start = time.time()
@@ -446,17 +487,23 @@ class Run:
     def start(self, health: str, environment: dict[str, str], sections: str) -> None:
         """Starts the server and waits until it answers, in an exchange named `health`."""
         self.port = free_port()
-        config = self.results / "model_config.toml"
-        text = (HERE / "rig.toml").read_text("utf-8") + sections
-        config.write_text(text.replace("http://provider.invalid", self.provider.origin), "utf-8")
+        config = self.model_config("model_config.toml", sections)
         shared = {"DATABASE_URL": self.database.url, "BIND_ADDR": f"{LOOPBACK}:{self.port}"}
         self._plain = not environment and not sections
         with (self.results / "server.log").open("ab") as log:
             self.server.serve(ENVIRONMENT | shared | environment, config, log)
         wait_for_health(self, health)
 
+    def model_config(self, name: str, sections: str) -> Path:
+        """rig.toml with `sections` after it and the provider's origin in place, as `name`."""
+        config = self.results / name
+        text = (HERE / "rig.toml").read_text("utf-8") + sections
+        config.write_text(text.replace("http://provider.invalid", self.provider.origin), "utf-8")
+        return config
+
     def close(self) -> None:
         self._exchanges.close()
+        self._commands.close()
 
     def scenario(self, module) -> None:
         name = module.__name__.rpartition(".")[2]
@@ -514,6 +561,10 @@ class Run:
         self._exchanges.flush()
         return answer
 
+    def _seed_later(self, script: str) -> None:
+        time.sleep(DURING_SECONDS)
+        self.database.value(script)
+
     def http(self, where: str, step: steps.Http) -> None:
         body = step.body
         if isinstance(body, str):
@@ -528,7 +579,12 @@ class Run:
         if step.content_type is not None and body is not None:
             headers["Content-Type"] = step.content_type
         path = self.fill(step.path)
-        answer = self.record(where, step.method, path, body, headers, step.error)
+        during = None if step.during is None else self.fill(step.during)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as beside:
+            seeded = None if during is None else beside.submit(self._seed_later, during)
+            answer = self.record(where, step.method, path, body, headers, step.error)
+            if seeded is not None:
+                seeded.result()
         if step.status is not None:
             status = answer["status"]
             self.expect(where, f"status {step.status}", str(status), status == step.status)
@@ -597,6 +653,27 @@ class Run:
     def restart(self, where: str, step: steps.Restart) -> None:
         self.server.stop()
         self.start(where, step.environment, step.sections)
+
+    def command(self, where: str, step: steps.Command) -> None:
+        config = self.model_config("model_config.command.toml", step.sections)
+        environment = ENVIRONMENT | {"DATABASE_URL": self.database.url, "RUST_LOG": "off"}
+        arguments = [self.fill(argument) for argument in step.arguments]
+        try:
+            done = self.server.command(arguments, environment, config)
+        except subprocess.TimeoutExpired:
+            self.expect(where, "the command ends", f"running after {ANSWER_SECONDS} s", False)
+            return
+        # A sanitiser reports there, which is looked for in the log.
+        with (self.results / "server.log").open("ab") as log:
+            log.write(done.stderr)
+        entry = {"step": where, "command": " ".join(arguments), "status": done.returncode}
+        for name, output in (("stdout", done.stdout), ("stderr", done.stderr)):
+            entry[name] = output.decode("utf-8", "surrogateescape")
+        self._commands.write(json.dumps(entry) + "\n")
+        self._commands.flush()
+        self.expect(
+            where, f"exit {step.status}", str(done.returncode), done.returncode == step.status
+        )
 
     def within(self, where: str, step: steps.Within) -> None:
         taken = time.monotonic() - self._began[step.since]
