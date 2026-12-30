@@ -5,7 +5,7 @@
 
 namespace eros::server::build_info {
 
-inline constexpr std::string_view kVersion = "@PROJECT_VERSION@";
+inline constexpr std::string_view kVersion = "@PROJECT_VERSION@@EROS_VERSION_SUFFIX@";
 inline constexpr std::string_view kUpstreamTag = "@EROS_UPSTREAM_TAG@";
 
 } // namespace eros::server::build_info

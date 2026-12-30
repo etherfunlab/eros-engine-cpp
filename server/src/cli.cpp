@@ -620,8 +620,8 @@ asio::awaitable<std::optional<AnyhowError>> run_server(std::shared_ptr<const con
   if (!acceptor) {
     co_return AnyhowError{.context = std::move(acceptor.error()), .causes = {}};
   }
-  log::info(kTarget, std::format("eros-engine-cpp starting addr={} upstream={}", cfg->bind_addr,
-                                 build_info::kUpstreamTag));
+  log::info(kTarget, std::format("eros-engine-cpp starting addr={} version={} upstream={}",
+                                 cfg->bind_addr, build_info::kVersion, build_info::kUpstreamTag));
   co_await http::serve(std::move(*acceptor), std::move(router));
   co_return std::nullopt;
 }
