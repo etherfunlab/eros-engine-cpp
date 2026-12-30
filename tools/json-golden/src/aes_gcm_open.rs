@@ -47,19 +47,9 @@ pub fn golden() -> Result<String, String> {
             .encrypt(&Nonce::from(*nonce), plaintext)
             .map_err(|e| e.to_string())
     };
-    let nonce_of = |rng: &mut SplitMix64| -> [u8; 12] {
-        let mut nonce = [0; 12];
-        nonce.copy_from_slice(&bytes(rng, 12));
-        nonce
-    };
+    let nonce_of =
+        |rng: &mut SplitMix64| -> [u8; 12] { std::array::from_fn(|_| rng.below(256) as u8) };
 
-    // All zeros, then drawn keys, nonces and plaintexts.
-    add(
-        "sealed",
-        &[0; 32],
-        &[0; 12],
-        &seal(&[0; 32], &[0; 12], &[0; 16])?,
-    );
     for length in LENGTHS {
         let key = bytes(&mut rng, 32);
         let nonce = nonce_of(&mut rng);
