@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MIT
 #include "eros/store/repo/life_choices.hpp"
 
+#include "eros/core/json.hpp"
 #include "eros/core/relationship.hpp"
 #include "eros/core/time.hpp"
 #include "eros/core/uuid.hpp"
 #include "eros/store/connection.hpp"
+#include "eros/store/error.hpp"
 #include "eros/store/pool.hpp"
+#include "eros/store/repo/chat.hpp"
 #include "support/repo_test.hpp"
 #include "support/test_database.hpp"
 
@@ -13,9 +16,11 @@
 #include <boost/asio/io_context.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstdint>
 #include <initializer_list>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -332,6 +337,81 @@ INSERT INTO engine.persona_events (id, instance_id, session_id, event_key, kind,
   CHECK(*unknown == std::nullopt);
 }
 
+asio::awaitable<std::optional<life_choices::LifeChoiceRecord>>
+ask(Pool pool, LifeChoiceKind kind, std::optional<std::int16_t> tier_gap,
+    std::optional<Timestamp> anchor, std::string_view message) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto asked = co_await life_choices::insert_ask(
+      pool, id("00000000-0000-0000-0000-0000000000d1"), kind, tier_gap, anchor,
+      eros::store::repo::chat::ProactiveInsert{
+          .id = id(message),
+          .content = "will you?",
+          .generation_id = std::nullopt,
+          .metadata = eros::core::Value{{"proactive", "life_choice"}},
+          .llm_attempts = std::nullopt,
+          .gateway_errors = std::nullopt,
+      });
+  INFO((asked ? std::string() : to_string(asked.error())));
+  REQUIRE(asked.has_value());
+  co_return std::move(*asked);
+}
+
+asio::awaitable<void> asks(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url), "");
+  const Uuid d1 = id("00000000-0000-0000-0000-0000000000d1");
+  // The anchor the trigger saw is not the session's.
+  const auto stale =
+      co_await ask(pool, LifeChoiceKind::Confess, std::nullopt, at("2026-12-01T00:00:00Z"),
+                   "00000000-0000-0000-0000-0000000000f1");
+  CHECK(stale == std::nullopt);
+  const auto asked = co_await ask(pool, LifeChoiceKind::AskForSpace, std::int16_t{2}, std::nullopt,
+                                  "00000000-0000-0000-0000-0000000000f1");
+  REQUIRE(asked.has_value());
+  CHECK(must(asked).status == "pending");
+  CHECK(must(asked).kind == "ask_for_space");
+  CHECK(must(asked).tier_gap == std::optional<std::int16_t>(2));
+  CHECK(must(asked).message_id == std::optional(id("00000000-0000-0000-0000-0000000000f1")));
+  const auto sent_at = co_await row<std::tuple<Timestamp, std::string>>(
+      pool, "SELECT sent_at, assistant_action_type FROM engine.chat_messages");
+  CHECK(sent_at == std::tuple<Timestamp, std::string>{must(asked).asked_at, "proactive"});
+
+  // One pending holds the next; once it is answered, the anchor has moved to the answer.
+  const auto second = co_await ask(pool, LifeChoiceKind::Confess, std::nullopt,
+                                   must(asked).asked_at, "00000000-0000-0000-0000-0000000000f2");
+  CHECK(second == std::nullopt);
+  const auto answered =
+      co_await life_choices::resolve(pool, must(asked).id, "declined", eros::core::utc_now());
+  REQUIRE(answered.has_value());
+  REQUIRE(answered->has_value());
+  const auto old_anchor =
+      co_await ask(pool, LifeChoiceKind::Confess, std::nullopt, must(asked).asked_at,
+                   "00000000-0000-0000-0000-0000000000f2");
+  CHECK(old_anchor == std::nullopt);
+  const auto anchor = co_await life_choices::streak_anchor(pool, d1);
+  REQUIRE(anchor.has_value());
+  const auto next = co_await ask(pool, LifeChoiceKind::Confess, std::nullopt, *anchor,
+                                 "00000000-0000-0000-0000-0000000000f2");
+  CHECK(next.has_value());
+
+  // A session without an instance asks nothing.
+  const auto no_session =
+      co_await life_choices::insert_ask(pool, id("00000000-0000-0000-0000-0000000000d9"),
+                                        LifeChoiceKind::Confess, std::nullopt, std::nullopt,
+                                        eros::store::repo::chat::ProactiveInsert{
+                                            .id = Uuid{},
+                                            .content = "x",
+                                            .generation_id = std::nullopt,
+                                            .metadata = eros::core::Value::object(),
+                                            .llm_attempts = std::nullopt,
+                                            .gateway_errors = std::nullopt,
+                                        });
+  REQUIRE_FALSE(no_session.has_value());
+  CHECK(no_session.error().kind == eros::store::ErrorKind::RowNotFound);
+}
+
 } // namespace
 
 TEST_CASE("repo_life_choices::kind_wire_strings") { kinds(); }
@@ -348,4 +428,10 @@ TEST_CASE("repo_life_choices::resolve_in_tx_set_event_and_by_message_ids", "[db]
   const TestDatabase database;
   asio::io_context io;
   run(io, in_tx(database.url()));
+}
+
+TEST_CASE("repo_life_choices::insert_ask_waits_for_an_answer", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, asks(database.url()));
 }

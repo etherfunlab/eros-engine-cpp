@@ -13,6 +13,7 @@
 #include "eros/store/connection.hpp"
 #include "eros/store/error.hpp"
 #include "eros/store/pool.hpp"
+#include "eros/store/repo/chat.hpp"
 
 #include <boost/asio/awaitable.hpp>
 
@@ -79,6 +80,12 @@ struct NewEvent {
   core::Timestamp ends_at;
 };
 
+// `Inserted`: what `insert` wrote; no `message` for an event placed without one.
+struct Inserted {
+  EventRecord event;
+  std::optional<chat::ChatMessage> message;
+};
+
 // `lock_instance`: the instance's transaction-scoped advisory lock, which serialises the writers
 // of its incidents and asks. Every writer takes it as its first statement, before a session or an
 // affinity row's lock. The connection must outlive the returned operation.
@@ -108,6 +115,13 @@ insert_preempting_in_tx(Connection& connection, NewEvent e);
 // ended at the start. The row of a kind that points at the user points at `user_message_id`.
 boost::asio::awaitable<std::expected<void, Error>>
 place_together_in_tx(Connection& connection, NewEvent e, core::Uuid user_message_id);
+
+// `insert`: the event and, when it has one, the message that tells it, sent at the event's start,
+// in one transaction. None, with nothing written, while a foreground is under way at the start (for
+// a background, any event; a `period_scare` counts as neither), while a session of the instance
+// waits for an answer to an ask, or on a repeated `event_key` in the session.
+boost::asio::awaitable<std::expected<std::optional<Inserted>, Error>>
+insert(Pool pool, NewEvent e, std::optional<chat::ProactiveInsert> message);
 
 // `insert_preempting`: `insert_preempting_in_tx` in its own transaction.
 boost::asio::awaitable<std::expected<EventRecord, Error>> insert_preempting(Pool pool, NewEvent e);

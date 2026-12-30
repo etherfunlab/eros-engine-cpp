@@ -11,6 +11,7 @@
 #include "eros/store/error.hpp"
 #include "eros/store/pool.hpp"
 #include "eros/store/query.hpp"
+#include "eros/store/repo/chat.hpp"
 
 #include <boost/asio/awaitable.hpp>
 
@@ -88,6 +89,15 @@ struct LifeChoiceRecord {
 std::expected<LifeChoiceRecord, Error> from_row(const Row& row,
                                                 std::type_identity<LifeChoiceRecord> type);
 
+// `insert_ask`: the message that asks and the choice it asks, in one transaction, `asked_at` the
+// message's `sent_at`. None, with nothing written, while a session of the instance holds a pending
+// choice, or when the session's streak anchor is no longer `anchor_seen`. `tier_gap` is set for
+// `ask_for_space` alone.
+boost::asio::awaitable<std::expected<std::optional<LifeChoiceRecord>, Error>>
+insert_ask(Pool pool, core::Uuid session_id, LifeChoiceKind kind,
+           std::optional<std::int16_t> tier_gap, std::optional<core::Timestamp> anchor_seen,
+           chat::ProactiveInsert message);
+
 // `by_message_ids`: the choices asked by any of `message_ids`, in no particular order.
 boost::asio::awaitable<std::expected<std::vector<LifeChoiceRecord>, Error>>
 by_message_ids(Pool pool, std::vector<core::Uuid> message_ids);
@@ -104,6 +114,11 @@ pending(Pool pool, core::Uuid session_id, core::Timestamp now);
 // not lapsed at `now`.
 boost::asio::awaitable<std::expected<bool, Error>>
 pending_for_instance(Pool pool, core::Uuid instance_id, core::Timestamp now);
+
+// `pending_for_instance` inside the caller's transaction, so a writer reads it under the instance's
+// lock. The connection must outlive the returned operation.
+boost::asio::awaitable<std::expected<bool, Error>>
+pending_for_instance(Connection& connection, core::Uuid instance_id, core::Timestamp now);
 
 // `resolve`: answer the choice with `status` at `now`, in its own transaction. None when it is no
 // longer pending or has lapsed at `now`: the first answer wins.

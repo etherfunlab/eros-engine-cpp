@@ -15,6 +15,8 @@
 #include "eros/store/pool.hpp"
 #include "eros/store/query.hpp"
 #include "eros/store/repo/activity.hpp"
+#include "eros/store/repo/chat.hpp"
+#include "eros/store/repo/life_choices.hpp"
 
 #include <boost/asio/awaitable.hpp>
 
@@ -311,6 +313,111 @@ asio::awaitable<std::expected<EventRecord, Error>> insert_preempting_in_tx(Conne
 asio::awaitable<std::expected<void, Error>> place_together_in_tx(Connection& connection, NewEvent e,
                                                                  core::Uuid user_message_id) {
   return place_together(&connection, std::move(e), user_message_id);
+}
+
+asio::awaitable<std::expected<std::optional<Inserted>, Error>>
+insert(Pool pool, NewEvent e, std::optional<chat::ProactiveInsert> message) {
+  std::vector<std::string> background = wire_strings(core::background_kinds());
+  // The kinds whose row under way blocks a write. A row of a kind this build does not know blocks
+  // none, nor does a `period_scare`, which occupies no foreground.
+  std::vector<std::string> blocking;
+  blocking.reserve(core::EventKind_ALL.size() + core::EventKind_SPECIAL.size());
+  for (const core::EventKind k : core::EventKind_ALL) {
+    blocking.emplace_back(core::as_str(k));
+  }
+  for (const core::EventKind k : core::EventKind_SPECIAL) {
+    if (k != core::EventKind::PeriodScare) {
+      blocking.emplace_back(core::as_str(k));
+    }
+  }
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  // An early return past `begin` returns the connection inside the transaction: the pool closes
+  // it and the server rolls the transaction back, as dropping sqlx's `Transaction` does.
+  auto begun = co_await begin(**connection);
+  if (!begun) {
+    co_return std::unexpected(std::move(begun.error()));
+  }
+  auto locked = co_await lock(&**connection, e.instance_id);
+  if (!locked) {
+    co_return std::unexpected(std::move(locked.error()));
+  }
+  auto pending =
+      co_await life_choices::pending_for_instance(**connection, e.instance_id, core::utc_now());
+  if (!pending) {
+    co_return std::unexpected(std::move(pending.error()));
+  }
+  if (*pending) {
+    co_return std::optional<Inserted>{};
+  }
+  std::optional<chat::ChatMessage> written;
+  if (message) {
+    auto told =
+        co_await query_as<chat::ChatMessage>(
+            "INSERT INTO engine.chat_messages (id, session_id, role, content, generation_id, "
+            "assistant_action_type, metadata, llm_attempts, gateway_errors, sent_at) VALUES ($1, "
+            "$2, 'assistant', $3, $4, 'proactive', $5, $6, $7, $8) RETURNING *")
+            .bind(message->id)
+            .bind(e.session_id)
+            .bind(message->content)
+            .bind(message->generation_id)
+            .bind(message->metadata)
+            .bind(message->llm_attempts)
+            .bind(message->gateway_errors)
+            .bind(e.started_at)
+            .fetch_one(**connection);
+    if (!told) {
+      co_return std::unexpected(std::move(told.error()));
+    }
+    written = std::move(*told);
+  }
+  const std::optional<core::Uuid> message_id = written ? std::optional(written->id) : std::nullopt;
+  auto row =
+      co_await query_as<EventColumns>(
+          "INSERT INTO engine.persona_events (instance_id, session_id, event_key, kind, "
+          "started_at, ends_at, message_id) SELECT $1, $2, $3, $4, $5, $6, $7 WHERE NOT EXISTS ( "
+          "SELECT 1 FROM engine.persona_events p WHERE p.instance_id = $1 AND p.started_at > $5 - "
+          "make_interval(hours => $8) AND p.ends_at > $5 AND p.kind = ANY($11) AND ($9 OR NOT "
+          "(p.kind = ANY($10))) ) ON CONFLICT (session_id, event_key) DO NOTHING RETURNING id, "
+          "kind, session_id, started_at, ends_at, message_id")
+          .bind(e.instance_id)
+          .bind(e.session_id)
+          .bind(e.event_key)
+          .bind(core::as_str(e.kind))
+          .bind(e.started_at)
+          .bind(e.ends_at)
+          .bind(message_id)
+          .bind(lookback_hours())
+          .bind(core::is_background(e.kind))
+          .bind(background)
+          .bind(blocking)
+          .fetch_optional(**connection);
+  if (!row) {
+    co_return std::unexpected(std::move(row.error()));
+  }
+  std::optional<EventRecord> event = record(std::move(*row));
+  if (!event) {
+    co_return std::optional<Inserted>{};
+  }
+  if (written) {
+    auto touched =
+        co_await query("UPDATE engine.chat_sessions SET last_active_at = now() WHERE id = $1")
+            .bind(e.session_id)
+            .execute(**connection);
+    if (!touched) {
+      co_return std::unexpected(std::move(touched.error()));
+    }
+  }
+  auto committed = co_await commit(**connection);
+  if (!committed) {
+    co_return std::unexpected(std::move(committed.error()));
+  }
+  co_return std::optional<Inserted>{
+      Inserted{.event = std::move(*event), .message = std::move(written)}};
 }
 
 asio::awaitable<std::expected<EventRecord, Error>> insert_preempting(Pool pool, NewEvent e) {

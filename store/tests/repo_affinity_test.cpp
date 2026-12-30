@@ -925,8 +925,8 @@ asio::awaitable<void> lists(std::string url) {
   CHECK(page->at(0).affinity == must(*latest));
   CHECK(page->at(0).genome_id == std::optional(id("00000000-0000-0000-0000-0000000000a1")));
   CHECK(page->at(1).affinity.session_id == id("00000000-0000-0000-0000-0000000000d3"));
-  const std::pair<Timestamp, Uuid> cursor{page->at(1).affinity.updated_at,
-                                          page->at(1).affinity.session_id};
+  const std::pair<Timestamp, Uuid> cursor(page->at(1).affinity.updated_at,
+                                          page->at(1).affinity.session_id);
   const auto rest = co_await affinity::list_for_user(pool, C1(), cursor, 2);
   REQUIRE(rest.has_value());
   REQUIRE(rest->size() == 1);

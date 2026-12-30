@@ -4,10 +4,12 @@
 #include "eros/core/cycle.hpp"
 #include "eros/core/events.hpp"
 #include "eros/core/events_fwd.hpp"
+#include "eros/core/json.hpp"
 #include "eros/core/time.hpp"
 #include "eros/core/uuid.hpp"
 #include "eros/store/connection.hpp"
 #include "eros/store/pool.hpp"
+#include "eros/store/repo/chat.hpp"
 #include "support/repo_test.hpp"
 #include "support/test_database.hpp"
 
@@ -25,6 +27,7 @@
 namespace {
 
 namespace asio = boost::asio;
+namespace chat = eros::store::repo::chat;
 namespace events = eros::store::repo::events;
 using eros::core::EventKind;
 using eros::core::Timestamp;
@@ -538,6 +541,93 @@ asio::awaitable<void> wakes(std::string url) {
   CHECK_FALSE(said);
 }
 
+chat::ProactiveInsert telling(std::string_view message) {
+  return chat::ProactiveInsert{
+      .id = id(message),
+      .content = "guess where I am",
+      .generation_id = "g1",
+      .metadata = eros::core::Value{{"proactive", "life_event"}},
+      .llm_attempts = std::nullopt,
+      .gateway_errors = std::nullopt,
+  };
+}
+
+asio::awaitable<bool> inserts(Pool pool, events::NewEvent e,
+                              std::optional<chat::ProactiveInsert> message) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto written = co_await events::insert(pool, std::move(e), std::move(message));
+  INFO((written ? std::string() : to_string(written.error())));
+  REQUIRE(written.has_value());
+  co_return written->has_value();
+}
+
+asio::awaitable<void> draws(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(
+      std::move(url), "INSERT INTO engine.llm_generations (generation_id, task) VALUES ('g1', 'x');"
+                      "UPDATE engine.chat_sessions SET last_active_at = '2026-01-01T00:00:00Z';");
+  const auto told = co_await events::insert(
+      pool,
+      new_event("k1", EventKind::PoliceEncounter, "2026-12-10T10:00:00Z", "2026-12-10T12:00:00Z"),
+      telling("00000000-0000-0000-0000-0000000000f1"));
+  INFO((told ? std::string() : to_string(told.error())));
+  REQUIRE(told.has_value());
+  REQUIRE(told->has_value());
+  const events::Inserted& first = must(*told);
+  CHECK(first.event.message_id == std::optional(id("00000000-0000-0000-0000-0000000000f1")));
+  CHECK(must(first.message).sent_at == at("2026-12-10T10:00:00Z"));
+  CHECK(must(first.message).content == "guess where I am");
+  const auto touched = co_await scalar<bool>(
+      pool, "SELECT last_active_at > '2026-06-01' FROM engine.chat_sessions WHERE id = "
+            "'00000000-0000-0000-0000-0000000000d1'");
+  CHECK(touched);
+
+  // A foreground waits for the foreground, a background for either; the message goes with it.
+  const bool foreground = co_await inserts(
+      pool,
+      new_event("k2", EventKind::PoliceEncounter, "2026-12-10T11:00:00Z", "2026-12-10T13:00:00Z"),
+      telling("00000000-0000-0000-0000-0000000000f2"));
+  CHECK_FALSE(foreground);
+  const bool background = co_await inserts(
+      pool, new_event("k3", EventKind::LongTrip, "2026-12-10T11:00:00Z", "2026-12-11T11:00:00Z"),
+      std::nullopt);
+  CHECK_FALSE(background);
+  // Over at 12:00. A repeated key writes nothing.
+  const bool repeated = co_await inserts(
+      pool,
+      new_event("k1", EventKind::PoliceEncounter, "2026-12-10T12:00:00Z", "2026-12-10T13:00:00Z"),
+      std::nullopt);
+  CHECK_FALSE(repeated);
+  const bool trip = co_await inserts(
+      pool, new_event("k3", EventKind::LongTrip, "2026-12-10T12:00:00Z", "2026-12-11T11:00:00Z"),
+      std::nullopt);
+  CHECK(trip);
+  // On the trip a foreground lands and another background does not.
+  const bool on_trip = co_await inserts(
+      pool,
+      new_event("k4", EventKind::PoliceEncounter, "2026-12-10T13:00:00Z", "2026-12-10T14:00:00Z"),
+      std::nullopt);
+  CHECK(on_trip);
+  const bool sick = co_await inserts(
+      pool, new_event("k5", EventKind::Sick, "2026-12-10T15:00:00Z", "2026-12-11T15:00:00Z"),
+      std::nullopt);
+  CHECK_FALSE(sick);
+
+  // An ask waiting in a sibling session holds everything.
+  co_await run_script(pool, "INSERT INTO engine.life_choices (session_id, kind, asked_at) VALUES "
+                            "('00000000-0000-0000-0000-0000000000d2', 'confess', now());");
+  const bool while_asked = co_await inserts(
+      pool,
+      new_event("k6", EventKind::PoliceEncounter, "2026-12-12T13:00:00Z", "2026-12-12T14:00:00Z"),
+      std::nullopt);
+  CHECK_FALSE(while_asked);
+  const auto messages =
+      co_await scalar<std::int64_t>(pool, "SELECT count(*) FROM engine.chat_messages");
+  CHECK(messages == 1);
+}
+
 } // namespace
 
 TEST_CASE("repo_events::current_and_recent", "[db]") {
@@ -580,4 +670,10 @@ TEST_CASE("repo_events::just_woke", "[db]") {
   const TestDatabase database;
   asio::io_context io;
   run(io, wakes(database.url()));
+}
+
+TEST_CASE("repo_events::insert_waits_for_what_is_under_way", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, draws(database.url()));
 }
