@@ -11,6 +11,7 @@
 #include "routes/health.hpp"
 #include "routes/insight.hpp"
 #include "routes/persona_items.hpp"
+#include "routes/reaction.hpp"
 #include "routes/svc.hpp"
 #include "routes/user_rows.hpp"
 #include "routes/world_town.hpp"
@@ -31,6 +32,7 @@ http::Router router(const AppState& state) {
   insight(router, state);
   persona_items(router, state);
   user_rows(router, state);
+  reaction(router, state);
   return router;
 }
 

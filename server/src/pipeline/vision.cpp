@@ -28,7 +28,6 @@
 #include <boost/asio/this_coro.hpp>
 
 #include <array>
-#include <chrono>
 #include <cstddef>
 #include <expected>
 #include <format>
@@ -51,8 +50,6 @@ using llm::openrouter::VisionRequest;
 using log::kTarget;
 
 constexpr std::string_view TASK = "chat_vision";
-// How long the turn waits for its audit row, as `record_generation` does for its own.
-constexpr std::chrono::seconds AUDIT_WRITE_TIMEOUT{2};
 
 ImageVision read_vision(core::json::JsonReader& reader) {
   constexpr auto FIELDS =

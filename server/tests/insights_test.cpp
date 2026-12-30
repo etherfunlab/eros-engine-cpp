@@ -26,7 +26,7 @@ namespace asio = boost::asio;
 namespace pipeline = eros::server::pipeline;
 using eros::core::Value;
 using eros::server::testing::Bench;
-using eros::server::testing::fails;
+using eros::server::testing::refuses;
 using eros::server::testing::says;
 using eros::server::testing::says_late;
 using eros::server::testing::script;
@@ -223,7 +223,7 @@ TEST_CASE("insights::the_human_chain_links_what_it_writes", "[db]") {
 }
 
 TEST_CASE("insights::a_chain_without_input_section_or_answer_does_nothing", "[db]") {
-  Bench bench(script({fails("fake/facts"), fails("fake/her-facts"), fails("fake/his-facts")}),
+  Bench bench(script({refuses("fake/facts"), refuses("fake/her-facts"), refuses("fake/his-facts")}),
               kModels, kReply);
   const auto asked = [&bench] {
     return std::format("{} {} {}", bench.asked("fake/facts"), bench.asked("fake/her-facts"),

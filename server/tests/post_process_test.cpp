@@ -7,6 +7,7 @@
 #include "pipeline/affinity_turn.hpp"
 #include "pipeline/dreaming.hpp"
 #include "pipeline/post_process.hpp"
+#include "pipeline/turn.hpp"
 #include "prompt/action.hpp"
 #include "prompt/prompt.hpp"
 #include "support/app_test.hpp"
@@ -543,12 +544,13 @@ TEST_CASE("post_process::summary_only_when_moved_and_configured", "[db]") {
     CHECK(clause(turn) == "she warms to him");
     CHECK(turn.generations() ==
           "affinity_evaluation:gen-judge:fake/judge,affinity_summary:gen-summary:fake/summary");
-    // The judge's fresh reason is among those the summary reads.
-    CHECK(turn.provider()
-              .requests()
-              .back()["body"]["messages"][1]["content"]
-              .get<std::string>()
-              .contains("kind words"));
+    // The judge's fresh reason is among those the summary reads. The embeddings are asked for
+    // beside it and may come after.
+    for (const Value& request : turn.provider().requests()) {
+      if (request["body"]["model"] == "fake/summary") {
+        CHECK(request["body"]["messages"][1]["content"].get<std::string>().contains("kind words"));
+      }
+    }
   }
   SECTION("nothing moved") {
     Turn turn(judged(kNeutral), kModelsWithSummary);
@@ -788,20 +790,127 @@ model = "fake/judge"
 [tasks.scene_extraction]
 model = "fake/facts"
 filter_prompt = "p"
-[tasks.chat_reaction]
-model = "fake/facts"
-filter_prompt = "p"
 )");
   auto in = turn.inputs("hello there", "hi");
   in.secretary = pipeline::SecretaryTurn{};
-  in.reaction = pipeline::ReactionTurn{};
   turn.run(std::move(in));
-  for (const char* task : {"scene_extraction", "chat_reaction"}) {
-    CHECK(turn.log().contains(
-        std::format("WARN eros_engine_cpp: post-process: [tasks.{}] is not available yet", task)));
-  }
+  CHECK(turn.log().contains(
+      "WARN eros_engine_cpp: post-process: [tasks.scene_extraction] is not available yet"));
   CHECK(turn.models_asked() == "fake/judge ");
   CHECK(turn.event().starts_with("message|gen-judge|"));
+}
+
+TEST_CASE("post_process::reaction_due_is_a_strict_draw") {
+  CHECK_FALSE(pipeline::reaction_due(0.0, 0.0));
+  CHECK(pipeline::reaction_due(1.0, 0.999));
+  CHECK_FALSE(pipeline::reaction_due(0.25, 0.25));
+  CHECK(pipeline::reaction_due(0.25, 0.249));
+}
+
+TEST_CASE("post_process::her_reaction_to_the_message", "[db]") {
+  const auto models = [](std::string_view probability) {
+    return std::format("[tasks.affinity_evaluation]\nmodel = \"fake/judge\"\n"
+                       "[tasks.chat_reaction]\nmodel = \"fake/reactor\"\nprobability = {}\n"
+                       "filter_prompt = \"pick one\"\n",
+                       probability);
+  };
+  const Value judge = answering("fake/judge", kNeutral, "gen-judge");
+  const Value rules =
+      script({judge, answering("fake/reactor", R"({"emoji":"🎉"})", "gen-reaction")});
+  const auto reaction = [](Turn& turn) {
+    return turn.text("SELECT COALESCE(reaction, '-') FROM engine.chat_messages WHERE id = '" +
+                     std::string(kMessage) + "'");
+  };
+  // The bodies of the reaction calls.
+  const auto asked = [](const Turn& turn) {
+    std::vector<Value> out;
+    for (const Value& request : turn.provider().requests()) {
+      if (request["body"].value("model", "") == "fake/reactor") {
+        out.push_back(request["body"]);
+      }
+    }
+    return out;
+  };
+  const auto payload = [&](const Turn& turn) {
+    return asked(turn).at(0)["messages"][1]["content"].get<std::string>();
+  };
+  SECTION("a turn she answered") {
+    Turn turn(rules, models("1.0"));
+    auto in = turn.inputs("hello there", "one");
+    in.produced.push_back(
+        {.message_id = id("00000000-0000-0000-0000-0000000000e3"), .full_text = " \n"});
+    in.produced.push_back(
+        {.message_id = id("00000000-0000-0000-0000-0000000000e4"), .full_text = "two"});
+    in.reaction = pipeline::ReactionTurn{};
+    std::get<core::Event::UserMessage>(in.event.value).audit =
+        core::LlmAudit{.user = "client-1", .session_id = std::nullopt, .metadata = std::nullopt};
+    turn.run(std::move(in));
+    REQUIRE(asked(turn).size() == 1);
+    CHECK(reaction(turn) == "🎉");
+    CHECK(turn.generations().contains("chat_reaction:gen-reaction:fake/reactor"));
+    CHECK(payload(turn).ends_with("[对方这条消息]\nhello there\n\n[她的回复]\none\ntwo"));
+    CHECK(asked(turn).at(0)["user"] == "client-1");
+    // The rest of the turn is done beside it.
+    CHECK(turn.count("companion_memories") == "2");
+    CHECK(turn.count("companion_affinity_events") == "1");
+  }
+  SECTION("a picture answered with a picture") {
+    Turn turn(rules, models("1.0"));
+    auto in = turn.inputs("", "");
+    in.plan.image_caption = "a cat";
+    in.reaction = pipeline::ReactionTurn{.user_image = pipeline::turn::UserImage{}};
+    const pipeline::turn::UserImage image;
+    const std::string line = pipeline::turn::with_image(&image, "");
+    turn.run(std::move(in));
+    CHECK(reaction(turn) == "🎉");
+    CHECK(payload(turn).ends_with("[对方这条消息]\n" + line + "\n\n[她的回复]\na cat"));
+  }
+  SECTION("an action without words") {
+    Turn turn(rules, models("1.0"));
+    auto in = turn.inputs("", "hi");
+    in.event = user_event("", UserAction{UserAction::Kiss{}});
+    in.reaction = pipeline::ReactionTurn{};
+    turn.run(std::move(in));
+    CHECK(reaction(turn) == "🎉");
+    const UserAction kiss{UserAction::Kiss{}};
+    const std::string line = eros::server::prompt::user_text_with_action(&kiss, std::nullopt, "");
+    CHECK(payload(turn).ends_with("[对方这条消息]\n" + line + "\n\n[她的回复]\nhi"));
+  }
+  SECTION("a call that fails costs the turn nothing") {
+    Turn turn(script({judge, down("fake/reactor")}), models("1.0"));
+    auto in = turn.inputs("hello there", "hi");
+    in.reaction = pipeline::ReactionTurn{};
+    turn.run(std::move(in));
+    CHECK(asked(turn).size() == 1);
+    CHECK(reaction(turn) == "-");
+    CHECK(turn.count("companion_memories") == "2");
+    CHECK(turn.count("companion_affinity_events") == "1");
+  }
+  const auto never = [&](std::string_view probability, const auto& change) {
+    Turn turn(rules, models(probability));
+    auto in = turn.inputs("hello there", "hi");
+    in.reaction = pipeline::ReactionTurn{};
+    change(in);
+    turn.run(std::move(in));
+    CHECK(asked(turn).empty());
+    CHECK(reaction(turn) == "-");
+  };
+  SECTION("a chance of nought") {
+    never("0.0", [](pipeline::PostProcessInputs&) {});
+  }
+  SECTION("no chat turn") {
+    never("1.0", [](pipeline::PostProcessInputs& in) { in.reaction.reset(); });
+  }
+  SECTION("a blank reply") {
+    never("1.0", [](pipeline::PostProcessInputs& in) { in.produced.front().full_text = "  "; });
+  }
+  SECTION("a blank message") {
+    never("1.0", [](pipeline::PostProcessInputs& in) { in.event = user_event(" \n"); });
+  }
+  SECTION("nothing the user sent") {
+    never("1.0",
+          [](pipeline::PostProcessInputs& in) { in.event = core::Event{core::Event::AppOpen{}}; });
+  }
 }
 
 // Each chain reads every message of the turn that says something, with the action's marker in front

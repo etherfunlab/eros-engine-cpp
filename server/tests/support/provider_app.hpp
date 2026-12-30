@@ -8,6 +8,7 @@
 #include "support/app_test.hpp"
 #include "support/fake_provider.hpp"
 
+#include "eros/core/json.hpp"
 #include "eros/llm/embedding.hpp"
 #include "eros/llm/error.hpp"
 #include "eros/llm/model_config.hpp"
@@ -21,8 +22,19 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace eros::server::testing {
+
+// The script of a fake provider with `rules`.
+inline core::Value script(const std::vector<core::Value>& rules) {
+  core::Value out;
+  out["rules"] = core::Value::array();
+  for (const core::Value& rule : rules) {
+    out["rules"].push_back(rule);
+  }
+  return out;
+}
 
 // `[tasks.chat_companion]` with one model.
 inline constexpr std::string_view kOneModel = R"(

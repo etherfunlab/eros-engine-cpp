@@ -2,7 +2,8 @@
 #pragma once
 
 // axum 0.8.9's `Json<T>` extractor: the content type is checked first, then the body is read under
-// the 2 MiB limit, then it is decoded as `Json::from_bytes` decodes it.
+// the 2 MiB limit, then it is decoded as `Json::from_bytes` decodes it. Also the path's parameters
+// and what the `Accept` headers ask for.
 
 #include "http/rejection.hpp"
 #include "http/router.hpp"
@@ -24,6 +25,11 @@ namespace eros::server::http {
 // parses a media type, and is `application/json` or `application/<anything>+json`, parameters
 // allowed.
 bool json_content_type(const boost::beast::http::request_header<>& head);
+
+// `wants_stream` (upstream's `routes/dto.rs`): whether a request asks for the event stream of a
+// route that can answer either way: `stream` is true in its body, or an `Accept` names
+// `text/event-stream`, with no `q` of zero. `*/*` does not ask for it.
+bool wants_stream(const boost::beast::http::request_header<>& head, bool body_flag);
 
 // The content type, then `Request::read_body`: the body's bytes, or the rejection of the first
 // step that refuses.

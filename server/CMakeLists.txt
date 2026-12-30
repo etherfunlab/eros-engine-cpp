@@ -41,6 +41,7 @@ add_library(eros_server_cli STATIC
   src/pipeline/fact_groups.cpp
   src/pipeline/frames.cpp
   src/pipeline/handlers.cpp
+  src/pipeline/image_compose.cpp
   src/pipeline/insights.cpp
   src/pipeline/inner_state.cpp
   src/pipeline/judge.cpp
@@ -49,8 +50,10 @@ add_library(eros_server_cli STATIC
   src/pipeline/output_filter.cpp
   src/pipeline/picture_state.cpp
   src/pipeline/post_process.cpp
+  src/pipeline/reaction.cpp
   src/pipeline/profile_rebuild.cpp
   src/pipeline/reasoning_call.cpp
+  src/pipeline/relationship_line.cpp
   src/pipeline/reply_request.cpp
   src/pipeline/scene.cpp
   src/pipeline/signals.cpp
@@ -78,6 +81,7 @@ add_library(eros_server_cli STATIC
   src/routes/insight.cpp
   src/routes/owned.cpp
   src/routes/persona_items.cpp
+  src/routes/reaction.cpp
   src/routes/receipts.cpp
   src/routes/router.cpp
   src/routes/world_town.cpp
@@ -109,7 +113,7 @@ add_library(eros_server_http STATIC
   src/http/router.cpp
   src/http/server.cpp
   src/http/sse.cpp)
-target_include_directories(eros_server_http PUBLIC src)
+target_include_directories(eros_server_http PUBLIC src PRIVATE "${PROJECT_SOURCE_DIR}/llm/src")
 target_link_libraries(eros_server_http PUBLIC eros_core Boost::asio Boost::beast
   PRIVATE eros_server_log eros_warnings)
 
@@ -158,6 +162,7 @@ add_executable(eros_server_tests
   tests/holiday_test.cpp
   tests/body_test.cpp
   tests/http_test.cpp
+  tests/image_compose_test.cpp
   tests/inner_state_test.cpp
   tests/input_filter_test.cpp
   tests/insights_test.cpp
@@ -180,8 +185,11 @@ add_executable(eros_server_tests
   tests/prompt_test.cpp
   tests/prompt_tone_test.cpp
   tests/query_test.cpp
+  tests/pipeline_reaction_test.cpp
+  tests/reaction_routes_test.cpp
   tests/reaction_test.cpp
   tests/reasoning_call_test.cpp
+  tests/relationship_line_test.cpp
   tests/rejection_test.cpp
   tests/repetition_test.cpp
   tests/reply_request_test.cpp
