@@ -743,3 +743,12 @@ TEST_CASE("output_filter::a_cancelled_burst_sends_nothing_more", "[db]") {
   CHECK(std::holds_alternative<ProtocolFrame::Meta>(frames[0].value));
   CHECK(std::holds_alternative<ProtocolFrame::Delta>(frames[1].value));
 }
+
+TEST_CASE("output_filter::a_reply_cancelled_as_it_is_stored_logs_no_failure", "[db]") {
+  FilterTurn turn(script({whole("chat/m", "ORIGINAL")}), kOneFilter,
+                  slow_write("INSERT", "engine.chat_messages", "NEW.role = 'assistant'"));
+  BurstInputs in = inputs(turn);
+  in.filter = std::nullopt;
+  turn.check_cancelled_in_write(
+      pipeline::drive_chat_burst_for(std::move(in), [](const ProtocolFrame&) {}));
+}

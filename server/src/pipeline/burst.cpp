@@ -2,6 +2,7 @@
 #include "pipeline/burst.hpp"
 
 #include "app_state.hpp"
+#include "cancelled.hpp"
 #include "log.hpp"
 #include "pipeline/frames.hpp"
 #include "pipeline/output_filter.hpp"
@@ -28,6 +29,7 @@
 #include "eros/store/repo/error_handling.hpp"
 
 #include <boost/asio/awaitable.hpp>
+#include <boost/asio/this_coro.hpp>
 
 #include <chrono>
 #include <cstddef>
@@ -245,6 +247,7 @@ asio::awaitable<void> persist(const BurstInputs& in, chat::AssistantInsert row,
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   const auto stored = co_await chat::insert_assistant_batch(in.state.pool, in.session_id,
                                                             in.user_message_id, std::move(rows));
+  throw_if_cancelled(co_await asio::this_coro::cancellation_state);
   if (!stored) {
     log::warn(kTarget,
               std::format("{} persist failed: {}", what, store::to_string(stored.error())));
@@ -314,6 +317,7 @@ asio::awaitable<std::optional<std::string>> fallback_phrase(const BurstInputs& i
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   auto phrase =
       co_await store::repo::error_handling::pick_chat_stream_fallback_phrase(in.state.pool);
+  throw_if_cancelled(co_await asio::this_coro::cancellation_state);
   if (!phrase) {
     log::warn(kTarget,
               std::format("stream: fallback phrase lookup failed: {}; emitting Error frame",
