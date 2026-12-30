@@ -567,9 +567,11 @@ TEST_CASE("picture_prompt::the_early_picture_is_joined", "[db]") {
       throw std::runtime_error("broken");
       co_return DelegatedImagePrompt{};
     };
+    // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+    // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+    const auto executor = co_await asio::this_coro::executor;
     AbortOnDrop<DelegatedImagePrompt> early(
-        co_await asio::this_coro::executor,
-        lost ? broken() : pipeline::build_delegated_image_prompt(state, ask));
+        executor, lost ? broken() : pipeline::build_delegated_image_prompt(state, ask));
     co_return co_await pipeline::join_picture(&early, state, ask);
   };
   const DelegatedImagePrompt img = studio.run(joined(studio.state(), studio.ask({}), thrown));

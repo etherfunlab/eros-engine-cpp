@@ -480,8 +480,10 @@ TEST_CASE("judged_turn::a_picture_and_no_words", "[db]") {
   // Her place and her outfit are kept.
   CHECK(chat.text("SELECT concat_ws('|', place, outfit) FROM engine.chat_scene_state") ==
         "在天台吹风|运动背心");
-  // The director works beside the judge.
+  // The director works beside the judge. What follows the turn may have asked by now as well.
   Texts asked = chat.asked();
+  REQUIRE(asked.size() >= 3);
+  asked.resize(3);
   std::ranges::sort(asked);
   CHECK(asked == Texts{"fake/director", "fake/draw", "fake/judge"});
   chat.until(std::string(kDecision), "ok|reply_image|reply_image|gen-fake/judge|0");
