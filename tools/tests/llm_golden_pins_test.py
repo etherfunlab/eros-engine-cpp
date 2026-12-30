@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: MIT
 """Tests tools/llm_golden_pins.py against fixture repositories and fixture upstream lock files.
 
+The fixture repository holds two generators: `llm-golden`, built from an upstream crate, and
+`json-golden`, a workspace of its own packages and crates.io packages only.
+
 Run: python3 -m unittest tools/tests/llm_golden_pins_test.py
 """
 
@@ -40,6 +43,19 @@ GENERATOR_LOCK = lock(
 
 # Upstream also has packages the generator does not use, a second version of one it does,
 # and its own workspace crates.
+JSON_MANIFEST = (
+    '[package]\nname = "json-golden"\nversion = "0.1.0"\n\n'
+    '[workspace]\nmembers = ["plain"]\n\n'
+    '[dependencies]\nserde = "=1.0.229"\n'
+)
+
+JSON_LOCK = lock(
+    ("json-golden", "0.1.0"),
+    ("json-golden-plain", "0.1.0"),
+    ("axum", "0.8.9"),
+    ("serde", "1.0.229"),
+)
+
 UPSTREAM_LOCK = lock(
     ("eros-engine-core", "3.0.3"),
     ("eros-engine-llm", "3.0.3"),
@@ -65,6 +81,10 @@ class PinsTest(unittest.TestCase):
         self.write_manifest("v3.0.3")
         self.write_lock(GENERATOR_LOCK)
         self.write_upstream_lock(UPSTREAM_LOCK)
+        self.json = self.repo / "tools" / "json-golden"
+        self.json.mkdir()
+        (self.json / "Cargo.toml").write_text(JSON_MANIFEST, encoding="utf-8")
+        (self.json / "Cargo.lock").write_text(JSON_LOCK, encoding="utf-8")
 
     def write_upstream_tag(self, tag: str) -> None:
         (self.repo / "UPSTREAM").write_text(f"{tag}\n", encoding="utf-8")
@@ -92,7 +112,11 @@ class PinsTest(unittest.TestCase):
     def test_matching_lock_passes(self) -> None:
         result = self.run_pins()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "pins: tag v3.0.3, 2 packages checked against upstream\n")
+        self.assertEqual(
+            result.stdout,
+            "pins: tools/json-golden, 2 packages checked against upstream at v3.0.3\n"
+            "pins: tools/llm-golden, 2 packages checked against upstream at v3.0.3\n",
+        )
 
     def test_tag_differs_from_upstream_fails(self) -> None:
         self.write_manifest("v3.0.2")
@@ -100,7 +124,8 @@ class PinsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(
             result.stdout,
-            "mismatch: tools/llm-golden/Cargo.toml pins tag v3.0.2, UPSTREAM is v3.0.3\n",
+            "mismatch: tools/llm-golden/Cargo.toml pins eros-engine-llm at tag v3.0.2, "
+            "UPSTREAM is v3.0.3\n",
         )
 
     def test_version_differs_fails(self) -> None:
@@ -109,14 +134,42 @@ class PinsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(
             result.stdout,
-            "mismatch: serde 1.0.230 is not what upstream locks (1.0.200, 1.0.229)\n",
+            "mismatch: tools/llm-golden/Cargo.lock: serde 1.0.230 is not what upstream locks "
+            "(1.0.200, 1.0.229)\n",
         )
 
     def test_package_absent_upstream_fails(self) -> None:
         self.write_lock(GENERATOR_LOCK + lock(("tempfile", "3.27.0")).split("\n\n", 1)[1])
         result = self.run_pins()
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertEqual(result.stdout, "mismatch: tempfile 3.27.0 is not in upstream's lock\n")
+        self.assertEqual(
+            result.stdout,
+            "mismatch: tools/llm-golden/Cargo.lock: tempfile 3.27.0 is not in upstream's lock\n",
+        )
+
+    def test_second_generator_is_checked(self) -> None:
+        (self.json / "Cargo.lock").write_text(
+            JSON_LOCK + lock(("zmij", "1.0.23")).split("\n\n", 1)[1], encoding="utf-8"
+        )
+        result = self.run_pins()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(
+            result.stdout,
+            "mismatch: tools/json-golden/Cargo.lock: zmij 1.0.23 is not in upstream's lock\n",
+        )
+
+    def test_upstream_dependency_of_any_generator_must_pin_the_tag(self) -> None:
+        (self.json / "Cargo.toml").write_text(
+            JSON_MANIFEST + f'eros-engine-core = {{ git = "{GIT_URL}", tag = "v3.0.1" }}\n',
+            encoding="utf-8",
+        )
+        result = self.run_pins()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(
+            result.stdout,
+            "mismatch: tools/json-golden/Cargo.toml pins eros-engine-core at tag v3.0.1, "
+            "UPSTREAM is v3.0.3\n",
+        )
 
     def test_missing_generator_dependency_is_an_error(self) -> None:
         (self.generator / "Cargo.toml").write_text(

@@ -116,6 +116,8 @@ using ResponseParser = boost::beast::http::response_parser<boost::beast::http::b
 struct ResponseState {
   std::uint16_t status = 0;
   HeaderMap headers;
+  // `url::Url::parse` of the last hop's URI, as reqwest reads tower-http's `RequestUri`.
+  std::string url;
   // Until the body has been read to its end or a read failed.
   std::unique_ptr<Connection> connection;
   std::unique_ptr<ResponseParser> parser;

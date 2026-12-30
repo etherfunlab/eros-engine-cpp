@@ -57,6 +57,10 @@ struct Failure : std::exception {
 struct Node {
   enum class Kind : std::uint8_t { Table, ArrayOfTables, Value };
 
+  // Where toml_edit's deserializer places the item: a value's text, a header that defines the
+  // table, the key a path made the table at, the first header of an array of tables.
+  TomlSpan span;
+
   Kind kind = Kind::Table;
   // Made by the path of a header or a dotted key, not written as a table of its own.
   bool implicit = false;
@@ -134,12 +138,17 @@ std::string_view type_name(const Json& value) {
 
 // `State::descend_path`: the table `path` leads to from `table`, making the tables that are not
 // there. A dotted key may only pass through tables a path made.
-Node& descend(Node& table, std::span<const std::string> path, bool dotted, std::size_t at) {
+// `spans` holds the place of each key of `path`, or nothing.
+Node& descend(Node& table, std::span<const std::string> path, bool dotted, std::size_t at,
+              std::span<const TomlSpan> spans = {}) {
   Node* current = &table;
   for (std::size_t i = 0; i < path.size(); ++i) {
     Entry* entry = find_entry(*current, path[i]);
     if (entry == nullptr) {
       current = &add_entry(*current, path[i], make_table(true, dotted));
+      if (i < spans.size()) {
+        current->span = spans[i];
+      }
       continue;
     }
     Node& found = *entry->second;
@@ -164,8 +173,9 @@ Node& descend(Node& table, std::span<const std::string> path, bool dotted, std::
 
 // A key and value in `table`, with the dotted path in front of it.
 void insert_keyval(Node& table, std::span<const std::string> path, const std::string& key,
-                   Json value, std::size_t at) {
-  Node& target = descend(table, path, true, at);
+                   Json value, std::size_t at, std::span<const TomlSpan> path_spans = {},
+                   TomlSpan value_span = {}) {
+  Node& target = descend(table, path, true, at, path_spans);
   // A dotted key writes into a table dotted keys made; a plain key into one they did not.
   if (target.dotted == path.empty()) {
     duplicate_key(at, key);
@@ -173,7 +183,7 @@ void insert_keyval(Node& table, std::span<const std::string> path, const std::st
   if (find_entry(target, key) != nullptr) {
     duplicate_key(at, key);
   }
-  add_entry(target, key, make_value(std::move(value)));
+  add_entry(target, key, make_value(std::move(value))).span = value_span;
 }
 
 Json to_json(const Node& node) {
@@ -206,14 +216,15 @@ public:
   Document() : root_{make_table()}, current_{make_table()} {}
 
   void on_keyval(std::span<const std::string> path, const std::string& key, Json value,
-                 std::size_t at) {
-    insert_keyval(*current_, path, key, std::move(value), at);
+                 std::size_t at, std::span<const TomlSpan> path_spans, TomlSpan value_span) {
+    insert_keyval(*current_, path, key, std::move(value), at, path_spans, value_span);
   }
 
-  void on_std_header(std::vector<std::string> path, std::size_t at) {
+  void on_std_header(std::vector<std::string> path, std::size_t at, std::vector<TomlSpan> spans,
+                     TomlSpan header) {
     finalize(at);
     // The table is looked up on start so that the error points at the right header.
-    Node& parent = descend(*root_, std::span{path}.first(path.size() - 1), false, at);
+    Node& parent = descend(*root_, std::span{path}.first(path.size() - 1), false, at, spans);
     if (Entry* entry = find_entry(parent, path.back()); entry != nullptr) {
       const Node& found = *entry->second;
       // A table may be written once, and one a dotted key made not at all; only the path of a
@@ -225,17 +236,22 @@ public:
     }
     current_->implicit = false;
     current_->dotted = false;
+    current_->span = header;
     current_path_ = std::move(path);
+    current_spans_ = std::move(spans);
     current_is_array_ = false;
   }
 
-  void on_array_header(std::vector<std::string> path, std::size_t at) {
+  void on_array_header(std::vector<std::string> path, std::size_t at, std::vector<TomlSpan> spans,
+                       TomlSpan header) {
     finalize(at);
-    Node& parent = descend(*root_, std::span{path}.first(path.size() - 1), false, at);
-    array_of_tables_in(parent, path.back(), at);
+    Node& parent = descend(*root_, std::span{path}.first(path.size() - 1), false, at, spans);
+    array_of_tables_in(parent, path.back(), at, header);
     current_->implicit = false;
     current_->dotted = false;
+    current_->span = header;
     current_path_ = std::move(path);
+    current_spans_ = std::move(spans);
     current_is_array_ = true;
   }
 
@@ -244,13 +260,25 @@ public:
     return to_json(*root_);
   }
 
+  // The places of the root table's entries, in its order; after `finish`.
+  [[nodiscard]] std::vector<TomlSpan> root_spans() const {
+    std::vector<TomlSpan> spans;
+    spans.reserve(root_->items.size());
+    for (const Entry& entry : root_->items) {
+      spans.push_back(entry.second->span);
+    }
+    return spans;
+  }
+
 private:
   // The array of tables `key` names in `parent`, made when it is not there.
-  static Node& array_of_tables_in(Node& parent, const std::string& key, std::size_t at) {
+  static Node& array_of_tables_in(Node& parent, const std::string& key, std::size_t at,
+                                  TomlSpan header = {}) {
     Entry* entry = find_entry(parent, key);
     if (entry == nullptr) {
       auto array = std::make_unique<Node>();
       array->kind = Node::Kind::ArrayOfTables;
+      array->span = header;
       return add_entry(parent, key, std::move(array));
     }
     if (entry->second->kind != Node::Kind::ArrayOfTables) {
@@ -263,11 +291,12 @@ private:
   void finalize(std::size_t at) {
     std::unique_ptr<Node> table = std::exchange(current_, make_table());
     const std::vector<std::string> path = std::exchange(current_path_, {});
+    const std::vector<TomlSpan> spans = std::exchange(current_spans_, {});
     if (path.empty()) {
       root_ = std::move(table);
       return;
     }
-    Node& parent = descend(*root_, std::span{path}.first(path.size() - 1), false, at);
+    Node& parent = descend(*root_, std::span{path}.first(path.size() - 1), false, at, spans);
     if (current_is_array_) {
       array_of_tables_in(parent, path.back(), at).elements.push_back(std::move(table));
       return;
@@ -286,6 +315,7 @@ private:
   std::unique_ptr<Node> root_;
   std::unique_ptr<Node> current_;
   std::vector<std::string> current_path_;
+  std::vector<TomlSpan> current_spans_;
   bool current_is_array_ = false;
 };
 
@@ -368,7 +398,7 @@ class Parser {
 public:
   explicit Parser(std::string_view text) : text_{text} {}
 
-  Json document() {
+  SpannedToml document() {
     if (text_.starts_with(BOM)) {
       pos_ = BOM.size();
     }
@@ -389,7 +419,8 @@ public:
       }
       ws();
     }
-    return document_.finish(pos_);
+    Json value = document_.finish(pos_);
+    return SpannedToml{.document = std::move(value), .spans = document_.root_spans()};
   }
 
 private:
@@ -499,12 +530,16 @@ private:
     return std::string{text_.substr(start, pos_ - start)};
   }
 
-  // `key`: the parts of a dotted key.
-  std::vector<std::string> key() {
+  // `key`: the parts of a dotted key, and their places when `spans` is given.
+  std::vector<std::string> key(std::vector<TomlSpan>* spans = nullptr) {
     std::vector<std::string> path;
     for (;;) {
       ws();
+      const std::size_t start = pos_;
       path.push_back(simple_key());
+      if (spans != nullptr) {
+        spans->push_back({.start = start, .end = pos_});
+      }
       ws();
       if (!eat('.')) {
         break;
@@ -518,32 +553,38 @@ private:
 
   void keyval_line() {
     const std::size_t start = pos_;
-    std::vector<std::string> path = key();
+    std::vector<TomlSpan> spans;
+    std::vector<std::string> path = key(&spans);
     expect('=', "`.` or `=`");
     ws();
+    const std::size_t value_start = pos_;
     Json parsed = value();
+    const TomlSpan value_span{.start = value_start, .end = pos_};
     line_trailing();
     const std::string last = std::move(path.back());
     path.pop_back();
-    document_.on_keyval(path, last, std::move(parsed), start);
+    spans.pop_back();
+    document_.on_keyval(path, last, std::move(parsed), start, spans, value_span);
   }
 
   void header() {
     const std::size_t start = pos_;
     const bool array = looking_at("[[");
     pos_ += array ? 2 : 1;
-    std::vector<std::string> path = key();
+    std::vector<TomlSpan> spans;
+    std::vector<std::string> path = key(&spans);
     if (array) {
       expect(']', "`.` or `]]`");
       expect(']', "`.` or `]]`");
     } else {
       expect(']', "`.` or `]`");
     }
+    const TomlSpan span{.start = start, .end = pos_};
     line_trailing();
     if (array) {
-      document_.on_array_header(std::move(path), start);
+      document_.on_array_header(std::move(path), start, std::move(spans), span);
     } else {
-      document_.on_std_header(std::move(path), start);
+      document_.on_std_header(std::move(path), start, std::move(spans), span);
     }
   }
 
@@ -1233,36 +1274,63 @@ private:
   Document document_;
 };
 
-// toml_edit's `TomlError` layout: where, the line, a caret, the message.
-std::string describe(std::string_view text, const Failure& failure) {
-  const std::size_t at = std::min(failure.at, text.size());
-  const std::string_view before = text.substr(0, at);
-  const std::size_t line_start =
-      before.rfind('\n') == std::string_view::npos ? 0 : before.rfind('\n') + 1;
-  const auto line_number = static_cast<std::size_t>(std::ranges::count(before, '\n')) + 1;
-  const std::size_t line_end = std::min(text.find('\n', line_start), text.size());
-  const std::size_t column = core::char_count(text.substr(line_start, at - line_start));
-  const std::string number = std::to_string(line_number);
-  const std::string gutter(number.size() + 1, ' ');
-  std::string out =
-      "TOML parse error at line " + number + ", column " + std::to_string(column + 1) + "\n";
-  out += gutter + "|\n" + number + " | " +
-         std::string{text.substr(line_start, line_end - line_start)} + "\n";
-  out += gutter + "|" + std::string(column + 1, ' ') + "^\n";
-  return out + failure.message + "\n";
-}
-
 } // namespace
 
-std::expected<core::Json, std::string> parse_toml(std::string_view text) {
+std::expected<SpannedToml, std::string> parse_toml_spanned(std::string_view text) {
   if (!core::is_valid_utf8(text)) {
     return std::unexpected{std::string{"TOML parse error\nstream did not contain valid UTF-8\n"}};
   }
   try {
     return Parser{text}.document();
   } catch (const Failure& failure) {
-    return std::unexpected{describe(text, failure)};
+    return std::unexpected{
+        toml_error_text(text, {.start = failure.at, .end = failure.at + 1}, failure.message)};
   }
+}
+
+std::expected<core::Json, std::string> parse_toml(std::string_view text) {
+  auto spanned = parse_toml_spanned(text);
+  if (!spanned) {
+    return std::unexpected{std::move(spanned.error())};
+  }
+  return std::move(spanned->document);
+}
+
+std::string toml_error_text(std::string_view text, TomlSpan span, std::string_view message) {
+  // `translate_position`: the line of `span.start` and its column in code points, an index past
+  // the end counted on from the last byte.
+  std::size_t line = 0;
+  std::size_t column = span.start;
+  if (!text.empty()) {
+    const std::size_t index = std::min(span.start, text.size() - 1);
+    const std::size_t past = span.start - index;
+    const std::size_t newline = text.substr(0, index).rfind('\n');
+    const std::size_t line_start = newline == std::string_view::npos ? 0 : newline + 1;
+    line = static_cast<std::size_t>(std::ranges::count(text.substr(0, line_start), '\n'));
+    const std::string_view through = text.substr(line_start, index - line_start + 1);
+    column =
+        (core::is_valid_utf8(through) ? core::char_count(through) - 1 : index - line_start) + past;
+  }
+  // `raw.split('\n').nth(line)`.
+  std::size_t content_start = 0;
+  for (std::size_t i = 0; i < line; ++i) {
+    content_start = text.find('\n', content_start) + 1;
+  }
+  const std::size_t content_end = std::min(text.find('\n', content_start), text.size());
+  const std::string_view content = text.substr(content_start, content_end - content_start);
+
+  const std::string number = std::to_string(line + 1);
+  const std::string gutter(number.size() + 1, ' ');
+  // The highlight may run one past the line, and is never less than one caret.
+  const std::size_t room = content.size() > column ? content.size() - column : 0;
+  const std::size_t carets = std::max<std::size_t>(1, std::min(span.end - span.start, room));
+  std::string out =
+      "TOML parse error at line " + number + ", column " + std::to_string(column + 1) + "\n";
+  out += gutter + "|\n" + number + " | " + std::string{content} + "\n";
+  out += gutter + "|" + std::string(column + 1, ' ') + std::string(carets, '^') + "\n";
+  out += message;
+  out += '\n';
+  return out;
 }
 
 } // namespace eros::llm::detail

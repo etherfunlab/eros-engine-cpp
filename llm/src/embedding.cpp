@@ -4,8 +4,8 @@
 #include "embedding_internal.hpp"
 #include "http_request.hpp"
 #include "model_config_internal.hpp"
-#include "serde_json_reader.hpp"
 
+#include "eros/core/json_read.hpp"
 #include "eros/core/text.hpp"
 #include "eros/llm/error.hpp"
 #include "eros/llm/http_error.hpp"
@@ -33,7 +33,7 @@ namespace eros::llm::embedding {
 
 namespace {
 
-using detail::JsonReader;
+using core::json::JsonReader;
 using model_config::EmbedRoute;
 using model_config::EmbedTarget;
 using model_config::ModelConfig;
@@ -151,7 +151,7 @@ std::vector<WireData> read_wire_response(JsonReader& reader) {
 // `index` when it is present, every vector of the expected dimension.
 std::expected<std::vector<std::vector<float>>, LlmError>
 parse_response(std::string_view body, std::size_t expected, std::string_view model) {
-  auto parsed = detail::from_str<std::vector<WireData>>(body, read_wire_response);
+  auto parsed = core::json::from_str<std::vector<WireData>>(body, read_wire_response);
   if (!parsed) {
     return std::unexpected(
         provider_error("embeddings: bad response: " + to_string(parsed.error())));

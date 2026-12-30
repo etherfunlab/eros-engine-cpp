@@ -3,7 +3,7 @@
 
 // Crate-wide error type for the LLM and embedding HTTP clients and the TOML config loader.
 
-#include "eros/llm/decode_error.hpp"
+#include "eros/core/json_error.hpp"
 #include "eros/llm/failure.hpp"
 #include "eros/llm/http_error.hpp"
 #include "eros/llm/openrouter_types.hpp"
@@ -30,7 +30,7 @@ struct LlmError {
   };
   // `response decode error: {0}`.
   struct Decode {
-    DecodeError _0;
+    core::json::DecodeError _0;
   };
   // `toml parse error: {0}`; the text is the TOML library's message.
   struct TomlDecode {

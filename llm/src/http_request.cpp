@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "http_request.hpp"
 
-#include "serde_json_writer.hpp"
-
 #include "eros/core/json.hpp"
+#include "eros/core/json_write.hpp"
 #include "eros/llm/http_client.hpp"
 #include "eros/llm/http_error.hpp"
 #include "eros/llm/http_types.hpp"
@@ -116,7 +115,7 @@ LlmError status_error(std::uint16_t status, std::string_view body) {
 }
 
 std::string json_string(std::string_view text) {
-  return value_text(core::Value(std::string{text}));
+  return core::json::value_text(core::Value(std::string{text}));
 }
 
 std::string json_strings(std::span<const std::string> texts) {

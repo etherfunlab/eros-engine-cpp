@@ -4,6 +4,7 @@
 #include "eros/core/json.hpp"
 #include "eros/core/needs.hpp"
 #include "eros/core/types_fwd.hpp"
+#include "support/sorted_dump.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 

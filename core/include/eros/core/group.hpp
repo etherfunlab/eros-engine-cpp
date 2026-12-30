@@ -19,6 +19,10 @@
 
 namespace eros::core {
 
+namespace json {
+class JsonReader;
+} // namespace json
+
 // Personas per group, not counting the user.
 inline constexpr std::size_t MAX_GROUP_MEMBERS = 7;
 // Longest group title, in chars, after trimming.
@@ -93,6 +97,9 @@ struct LineSpeaker {
 
 // The director's name for a seat: `m1`...`m7`.
 std::string handle(std::size_t seat);
+
+// `DirectorVerdict` as serde's derived `Deserialize` reads it from JSON text.
+DirectorVerdict read_director_verdict(json::JsonReader& reader);
 
 // Parse the director's content. Tolerates a ```json fence; anything else that is not the JSON
 // object is nullopt.

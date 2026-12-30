@@ -6,7 +6,7 @@
 #include "toml_bridge.hpp"
 
 #include "eros/core/json.hpp"
-#include "rust_format.hpp"
+#include "eros/core/rust_format.hpp"
 
 #include <algorithm>
 #include <array>
@@ -231,7 +231,7 @@ std::string float_text(double x) {
   if (x == 0.0) {
     return std::signbit(x) ? "-0.0" : "0.0";
   }
-  const std::string text = f64_display(x);
+  const std::string text = core::f64_display(x);
   return std::fmod(x, 1.0) == 0.0 ? text + ".0" : text;
 }
 

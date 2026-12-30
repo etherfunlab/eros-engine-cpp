@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: MIT
+# The model configuration both servers of the differential rig run with: the sections of
+# carried/examples/model_config.toml that a plain text turn needs, and no other pipeline.
+# The driver puts the fake provider's origin where `http://provider.invalid` stands.
+
+[providers.openrouter]
+chat = "http://provider.invalid/api/v1/chat/completions"
+embeddings = "http://provider.invalid/v1/embeddings"
+headers = { "HTTP-Referer" = "https://rig.invalid", "X-OpenRouter-Title" = "rig" }
+
+[[providers.openrouter.body]]
+params = { reasoning = { enabled = false } }
+
+[model_presets.analysis]
+model = "deepseek/deepseek-v4-flash-0731"
+fallback = ["google/gemini-3.1-flash-lite", "x-ai/grok-4.20"]
+
+[tasks.chat_companion]
+model = "deepseek/deepseek-v4-flash-0731"
+fallback = ["thedrummer/cydonia-24b-v4.1", "z-ai/glm-4.7-flash"]
+temperature = 0.8
+top_p = 0.9
+frequency_penalty = 0.4
+presence_penalty = 0.2
+max_tokens = 1600
+model_name_display_override = true
+
+[tasks.affinity_evaluation]
+model_preset = "analysis"
+temperature = 0.3
+max_tokens = 400
+
+[tasks.affinity_summary]
+model_preset = "analysis"
+temperature = 0.6
+max_tokens = 200
+
+[tasks.embedding]
+model = "voyage-4-lite@openrouter"

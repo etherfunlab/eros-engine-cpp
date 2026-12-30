@@ -21,6 +21,8 @@
 #include <chrono>
 #include <cstdint>
 #include <expected>
+#include <format>
+#include <functional>
 #include <iterator>
 #include <optional>
 #include <span>
@@ -108,9 +110,10 @@ bool cancelled(const asio::cancellation_state& cancellation) {
   return cancellation.cancelled() != asio::cancellation_type::none;
 }
 
-// The body of upstream's `collapse` inside its transaction: true when the history was folded and
-// the transaction is to be committed, false when there is nothing to fold.
-asio::awaitable<std::expected<bool, MigrateFailure>> fold(Connection* connection) {
+// The body of upstream's `collapse` inside its transaction: the number of history rows folded when
+// the transaction is to be committed, none when there is nothing to fold.
+asio::awaitable<std::expected<std::optional<std::uint64_t>, MigrateFailure>>
+fold(Connection* connection) {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   co_await asio::this_coro::executor;
@@ -126,7 +129,7 @@ asio::awaitable<std::expected<bool, MigrateFailure>> fold(Connection* connection
     co_return sql_failure(std::move(table_exists.error()));
   }
   if (!*table_exists) {
-    co_return false; // fresh database: the migrator applies the baseline
+    co_return std::nullopt; // fresh database: the migrator applies the baseline
   }
 
   auto history =
@@ -143,7 +146,7 @@ asio::awaitable<std::expected<bool, MigrateFailure>> fold(Connection* connection
   if (legacy_rows == 0) {
     // Born on the baseline era (or an empty bookkeeping table): nothing to fold; the migrator
     // takes it from here.
-    co_return false;
+    co_return std::nullopt;
   }
   if (legacy_rows == 1) {
     auto row0 = co_await query_scalar<std::vector<std::uint8_t>>(
@@ -153,7 +156,7 @@ asio::awaitable<std::expected<bool, MigrateFailure>> fold(Connection* connection
       co_return sql_failure(std::move(row0.error()));
     }
     if (*row0 && std::ranges::equal(**row0, baseline().checksum)) {
-      co_return false; // already collapsed
+      co_return std::nullopt; // already collapsed
     }
   }
   if (!floor_applied) {
@@ -186,11 +189,11 @@ asio::awaitable<std::expected<bool, MigrateFailure>> fold(Connection* connection
   if (!inserted) {
     co_return sql_failure(std::move(inserted.error()));
   }
-  co_return true;
+  co_return *deleted;
 }
 
 // Upstream's `collapse`: one transaction under `pg_advisory_xact_lock(72310000)`.
-asio::awaitable<std::expected<void, MigrateFailure>> collapse(Pool pool) {
+asio::awaitable<std::expected<void, MigrateFailure>> collapse(Pool pool, MigrateLog log) {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   const auto cancellation = co_await asio::this_coro::cancellation_state;
@@ -211,6 +214,10 @@ asio::awaitable<std::expected<void, MigrateFailure>> collapse(Pool pool) {
     auto committed = co_await commit(*connection);
     if (!committed) {
       co_return sql_failure(std::move(committed.error()));
+    }
+    if (log) {
+      log("eros_engine_store::migrate",
+          std::format("migration history folded onto the baseline folded={}", **folded));
     }
     co_return std::expected<void, MigrateFailure>{};
   }
@@ -480,8 +487,8 @@ std::int64_t sqlx_lock_id(std::string_view database_name) {
   return std::int64_t{0x3d32ad9e} * std::int64_t{detail::crc32_iso_hdlc(database_name)};
 }
 
-asio::awaitable<std::expected<void, MigrateFailure>> migrate(Pool pool) {
-  auto collapsed = co_await collapse(pool);
+asio::awaitable<std::expected<void, MigrateFailure>> migrate(Pool pool, MigrateLog log) {
+  auto collapsed = co_await collapse(pool, std::move(log));
   if (!collapsed) {
     co_return collapsed;
   }

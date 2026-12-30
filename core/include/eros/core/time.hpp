@@ -24,6 +24,9 @@ public:
   static Duration seconds(std::int64_t seconds);
   static Duration microseconds(std::int64_t microseconds);
 
+  // Whole days, truncated toward zero.
+  [[nodiscard]] std::int64_t num_days() const;
+
   // Whole minutes, truncated toward zero.
   [[nodiscard]] std::int64_t num_minutes() const;
 
@@ -59,6 +62,11 @@ public:
                                                    std::uint32_t day, std::uint32_t hour,
                                                    std::uint32_t min, std::uint32_t sec);
 
+  // `DateTime::from_timestamp(secs, 0)`: nullopt outside chrono's range.
+  static std::optional<Timestamp> from_timestamp(std::int64_t secs);
+
+  // Whole seconds since the epoch; a leap second reads as the second it extends.
+  [[nodiscard]] std::int64_t timestamp() const;
   // Microseconds since the epoch; a leap second reads as the second after it.
   [[nodiscard]] std::int64_t timestamp_micros() const;
   // 1 to 12.
@@ -91,6 +99,45 @@ private:
   std::int32_t days_ = 0;  // since 1970-01-01
   std::uint32_t secs_ = 0; // of the day
   std::uint32_t frac_ = 0; // nanoseconds
+};
+
+// chrono's `NaiveDate`: a proleptic Gregorian date from -262143-01-01 to +262142-12-31. Default:
+// 1970-01-01, as chrono's `Default`.
+class NaiveDate {
+public:
+  constexpr NaiveDate() = default;
+
+  // nullopt for a date chrono rejects.
+  static std::optional<NaiveDate> from_ymd_opt(std::int32_t year, std::uint32_t month,
+                                               std::uint32_t day);
+  // The date `days` after 1970-01-01; nullopt outside the range.
+  static std::optional<NaiveDate> from_epoch_days(std::int32_t days);
+
+  [[nodiscard]] std::int32_t to_epoch_days() const;
+  [[nodiscard]] std::int32_t year() const;
+  // 1 to 12.
+  [[nodiscard]] std::uint32_t month() const;
+  // 1 to 31.
+  [[nodiscard]] std::uint32_t day() const;
+
+  // `checked_add_days(Days::new(days))` and `checked_sub_days`: nullopt when the result leaves
+  // the range.
+  [[nodiscard]] std::optional<NaiveDate> checked_add_days(std::uint64_t days) const;
+  [[nodiscard]] std::optional<NaiveDate> checked_sub_days(std::uint64_t days) const;
+
+  // Whole days from `rhs` to this date.
+  [[nodiscard]] Duration signed_duration_since(NaiveDate rhs) const;
+
+  // chrono's Display, `%Y-%m-%d`: years outside 0000 to 9999 carry a sign.
+  [[nodiscard]] std::string to_string() const;
+
+  friend constexpr bool operator==(const NaiveDate&, const NaiveDate&) = default;
+  friend constexpr auto operator<=>(const NaiveDate&, const NaiveDate&) = default;
+
+private:
+  constexpr explicit NaiveDate(std::int32_t days) : days_(days) {}
+
+  std::int32_t days_ = 0; // since 1970-01-01
 };
 
 // The current instant: chrono's `Utc::now()`, never a leap second.

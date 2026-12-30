@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// The types of a result's columns as sqlx-postgres 0.8.6 resolves them, and Rust's text for a
-// string written with `{:?}`.
+// The types of a result's columns as sqlx-postgres 0.8.6 resolves them.
 
 #include "eros/store/query.hpp"
 
 #include <memory>
 #include <string>
-#include <string_view>
 
 namespace eros::store::detail {
 
@@ -24,8 +22,5 @@ struct TypeInfo {
 
 // `PgTypeInfo::try_from_oid`: a type sqlx knows without asking the server; null for any other.
 std::shared_ptr<const TypeInfo> builtin_type(Oid oid);
-
-// `format!("{text:?}")` for a `str`.
-std::string debug_str(std::string_view text);
 
 } // namespace eros::store::detail

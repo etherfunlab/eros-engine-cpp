@@ -917,6 +917,17 @@ ClientState::send(std::shared_ptr<ClientState> self, Request request) {
     }
     return std::unexpected(std::move(error));
   };
+  // The response of the hop to `uri`, with its URL; one that does not parse is reqwest's `Decode`
+  // error.
+  const auto answer = [](std::unique_ptr<ResponseState> state,
+                         const Uri& uri) -> std::expected<Response, HttpError> {
+    auto url = url_of(uri);
+    if (!url) {
+      return std::unexpected(HttpError{.kind = HttpError::Kind::Decode});
+    }
+    state->url = url->as_str();
+    return Response{std::move(state)};
+  };
   std::vector<llm::detail::CrateUrl> urls;
   Exchange hop = exchange;
   while (true) {
@@ -925,11 +936,11 @@ ClientState::send(std::shared_ptr<ClientState> self, Request request) {
       co_return with_url(std::move(sent.error()));
     }
     if (!rewrite_for((*sent)->status, exchange)) {
-      co_return Response{std::move(*sent)};
+      co_return answer(std::move(*sent), exchange.uri);
     }
     auto location = resolve_location((*sent)->headers, exchange.uri);
     if (!location) {
-      co_return Response{std::move(*sent)};
+      co_return answer(std::move(*sent), exchange.uri);
     }
     auto previous = url_of(exchange.uri);
     auto next = url_of(*location);
@@ -938,7 +949,7 @@ ClientState::send(std::shared_ptr<ClientState> self, Request request) {
     }
     urls.push_back(*previous);
     if (self->options.redirects == Redirects::None) {
-      co_return Response{std::move(*sent)};
+      co_return answer(std::move(*sent), exchange.uri);
     }
     if (urls.size() > MAX_REDIRECTS) {
       co_return std::unexpected(
@@ -968,6 +979,8 @@ Response::~Response() = default;
 std::uint16_t Response::status() const { return state_->status; }
 
 const HeaderMap& Response::headers() const { return state_->headers; }
+
+const std::string& Response::url() const { return state_->url; }
 
 namespace detail {
 

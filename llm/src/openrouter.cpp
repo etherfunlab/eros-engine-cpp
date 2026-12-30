@@ -3,13 +3,12 @@
 
 #include "http_request.hpp"
 #include "openrouter_internal.hpp"
-#include "serde_json_reader.hpp"
-#include "serde_json_writer.hpp"
 
 #include "eros/core/json.hpp"
+#include "eros/core/json_read.hpp"
+#include "eros/core/json_write.hpp"
 #include "eros/core/text.hpp"
 #include "eros/llm/byte_bpe.hpp"
-#include "eros/llm/decode_error.hpp"
 #include "eros/llm/error.hpp"
 #include "eros/llm/failure.hpp"
 #include "eros/llm/http_client.hpp"
@@ -42,7 +41,7 @@ namespace eros::llm::openrouter {
 namespace {
 
 using core::Value;
-using detail::JsonReader;
+using core::json::JsonReader;
 using model_config::BodyRule;
 
 // The describe instruction a vision request without a usable caption sends.
@@ -440,12 +439,12 @@ std::string WireRequest::json_text() const {
     out += "{\"role\":" + detail::json_string(message.role) +
            ",\"content\":" + detail::json_string(message.content) + "}";
   }
-  out += "],\"temperature\":" + detail::f32_text(temperature);
+  out += "],\"temperature\":" + core::json::f32_text(temperature);
   const auto knob = [&out](std::string_view key, const std::optional<float>& value) {
     if (value) {
       out += ",\"";
       out += key;
-      out += "\":" + detail::f32_text(*value);
+      out += "\":" + core::json::f32_text(*value);
     }
   };
   knob("top_p", sampling.top_p);
@@ -470,12 +469,12 @@ std::string WireRequest::json_text() const {
         out += ',';
       }
       first_entry = false;
-      out += detail::json_string(key) + ":" + detail::value_text(value);
+      out += detail::json_string(key) + ":" + core::json::value_text(value);
     }
     out += '}';
   }
   if (response_format != nullptr) {
-    out += ",\"response_format\":" + detail::value_text(*response_format);
+    out += ",\"response_format\":" + core::json::value_text(*response_format);
   }
   out += '}';
   return out;
@@ -706,7 +705,7 @@ OpenRouterClient::vision_chain(OpenRouterClient self, VisionRequest req) {
     // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): the analyzer does not model coroutines.
     auto sent = co_await detail::post_json_bearer_then_headers(
         *ep.http, std::string{ep.url}, std::move(headers), std::string{ep.api_key},
-        detail::value_text(body));
+        core::json::value_text(body));
     if (!sent) {
       const LlmError e{LlmError::Http{std::move(sent.error())}};
       failures.push_back(failure::AttemptFailure::from_llm_error(task, model, e));
@@ -729,7 +728,7 @@ OpenRouterClient::vision_chain(OpenRouterClient self, VisionRequest req) {
       failures.push_back(failure::AttemptFailure::from_llm_error(task, model, e));
       continue;
     }
-    auto parsed = detail::from_str<WireResponse>(*text, read_wire_response);
+    auto parsed = core::json::from_str<WireResponse>(*text, read_wire_response);
     if (!parsed) {
       const LlmError e = decode_or_api_error(*text, std::move(parsed.error()));
       failures.push_back(failure::AttemptFailure::from_llm_error(task, model, e));
@@ -802,7 +801,7 @@ OpenRouterClient::call_once(OpenRouterClient self, std::shared_ptr<const ChatReq
                           [&task](const BodyRule& rule) { return rule_matches(rule, task); })) {
     Value merged = wire.to_value();
     apply_body_rules(merged, rules, task);
-    body = detail::value_text(merged);
+    body = core::json::value_text(merged);
   } else {
     body = wire.json_text();
   }
@@ -832,7 +831,7 @@ OpenRouterClient::call_once(OpenRouterClient self, std::shared_ptr<const ChatReq
   if (!text) {
     co_return std::unexpected(LlmError{LlmError::Http{std::move(text.error())}});
   }
-  auto parsed = detail::from_str<WireResponse>(*text, read_wire_response);
+  auto parsed = core::json::from_str<WireResponse>(*text, read_wire_response);
   if (!parsed) {
     co_return std::unexpected(decode_or_api_error(*text, std::move(parsed.error())));
   }

@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "emoji-golden"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Reads every string the emojis crate looks up through its public API and writes the emoji table of the C++ server."
+
+[dependencies]
+# Pinned to the versions upstream locks at the UPSTREAM tag (tools/llm_golden_pins.py holds the
+# lock file equal). siphasher is pinned only to keep the lock on upstream's version.
+emojis = "=0.9.0"
+siphasher = "=1.0.3"

@@ -2,10 +2,11 @@
 #include "eros/llm/model_config.hpp"
 
 #include "model_config_internal.hpp"
-#include "serde_json_reader.hpp"
 #include "toml_bridge.hpp"
 
+#include "eros/core/debug_str.hpp"
 #include "eros/core/json.hpp"
+#include "eros/core/json_read.hpp"
 #include "eros/core/text.hpp"
 #include "eros/llm/error.hpp"
 
@@ -50,7 +51,7 @@ std::string debug_names(const std::vector<std::string>& names) {
     if (text.size() > 1) {
       text += ", ";
     }
-    text += detail::debug_str(name);
+    text += core::json::debug_str(name);
   }
   return text + "]";
 }

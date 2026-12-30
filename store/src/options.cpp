@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 #include "eros/store/options.hpp"
 
+#include "eros/core/debug_str.hpp"
 #include "eros/core/text.hpp"
 #include "options_internal.hpp"
-#include "types_internal.hpp"
 
 #include <ada.h>
 
@@ -294,7 +294,7 @@ std::expected<SslMode, std::string> parse_ssl_mode(std::string_view text) {
     return SslMode::VerifyFull;
   }
   return std::unexpected(
-      wrapped_configuration("unknown value " + detail::debug_str(text) + " for `ssl_mode`"));
+      wrapped_configuration("unknown value " + core::json::debug_str(text) + " for `ssl_mode`"));
 }
 
 // `whoami::username()`.

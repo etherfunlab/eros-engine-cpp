@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// Text helpers Rust's `str` and `char` have and the standard library lacks: Unicode white space,
-// reading and writing one code point of UTF-8, counting code points. Text is expected to be valid
-// UTF-8.
+// Text helpers Rust's `str` and `char` have and the standard library lacks: Unicode white space
+// and alphanumerics, reading and writing one code point of UTF-8, counting code points. Text is
+// expected to be valid UTF-8.
 
 #include <algorithm>
 #include <concepts>
@@ -174,6 +174,10 @@ inline bool is_whitespace(char32_t c) {
          (c >= 0x2000 && c <= 0x200A) || c == 0x2028 || c == 0x2029 || c == 0x202F || c == 0x205F ||
          c == 0x3000;
 }
+
+// `char::is_alphanumeric`: the Alphabetic property, or a number (general category Nd, Nl or No),
+// as Rust 1.98.1 (Unicode 17) has them.
+bool is_alphanumeric(char32_t c);
 
 // `str::trim_start_matches` with a closure: `text` without the leading code points `pred` accepts.
 // The result is a view into `text`.

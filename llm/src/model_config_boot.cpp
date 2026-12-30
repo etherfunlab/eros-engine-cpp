@@ -7,10 +7,11 @@
 
 #include "model_config_internal.hpp"
 #include "rust_parse.hpp"
-#include "serde_json_reader.hpp"
 #include "toml_bridge.hpp"
 
+#include "eros/core/debug_str.hpp"
 #include "eros/core/json.hpp"
+#include "eros/core/json_read.hpp"
 #include "eros/core/text.hpp"
 #include "eros/llm/byok.hpp"
 #include "eros/llm/provider.hpp"
@@ -63,7 +64,7 @@ std::string debug_list(const std::vector<std::string_view>& items) {
     if (i != 0) {
       out += ", ";
     }
-    out += debug_str(items[i]);
+    out += core::json::debug_str(items[i]);
   }
   return out + "]";
 }
@@ -574,7 +575,7 @@ ModelConfig::compile_output_regex() const {
     auto compiled = regex::Regex::compile(rule.pattern);
     if (!compiled) {
       return std::unexpected{detail::cat("[tasks.chat_companion].output_regex[", std::to_string(i),
-                                         "]: invalid pattern ", detail::debug_str(rule.pattern),
+                                         "]: invalid pattern ", core::json::debug_str(rule.pattern),
                                          ": ", regex::to_string(compiled.error()))};
     }
     out.push_back(CompiledRegexRule{

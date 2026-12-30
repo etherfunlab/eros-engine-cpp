@@ -1,0 +1,30 @@
+{"name":"Mars/Olympus","error":"failed to parse timezone"}
+{"name":"","error":"failed to parse timezone"}
+{"name":"UTC","parsed":"UTC"}
+{"name":"utc","error":"failed to parse timezone"}
+{"name":"Etc/UTC","parsed":"Etc/UTC"}
+{"name":"Z","error":"failed to parse timezone"}
+{"name":"GMT","parsed":"GMT"}
+{"name":"GMT+8","error":"failed to parse timezone"}
+{"name":"Etc/GMT+8","parsed":"Etc/GMT+8"}
+{"name":"Etc/GMT-14","parsed":"Etc/GMT-14"}
+{"name":"Etc/GMT-15","error":"failed to parse timezone"}
+{"name":"Asia/Singapore","parsed":"Asia/Singapore"}
+{"name":"Singapore","parsed":"Singapore"}
+{"name":"Asia/Taipei","parsed":"Asia/Taipei"}
+{"name":" Asia/Taipei","error":"failed to parse timezone"}
+{"name":"Asia/Taipei ","error":"failed to parse timezone"}
+{"name":"asia/taipei","error":"failed to parse timezone"}
+{"name":"ASIA/TAIPEI","error":"failed to parse timezone"}
+{"name":"Asia/Taipei\u0000","error":"failed to parse timezone"}
+{"name":"Asia/","error":"failed to parse timezone"}
+{"name":"Asia","error":"failed to parse timezone"}
+{"name":"America/Chicago/","error":"failed to parse timezone"}
+{"name":"US/Central","parsed":"US/Central"}
+{"name":"US/Pacific-New","error":"failed to parse timezone"}
+{"name":"Asia/Calcutta","parsed":"Asia/Calcutta"}
+{"name":"Europe/Kiev","parsed":"Europe/Kiev"}
+{"name":"Europe/Kyiv","parsed":"Europe/Kyiv"}
+{"name":"EST5EDT","parsed":"EST5EDT"}
+{"name":"localtime","error":"failed to parse timezone"}
+{"name":"+08:00","error":"failed to parse timezone"}
