@@ -57,8 +57,11 @@ constexpr std::string_view kSession = "00000000-0000-0000-0000-0000000000d3";
 constexpr std::string_view kInstance = "00000000-0000-0000-0000-0000000000b3";
 constexpr std::string_view kSecret = "byoc-0123456789abcdef0123456789abcdef";
 constexpr std::string_view kClient = "client-message-00000000001";
-constexpr std::array<std::string_view, 3> kMarkers{"BYOC-NAME-MARKER", "BYOC-SYSTEM-MARKER",
-                                                   "BYOC-ITEM-MARKER"};
+constexpr std::array<std::string_view, 3> kMarkers{
+    "BYOC-NAME-MARKER",
+    "BYOC-SYSTEM-MARKER",
+    "BYOC-ITEM-MARKER",
+};
 
 Key key_of(std::uint8_t byte) {
   Key key{};

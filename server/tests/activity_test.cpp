@@ -62,8 +62,8 @@ using core::Value;
 using eros::server::AppError;
 using eros::server::testing::bearer;
 using eros::server::testing::Bench;
-using eros::server::testing::fails;
 using eros::server::testing::provider_state;
+using eros::server::testing::refuses;
 using eros::server::testing::Reply;
 using eros::server::testing::RouteServer;
 using eros::server::testing::says;
@@ -375,7 +375,7 @@ TEST_CASE("activity::a_date_nobody_answered_moves_nothing", "[db]") {
 }
 
 TEST_CASE("activity::a_failed_judge_call_settles_with_no_movement", "[db]") {
-  Bench bench(script({fails("judge")}), kModels, scene(3));
+  Bench bench(script({refuses("judge")}), kModels, scene(3));
   const Settlement settled = bench.run(settle(bench)).value();
   CHECK(deltas_of(settled) == "0 0 0 0 0 0 | 0 0");
   CHECK_FALSE(must(settled.deltas).label_changes.has_value());
@@ -416,8 +416,9 @@ TEST_CASE("activity::two_settlements_at_once_write_one_event", "[db]") {
 }
 
 // Starts `task` beside the test on a strand of its own.
-template <class T> std::future<T> beside(asio::any_io_executor executor, asio::awaitable<T> task) {
-  return asio::co_spawn(asio::make_strand(std::move(executor)), std::move(task), asio::use_future);
+template <class T>
+std::future<T> beside(const asio::any_io_executor& executor, asio::awaitable<T> task) {
+  return asio::co_spawn(asio::make_strand(executor), std::move(task), asio::use_future);
 }
 
 // Settles the date twice, the second time past the first caller's claim, while the test holds what
@@ -427,12 +428,14 @@ struct Race {
   Settled first;
   Settled second;
 };
-enum class Erasure { None, Before, Beside };
+enum class Erasure : std::uint8_t { None, Before, Beside };
 
 asio::awaitable<Race> race(const Bench* bench, std::string lock, Erasure erasure) {
-  const eros::store::Pool pool = bench->pool();
+  const eros::store::Pool& pool = bench->pool();
   const auto executor = co_await asio::this_coro::executor;
   auto first = beside(executor, settle(*bench));
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   co_await bench->when_asked("judge", 1);
   auto second = beside(executor, settle(*bench, "2026-11-12T18:47:01Z"));
   co_await bench->when_asked("judge", 2);
@@ -571,9 +574,9 @@ TEST_CASE("activity::an_archive_leaves_nothing_to_write", "[db]") {
     asked = 1;
     settled = bench.run(settle(bench) && archive(&bench, 1));
   }
-  REQUIRE(must(settled));
-  CHECK_FALSE((*settled)->affinity.has_value());
-  CHECK_FALSE((*settled)->deltas.has_value());
+  const Settlement quiet = must(settled).value();
+  CHECK_FALSE(quiet.affinity.has_value());
+  CHECK_FALSE(quiet.deltas.has_value());
   CHECK(left(bench) == "0|0|0|2026-11-12 18:45:00");
   CHECK(bench.asked("judge") == asked);
 }

@@ -63,15 +63,16 @@ UNGRADED = {
 DATES = ("walker", "leaver", "silent", "sender", "prose")
 
 RULES = [
-    says(JUDGE, VERDICT, "海边walker"),
-    says(JUDGE, f"好的\n```json\n{json.dumps(UNGRADED)}\n```", "海边leaver"),
-    says(JUDGE, VERDICT | {"moments": [], "tension": grade(0)}, "海边sender"),
-    says(JUDGE, "我说不好。", "海边prose"),
+    says(JUDGE, VERDICT, "风好大，walker"),
+    says(JUDGE, f"好的\n```json\n{json.dumps(UNGRADED)}\n```", "风好大，leaver"),
+    says(JUDGE, VERDICT | {"moments": [], "tension": grade(0)}, "风好大，sender"),
+    says(JUDGE, "我说不好。", "风好大，prose"),
 ]
 
 
 def seed(user: str, ends: str, answered: bool = True) -> str:
-    """The invitation, her answer and the date they opened, with two turns in its session."""
+    """The invitation, her answer and the date they opened, with two turns in its session. The
+    invitation of `sender` is gone, and `leaver` has no affinity yet."""
     n = 1 + DATES.index(user)
     row = 100 * n
     sub, date, event = uid("8e10", n), uid("8e20", n), uid("8e30", n)
@@ -83,10 +84,16 @@ INSERT INTO engine.chat_messages (id, session_id, role, content, sent_at, user_m
   ('{uid("8e40", row + 10 * turn)}', '{sub}', 'user', '{said}', '2026-12-01T18:1{turn}:00Z', NULL),
   ('{uid("8e40", row + 10 * turn + 1)}', '{sub}', 'assistant', '{reply}',
    '2026-12-01T18:1{turn}:20Z', '{uid("8e40", row + 10 * turn)}');"""
-        for turn, said, reply in ((1, "风好大", "你靠近一点"), (2, "冷吗", "现在\n不冷了"))
+        for turn, said, reply in ((1, f"风好大，{user}", "你靠近一点"), (2, "冷吗", "现在\n不冷了"))
         if answered
     )
+    gone = f"DELETE FROM engine.chat_messages WHERE id = '{invite}';" if user == "sender" else ""
+    affinity = (
+        "INSERT INTO engine.companion_affinity (session_id, user_id, instance_id) "
+        f"VALUES ('{{session}}', '{{user:{user}}}', '{{instance}}');"
+    )
     return f"""
+{"" if user == "leaver" else affinity}
 INSERT INTO engine.chat_sessions (id, user_id, instance_id, channel)
 VALUES ('{sub}', '{{user:{user}}}', '{{instance}}', 'activity');
 INSERT INTO engine.chat_messages (id, session_id, role, content, sent_at, user_message_id, metadata)
@@ -106,6 +113,7 @@ INSERT INTO engine.activities
   (id, session_id, sub_session_id, message_id, event_id, duration, place, content, created_at)
 VALUES ('{date}', '{{session}}', '{sub}', '{invite}', '{event}', 'short', '{place}', '散步',
         '2026-12-01T18:00:10Z');{turns}
+{gone}
 """
 
 
@@ -205,7 +213,7 @@ STEPS = [
     effects("leaver_effects_after", "leaver"),
     Settle("leaver_settled"),
     Calls("leaver_calls", {JUDGED: 1, "": 1}),
-    left("leaver", "1|两人看了一场电影。|conflict,date|1"),
+    left("leaver", "0|两人看了一场电影。|conflict,date|1"),
     # Nobody said a word.
     *scene("silent", OVER, answered=False),
     end("silent_end", "silent"),
