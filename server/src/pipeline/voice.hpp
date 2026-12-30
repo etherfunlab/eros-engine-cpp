@@ -42,7 +42,10 @@ inline constexpr std::size_t VOICE_RECALL_MIN_QUERY_CHARS = 4;
 inline constexpr std::chrono::milliseconds VOICE_RECALL_BUDGET{300};
 // Fewer rows than a text turn recalls: every one delays the first word.
 inline constexpr handlers::RecallTier VOICE_RECALL_TIER{
-    .grouped_k = 1, .raw_k = 2, .relationship_k = 2};
+    .grouped_k = 1,
+    .raw_k = 2,
+    .relationship_k = 2,
+};
 // How many rows of the call the model reads, and how many of the call before it are quoted.
 inline constexpr std::int64_t VOICE_HISTORY_WINDOW = 8;
 

@@ -4,14 +4,12 @@
 // the prompt's blocks are upstream's, from the tests of `pipeline/voice.rs`.
 #include "pipeline/voice.hpp"
 
-#include "app_state.hpp"
 #include "config/env.hpp"
 #include "pipeline/frames.hpp"
-#include "support/app_test.hpp"
-#include "support/fake_provider.hpp"
 #include "support/filter_turn.hpp"
 #include "support/http_server.hpp"
 #include "support/provider_app.hpp"
+#include "support/provider_server.hpp"
 #include "support/repo_test.hpp"
 #include "support/route_server.hpp"
 
@@ -61,10 +59,11 @@ using core::Value;
 using eros::server::config::Env;
 using eros::server::testing::answers_nothing;
 using eros::server::testing::Client;
+using eros::server::testing::events_of;
 using eros::server::testing::fails;
 using eros::server::testing::FilterTurn;
+using eros::server::testing::ProviderServer;
 using eros::server::testing::Reply;
-using eros::server::testing::RouteServer;
 using eros::server::testing::script;
 using eros::server::testing::slow_write;
 using eros::server::testing::streams;
@@ -144,10 +143,12 @@ TEST_CASE("voice::the_bootstrap_block") {
   VoiceBootstrap all = snapshot({"城市：上海", " ", " 职业：设计师 "}, "用户：你好\n她：嗨呀");
   all.story = "开场。\n弧线。";
   all.effects = {cigarette()};
-  all.needs = Needs{.social = NeedLevel::High,
-                    .emotional = NeedLevel::High,
-                    .outing = NeedLevel::Mid,
-                    .indulgence = NeedLevel::Mid};
+  all.needs = Needs{
+      .social = NeedLevel::High,
+      .emotional = NeedLevel::High,
+      .outing = NeedLevel::Mid,
+      .indulgence = NeedLevel::Mid,
+  };
   CHECK(render_bootstrap(all, kOpen, {}) ==
         "[关于他]\n- 城市：上海\n- 职业：设计师\n\n[你们的故事]\n开场。\n弧线。\n\n"
         "[上次通话]\n用户：你好\n她：嗨呀\n\n"
@@ -178,10 +179,12 @@ TEST_CASE("voice::the_bootstrap_block") {
 TEST_CASE("voice::a_craving_holds_for_the_call") {
   const Habits habits{.smoking = true, .alcoholic = true, .drug = true};
   VoiceBootstrap b = snapshot({});
-  b.needs = Needs{.social = NeedLevel::Mid,
-                  .emotional = NeedLevel::Mid,
-                  .outing = NeedLevel::Mid,
-                  .indulgence = NeedLevel::High};
+  b.needs = Needs{
+      .social = NeedLevel::Mid,
+      .emotional = NeedLevel::Mid,
+      .outing = NeedLevel::Mid,
+      .indulgence = NeedLevel::High,
+  };
   b.created_at = at("2026-09-21T14:13:20.1Z");
   CHECK(render_bootstrap(b, kOpen, habits) == "[身体状态]\n此刻的需要：很想抽根烟");
   b.created_at = at("2026-09-21T14:13:20.9Z");
@@ -219,10 +222,12 @@ TEST_CASE("voice::what_a_turn_does_about_the_snapshot") {
 
   // One stored before a part existed, with a need since removed and a key not yet known.
   VoiceBootstrap old = snapshot({"职业：设计师"}, "用户：你好");
-  old.needs = Needs{.social = NeedLevel::High,
-                    .emotional = NeedLevel::High,
-                    .outing = NeedLevel::Mid,
-                    .indulgence = NeedLevel::Mid};
+  old.needs = Needs{
+      .social = NeedLevel::High,
+      .emotional = NeedLevel::High,
+      .outing = NeedLevel::Mid,
+      .indulgence = NeedLevel::Mid,
+  };
   CHECK(plan(R"({"insights":["职业：设计师"],"prev_call":"用户：你好","later":1,)"
              R"("created_at":"2026-10-01T08:00:00+08:00","needs":{"hunger":"high",)"
              R"("social":"high","stamina":"low","emotional":"high"}})")
@@ -369,7 +374,7 @@ public:
         .user_id = turn_user(),
         .user_message_id = voice_message(),
         .content = "带我去东京吧",
-        .affinity_scope = core::AffinityScope{},
+        .affinity_scope = {},
         .memory_scope = scope,
         .session_metadata = json(std::string(kMetadata)),
         .recall_budget = 10s,
@@ -484,24 +489,26 @@ TEST_CASE("voice::a_reply_that_breaks_off", "[db]") {
 }
 
 TEST_CASE("voice::no_model_answers", "[db]") {
-  const std::string nothing_stored = "";
   {
     VoiceCall call(
         {fails("voice/one", 503), streams("voice/two", {{.text = ""}}), fails("voice/three", 429)});
     CHECK(call.speak().back() == failed("rate_limited", true,
                                         R"(,"upstream_status":429)"
                                         R"(,"provider_code":"429")"));
-    CHECK(call.text(std::string(kReply)) == nothing_stored);
+    CHECK(call.text(std::string(kReply)).empty());
     // The one that answered nothing was paid for.
     CHECK(call.text("SELECT string_agg(generation_id, ' ') FROM engine.llm_generations") ==
           "gen-voice/two");
   }
   {
     // None of them failed, either.
-    VoiceCall call({streams("voice/one", {{.text = ""}}), streams("voice/two", {{.text = ""}}),
-                    streams("voice/three", {{.text = ""}})});
+    VoiceCall call({
+        streams("voice/one", {{.text = ""}}),
+        streams("voice/two", {{.text = ""}}),
+        streams("voice/three", {{.text = ""}}),
+    });
     CHECK(call.speak().back() == failed("upstream_unavailable", true));
-    CHECK(call.text(std::string(kReply)) == nothing_stored);
+    CHECK(call.text(std::string(kReply)).empty());
   }
 }
 
@@ -722,57 +729,37 @@ std::string refusal(std::string_view code, std::string_view message, std::string
 
 // The events of a stream, their ids masked.
 Texts frames_of(std::string_view stream) {
-  Texts out;
-  while (!stream.empty()) {
-    const std::size_t end = stream.find("\n\n");
-    REQUIRE(end != std::string_view::npos);
-    if (stream.starts_with("data: ")) {
-      out.push_back(masked(std::string(stream.substr(6, end - 6))));
-    }
-    stream.remove_prefix(end + 2);
+  Texts out = events_of(stream);
+  for (std::string& frame : out) {
+    frame = masked(frame);
   }
   return out;
 }
 
-// The two routes over a seeded database and a fake provider.
-class VoiceLine {
+// The two routes, and the seeded user with the voice session.
+class VoiceLine : public ProviderServer {
 public:
   explicit VoiceLine(const std::vector<Value>& rules, std::string_view sql = "",
                      std::string_view config = kVoice,
                      const std::shared_ptr<const Env>& env = std::make_shared<Env>())
-      : provider_(script(rules)),
-        server_(
-            [&](eros::store::Pool pool) {
-              auto state =
-                  eros::server::testing::provider_state(std::move(pool), provider_, config, env);
-              slots_ = state.stream_slots;
-              return state;
-            },
-            sql) {}
+      : ProviderServer(script(rules), config, sql, env) {}
 
-  // A request on a connection of its own, whose answer the caller reads.
-  [[nodiscard]] std::unique_ptr<Client> send(std::string_view what, std::string_view body,
-                                             std::string_view session = kSession,
-                                             const core::Uuid& user = turn_user()) const {
-    auto client = std::make_unique<Client>(server_.http().port());
-    client->send(eros::server::testing::post_json(
-        std::format("/comp/voice/{}/turn/{}", session, what), user, body));
-    return client;
+  // A request whose answer the caller reads.
+  [[nodiscard]] std::unique_ptr<Client> request(std::string_view what, std::string_view body,
+                                                std::string_view session = kSession,
+                                                const core::Uuid& user = turn_user()) const {
+    return send(std::format("/comp/voice/{}/turn/{}", session, what), user, body);
   }
-  // The frames of a whole turn.
-  [[nodiscard]] Texts say(std::string_view content, int n, std::string_view more = "") const {
-    const auto client = send("stream", saying(content, n, more));
-    CHECK(client->read_head().contains("content-type: text/event-stream\r\n"));
-    return frames_of(eros::server::testing::dechunk(client->read_chunked()));
-  }
-  // The answer to a request that streams nothing.
   [[nodiscard]] Reply ask(std::string_view what, std::string_view body,
                           std::string_view session = kSession,
                           const core::Uuid& user = turn_user()) const {
-    auto answer = eros::server::testing::read_answer(*send(what, body, session, user));
-    return {.status = static_cast<unsigned>(std::stoul(answer.head.substr(9, 3))),
-            .head = std::move(answer.head),
-            .body = std::move(answer.body)};
+    return read(*request(what, body, session, user));
+  }
+  // The frames of a whole turn.
+  [[nodiscard]] Texts say(std::string_view content, int n, std::string_view more = "") const {
+    const Reply reply = ask("stream", saying(content, n, more));
+    CHECK(reply.head.contains("content-type: text/event-stream\r\n"));
+    return frames_of(reply.body);
   }
   // The id the interruption of message `n` answers; empty for `null`.
   [[nodiscard]] std::string interrupt(std::string_view spoken, int n) const {
@@ -781,17 +768,6 @@ public:
     CHECK(reply.json().size() == 1);
     const Value message_id = reply.json()["message_id"];
     return message_id.is_null() ? "" : message_id.get<std::string>();
-  }
-
-  // Whether the user comes to hold no slot within ten seconds.
-  [[nodiscard]] bool slots_free() const {
-    for (int i = 0; i < 400; ++i) {
-      if (slots_->try_acquire(turn_user(), 1)) {
-        return true;
-      }
-      std::this_thread::sleep_for(25ms);
-    }
-    return false;
   }
 
   // What `sql` gives, once it is `expected` or ten seconds have passed.
@@ -803,16 +779,7 @@ public:
     }
     return found;
   }
-
-  std::string text(std::string sql) { return server_.text(std::move(sql)); }
   std::string replies() { return text(std::string(kReply)); }
-  [[nodiscard]] std::vector<Value> asked() const { return provider_.requests(); }
-  [[nodiscard]] const std::shared_ptr<eros::server::StreamSlots>& slots() const { return slots_; }
-
-private:
-  eros::llm::testing::FakeProvider provider_;
-  std::shared_ptr<eros::server::StreamSlots> slots_;
-  RouteServer server_;
 };
 
 // `model` says `first`, and `second` after `delay_ms` more.
@@ -865,9 +832,12 @@ TEST_CASE("voice::what_the_turn_route_refuses", "[db]") {
     CHECK(reply.status == 422);
     CHECK(reply.body == refusal("unprocessable", "content too long", "消息过长，请缩短后重试"));
     CHECK(off.ask("stream", saying(longest, 1), kUnknown).status == 404);
-    for (const std::string_view bad :
-         {"short", "client message 000000000001", "client-message-0000000000é",
-          "client-message-0000000000000000000001"}) {
+    for (const std::string_view bad : {
+             "short",
+             "client message 000000000001",
+             "client-message-0000000000é",
+             "client-message-0000000000000000000001",
+         }) {
       reply = off.ask("stream", std::format(R"({{"content":" ","client_msg_id":"{}"}})", bad),
                       kUnknown);
       CHECK(reply.status == 400);
@@ -895,9 +865,11 @@ TEST_CASE("voice::what_the_turn_route_refuses", "[db]") {
                                 "该服务未启用语音"));
   }
   VoiceLine line({}, sql);
-  const std::array held{line.slots()->try_acquire(turn_user(), 3),
-                        line.slots()->try_acquire(turn_user(), 3),
-                        line.slots()->try_acquire(turn_user(), 3)};
+  const std::array held{
+      line.slots()->try_acquire(turn_user(), 3),
+      line.slots()->try_acquire(turn_user(), 3),
+      line.slots()->try_acquire(turn_user(), 3),
+  };
   // The instance before the slot.
   Reply reply = line.ask("stream", saying("你好", 1), "00000000-0000-0000-0000-0000000000d5");
   CHECK(reply.status == 400);
@@ -930,8 +902,11 @@ TEST_CASE("voice::a_turn_over_http", "[db]") {
   auto env = std::make_shared<Env>();
   env->openrouter_usage_hidden_keys = {"prompt_tokens"};
   VoiceLine line({streams("voice/one", {{.text = "好"}, {.text = "啊"}})}, "", kVoice, env);
-  const Texts whole{delta("好"), delta("啊"),
-                    done(false, "voice/one", R"({"completion_tokens":1,"total_tokens":2})")};
+  const Texts whole{
+      delta("好"),
+      delta("啊"),
+      done(false, "voice/one", R"({"completion_tokens":1,"total_tokens":2})"),
+  };
   CHECK(line.say("你好", 1) == whole);
   // A null is a field left out.
   CHECK(line.say("再说", 2, R"(,"memory_scope":null,"affinity_scope":null)") == whole);
@@ -954,7 +929,7 @@ TEST_CASE("voice::a_turn_over_http", "[db]") {
   constexpr std::string_view kPending =
       "SELECT COALESCE(max(pending_turns), 0)::text FROM engine.relationship_scan_state";
   CHECK(line.in_time(std::string(kPending), "3") == "3");
-  CHECK(line.slots_free());
+  CHECK(line.slots_free(turn_user()));
 }
 
 TEST_CASE("voice::turns_that_do_not_count", "[db]") {
@@ -970,11 +945,16 @@ TEST_CASE("voice::turns_that_do_not_count", "[db]") {
 TEST_CASE("voice::a_message_sent_again", "[db]") {
   Value once = fails("voice/one", 503);
   once["times"] = 1;
-  VoiceLine line({once, answers_nothing("voice/two", "close"),
-                  answers_nothing("voice/three", "close"), streams("voice/one", {{.text = "好"}})},
-                 "INSERT INTO engine.chat_messages (session_id, role, content, client_msg_id) "
-                 "VALUES ('00000000-0000-0000-0000-0000000000d2', 'user', 'typed', "
-                 "'client-message-00000000009');");
+  VoiceLine line(
+      {
+          once,
+          answers_nothing("voice/two", "close"),
+          answers_nothing("voice/three", "close"),
+          streams("voice/one", {{.text = "好"}}),
+      },
+      "INSERT INTO engine.chat_messages (session_id, role, content, client_msg_id) "
+      "VALUES ('00000000-0000-0000-0000-0000000000d2', 'user', 'typed', "
+      "'client-message-00000000009');");
   const std::string in_use =
       refusal("duplicate", "duplicate client_msg_id for this session", "这条消息已在处理");
   const Texts lost = line.say("第一次", 1);
@@ -983,7 +963,7 @@ TEST_CASE("voice::a_message_sent_again", "[db]") {
   CHECK(line.replies().empty());
 
   CHECK(line.say("第二次", 1) == Texts{delta("好"), done(false, "voice/one")});
-  CHECK(line.asked().back()["body"]["messages"].back()["content"] == "第一次");
+  CHECK(line.asked().back()["messages"].back()["content"] == "第一次");
   CHECK(line.text(std::string(kUserRows)) == "typed;第一次");
   CHECK(line.replies() == "好|f|gen-voice/one|reply|voice");
 
@@ -996,7 +976,7 @@ TEST_CASE("voice::a_message_sent_again", "[db]") {
   CHECK(again.status == 409);
   CHECK(again.body == in_use);
   CHECK(line.asked().size() == asked);
-  CHECK(line.slots_free());
+  CHECK(line.slots_free(turn_user()));
   CHECK(line.text("SELECT pending_turns::text FROM engine.relationship_scan_state") == "1");
 }
 
@@ -1005,11 +985,11 @@ TEST_CASE("voice::a_client_that_leaves", "[db]") {
   Value stalls = streams("voice/one", {{.text = "我刚"}}, "stall");
   stalls["times"] = 1;
   VoiceLine line({stalls, streams("voice/one", {{.text = "好"}})});
-  auto client = line.send("stream", saying("你好", 1));
+  auto client = line.request("stream", saying("你好", 1));
   client->read_until("我刚");
   CHECK_FALSE(line.slots()->try_acquire(turn_user(), 1).has_value());
   client->close();
-  CHECK(line.slots_free());
+  CHECK(line.slots_free(turn_user()));
   CHECK(line.replies().empty());
   CHECK(line.text("SELECT count(*)::text FROM engine.llm_generations") == "0");
   CHECK(line.text(std::string(kUserRows)) == "你好");
@@ -1045,10 +1025,10 @@ TEST_CASE("voice::an_interruption_after_the_reply", "[db]") {
 TEST_CASE("voice::an_interruption_without_a_reply", "[db]") {
   VoiceLine line({streams("voice/one", {{.text = "我刚"}}, "stall")});
   for (const int n : {1, 2}) {
-    auto client = line.send("stream", saying("你好", n));
+    auto client = line.request("stream", saying("你好", n));
     client->read_until("我刚");
     client->close();
-    REQUIRE(line.slots_free());
+    REQUIRE(line.slots_free(turn_user()));
     if (n == 1) {
       CHECK(line.interrupt("", n).empty());
       CHECK(line.replies().empty());
@@ -1071,7 +1051,7 @@ TEST_CASE("voice::an_interruption_while_she_speaks", "[db]") {
     return frames_of(eros::server::testing::dechunk(stream));
   };
   const auto speaking = [&](int n, std::string_view heard) {
-    auto client = line.send("stream", saying("你好", n));
+    auto client = line.request("stream", saying("你好", n));
     client->read_head();
     std::string named;
     std::thread cuts_in([&] {
@@ -1099,7 +1079,7 @@ TEST_CASE("voice::an_interruption_while_the_reply_is_written", "[db]") {
   VoiceLine line({streams("voice/one", {{.text = "整句话"}})},
                  slow_write("INSERT", "engine.chat_messages",
                             "NEW.role = 'assistant' AND NEW.content = '整句话'"));
-  const auto client = line.send("stream", saying("你好", 1));
+  const auto client = line.request("stream", saying("你好", 1));
   client->read_until("整句话");
   REQUIRE(line.in_time("SELECT count(*)::text FROM pg_stat_activity WHERE datname = "
                        "current_database() AND wait_event = 'PgSleep'",

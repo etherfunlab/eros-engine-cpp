@@ -7,10 +7,7 @@ Of a reply that is being streamed the rig sees only the end, so what a client do
 to `voice_test.cpp`.
 """
 
-import hashlib
-import json
-
-from answers import embeds
+from answers import embeds, fails, streams
 from steps import Calls, Http, Restart, Settle, Sql
 
 ZONE = "UTC"
@@ -89,64 +86,34 @@ HEARD, UNHEARD, SILENT, NEVER = "说吧", "好的", "没了", "挂了"
 HELLO_AGAIN = "又是我"
 
 
-def streamed(model: str, pieces: list[str], containing: str, finish: str = "stop",
-             end: str | None = None) -> dict:
-    """The provider's rule for one call to `model` that holds `containing`: a frame for each piece,
-    and one with the usage, or the connection's end instead."""
-    generation = f"fake-gen-{hashlib.sha256((model + containing).encode()).hexdigest()[:16]}"
-    base = {"id": generation, "model": model}
-    frames = [base | {"choices": [{"delta": {"content": piece}}]} for piece in pieces]
-    usage = {"prompt_tokens": 100, "completion_tokens": 9, "total_tokens": 109, "cost": 0.00002}
-    if end is None:
-        frames.append(
-            base | {"choices": [{"delta": {}, "finish_reason": finish}], "usage": usage}
-        )
-    texts = [json.dumps(frame, ensure_ascii=False) for frame in frames]
-    texts += ["[DONE]"] if end is None else []
-    respond = {"chunks": [{"data": f"data: {text}\n\n"} for text in texts]}
-    if end is not None:
-        respond["end"] = end
-    return {"match": {"model": model, "body_contains": containing}, "respond": respond}
-
-
-def down(model: str, status: int, containing: str) -> dict:
-    return {
-        "match": {"model": model, "body_contains": containing},
-        "respond": {
-            "openrouter_error": {"status": status, "code": status, "message": "the model is down"}
-        },
-    }
-
-
-def late(rule: dict, delay_ms: int) -> dict:
-    return rule | {"respond": rule["respond"] | {"delay_ms": delay_ms}}
-
+SLOW_EMBEDDING = embeds(SLOW, [[1.0]])
+SLOW_EMBEDDING["respond"]["delay_ms"] = 2000
 
 # A message stays in the history of the turns after it, so each rule is for one call and they are in
 # the order of the turns.
 RULES = [
-    streamed(ONE, ["喂，", "我在呢。"], HELLO),
-    streamed(ONE, ["听得见。"], AGAIN),
+    streams(ONE, ["喂，", "我在呢。"], HELLO),
+    streams(ONE, ["听得见。"], AGAIN),
     embeds(SEA, [[1.0]]),
-    streamed(ONE, ["这个周末", "怎么样？"], SEA),
-    late(embeds(SLOW, [[1.0]]), 2000),
-    streamed(ONE, ["哪一家？"], SLOW),
-    streamed(ONE, ["理了一天书。"], SCOPED),
-    down(ONE, 503, FALLING),
-    streamed(TWO, ["现在好了。"], FALLING),
-    streamed(ONE, [], CUT),
-    streamed(TWO, ["我刚", "想说"], CUT, end="close"),
-    streamed(ONE, ["有人在"], FILTERED, finish="content_filter"),
-    down(ONE, 503, LOST),
-    down(TWO, 429, LOST),
-    streamed(ONE, ["刚才断了。"], LOST),
-    streamed(ONE, ["从前有一座山，", "山里有座庙。"], HEARD),
-    streamed(ONE, ["那我接着讲。"], UNHEARD),
-    down(ONE, 503, SILENT),
-    down(TWO, 503, SILENT),
-    down(ONE, 503, NEVER),
-    down(TWO, 503, NEVER),
-    streamed(ONE, ["又想我了？"], HELLO_AGAIN),
+    streams(ONE, ["这个周末", "怎么样？"], SEA),
+    SLOW_EMBEDDING,
+    streams(ONE, ["哪一家？"], SLOW),
+    streams(ONE, ["理了一天书。"], SCOPED),
+    fails(ONE, 503, FALLING),
+    streams(TWO, ["现在好了。"], FALLING),
+    streams(ONE, [""], CUT),
+    streams(TWO, ["我刚", "想说"], CUT, end="close", finish=None),
+    streams(ONE, ["有人在"], FILTERED, finish="content_filter"),
+    fails(ONE, 503, LOST),
+    fails(TWO, 429, LOST),
+    streams(ONE, ["刚才断了。"], LOST),
+    streams(ONE, ["从前有一座山，", "山里有座庙。"], HEARD),
+    streams(ONE, ["那我接着讲。"], UNHEARD),
+    fails(ONE, 503, SILENT),
+    fails(TWO, 503, SILENT),
+    fails(ONE, 503, NEVER),
+    fails(TWO, 503, NEVER),
+    streams(ONE, ["又想我了？"], HELLO_AGAIN),
 ]
 
 
@@ -333,7 +300,7 @@ STEPS = [
     Sql(
         "next_began",
         "SELECT concat_ws('|', metadata->'voice_bootstrap'->>'prev_session_id', "
-        "right(metadata->'voice_bootstrap'->>'prev_call', 11)) "
+        "right(metadata->'voice_bootstrap'->>'prev_call', 9)) "
         f"FROM engine.chat_sessions WHERE id = '{SECOND}'",
         want=f"{FIRST}|用户：挂了\n她：嗯",
     ),

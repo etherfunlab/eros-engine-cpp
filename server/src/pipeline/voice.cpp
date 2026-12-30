@@ -197,6 +197,8 @@ struct Assembled {
 // What `part` holds; without it nothing, after a warning, and the snapshot is not complete.
 template <class T>
 T part_or_none(std::optional<Read<T>> part, std::string_view what, bool& complete) {
+  // `into` has filled it.
+  // NOLINTNEXTLINE(bugprone-unchecked-optional-access)
   Read<T>& read = part.value();
   if (read) {
     return std::move(*read);
@@ -407,7 +409,7 @@ asio::awaitable<Hop> run_hop(AppState state, ChatRequest req, std::string model,
   if (!*opened) {
     log::warn(kTarget, std::format("voice: open stream failed model={} error={}", model,
                                    to_string(opened->error())));
-    out.fail(AttemptFailure::from_llm_error(std::string(TASK), model, opened->error()));
+    out.fail(AttemptFailure::from_llm_error(TASK, model, opened->error()));
     co_return out;
   }
   DeltaStream stream = std::move(**opened);
@@ -430,7 +432,7 @@ asio::awaitable<Hop> run_hop(AppState state, ChatRequest req, std::string model,
     if (!*item) {
       log::warn(kTarget, std::format("voice: mid-stream error model={} error={}", model,
                                      to_string(item->error())));
-      out.fail(AttemptFailure::from_llm_error(std::string(TASK), model, item->error()));
+      out.fail(AttemptFailure::from_llm_error(TASK, model, item->error()));
       co_return out;
     }
     DeltaChunk chunk = std::move(**item);
@@ -720,6 +722,8 @@ asio::awaitable<void> run_voice_turn(AppState state, VoiceTurn turn,
   co_await read_all(state, turn, std::holds_alternative<BootstrapPlan::Assemble>(plan.value),
                     recalls, &reads);
 
+  // `read_all` has filled the three parts every turn has.
+  // NOLINTNEXTLINE(bugprone-unchecked-optional-access)
   auto& persona = reads.persona.value();
   if (!persona || !*persona) {
     sink(internal_error("persona instance not found"));
@@ -727,6 +731,7 @@ asio::awaitable<void> run_voice_turn(AppState state, VoiceTurn turn,
   }
   // A relationship that cannot be read is one that is not there.
   std::optional<core::Affinity> affinity =
+      // NOLINTNEXTLINE(bugprone-unchecked-optional-access)
       std::move(reads.affinity.value()).value_or(std::optional<core::Affinity>{});
   core::RecallGate gate = core::RecallGate::STRANGER;
   if (affinity) {
@@ -734,6 +739,7 @@ asio::awaitable<void> run_voice_turn(AppState state, VoiceTurn turn,
     affinity->refresh_endpoints(state.config->affinity_tuning);
     gate = core::RecallGate::from_affinity(*affinity);
   }
+  // NOLINTNEXTLINE(bugprone-unchecked-optional-access)
   auto& history = reads.history.value();
   if (!history) {
     log::warn(kTarget, std::format("voice: history read failed error={}",

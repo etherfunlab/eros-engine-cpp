@@ -70,8 +70,12 @@ struct VoiceInterruptRequest {
 };
 
 VoiceTurnRequest read_turn_request(JsonReader& reader) {
-  static constexpr std::array<std::string_view, 4> kFields{"content", "client_msg_id",
-                                                           "affinity_scope", "memory_scope"};
+  static constexpr std::array<std::string_view, 4> kFields{
+      "content",
+      "client_msg_id",
+      "affinity_scope",
+      "memory_scope",
+  };
   static constexpr std::array kDefaults{false, false, true, true};
   std::optional<std::string> content;
   std::optional<std::string> client_msg_id;
@@ -236,8 +240,10 @@ store_turn(AppState state, core::Uuid session_id, core::Uuid instance_id, VoiceT
       spawn(co_await asio::this_coro::executor,
             count_turn(state.pool, instance_id, inserted->message_id));
     }
-    co_return StoredTurn{.user_message_id = inserted->message_id,
-                         .content = std::move(req.content)};
+    co_return StoredTurn{
+        .user_message_id = inserted->message_id,
+        .content = std::move(req.content),
+    };
   }
   const core::Uuid id = std::get<chat::VoiceUserInsert::Duplicate>(stored->value).message_id;
   auto earlier = co_await chat::voice_turn_repair_state(state.pool, id);
