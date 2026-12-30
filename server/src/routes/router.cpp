@@ -2,12 +2,14 @@
 #include "routes/router.hpp"
 
 #include "auth/middleware.hpp"
+#include "routes/activities.hpp"
 #include "routes/bff_companion.hpp"
 #include "routes/byoc_routes.hpp"
 #include "routes/companion.hpp"
 #include "routes/companion_stream.hpp"
 #include "routes/genomes.hpp"
 #include "routes/health.hpp"
+#include "routes/session_effects.hpp"
 #include "routes/svc.hpp"
 #include "routes/world_town.hpp"
 
@@ -18,6 +20,8 @@ http::Router router(const AppState& state) {
   health(router);
   companion(router, state);
   companion_stream(router, state);
+  session_effects(router, state);
+  activities(router, state);
   world_town(router, state);
   byoc(router, state);
   svc(router, state);
