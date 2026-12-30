@@ -769,28 +769,11 @@ ProtocolFrame chain_failed(std::span<const AttemptFailure> failures) {
     return out;
   }
   const AttemptFailure& last = failures.back();
+  out.code = stream_error_code_for(last);
   out.retryable = llm::failure::is_retryable_status(llm::failure::response_status_for(last));
   if (const auto* upstream = std::get_if<llm::failure::UpstreamAttempt>(&last.value)) {
-    if (upstream->http_status == 429) {
-      out.code = StreamErrorCode::RateLimited;
-    }
     out.upstream_status = upstream->http_status;
     out.provider_code = upstream->provider_code;
-    return out;
-  }
-  switch (std::get<GatewayError>(last.value).kind) {
-  case GatewayKind::OpenTimeout:
-  case GatewayKind::TotalTimeout:
-  case GatewayKind::IdleTimeout:
-    out.code = StreamErrorCode::Timeout;
-    break;
-  case GatewayKind::Config:
-    out.code = StreamErrorCode::Internal;
-    break;
-  case GatewayKind::Transport:
-  case GatewayKind::Decode:
-  case GatewayKind::ChainExhausted:
-    break;
   }
   return out;
 }
