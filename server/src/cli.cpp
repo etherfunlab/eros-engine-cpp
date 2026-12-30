@@ -12,8 +12,10 @@
 #include "log.hpp"
 #include "openapi.hpp"
 #include "personas.hpp"
+#include "pipeline/chat_queue.hpp"
 #include "pipeline/dreaming.hpp"
 #include "pipeline/fact_groups.hpp"
+#include "pipeline/notify.hpp"
 #include "pipeline/profile_rebuild.hpp"
 #include "pipeline/snapshot.hpp"
 #include "pipeline/world.hpp"
@@ -315,21 +317,15 @@ int database_command(std::ostream& err, const store::EnvLookup& env, const Datab
 }
 
 // The background tasks upstream spawns before it binds, by their switches. Switched off, each logs
-// upstream's line and does not start. One that is not ported yet says once that it is not part of
-// this build.
+// upstream's line and does not start.
 void start_background_tasks(const asio::any_io_executor& executor, const AppState& state) {
-  using Sweeper = asio::awaitable<void> (*)(AppState);
   const config::Env& cfg = *state.config;
-  // `sweeper` is null while it is not ported.
-  const auto task = [&](std::string_view module, std::string_view name,
-                        std::optional<std::string_view> off, Sweeper sweeper) {
-    const std::string target = std::format("{}::pipeline::{}", kTarget, module);
+  const auto task = [&](std::string_view module, std::optional<std::string_view> off,
+                        asio::awaitable<void> (*run)(AppState)) {
     if (off) {
-      log::info(target, *off);
-    } else if (sweeper != nullptr) {
-      spawn(executor, sweeper(state));
+      log::info(std::format("{}::pipeline::{}", kTarget, module), *off);
     } else {
-      log::warn(target, std::format("{} is not part of this build", name));
+      spawn(executor, run(state));
     }
   };
   const auto when = [](bool condition, std::string_view line) {
@@ -341,19 +337,19 @@ void start_background_tasks(const asio::any_io_executor& executor, const AppStat
   } else if (!state.model_config->resolve_dreaming_scan()) {
     dreaming_off = "dreaming_scan not configured — dreaming sweeper inert";
   }
-  task("dreaming", "dreaming sweeper", dreaming_off, pipeline::dreaming::sweeper);
-  task("snapshot", "snapshot sweeper",
-       when(cfg.snapshot.disabled, "snapshot sweeper disabled (SNAPSHOT_DISABLED=1)"),
+  task("dreaming", dreaming_off, pipeline::dreaming::sweeper);
+  task("snapshot", when(cfg.snapshot.disabled, "snapshot sweeper disabled (SNAPSHOT_DISABLED=1)"),
        pipeline::snapshot::sweeper);
   pipeline::world::start_sweeper(executor, state);
   pipeline::world_town::start_sweeper(executor, state);
-  task("chat_queue", "chat-queue worker",
-       when(cfg.chat_queue.disabled, "chat-queue worker disabled (CHAT_QUEUE_DISABLED)"), nullptr);
-  task("profile_rebuild", "profile rebuild sweeper",
+  task("chat_queue",
+       when(cfg.chat_queue.disabled, "chat-queue worker disabled (CHAT_QUEUE_DISABLED)"),
+       pipeline::chat_queue::worker);
+  task("profile_rebuild",
        when(cfg.profile_rebuild.tick.count() == 0,
             "profile rebuild sweeper disabled (PROFILE_REBUILD_DISABLED=1 or tick=0)"),
        pipeline::profile_rebuild::sweeper);
-  task("fact_groups", "fact-group sweeper",
+  task("fact_groups",
        when(cfg.fact_grouping.tick.count() == 0,
             "fact-group sweeper disabled (FACT_GROUPING_DISABLED=1 or tick=0)"),
        pipeline::fact_groups::sweeper);
@@ -499,6 +495,7 @@ build_state(std::shared_ptr<const config::Env> cfg, store::Pool pool, BootInputs
   const bool world_configured = mc.resolve_world_director().has_value();
   const bool stories_configured = mc.resolve_world_stories_director().has_value();
   auto byok = std::make_shared<byok::ByokRuntime>(cfg->byok_allow_private_network);
+  const auto executor = co_await asio::this_coro::executor;
   co_return AppState{
       .config = std::move(cfg),
       .pool = std::move(pool),
@@ -510,6 +507,7 @@ build_state(std::shared_ptr<const config::Env> cfg, store::Pool pool, BootInputs
           std::move(*output_regex)),
       .stream_slots = std::make_shared<StreamSlots>(),
       .byok = std::move(byok),
+      .chat_queue_notify = std::make_shared<pipeline::Notify>(executor),
       .world_configured = world_configured,
       .stories_configured = stories_configured,
   };

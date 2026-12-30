@@ -28,6 +28,10 @@ namespace byok {
 class ByokRuntime;
 } // namespace byok
 
+namespace pipeline {
+class Notify;
+} // namespace pipeline
+
 class StreamSlots;
 
 // `StreamSlotGuard`: one held stream slot, given back when the guard is destroyed. It keeps the
@@ -77,6 +81,8 @@ struct AppState {
   std::shared_ptr<StreamSlots> stream_slots;
   // Upstream's `byok`: the client of the users' own providers, and their round-robin cursors.
   std::shared_ptr<byok::ByokRuntime> byok;
+  // Wakes the chat-queue worker: a turn was queued, or one is over that kept its session waiting.
+  std::shared_ptr<pipeline::Notify> chat_queue_notify;
   // Whether `[tasks.world_director]` and `[tasks.world_stories_director]` resolve.
   bool world_configured = false;
   bool stories_configured = false;

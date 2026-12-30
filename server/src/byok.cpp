@@ -421,6 +421,18 @@ ByokRequest read_byok_request(JsonReader& reader) {
   };
 }
 
+QueuedByok read_queued_byok(JsonReader& reader) {
+  static constexpr std::array<std::string_view, 1> kFields{"fallback_to_platform"};
+  static constexpr std::array kDefaults{false};
+  std::optional<bool> fallback_to_platform;
+  dto::read_struct(reader, "struct QueuedByok", kFields, kDefaults, false,
+                   [&](std::size_t) { fallback_to_platform = reader.read_bool(); });
+  if (!fallback_to_platform) {
+    reader.missing_field("fallback_to_platform");
+  }
+  return {.fallback_to_platform = *fallback_to_platform};
+}
+
 core::Value to_value(const QueuedByok& queued) {
   return core::Value{{"fallback_to_platform", queued.fallback_to_platform}};
 }

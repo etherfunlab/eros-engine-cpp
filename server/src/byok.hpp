@@ -126,6 +126,7 @@ struct QueuedByok {
   bool operator==(const QueuedByok&) const = default;
 };
 
+QueuedByok read_queued_byok(core::json::JsonReader& reader);
 core::Value to_value(const QueuedByok& queued);
 
 // `ByokTurn`: one turn's configuration, validated and ready to drive. It lives only in the turn's

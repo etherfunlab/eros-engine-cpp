@@ -299,6 +299,8 @@ core::Value to_value(const RemainClothingDto& remain) {
   return out;
 }
 
+} // namespace
+
 ImageReplyParams read_image_params(JsonReader& r) {
   static constexpr std::array<std::string_view, 4> kFields{
       "force",
@@ -345,6 +347,8 @@ AffinityScopeDto read_affinity_scope(JsonReader& r) {
   }
   return std::move(*scope);
 }
+
+namespace {
 
 // ── Validation helpers ───────────────────────────────────────────────────────────────────────
 
@@ -912,6 +916,10 @@ core::Value to_value(UserGender gender) {
   return std::string{gender == UserGender::Male ? "male" : "female"};
 }
 
+std::optional<core::MemoryScope> read_optional_memory_scope(JsonReader& reader) {
+  return read_optional_enum<core::MemoryScope>(reader, MEMORY_SCOPE_NAMES);
+}
+
 StreamSendRequest read_stream_send_request(JsonReader& reader) {
   static constexpr std::array<std::string_view, 18> kFields{
       "content",       "client_msg_id",  "prompt_traits", "audit",       "tier",
@@ -936,14 +944,7 @@ StreamSendRequest read_stream_send_request(JsonReader& reader) {
           client_msg_id = reader.read_string();
           break;
         case 2:
-          out.prompt_traits = dto::optional(reader, [](JsonReader& r) {
-            r.begin_array("a sequence");
-            std::vector<PromptTraitDto> traits;
-            while (r.next_element()) {
-              traits.push_back(read_prompt_trait_dto(r));
-            }
-            return traits;
-          });
+          out.prompt_traits = dto::optional(reader, read_prompt_trait_dtos);
           break;
         case 3:
           out.audit = dto::optional(reader, read_llm_audit_dto);
@@ -952,7 +953,7 @@ StreamSendRequest read_stream_send_request(JsonReader& reader) {
           out.tier = dto::read_optional_string(reader);
           break;
         case 5:
-          out.memory_scope = read_optional_enum<core::MemoryScope>(reader, MEMORY_SCOPE_NAMES);
+          out.memory_scope = read_optional_memory_scope(reader);
           break;
         case 6:
           out.affinity_scope = dto::optional(reader, read_affinity_scope);

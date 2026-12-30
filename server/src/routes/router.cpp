@@ -6,6 +6,7 @@
 #include "routes/bff_companion.hpp"
 #include "routes/byoc_routes.hpp"
 #include "routes/companion.hpp"
+#include "routes/companion_async.hpp"
 #include "routes/companion_stream.hpp"
 #include "routes/genomes.hpp"
 #include "routes/group.hpp"
@@ -23,6 +24,7 @@ http::Router router(const AppState& state) {
   http::Router router;
   health(router);
   companion(router, state);
+  companion_async(router, state);
   companion_stream(router, state);
   world_town(router, state);
   byoc(router, state);

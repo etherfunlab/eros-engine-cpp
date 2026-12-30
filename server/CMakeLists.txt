@@ -163,7 +163,9 @@ add_executable(eros_server_tests
   tests/byoc_routes_test.cpp
   tests/byoc_test.cpp
   tests/byok_test.cpp
+  tests/chat_queue_test.cpp
   tests/cli_test.cpp
+  tests/companion_async_test.cpp
   tests/companion_test.cpp
   tests/cron_test.cpp
   tests/disconnect_test.cpp

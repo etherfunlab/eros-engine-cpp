@@ -68,6 +68,7 @@ struct AffinityScopeDto {
   bool operator==(const AffinityScopeDto&) const = default;
 };
 
+AffinityScopeDto read_affinity_scope(core::json::JsonReader& reader);
 core::Value to_value(const AffinityScopeDto& dto);
 
 // `ImageReplyParams`.
@@ -80,6 +81,7 @@ struct ImageReplyParams {
   bool operator==(const ImageReplyParams&) const = default;
 };
 
+ImageReplyParams read_image_params(core::json::JsonReader& reader);
 core::Value to_value(const ImageReplyParams& params);
 
 // `UserActionKind`: which action a turn carries. Its enumerators are in the order of
@@ -263,6 +265,9 @@ std::string_view zh(UserGender gender);
 
 core::Value to_value(UserGender gender);
 
+// `Option<MemoryScope>`.
+std::optional<core::MemoryScope> read_optional_memory_scope(core::json::JsonReader& reader);
+
 // `StreamSendRequest`. Unknown fields are ignored, as upstream does not deny them.
 struct StreamSendRequest {
   std::string content;
@@ -329,6 +334,20 @@ resolve_text_session(AppState state, core::Uuid session_id, core::Uuid user_id);
 // `resolve_send_session`: as `resolve_text_session`, a date's `activity` session admitted too.
 boost::asio::awaitable<std::expected<SendSession, AppError>>
 resolve_send_session(AppState state, core::Uuid session_id, core::Uuid user_id);
+
+// `UserAction` of the request, none when it has none or one that does not convert.
+std::optional<core::UserAction> action_of(const StreamSendRequest& req);
+
+// `resolve_quote`: the message a send answers, as the model reads it; none when the session has no
+// such message.
+boost::asio::awaitable<std::expected<std::optional<core::QuotedMessage>, AppError>>
+resolve_quote(store::Pool pool, core::Uuid session_id, std::optional<core::Uuid> reply_to);
+
+// `build_user_row_metadata`: what the user row keeps of its request. The `_raw` keys are the
+// request's own values, beside the resolved ones the assistant row records. None when there is
+// nothing to keep.
+std::optional<core::Value> build_user_row_metadata(const StreamSendRequest& req,
+                                                   const std::optional<core::QuotedMessage>& quote);
 
 // `companion_stream::router()`: `POST /comp/chat/{session_id}/message/stream` behind the
 // authenticated tree's layers. A turn runs apart from the request that asked for it.
