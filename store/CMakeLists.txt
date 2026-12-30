@@ -46,6 +46,7 @@ add_library(eros_store STATIC
   src/repo/scan_state.cpp
   src/repo/scene_state.cpp
   src/repo/session_archive.cpp
+  src/repo/story.cpp
   src/repo/world.cpp
   src/repo/world_town.cpp
   src/types.cpp
@@ -90,6 +91,7 @@ add_executable(eros_store_tests
   tests/repo_scan_state_test.cpp
   tests/repo_scene_state_test.cpp
   tests/repo_session_archive_test.cpp
+  tests/repo_story_test.cpp
   tests/repo_world_test.cpp
   tests/repo_world_town_test.cpp)
 target_include_directories(eros_store_tests PRIVATE src tests)
