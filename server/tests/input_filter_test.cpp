@@ -28,6 +28,7 @@ using eros::server::testing::answers_nothing;
 using eros::server::testing::fails;
 using eros::server::testing::FilterTurn;
 using eros::server::testing::script;
+using eros::server::testing::slow_write;
 using eros::server::testing::turn_message;
 using eros::server::testing::turn_session;
 using eros::server::testing::unwrap;
@@ -165,6 +166,17 @@ TEST_CASE("input_filter::the_next_model_is_asked_when_one_gives_no_answer", "[db
     CHECK(row["pre_filter_content"].is_null());
     CHECK(row["llm_attempts"].size() == 2);
   }
+}
+
+// Its caller would go on to calls that are paid for.
+TEST_CASE("input_filter::a_cancelled_filter_does_not_return", "[db]") {
+  std::string when;
+  SECTION("while a failure is stored") { when = "NEW.llm_attempts IS NOT NULL"; }
+  SECTION("while the rewrite is stored") { when = "NEW.pre_filter_content IS NOT NULL"; }
+  FilterTurn turn(script({fails("input/one", 503), answers("input/two", kRewriteTwo)}), kConfig,
+                  slow_write("UPDATE", "engine.chat_messages", when));
+  turn.check_cancelled_in_write(pipeline::filter_user_message(
+      turn.state(), turn_session(), turn_message(), config(turn), "", "hello"));
 }
 
 TEST_CASE("input_filter::a_rewrite_that_is_not_stored_does_not_count", "[db]") {
