@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: MIT
+name: TSAN-WIP
+on:
+  push:
+    branches: [tsan-wip]
+permissions:
+  contents: read
+concurrency:
+  group: tsan-wip
+  cancel-in-progress: true
+jobs:
+  tsan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      CC: gcc-14
+      CXX: g++-14
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+      CCACHE_MAXSIZE: 900M
+      CCACHE_COMPILERCHECK: content
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          for i in 1 2 3 4 5; do
+            timeout -k 5 100 sudo apt-get update -q && timeout -k 5 150 sudo apt-get install -y -q g++-14 ninja-build pkg-config locales ccache && break
+            sudo pkill -9 apt-get || true; sudo dpkg --configure -a || true
+          done
+          which g++-14 ninja ccache
+          sudo locale-gen de_DE.UTF-8
+          sudo sysctl vm.mmap_rnd_bits; sudo sysctl vm.mmap_rnd_bits=28; nproc
+      - uses: actions/cache/restore@v4
+        id: vc
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: tsan-vcpkg-${{ hashFiles('vcpkg.json', 'tools/tsan/x64-linux-tsan.cmake') }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ccache
+          key: tsan-ccache-${{ github.sha }}
+          restore-keys: tsan-ccache-
+      - name: vcpkg
+        run: |
+          git clone -q https://github.com/microsoft/vcpkg "$RUNNER_TEMP/vcpkg"
+          git -C "$RUNNER_TEMP/vcpkg" checkout -q "$(jq -r '."builtin-baseline"' vcpkg.json)"
+          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+          echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
+      - name: cmake
+        run: cmake --preset tsan -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+      - uses: actions/cache/save@v4
+        if: ${{ steps.vc.outputs.cache-hit != 'true' }}
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: tsan-vcpkg-${{ hashFiles('vcpkg.json', 'tools/tsan/x64-linux-tsan.cmake') }}
+      - name: BUILD
+        id: build
+        run: cmake --build build/tsan -- -k 0 eros-engine-cpp
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() }}
+        with:
+          path: ~/.cache/ccache
+          key: tsan-ccache-${{ github.sha }}
+      - name: TEST
+        if: ${{ !cancelled() && 'no' != 'no' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/tsan"
+          export TSAN_OPTIONS="second_deadlock_stack=1 log_path=$RUNNER_TEMP/tsan/test suppressions=$PWD/tools/tsan/suppressions.txt"
+          ctest --test-dir build/tsan -j4 --timeout 300 --output-on-failure -E '_NOT_BUILT|every f32' no
+      - name: STRESS
+        if: ${{ !cancelled() && '--seconds 600 --clients 40' != 'no' }}
+        run: |
+          python3 tools/rig/stress.py "$RUNNER_TEMP/stress" build/tsan/server/eros-engine-cpp --seconds 600 --clients 40
+      - name: REPORTS
+        if: ${{ !cancelled() }}
+        run: |
+          shopt -s nullglob
+          cat "$RUNNER_TEMP"/tsan/* 2>/dev/null | grep '^SUMMARY' | sort | uniq -c | sort -rn | head -60
+          for f in "$RUNNER_TEMP"/tsan/*; do echo "== $f"; head -c 12000 "$f"; done | head -c 3000000
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: tsan
+          path: |
+            ${{ runner.temp }}/tsan
+            ${{ runner.temp }}/stress
+          if-no-files-found: ignore
+      - if: always()
+        run: ccache -s | head -8
