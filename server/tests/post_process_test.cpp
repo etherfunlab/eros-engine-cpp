@@ -822,23 +822,30 @@ TEST_CASE("post_process::reaction_due_is_a_strict_draw") {
 
 TEST_CASE("post_process::her_reaction_to_the_message", "[db]") {
   const auto models = [](std::string_view probability) {
-    return std::format("[tasks.chat_reaction]\nmodel = \"fake/reactor\"\nprobability = {}\n"
+    return std::format("[tasks.affinity_evaluation]\nmodel = \"fake/judge\"\n"
+                       "[tasks.chat_reaction]\nmodel = \"fake/reactor\"\nprobability = {}\n"
                        "filter_prompt = \"pick one\"\n",
                        probability);
   };
-  const Value rules = script({answering("fake/reactor", R"({"emoji":"🎉"})", "gen-reaction")});
+  const Value judge = answering("fake/judge", kNeutral, "gen-judge");
+  const Value rules =
+      script({judge, answering("fake/reactor", R"({"emoji":"🎉"})", "gen-reaction")});
   const auto reaction = [](Turn& turn) {
     return turn.text("SELECT COALESCE(reaction, '-') FROM engine.chat_messages WHERE id = '" +
                      std::string(kMessage) + "'");
   };
-  // The payload of the one call.
+  // The bodies of the reaction calls.
   const auto asked = [](const Turn& turn) {
+    std::vector<Value> out;
     for (const Value& request : turn.provider().requests()) {
-      if (request["path"] == "/api/v1/chat/completions") {
-        return request["body"]["messages"][1]["content"].get<std::string>();
+      if (request["body"].value("model", "") == "fake/reactor") {
+        out.push_back(request["body"]);
       }
     }
-    return std::string();
+    return out;
+  };
+  const auto payload = [&](const Turn& turn) {
+    return asked(turn).at(0)["messages"][1]["content"].get<std::string>();
   };
   SECTION("a turn she answered") {
     Turn turn(rules, models("1.0"));
@@ -851,11 +858,11 @@ TEST_CASE("post_process::her_reaction_to_the_message", "[db]") {
     std::get<core::Event::UserMessage>(in.event.value).audit =
         core::LlmAudit{.user = "client-1", .session_id = std::nullopt, .metadata = std::nullopt};
     turn.run(std::move(in));
-    CHECK(turn.models_asked() == "fake/reactor ");
+    REQUIRE(asked(turn).size() == 1);
     CHECK(reaction(turn) == "🎉");
-    CHECK(turn.generations() == "chat_reaction:gen-reaction:fake/reactor");
-    CHECK(asked(turn).ends_with("[对方这条消息]\nhello there\n\n[她的回复]\none\ntwo"));
-    CHECK(turn.provider().requests().back()["body"]["user"] == "client-1");
+    CHECK(turn.generations().contains("chat_reaction:gen-reaction:fake/reactor"));
+    CHECK(payload(turn).ends_with("[对方这条消息]\nhello there\n\n[她的回复]\none\ntwo"));
+    CHECK(asked(turn).at(0)["user"] == "client-1");
     // The rest of the turn is done beside it.
     CHECK(turn.count("companion_memories") == "2");
     CHECK(turn.count("companion_affinity_events") == "1");
@@ -869,14 +876,14 @@ TEST_CASE("post_process::her_reaction_to_the_message", "[db]") {
     const std::string line = pipeline::turn::with_image(&image, "");
     turn.run(std::move(in));
     CHECK(reaction(turn) == "🎉");
-    CHECK(asked(turn).ends_with("[对方这条消息]\n" + line + "\n\n[她的回复]\na cat"));
+    CHECK(payload(turn).ends_with("[对方这条消息]\n" + line + "\n\n[她的回复]\na cat"));
   }
   SECTION("a call that fails costs the turn nothing") {
-    Turn turn(script({down("fake/reactor")}), models("1.0"));
+    Turn turn(script({judge, down("fake/reactor")}), models("1.0"));
     auto in = turn.inputs("hello there", "hi");
     in.reaction = pipeline::ReactionTurn{};
     turn.run(std::move(in));
-    CHECK(turn.models_asked() == "fake/reactor ");
+    CHECK(asked(turn).size() == 1);
     CHECK(reaction(turn) == "-");
     CHECK(turn.count("companion_memories") == "2");
     CHECK(turn.count("companion_affinity_events") == "1");
@@ -887,7 +894,7 @@ TEST_CASE("post_process::her_reaction_to_the_message", "[db]") {
     in.reaction = pipeline::ReactionTurn{};
     change(in);
     turn.run(std::move(in));
-    CHECK(turn.models_asked().empty());
+    CHECK(asked(turn).empty());
     CHECK(reaction(turn) == "-");
   };
   SECTION("a chance of nought") {

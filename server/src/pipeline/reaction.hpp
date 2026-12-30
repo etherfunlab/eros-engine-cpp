@@ -42,7 +42,7 @@ struct Reacting {
   std::string user_line;
   std::string reply;
   bool romance_compatible = false;
-  std::optional<std::string> client_id = {};
+  std::optional<std::string> client_id;
 };
 
 // Asks for her emoji on the user's message and writes it. The emoji stored; none when she puts
@@ -64,7 +64,7 @@ struct ReactingInGroup {
   std::string reply;
   // The other members' lines.
   std::string others;
-  std::optional<std::string> client_id = {};
+  std::optional<std::string> client_id;
 };
 
 // `react` for one member of a group. The generation is the group session's; none also when the

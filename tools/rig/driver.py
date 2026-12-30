@@ -41,6 +41,7 @@ from scenarios import (
     history,
     malformed_bodies,
     malformed_queries,
+    reactions,
     refusals,
     sessions,
     text_reply,
@@ -55,6 +56,7 @@ SCENARIOS = (
     history,
     sessions,
     malformed_queries,
+    reactions,
 )
 
 HERE = Path(__file__).resolve().parent
