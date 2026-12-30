@@ -10,11 +10,13 @@
 #include "eros/store/connection.hpp"
 #include "eros/store/pool.hpp"
 #include "eros/store/repo/chat.hpp"
+#include "support/background.hpp"
 #include "support/repo_test.hpp"
 #include "support/test_database.hpp"
 
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/io_context.hpp>
+#include <boost/asio/this_coro.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdint>
@@ -34,13 +36,16 @@ using eros::core::Timestamp;
 using eros::core::Uuid;
 using eros::store::Pool;
 using eros::store::testing::at;
+using eros::store::testing::finish;
 using eros::store::testing::id;
 using eros::store::testing::must;
 using eros::store::testing::run;
 using eros::store::testing::run_script;
 using eros::store::testing::scalar;
 using eros::store::testing::seeded_pool;
+using eros::store::testing::start;
 using eros::store::testing::TestDatabase;
+using eros::store::testing::wait_for_lock_wait;
 
 std::string wire(EventKind kind) { return std::string(as_str(kind)); }
 
@@ -645,6 +650,47 @@ asio::awaitable<void> scare_blocks_nothing(std::string url) {
   CHECK(foreground);
 }
 
+// The draw waits for the transaction that holds the instance's lock, and then sees the separation
+// that transaction wrote; its message goes with it.
+asio::awaitable<void> draw_waits(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto executor = co_await asio::this_coro::executor;
+  const Pool pool = co_await seeded_pool(
+      std::move(url),
+      "INSERT INTO engine.llm_generations (generation_id, task) VALUES ('g1', 'x');");
+  auto accepting = (co_await pool.acquire()).value();
+  const auto begun = co_await eros::store::begin(*accepting);
+  REQUIRE(begun.has_value());
+  const auto space = co_await events::insert_preempting_in_tx(
+      *accepting,
+      new_event("space", EventKind::TakingSpace, "2026-12-10T10:00:00Z", "2026-12-10T22:00:00Z"));
+  REQUIRE(space.has_value());
+
+  const auto drawing =
+      start(executor, inserts(pool,
+                              new_event("work", EventKind::TempWork, "2026-12-10T11:00:00Z",
+                                        "2026-12-10T15:00:00Z"),
+                              telling("00000000-0000-0000-0000-0000000000f1")));
+  co_await wait_for_lock_wait(pool);
+  CHECK_FALSE(drawing->has_value());
+  const auto committed = co_await eros::store::commit(*accepting);
+  REQUIRE(committed.has_value());
+  const bool drawn = co_await finish(drawing);
+  CHECK_FALSE(drawn);
+
+  const auto rows =
+      co_await scalar<std::int64_t>(pool, "SELECT count(*) FROM engine.persona_events");
+  CHECK(rows == 1);
+  const auto messages =
+      co_await scalar<std::int64_t>(pool, "SELECT count(*) FROM engine.chat_messages");
+  CHECK(messages == 0);
+  const auto now = co_await events::current(pool, id("00000000-0000-0000-0000-0000000000b1"),
+                                            std::nullopt, at("2026-12-10T11:00:00Z"), std::nullopt);
+  REQUIRE(now.has_value());
+  CHECK(must(now->foreground).id == space->id);
+}
+
 } // namespace
 
 TEST_CASE("repo_events::current_and_recent", "[db]") {
@@ -699,4 +745,10 @@ TEST_CASE("repo_events::a_scare_under_way_blocks_no_write", "[db]") {
   const TestDatabase database;
   asio::io_context io;
   run(io, scare_blocks_nothing(database.url()));
+}
+
+TEST_CASE("repo_events::a_draw_waits_for_an_accept_in_flight_and_then_yields_to_it", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, draw_waits(database.url()));
 }
