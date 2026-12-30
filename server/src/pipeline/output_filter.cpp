@@ -171,8 +171,10 @@ ChatRequest request_for(const llm::model_config::ResolvedOutputFilter& filter,
                         const std::string& model, const std::string& original) {
   ChatRequest req;
   req.model = model;
-  req.messages = {{.role = "system", .content = filter.filter_prompt},
-                  {.role = "user", .content = original}};
+  req.messages = {
+      {.role = "system", .content = filter.filter_prompt},
+      {.role = "user", .content = original},
+  };
   req.temperature = static_cast<float>(filter.temperature);
   req.max_tokens = filter.max_tokens;
   req.sampling = filter.sampling;
