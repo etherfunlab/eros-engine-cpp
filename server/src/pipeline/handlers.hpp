@@ -138,8 +138,8 @@ boost::asio::awaitable<std::expected<std::optional<core::Needs>, store::Error>>
 load_needs(store::Pool pool, core::Uuid instance_id, std::optional<core::Uuid> before,
            core::Timestamp now, core::Habits habits);
 
-// `load_habits`: the habits of the instance's persona, for a reader that has not loaded her; the
-// default ones when it has none.
+// `load_habits`: the habits on the persona's card, for a reader that has not loaded the persona;
+// none for an instance without one.
 boost::asio::awaitable<std::expected<core::Habits, store::Error>>
 load_habits(store::Pool pool, core::Uuid instance_id);
 

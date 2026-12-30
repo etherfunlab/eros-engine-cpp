@@ -9,6 +9,7 @@
 #include "log.hpp"
 #include "pipeline/action_rules.hpp"
 #include "pipeline/activity.hpp"
+#include "pipeline/affinity_turn.hpp"
 #include "pipeline/burst.hpp"
 #include "pipeline/fail_open.hpp"
 #include "pipeline/frames.hpp"
@@ -56,7 +57,6 @@
 #include "eros/llm/provider.hpp"
 #include "eros/store/error.hpp"
 #include "eros/store/pool.hpp"
-#include "eros/store/query.hpp"
 #include "eros/store/repo/activity.hpp"
 #include "eros/store/repo/affinity.hpp"
 #include "eros/store/repo/chat.hpp"
@@ -100,25 +100,6 @@ void send_ghost(const FrameSink& sink) {
   const std::string id = ulid_string(new_ulid());
   sink(ProtocolFrame::Meta{.message_id = id, .action_type = FrameActionType::Ghost});
   sink(ProtocolFrame::Done{.message_id = id});
-}
-
-asio::awaitable<std::expected<void, store::Error>> reset_ghost_streak(store::Pool pool,
-                                                                      core::Uuid session_id) {
-  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
-  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
-  auto connection = co_await pool.acquire();
-  if (!connection) {
-    co_return std::unexpected(std::move(connection.error()));
-  }
-  const auto done =
-      co_await store::query("UPDATE engine.companion_affinity SET ghost_streak = 0, updated_at = "
-                            "now() WHERE session_id = $1 AND ghost_streak <> 0")
-          .bind(session_id)
-          .execute(**connection);
-  if (!done) {
-    co_return std::unexpected(done.error());
-  }
-  co_return std::expected<void, store::Error>{};
 }
 
 // The `final` frame of a turn, with what failed on the way.

@@ -14,6 +14,7 @@
 #include <boost/asio/awaitable.hpp>
 #include <boost/beast/http/message.hpp>
 
+#include <array>
 #include <expected>
 #include <string>
 #include <string_view>
@@ -46,6 +47,11 @@ std::expected<core::Uuid, Rejection> path_uuid(const Request& request, std::stri
 // order, before the first is parsed.
 std::expected<std::pair<core::Uuid, core::Uuid>, Rejection>
 path_uuids(const Request& request, std::string_view first, std::string_view second);
+// `Path<(Uuid, Uuid, Uuid)>`, the same way.
+std::expected<std::array<core::Uuid, 3>, Rejection> path_uuids(const Request& request,
+                                                               std::string_view first,
+                                                               std::string_view second,
+                                                               std::string_view third);
 
 // `Json::<T>::from_bytes`: `serde_path_to_error::deserialize` over `from_slice`, then `end()`.
 template <class T>

@@ -13,6 +13,7 @@
 #include "eros/core/uuid.hpp"
 #include "eros/store/repo/activity.hpp"
 #include "eros/store/repo/affinity.hpp"
+#include "eros/store/repo/chat.hpp"
 #include "eros/store/repo/events.hpp"
 
 #include <cstdint>
@@ -103,6 +104,21 @@ std::string_view as_str(GreetingOccasion self);
 
 // `from_name`: the occasion a row's `metadata.proactive` names; none for an unknown name.
 std::optional<GreetingOccasion> GreetingOccasion_from_name(std::string_view name);
+
+// `GreetingDto`: a message she sent on her own, as the JSON answers that start one hold it.
+struct GreetingDto {
+  core::Uuid message_id;
+  std::string content;
+  core::Timestamp sent_at;
+  GreetingOccasion occasion = GreetingOccasion::Holiday;
+
+  // Of a stored row. A holiday when its metadata does not name a known occasion.
+  static GreetingDto from_message(const store::repo::chat::ChatMessage& message);
+
+  bool operator==(const GreetingDto&) const = default;
+};
+
+void write(core::json::StructWriter& w, const GreetingDto& greeting);
 
 // `ImageCompanion`: the second person in a group picture.
 struct ImageCompanion {

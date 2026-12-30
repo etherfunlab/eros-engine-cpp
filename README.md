@@ -8,7 +8,7 @@ The repository is also an example of [etherfunlab/workflow](https://github.com/e
 
 ## State of the port
 
-There is no release yet. `main` serves the streamed turn, with its pictures, the dates it opens and what follows it, sessions, personas, relationships, memories, the town, group management and the service routes, and runs the background sweepers. Voice, proactive messages, group turns and `/docs` are missing. The [stage 5 design](docs/superpowers/specs/2026-12-25-stage-5-server-design.md) lists what is still to come.
+There is no release yet. `main` serves the streamed turn, with its pictures, the dates it opens and what follows it, voice turns, sessions, personas, relationships, memories, the town, group management and the service routes, and runs the background sweepers. Proactive messages, group turns and `/docs` are missing. The [stage 5 design](docs/superpowers/specs/2026-12-25-stage-5-server-design.md) lists what is still to come.
 
 ## Licence
 

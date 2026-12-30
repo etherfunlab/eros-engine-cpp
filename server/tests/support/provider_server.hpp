@@ -94,7 +94,22 @@ public:
     return read(*send(path, user, body, headers));
   }
 
+  [[nodiscard]] Reply get(std::string_view path, const core::Uuid& user) const {
+    return server_.call("GET", path, std::format("authorization: Bearer {}\r\n", bearer(user)));
+  }
+
   std::string text(std::string sql) { return server_.text(std::move(sql)); }
+
+  // Waits for the one text `sql` gives to be `expected`; fails the test after ten seconds.
+  void until(std::string_view sql, std::string_view expected) {
+    std::string found;
+    const bool came = in_time([&] {
+      found = text(std::string(sql));
+      return found == expected;
+    });
+    INFO(sql << "\n" << found << "\n" << expected);
+    REQUIRE(came);
+  }
 
   // The bodies of the provider's requests, oldest first.
   [[nodiscard]] std::vector<core::Value> asked() const {

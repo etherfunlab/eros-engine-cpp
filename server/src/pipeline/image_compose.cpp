@@ -57,17 +57,6 @@ std::string_view trimmed(const std::optional<std::string>& text) {
 
 std::string_view or_none(std::string_view text) { return text.empty() ? NONE : text; }
 
-std::string_view appearance_of(const core::CompanionPersona& persona) {
-  const auto appearance = prompt::meta_str(persona, "appearance");
-  return appearance ? core::trim(*appearance) : std::string_view{};
-}
-
-std::string wire_name(llm::model_config::StyleKey style) {
-  core::Json name;
-  to_json(name, style);
-  return name.get<std::string>();
-}
-
 // `[label]`, the text and a blank line; nothing for a blank one.
 std::string section(std::string_view label, const std::optional<std::string>& text) {
   const std::string_view body = trimmed(text);
@@ -109,6 +98,17 @@ ChatRequest request_for(const llm::model_config::ResolvedImagePromptCompose& con
 }
 
 } // namespace
+
+std::string_view appearance_of(const core::CompanionPersona& persona) {
+  const auto appearance = prompt::meta_str(persona, "appearance");
+  return appearance ? core::trim(*appearance) : std::string_view{};
+}
+
+std::string wire_name(llm::model_config::StyleKey style) {
+  core::Json name;
+  to_json(name, style);
+  return name.get<std::string>();
+}
 
 std::string render_compose_payload(const core::CompanionPersona& persona,
                                    const ComposeSlots& slots) {

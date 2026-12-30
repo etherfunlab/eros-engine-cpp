@@ -327,25 +327,6 @@ ImageReplyParams read_image_params(JsonReader& r) {
   return out;
 }
 
-AffinityScopeDto read_affinity_scope(JsonReader& r) {
-  const std::string_view content = r.buffer_value();
-  auto scope = dto::first_variant<AffinityScopeDto>(
-      content,
-      [](JsonReader& sub) { return read_enum<AffinityScopeName>(sub, AFFINITY_SCOPE_NAMES); },
-      [](JsonReader& sub) {
-        sub.begin_array("a sequence");
-        std::vector<core::AffinityAxis> axes;
-        while (sub.next_element()) {
-          axes.push_back(read_enum<core::AffinityAxis>(sub, AFFINITY_AXIS_NAMES));
-        }
-        return axes;
-      });
-  if (!scope) {
-    r.fail_unplaced("data did not match any variant of untagged enum AffinityScopeDto");
-  }
-  return std::move(*scope);
-}
-
 // ── Validation helpers ───────────────────────────────────────────────────────────────────────
 
 AppError unprocessable(std::string message, std::string_view user_message) {
@@ -722,6 +703,29 @@ core::AffinityScope AffinityScopeDto::resolve() const {
   return core::AffinityScope::none();
 }
 
+AffinityScopeDto read_affinity_scope(JsonReader& r) {
+  const std::string_view content = r.buffer_value();
+  auto scope = dto::first_variant<AffinityScopeDto>(
+      content,
+      [](JsonReader& sub) { return read_enum<AffinityScopeName>(sub, AFFINITY_SCOPE_NAMES); },
+      [](JsonReader& sub) {
+        sub.begin_array("a sequence");
+        std::vector<core::AffinityAxis> axes;
+        while (sub.next_element()) {
+          axes.push_back(read_enum<core::AffinityAxis>(sub, AFFINITY_AXIS_NAMES));
+        }
+        return axes;
+      });
+  if (!scope) {
+    r.fail_unplaced("data did not match any variant of untagged enum AffinityScopeDto");
+  }
+  return std::move(*scope);
+}
+
+std::optional<core::MemoryScope> read_optional_memory_scope(JsonReader& reader) {
+  return read_optional_enum<core::MemoryScope>(reader, MEMORY_SCOPE_NAMES);
+}
+
 core::Value to_value(const AffinityScopeDto& dto) {
   if (const auto* axes = std::get_if<std::vector<core::AffinityAxis>>(&dto.value)) {
     core::Value out = core::Value::array();
@@ -940,14 +944,7 @@ StreamSendRequest read_stream_send_request(JsonReader& reader) {
           client_msg_id = reader.read_string();
           break;
         case 2:
-          out.prompt_traits = dto::optional(reader, [](JsonReader& r) {
-            r.begin_array("a sequence");
-            std::vector<PromptTraitDto> traits;
-            while (r.next_element()) {
-              traits.push_back(read_prompt_trait_dto(r));
-            }
-            return traits;
-          });
+          out.prompt_traits = read_optional_prompt_traits(reader);
           break;
         case 3:
           out.audit = dto::optional(reader, read_llm_audit_dto);
@@ -956,7 +953,7 @@ StreamSendRequest read_stream_send_request(JsonReader& reader) {
           out.tier = dto::read_optional_string(reader);
           break;
         case 5:
-          out.memory_scope = read_optional_enum<core::MemoryScope>(reader, MEMORY_SCOPE_NAMES);
+          out.memory_scope = read_optional_memory_scope(reader);
           break;
         case 6:
           out.affinity_scope = dto::optional(reader, read_affinity_scope);
