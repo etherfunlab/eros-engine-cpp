@@ -58,21 +58,30 @@ using eros::server::testing::make_affinity;
 using eros::server::testing::message_of;
 using eros::server::testing::pos;
 using eros::server::testing::run_until_done;
+using eros::store::testing::must;
 using pipeline::JudgeTranscript;
 using pipeline::parse_pde_verdict;
 using pipeline::PdeAction;
 using pipeline::PdeCtxExtras;
 using pipeline::PdeStatus;
 
+// The verdict in `text`, which must hold one.
+pipeline::PdeVerdict read_verdict(std::string_view text) {
+  const auto verdict = parse_pde_verdict(text);
+  return must(verdict);
+}
+
 std::string ctx_of(const core::DecisionInput& input, const PdeCtxExtras& extras = {}) {
-  return pipeline::build_pde_ctx(JudgeTranscript{}, input, extras);
+  return pipeline::build_pde_ctx(JudgeTranscript(), input, extras);
 }
 
 core::ConversationSignals signals(std::int64_t messages, std::optional<double> since_ghost) {
-  return {.message_count = messages,
-          .hours_since_last_message = 1.0,
-          .ghost_streak = 0,
-          .hours_since_last_ghost = since_ghost};
+  return {
+      .message_count = messages,
+      .hours_since_last_message = 1.0,
+      .ghost_streak = 0,
+      .hours_since_last_ghost = since_ghost,
+  };
 }
 
 pipeline::PdeDecisionRun run_of(std::optional<pipeline::PdeVerdict> verdict,
@@ -89,46 +98,44 @@ std::string payload(std::string_view answer, std::string reasoning = "",
                     std::optional<core::ReplyMode> mode = std::nullopt,
                     std::optional<core::TurnNudges> nudges = std::nullopt) {
   const auto out = pipeline::pde_audit_payload(
-      run_of(parse_pde_verdict(answer).value(), std::nullopt, std::move(reasoning)), mode, nudges);
-  return core::json::value_text(out.value());
+      run_of(parse_pde_verdict(answer), std::nullopt, std::move(reasoning)), mode, nudges);
+  return core::json::value_text(must(out));
 }
 
 } // namespace
 
 TEST_CASE("judge::a_whole_verdict") {
-  const auto v = parse_pde_verdict(
+  const pipeline::PdeVerdict v = read_verdict(
       R"({"action":"reply_text_image","inner_state":"有点想他","reply_mode":"ask","reason":"why",
           "image_ref":"previous","aspect_ratio":"3:4","clothing":"睡裙","action_response":"refuse",
           "needs":{"social":"low","emotional":"high","outing":"mid","indulgence":null},"more":1})");
-  REQUIRE(v);
-  CHECK(*v == pipeline::PdeVerdict{
-                  .action = PdeAction::ReplyTextImage,
-                  .inner_state = "有点想他",
-                  .reply_mode = core::ReplyMode::Ask,
-                  .reason = "why",
-                  .image_ref = core::ImageRef::Previous,
-                  .aspect_ratio = "3:4",
-                  .clothing = "睡裙",
-                  .action_response = core::ActionResponse::Refuse,
-                  .needs = pipeline::VerdictNeeds{.social = NeedLevel::Low,
-                                                  .emotional = NeedLevel::High,
-                                                  .outing = NeedLevel::Mid,
-                                                  .indulgence = std::nullopt},
-              });
+  CHECK(v == pipeline::PdeVerdict{
+                 .action = PdeAction::ReplyTextImage,
+                 .inner_state = "有点想他",
+                 .reply_mode = core::ReplyMode::Ask,
+                 .reason = "why",
+                 .image_ref = core::ImageRef::Previous,
+                 .aspect_ratio = "3:4",
+                 .clothing = "睡裙",
+                 .action_response = core::ActionResponse::Refuse,
+                 .needs = pipeline::VerdictNeeds{.social = NeedLevel::Low,
+                                                 .emotional = NeedLevel::High,
+                                                 .outing = NeedLevel::Mid,
+                                                 .indulgence = std::nullopt},
+             });
 }
 
 TEST_CASE("judge::only_the_action_is_required") {
-  const auto v = parse_pde_verdict(R"({"action":"ghost"})");
-  REQUIRE(v);
-  CHECK(*v == pipeline::PdeVerdict{.action = PdeAction::Ghost,
-                                   .inner_state = "",
-                                   .reply_mode = std::nullopt,
-                                   .reason = std::nullopt,
-                                   .image_ref = core::ImageRef::Face,
-                                   .aspect_ratio = std::nullopt,
-                                   .clothing = std::nullopt,
-                                   .action_response = std::nullopt,
-                                   .needs = std::nullopt});
+  const pipeline::PdeVerdict v = read_verdict(R"({"action":"ghost"})");
+  CHECK(v == pipeline::PdeVerdict{.action = PdeAction::Ghost,
+                                  .inner_state = "",
+                                  .reply_mode = std::nullopt,
+                                  .reason = std::nullopt,
+                                  .image_ref = core::ImageRef::Face,
+                                  .aspect_ratio = std::nullopt,
+                                  .clothing = std::nullopt,
+                                  .action_response = std::nullopt,
+                                  .needs = std::nullopt});
   // As a strict provider answers.
   CHECK(parse_pde_verdict(
             R"({"action":"ghost","inner_state":"","reply_mode":null,"reason":null,
@@ -138,13 +145,13 @@ TEST_CASE("judge::only_the_action_is_required") {
 }
 
 TEST_CASE("judge::a_verdict_in_a_fence_or_prose") {
-  for (const std::string_view text :
-       {"```json\n{\"action\":\"reply_text\",\"inner_state\":\"a } b\"}\n```",
-        "Sure: {\"action\":\"reply_text\",\"inner_state\":\"a } b\"} — done."}) {
-    const auto v = parse_pde_verdict(text);
-    REQUIRE(v);
-    CHECK(v->action == PdeAction::ReplyText);
-    CHECK(v->inner_state == "a } b");
+  for (const std::string_view text : {
+           "```json\n{\"action\":\"reply_text\",\"inner_state\":\"a } b\"}\n```",
+           "Sure: {\"action\":\"reply_text\",\"inner_state\":\"a } b\"} — done.",
+       }) {
+    const pipeline::PdeVerdict v = read_verdict(text);
+    CHECK(v.action == PdeAction::ReplyText);
+    CHECK(v.inner_state == "a } b");
   }
   CHECK_FALSE(parse_pde_verdict("reply_text"));
   CHECK_FALSE(parse_pde_verdict(""));
@@ -153,15 +160,13 @@ TEST_CASE("judge::a_verdict_in_a_fence_or_prose") {
 
 // serde reads a struct from the array of its fields too; around an object, an array is prose.
 TEST_CASE("judge::a_verdict_in_an_array") {
-  const auto v = parse_pde_verdict(R"(["reply_image","想","listen"])");
-  REQUIRE(v);
-  CHECK(v->action == PdeAction::ReplyImage);
-  CHECK(v->inner_state == "想");
-  CHECK(v->reply_mode == core::ReplyMode::Listen);
-  CHECK(v->needs == std::nullopt);
-  const auto wrapped = parse_pde_verdict(R"([{"action":"product_qa"}])");
-  REQUIRE(wrapped);
-  CHECK(wrapped->action == PdeAction::ProductQa);
+  const pipeline::PdeVerdict v = read_verdict(R"(["reply_image","想","listen"])");
+  CHECK(v.action == PdeAction::ReplyImage);
+  CHECK(v.inner_state == "想");
+  CHECK(v.reply_mode == core::ReplyMode::Listen);
+  CHECK(v.needs == std::nullopt);
+  const pipeline::PdeVerdict wrapped = read_verdict(R"([{"action":"product_qa"}])");
+  CHECK(wrapped.action == PdeAction::ProductQa);
   CHECK_FALSE(parse_pde_verdict("[]"));
 }
 
@@ -186,39 +191,51 @@ TEST_CASE("judge::a_field_of_a_wrong_type_refuses_the_verdict") {
 }
 
 TEST_CASE("judge::bad_needs_keep_the_verdict") {
-  for (const std::string_view needs :
-       {"null", R"({"social":"medium","emotional":"mid"})", R"({"hunger":"high"})", R"("hungry")",
-        R"({"social":"low","emotional":"mid","outing":5})", "3", "[]", R"(["low"])",
-        R"(["low","mid","high","mid","low"])"}) {
+  for (const std::string_view needs : {
+           "null",
+           R"({"social":"medium","emotional":"mid"})",
+           R"({"hunger":"high"})",
+           R"("hungry")",
+           R"({"social":"low","emotional":"mid","outing":5})",
+           "3",
+           "[]",
+           R"(["low"])",
+           R"(["low","mid","high","mid","low"])",
+       }) {
     INFO(needs);
-    const auto v = parse_pde_verdict(std::format(R"({{"action":"ghost","needs":{}}})", needs));
-    REQUIRE(v);
-    CHECK(v->action == PdeAction::Ghost);
-    CHECK(v->needs == std::nullopt);
+    const pipeline::PdeVerdict v =
+        read_verdict(std::format(R"({{"action":"ghost","needs":{}}})", needs));
+    CHECK(v.action == PdeAction::Ghost);
+    CHECK(v.needs == std::nullopt);
   }
   // Keys of older prompts are ignored, and a sequence is a struct.
-  for (const std::string_view needs :
-       {R"({"hunger":"high","social":"low","stamina":"mid","emotional":"mid"})",
-        R"(["low","mid"])"}) {
+  for (const std::string_view needs : {
+           R"({"hunger":"high","social":"low","stamina":"mid","emotional":"mid"})",
+           R"(["low","mid"])",
+       }) {
     INFO(needs);
-    const auto v = parse_pde_verdict(std::format(R"({{"action":"ghost","needs":{}}})", needs));
-    REQUIRE(v);
-    CHECK(v->needs == pipeline::VerdictNeeds{.social = NeedLevel::Low,
-                                             .emotional = NeedLevel::Mid,
-                                             .outing = std::nullopt,
-                                             .indulgence = std::nullopt});
+    const pipeline::PdeVerdict v =
+        read_verdict(std::format(R"({{"action":"ghost","needs":{}}})", needs));
+    CHECK(v.needs == pipeline::VerdictNeeds{.social = NeedLevel::Low,
+                                            .emotional = NeedLevel::Mid,
+                                            .outing = std::nullopt,
+                                            .indulgence = std::nullopt});
   }
 }
 
 TEST_CASE("judge::a_need_left_out_keeps_the_level_shown") {
-  const pipeline::VerdictNeeds rated{.social = NeedLevel::High,
-                                     .emotional = NeedLevel::Mid,
-                                     .outing = std::nullopt,
-                                     .indulgence = NeedLevel::Low};
-  const Needs shown{.social = NeedLevel::Low,
-                    .emotional = NeedLevel::Low,
-                    .outing = NeedLevel::High,
-                    .indulgence = NeedLevel::High};
+  const pipeline::VerdictNeeds rated{
+      .social = NeedLevel::High,
+      .emotional = NeedLevel::Mid,
+      .outing = std::nullopt,
+      .indulgence = NeedLevel::Low,
+  };
+  const Needs shown{
+      .social = NeedLevel::Low,
+      .emotional = NeedLevel::Low,
+      .outing = NeedLevel::High,
+      .indulgence = NeedLevel::High,
+  };
   CHECK(rated.resolve(shown) == Needs{.social = NeedLevel::High,
                                       .emotional = NeedLevel::Mid,
                                       .outing = NeedLevel::High,
@@ -327,26 +344,36 @@ TEST_CASE("judge::the_whole_context") {
   };
   input.affinity.relationship.status = core::RelationshipStatus::Dating;
   input.affinity.relationship.cold_war_since = core::Timestamp::from_timestamp(0);
-  input.signals = {.message_count = 50,
-                   .hours_since_last_message = 1.25,
-                   .ghost_streak = 2,
-                   .hours_since_last_ghost = 5.0};
+  input.signals = {
+      .message_count = 50,
+      .hours_since_last_message = 1.25,
+      .ghost_streak = 2,
+      .hours_since_last_ghost = 5.0,
+  };
   const std::string recent = pipeline::render_product_qa_pairs(
       std::vector<std::pair<std::string, std::string>>{{"这是什么", "这是……"}, {"q", "a"}});
-  const std::string ctx = pipeline::build_pde_ctx({.transcript = "用户: hi\nAI: hey",
-                                                   .scene = "",
-                                                   .images_in_window = 2,
-                                                   .last_assistant_is_image = true},
-                                                  input,
-                                                  {.image_available = true,
-                                                   .product_qa_recent = recent,
-                                                   .body_state = "1 支烟，烟劲很足，正在劲头上",
-                                                   .needs = Needs{.social = NeedLevel::Low,
-                                                                  .emotional = NeedLevel::High,
-                                                                  .outing = NeedLevel::Mid,
-                                                                  .indulgence = NeedLevel::High},
-                                                   .event = "临时接到工作",
-                                                   .decided = core::ActionResponse::Accept});
+  const std::string ctx = pipeline::build_pde_ctx(
+      {
+          .transcript = "用户: hi\nAI: hey",
+          .scene = "",
+          .images_in_window = 2,
+          .last_assistant_is_image = true,
+      },
+      input,
+      {
+          .image_available = true,
+          .product_qa_recent = recent,
+          .body_state = "1 支烟，烟劲很足，正在劲头上",
+          .needs =
+              Needs{
+                  .social = NeedLevel::Low,
+                  .emotional = NeedLevel::High,
+                  .outing = NeedLevel::Mid,
+                  .indulgence = NeedLevel::High,
+              },
+          .event = "临时接到工作",
+          .decided = core::ActionResponse::Accept,
+      });
   CHECK(ctx == "[角色人格] Mia\n打赏人格：normal\n\n"
                "[你的物品] 「吉他」\n[你的衣柜] 「红色旗袍」（对方送的）\n\n"
                "[最近对话]\n用户: hi\nAI: hey\n\n"
@@ -418,22 +445,29 @@ TEST_CASE("judge::the_buckets_follow_the_affinity") {
 
 TEST_CASE("judge::the_optional_lines") {
   const core::DecisionInput input = decision_input();
-  const std::string empty = ctx_of(input, {.image_available = false,
-                                           .product_qa_recent = "",
-                                           .body_state = std::nullopt,
-                                           .needs = std::nullopt,
-                                           .event = std::nullopt,
-                                           .decided = std::nullopt});
+  const std::string empty = ctx_of(input, {
+                                              .image_available = false,
+                                              .product_qa_recent = "",
+                                              .body_state = std::nullopt,
+                                              .needs = std::nullopt,
+                                              .event = std::nullopt,
+                                              .decided = std::nullopt,
+                                          });
   CHECK(empty.contains("[产品咨询] 本轮可答产品问题=是\n[需求] "));
-  const std::string rated = ctx_of(input, {.image_available = false,
-                                           .product_qa_recent = std::nullopt,
-                                           .body_state = std::nullopt,
-                                           .needs = Needs{.social = NeedLevel::Mid,
-                                                          .emotional = NeedLevel::Mid,
-                                                          .outing = NeedLevel::Low,
-                                                          .indulgence = NeedLevel::Mid},
-                                           .event = std::nullopt,
-                                           .decided = std::nullopt});
+  const std::string rated = ctx_of(input, {
+                                              .image_available = false,
+                                              .product_qa_recent = std::nullopt,
+                                              .body_state = std::nullopt,
+                                              .needs =
+                                                  Needs{
+                                                      .social = NeedLevel::Mid,
+                                                      .emotional = NeedLevel::Mid,
+                                                      .outing = NeedLevel::Low,
+                                                      .indulgence = NeedLevel::Mid,
+                                                  },
+                                              .event = std::nullopt,
+                                              .decided = std::nullopt,
+                                          });
   CHECK(rated.contains("[需求] 社交欲=中 情感需求=中 外出=低\n"));
 }
 
@@ -441,12 +475,14 @@ TEST_CASE("judge::the_inputs_snapshot") {
   core::Affinity a = make_affinity(0.5, 0.25, 0.25, 0.5, 0.75, 0.5);
   a.relationship.status = core::RelationshipStatus::Engaged;
   a.relationship.cold_war_since = core::Timestamp::from_timestamp(0);
-  const Needs needs{.social = NeedLevel::Mid,
-                    .emotional = NeedLevel::Low,
-                    .outing = NeedLevel::Mid,
-                    .indulgence = NeedLevel::High};
+  const Needs needs{
+      .social = NeedLevel::Mid,
+      .emotional = NeedLevel::Low,
+      .outing = NeedLevel::Mid,
+      .indulgence = NeedLevel::High,
+  };
   CHECK(pipeline::pde_inputs_snapshot(a, needs) ==
-        Value::parse(R"({"v":1,"intimacy_rung":3,"patience_band":"high",
+        Value::parse(R"({"v":1,"intimacy_rung":2,"patience_band":"high",
           "relationship_status":"engaged","cold_war":true,"bond":0.25,"chemistry":0.5,
           "axes":{"warmth":0.5,"trust":0.25,"intrigue":0.25,"intimacy":0.5,"patience":0.75,
             "tension":0.5},
@@ -535,8 +571,7 @@ TEST_CASE("judge::the_request_and_the_walk_of_the_chain", "[db]") {
 
   const auto walked = run({"judge/b"}, "judge/a", true);
   CHECK(walked.status == PdeStatus::Ok);
-  REQUIRE(walked.verdict);
-  CHECK(walked.verdict->action == PdeAction::Ghost);
+  CHECK(must(walked.verdict).action == PdeAction::Ghost);
   CHECK(walked.generation_id == "gen-b");
   CHECK(run({}, "judge/b", false).status == PdeStatus::Ok);
 

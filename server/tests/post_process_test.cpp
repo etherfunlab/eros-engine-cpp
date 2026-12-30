@@ -7,6 +7,8 @@
 #include "pipeline/affinity_turn.hpp"
 #include "pipeline/dreaming.hpp"
 #include "pipeline/post_process.hpp"
+#include "prompt/action.hpp"
+#include "prompt/prompt.hpp"
 #include "support/app_test.hpp"
 #include "support/fake_provider.hpp"
 #include "support/provider_app.hpp"
@@ -783,15 +785,6 @@ TEST_CASE("post_process::a_configured_pass_that_is_not_ported_is_logged", "[db]"
   Turn turn(judged(kNeutral), R"(
 [tasks.affinity_evaluation]
 model = "fake/judge"
-[tasks.insight_extraction]
-model = "fake/facts"
-filter_prompt = "p"
-[tasks.character_insight_extraction]
-model = "fake/facts"
-filter_prompt = "p"
-[tasks.user_insight_extraction]
-model = "fake/facts"
-filter_prompt = "p"
 [tasks.scene_extraction]
 model = "fake/facts"
 filter_prompt = "p"
@@ -803,18 +796,73 @@ filter_prompt = "p"
   in.secretary = pipeline::SecretaryTurn{};
   in.reaction = pipeline::ReactionTurn{};
   turn.run(std::move(in));
-  for (const char* task : {
-           "insight_extraction",
-           "character_insight_extraction",
-           "user_insight_extraction",
-           "scene_extraction",
-           "chat_reaction",
-       }) {
+  for (const char* task : {"scene_extraction", "chat_reaction"}) {
     CHECK(turn.log().contains(
         std::format("WARN eros_engine_cpp: post-process: [tasks.{}] is not available yet", task)));
   }
   CHECK(turn.models_asked() == "fake/judge ");
   CHECK(turn.event().starts_with("message|gen-judge|"));
+}
+
+// Each chain reads every message of the turn that says something, with the action's marker in front
+// of the user's line. The judge does not depend on them.
+TEST_CASE("post_process::the_insight_chains_run_beside_the_judge", "[db]") {
+  Turn turn(script({
+                answering("fake/judge", kNeutral, "gen-judge"),
+                answering("fake/facts", R"({"facts":[{"content":"likes hiking"}]})", "gen-facts"),
+                answering("fake/hers", R"({"facts":["lives in Oslo"]})", "gen-hers"),
+                answering("fake/fields", R"({"location":"Oslo"})", "gen-fields"),
+                down("fake/his"),
+            }),
+            R"(
+[tasks.affinity_evaluation]
+model = "fake/judge"
+[tasks.insight_extraction]
+model = "fake/facts"
+filter_prompt = "p"
+[tasks.character_insight_extraction]
+model = "fake/hers"
+filter_prompt = "p"
+[tasks.character_insight_structuring]
+model = "fake/fields"
+[tasks.user_insight_extraction]
+model = "fake/his"
+filter_prompt = "p"
+)",
+            std::format("INSERT INTO engine.chat_messages (id, session_id, role, content) VALUES "
+                        "('00000000-0000-0000-0000-0000000000e2', '{0}', 'assistant', 'one'), "
+                        "('00000000-0000-0000-0000-0000000000e3', '{0}', 'assistant', ''), "
+                        "('00000000-0000-0000-0000-0000000000e4', '{0}', 'assistant', 'two');",
+                        kSession));
+  auto in = turn.inputs("", "one");
+  in.event = user_event("", UserAction{UserAction::Kiss{}});
+  in.produced.push_back(
+      {.message_id = id("00000000-0000-0000-0000-0000000000e3"), .full_text = ""});
+  in.produced.push_back(
+      {.message_id = id("00000000-0000-0000-0000-0000000000e4"), .full_text = "two"});
+  turn.run(std::move(in));
+
+  CHECK(turn.event().starts_with("message|gen-judge|"));
+  CHECK(turn.text("SELECT string_agg(right(message_id::text, 2), ',' ORDER BY created_at) FROM "
+                  "engine.human_insights_events") == "e2,e4");
+  CHECK(turn.text("SELECT concat_ws('|', content, occurrences) FROM engine.human_facts") ==
+        "likes hiking|2");
+  CHECK(turn.count("character_insights_events") == "4");
+  CHECK(turn.text("SELECT location FROM engine.character_insights") == "Oslo");
+  CHECK(turn.count("user_insights_events") == "0");
+  std::vector<std::string> read;
+  for (const Value& request : turn.provider().requests()) {
+    if (request["body"].value("model", "") == "fake/facts") {
+      read.push_back(request["body"]["messages"][1]["content"].get<std::string>());
+    }
+  }
+  const UserAction kiss{UserAction::Kiss{}};
+  const std::string line = eros::server::prompt::user_text_with_action(&kiss, std::nullopt, "");
+  CHECK_FALSE(line.empty());
+  CHECK(read == std::vector<std::string>{
+                    eros::server::prompt::facts_user_message(line, "one"),
+                    eros::server::prompt::facts_user_message(line, "two"),
+                });
 }
 
 TEST_CASE("post_process::a_scan_that_is_due_is_logged", "[db]") {

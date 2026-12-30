@@ -123,6 +123,7 @@ STEPS = [
         {"genome_id": "{genome}"},
         user=USER,
         save={"session": "session_id"},
+        status=200,
     ),
     Sql(
         "rows",

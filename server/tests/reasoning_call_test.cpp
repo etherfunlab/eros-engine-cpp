@@ -14,6 +14,7 @@
 #include "eros/core/json.hpp"
 #include "eros/core/uuid.hpp"
 #include "eros/llm/failure.hpp"
+#include "eros/llm/model_config.hpp"
 #include "eros/store/pool.hpp"
 
 #include <boost/asio/awaitable.hpp>
@@ -23,10 +24,12 @@
 #include <boost/asio/this_coro.hpp>
 #include <boost/asio/use_awaitable.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
 
 #include <chrono>
 #include <optional>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -39,6 +42,7 @@ namespace asio = boost::asio;
 namespace core = eros::core;
 namespace pipeline = eros::server::pipeline;
 using core::Value;
+using eros::llm::failure::GatewayKind;
 using eros::llm::testing::FakeProvider;
 using eros::server::AppState;
 using eros::server::testing::provider_state;
@@ -52,12 +56,15 @@ using Texts = std::vector<std::string>;
 
 constexpr std::string_view kSession = "00000000-0000-0000-0000-0000000000d1";
 
-// One `data:` event of an answer: a delta, and the fields beside it.
+// One `data:` event of an answer: a delta, and the fields beside it. GCC wants a default for every
+// member a designated initialiser leaves out.
 struct Piece {
-  std::string_view reasoning = "";
-  std::string_view content = "";
-  std::string_view id = "";
-  std::string_view finish_reason = "";
+  // NOLINTBEGIN(readability-redundant-member-init)
+  std::string reasoning = {};
+  std::string content = {};
+  std::string id = {};
+  std::string finish_reason = {};
+  // NOLINTEND(readability-redundant-member-init)
   int delay_ms = 0;
 };
 
@@ -75,7 +82,7 @@ Value chunk_of(const Piece& piece) {
   }
   if (!piece.id.empty()) {
     frame["id"] = piece.id;
-    frame["model"] = "served/" + std::string(piece.id);
+    frame["model"] = "served/" + piece.id;
   }
   frame["choices"] = Value::array({std::move(choice)});
   Value chunk = Value::object();
@@ -129,16 +136,17 @@ std::optional<std::string> reply_field(std::string_view text) {
   return read["reply"].get<std::string>();
 }
 
-pipeline::JudgeCall call(Texts chain, std::chrono::milliseconds budget = std::chrono::seconds(10)) {
+pipeline::JudgeCall call(const Texts& chain,
+                         std::chrono::milliseconds budget = std::chrono::seconds(10)) {
   return {
       .task = "pde_decision",
       .session_id = id(kSession),
-      .chain = std::move(chain),
+      .chain = chain,
       .system = "sys",
       .user = "ctx",
       .temperature = 0.5F,
       .max_tokens = 400,
-      .sampling = {},
+      .sampling = eros::llm::model_config::Sampling(),
       .response_format = Value::parse(R"({"type":"json_object"})"),
       .open_cap = budget,
       .attempt_budget = budget,
@@ -166,6 +174,12 @@ public:
   pipeline::JudgeRun<V> run(pipeline::JudgeCall judge_call,
                             std::optional<V> (*parse)(std::string_view) = number) {
     return run_until_done(io_, on_strand(started(std::move(judge_call), parse)));
+  }
+
+  // The call with `sink` for its reasoning.
+  pipeline::JudgeRun<int> run_into(pipeline::ReasoningSink sink, pipeline::JudgeCall judge_call) {
+    return run_until_done(io_, on_strand(pipeline::reasoning_call<int>(
+                                   state_, std::move(judge_call), number, std::move(sink))));
   }
 
   // Whether the call, cancelled after `limit`, has ended without a run.
@@ -208,6 +222,16 @@ private:
   Texts reasoning_;
 };
 
+// `answering` whose response begins `delay_ms` late and, once written, stays open.
+Value late_and_stalled(std::string_view model, int delay_ms, const std::vector<Piece>& pieces) {
+  Value out = rule(model, Value::parse(R"({"chunks":[],"end":"stall"})"));
+  out["respond"]["delay_ms"] = delay_ms;
+  for (const Piece& piece : pieces) {
+    out["respond"]["chunks"].push_back(chunk_of(piece));
+  }
+  return out;
+}
+
 const eros::llm::failure::GatewayError& gateway(const pipeline::JudgeOutcome& run) {
   REQUIRE(run.failures.size() == 1);
   return std::get<eros::llm::failure::GatewayError>(run.failures.front().value);
@@ -219,8 +243,10 @@ constexpr std::string_view kGarbled = R"({ĊĠĠĠ"reply":Ġ"HelloĠthere."Ċ})"
 } // namespace
 
 TEST_CASE("reasoning_call::reasoning_streams_then_the_verdict_parses", "[db]") {
-  Judge judge({answering(
-      "a", {{.reasoning = "先想"}, {.reasoning = "再定"}, {.content = "42", .id = "gen-a"}})});
+  Judge judge({
+      answering("a",
+                {{.reasoning = "先想"}, {.reasoning = "再定"}, {.content = "42", .id = "gen-a"}}),
+  });
   const auto run = judge.run(call({"a"}));
   CHECK(judge.reasoning() == Texts{"先想", "再定"});
   CHECK(run.status == PdeStatus::Ok);
@@ -245,8 +271,10 @@ TEST_CASE("reasoning_call::reasoning_streams_then_the_verdict_parses", "[db]") {
 }
 
 TEST_CASE("reasoning_call::reasoning_from_every_attempt_is_kept", "[db]") {
-  Judge judge({answering("a", {{.reasoning = "甲"}, {.content = "不是数字", .id = "gen-a"}}),
-               answering("b", {{.reasoning = "乙"}, {.content = "7", .id = "gen-b"}})});
+  Judge judge({
+      answering("a", {{.reasoning = "甲"}, {.content = "不是数字", .id = "gen-a"}}),
+      answering("b", {{.reasoning = "乙"}, {.content = "7", .id = "gen-b"}}),
+  });
   const auto run = judge.run(call({"a", "b"}));
   CHECK(judge.reasoning() == Texts{"甲", "乙"});
   CHECK(run.verdict == 7);
@@ -276,9 +304,11 @@ TEST_CASE("reasoning_call::a_failed_primary_falls_back_and_unparseable_is_parse_
 
 // The last attempt names the run, whatever the ones before it left.
 TEST_CASE("reasoning_call::the_last_attempt_names_the_run", "[db]") {
-  const std::vector<Value> rules{answering("bad", {{.content = "nope", .id = "gen-bad"}}),
-                                 answering("empty", {{.content = "  \n", .id = "gen-empty"}}),
-                                 down("down")};
+  const std::vector<Value> rules{
+      answering("bad", {{.content = "nope", .id = "gen-bad"}}),
+      answering("empty", {{.content = "  \n", .id = "gen-empty"}}),
+      down("down"),
+  };
   {
     Judge judge(rules);
     const auto run = judge.run(call({"bad", "down"}));
@@ -302,20 +332,28 @@ TEST_CASE("reasoning_call::the_last_attempt_names_the_run", "[db]") {
 }
 
 TEST_CASE("reasoning_call::a_garbled_verdict_is_repaired_before_parsing", "[db]") {
-  Judge judge({answering("a", {{.content = kGarbled, .id = "gen-g"}})});
+  Judge judge({answering("a", {{.content = std::string(kGarbled), .id = "gen-g"}})});
   const auto run = judge.run<std::string>(call({"a"}), reply_field);
   CHECK(run.status == PdeStatus::Ok);
   CHECK(run.verdict == "Hello there.");
 }
 
 TEST_CASE("reasoning_call::a_truncated_garble_is_not_salvaged", "[db]") {
-  Judge judge({answering("a", {{.content = kGarbled, .id = "gen-a", .finish_reason = "length"}}),
-               answering("b", {{.content = R"({"reply":"b"})", .id = "gen-b"}})});
+  Judge judge({
+      answering("a",
+                {{.content = std::string(kGarbled), .id = "gen-a", .finish_reason = "length"}}),
+      answering("b", {{.content = R"({"reply":"b"})", .id = "gen-b"}}),
+  });
   const auto run = judge.run<std::string>(call({"a", "b"}), reply_field);
   CHECK(run.verdict == "b");
-  CHECK(run.failures.size() == 1);
+  CHECK(gateway(run).kind == GatewayKind::ChainExhausted);
   // It was served, so it is a generation all the same.
   CHECK(judge.generations().contains("gen-a|"));
+
+  const auto alone = judge.run<std::string>(call({"a"}), reply_field);
+  CHECK(alone.status == PdeStatus::GatewayError);
+  CHECK(gateway(alone).kind == GatewayKind::ChainExhausted);
+  CHECK(alone.verdict == std::nullopt);
 }
 
 TEST_CASE("reasoning_call::unparseable_content_keeps_its_cleaned_text_as_raw", "[db]") {
@@ -326,31 +364,79 @@ TEST_CASE("reasoning_call::unparseable_content_keeps_its_cleaned_text_as_raw", "
 }
 
 TEST_CASE("reasoning_call::the_attempt_budget_bounds_a_stream_and_the_chain_moves_on", "[db]") {
-  Judge judge({answering("slow", {{.reasoning = "想"}, {.content = "1", .delay_ms = 5000}}),
-               answering("fast", {{.content = "2"}})});
+  Judge judge({
+      answering("slow", {{.reasoning = "想"}, {.content = "1", .delay_ms = 5000}}),
+      answering("fast", {{.content = "2"}}),
+  });
   const auto run = judge.run(call({"slow", "fast"}, std::chrono::milliseconds(1500)));
   CHECK(run.verdict == 2);
   CHECK(run.reasoning == "想");
-  CHECK(gateway(run).kind == eros::llm::failure::GatewayKind::TotalTimeout);
+  CHECK(gateway(run).kind == GatewayKind::TotalTimeout);
   CHECK(gateway(run).message == "pde_decision total timeout after 1s");
   CHECK(judge.logged("judge call: attempt failed; next task=\"pde_decision\" model=slow error="));
 }
 
-// Nothing of the port's timeouts depends on the network: a stream that opens within the budget but
-// not within the cap has an open timeout, which names the cap.
+// An open timeout names the limit it ran into: here the cap.
 TEST_CASE("reasoning_call::the_open_cap_bounds_the_opening_alone", "[db]") {
   Judge judge({answering("a", {{.content = "1"}})});
   pipeline::JudgeCall capped = call({"a"});
   capped.open_cap = std::chrono::nanoseconds(1);
   const auto run = judge.run(std::move(capped));
   CHECK(run.status == PdeStatus::GatewayError);
-  CHECK(gateway(run).kind == eros::llm::failure::GatewayKind::OpenTimeout);
+  CHECK(gateway(run).kind == GatewayKind::OpenTimeout);
   CHECK(gateway(run).message == "pde_decision open timeout after 0s");
 }
 
+TEST_CASE("reasoning_call::an_open_cap_above_the_budget_is_cut_to_it", "[db]") {
+  Judge judge({late_and_stalled("a", 6000, {})});
+  pipeline::JudgeCall capped = call({"a"}, std::chrono::seconds(1));
+  capped.open_cap = std::chrono::seconds(60);
+  const auto start = std::chrono::steady_clock::now();
+  const auto run = judge.run(std::move(capped));
+  CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(4));
+  CHECK(gateway(run).kind == GatewayKind::OpenTimeout);
+  CHECK(gateway(run).message == "pde_decision open timeout after 1s");
+}
+
+// The wait for the stream to open comes out of the budget: counted from the opening, this attempt
+// would last five seconds.
+TEST_CASE("reasoning_call::the_deadline_runs_from_the_start_of_the_attempt", "[db]") {
+  Judge judge({late_and_stalled("a", 2000, {{.reasoning = "想"}})});
+  const auto start = std::chrono::steady_clock::now();
+  const auto run = judge.run(call({"a"}, std::chrono::seconds(3)));
+  CHECK(std::chrono::steady_clock::now() - start < std::chrono::milliseconds(4500));
+  CHECK(run.reasoning == "想");
+  CHECK(gateway(run).kind == GatewayKind::TotalTimeout);
+  CHECK(gateway(run).message == "pde_decision total timeout after 3s");
+}
+
+TEST_CASE("reasoning_call::a_provider_failure_names_the_run_over_a_later_timeout", "[db]") {
+  Judge judge({down("a"), late_and_stalled("b", 0, {})});
+  const auto run = judge.run(call({"a", "b"}, std::chrono::milliseconds(1500)));
+  CHECK(run.status == PdeStatus::UpstreamError);
+  REQUIRE(run.failures.size() == 2);
+  CHECK(std::holds_alternative<eros::llm::failure::UpstreamAttempt>(run.failures[0].value));
+  CHECK(std::holds_alternative<eros::llm::failure::GatewayError>(run.failures[1].value));
+}
+
+TEST_CASE("reasoning_call::a_sink_that_throws_ends_the_call", "[db]") {
+  Judge judge({
+      answering("a", {{.reasoning = "想"}, {.content = "1", .id = "gen-a"}}),
+      answering("b", {{.content = "2", .id = "gen-b"}}),
+  });
+  CHECK_THROWS_WITH(
+      judge.run_into([](const std::string&) { throw std::runtime_error("the reader has gone"); },
+                     call({"a", "b"})),
+      "the reader has gone");
+  CHECK(judge.requests().size() == 1);
+  CHECK(judge.generations().empty());
+}
+
 TEST_CASE("reasoning_call::a_cancelled_call_stops_at_once", "[db]") {
-  Judge judge({answering("slow", {{.reasoning = "想"}, {.content = "1", .delay_ms = 5000}}),
-               answering("next", {{.content = "2"}})});
+  Judge judge({
+      answering("slow", {{.reasoning = "想"}, {.content = "1", .delay_ms = 5000}}),
+      answering("next", {{.content = "2"}}),
+  });
   const auto start = std::chrono::steady_clock::now();
   CHECK(judge.cancelled_after(std::chrono::milliseconds(700), call({"slow", "next"})));
   CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(4));

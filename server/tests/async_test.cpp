@@ -9,6 +9,9 @@
 
 #include <boost/asio/any_io_executor.hpp>
 #include <boost/asio/awaitable.hpp>
+#include <boost/asio/bind_cancellation_slot.hpp>
+#include <boost/asio/cancellation_signal.hpp>
+#include <boost/asio/cancellation_type.hpp>
 #include <boost/asio/co_spawn.hpp>
 #include <boost/asio/detached.hpp>
 #include <boost/asio/error.hpp>
@@ -27,6 +30,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <exception>
 #include <future>
 #include <optional>
 #include <stdexcept>
@@ -223,6 +227,59 @@ TEST_CASE("semaphore::a permit comes back when it is dropped") {
   CHECK_FALSE(Semaphore(pool.get_executor(), 0).try_acquire());
 }
 
+TEST_CASE("semaphore::waiters are served in the order they came") {
+  asio::io_context io;
+  Semaphore semaphore(io.get_executor(), 1);
+  auto first = semaphore.try_acquire();
+  REQUIRE(first);
+  std::vector<int> order;
+  std::vector<Semaphore::Permit> permits;
+  for (int i = 1; i <= 3; ++i) {
+    asio::co_spawn(io, semaphore.acquire(),
+                   [&, i](const std::exception_ptr& /*none*/, Semaphore::Permit permit) {
+                     order.push_back(i);
+                     permits.push_back(std::move(permit));
+                   });
+  }
+  io.poll();
+  CHECK(order.empty());
+  first.reset();
+  for (int i = 1; i <= 3; ++i) {
+    io.restart();
+    io.poll();
+    CHECK(order.size() == static_cast<std::size_t>(i));
+    // One that comes now is behind the others.
+    CHECK_FALSE(semaphore.try_acquire());
+    permits.clear();
+  }
+  CHECK(order == std::vector{1, 2, 3});
+  CHECK(semaphore.try_acquire());
+}
+
+// The waiter is cancelled between the permit's coming and its own waking.
+TEST_CASE("semaphore::a permit granted to a cancelled waiter is not lost") {
+  asio::io_context io;
+  Semaphore semaphore(io.get_executor(), 1);
+  auto first = semaphore.try_acquire();
+  asio::cancellation_signal cancel;
+  bool ended = false;
+  asio::co_spawn(
+      io,
+      [](Semaphore& semaphore) -> asio::awaitable<void> {
+        const auto permit = co_await semaphore.acquire();
+        co_await sleep(1h);
+      }(semaphore),
+      asio::bind_cancellation_slot(
+          cancel.slot(), [&](const std::exception_ptr& thrown) { ended = thrown != nullptr; }));
+  io.poll();
+  first.reset();
+  cancel.emit(asio::cancellation_type::terminal);
+  io.restart();
+  io.poll();
+  CHECK(ended);
+  CHECK(semaphore.try_acquire());
+}
+
 TEST_CASE("abort_on_drop::ends its task with its owner and not before") {
   asio::thread_pool pool(kThreads);
   std::atomic<int> finished = 0;
@@ -243,8 +300,8 @@ TEST_CASE("abort_on_drop::ends its task with its owner and not before") {
     CHECK(run(pool, both(1ms)) == 2);
   }
   SECTION("what it throws is handed over") {
-    CHECK_FALSE(run(pool, []() -> asio::awaitable<bool> {
-      const auto throws = []() -> asio::awaitable<int> {
+    CHECK_FALSE(run(pool, [] -> asio::awaitable<bool> {
+      const auto throws = [] -> asio::awaitable<int> {
         co_await sleep(1ms);
         throw std::runtime_error("boom");
       };
@@ -264,7 +321,7 @@ TEST_CASE("abort_on_drop::ends its task with its owner and not before") {
     CHECK(finished == 0);
   }
   SECTION("its owner cancelled inside the join") {
-    const auto owner = [&task]() -> asio::awaitable<int> {
+    const auto owner = [&task] -> asio::awaitable<int> {
       // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): as in `sleep`.
       AbortOnDrop<int> early(co_await asio::this_coro::executor, task(100ms));
       const auto result = co_await early.join();
@@ -275,7 +332,7 @@ TEST_CASE("abort_on_drop::ends its task with its owner and not before") {
     CHECK(finished == 0);
   }
   SECTION("moved, it has one owner") {
-    const auto owner = [&task]() -> asio::awaitable<int> {
+    const auto owner = [&task] -> asio::awaitable<int> {
       std::optional<AbortOnDrop<int>> kept;
       {
         // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): as in `sleep`.
@@ -293,9 +350,9 @@ TEST_CASE("abort_on_drop::a context may end under it") {
   asio::io_context io;
   asio::co_spawn(
       asio::make_strand(io),
-      []() -> asio::awaitable<void> {
+      [] -> asio::awaitable<void> {
         // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): as in `sleep`.
-        AbortOnDrop<int> early(co_await asio::this_coro::executor, []() -> asio::awaitable<int> {
+        AbortOnDrop<int> early(co_await asio::this_coro::executor, [] -> asio::awaitable<int> {
           co_await sleep(1h);
           co_return 1;
         }());

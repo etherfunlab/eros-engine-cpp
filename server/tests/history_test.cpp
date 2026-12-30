@@ -177,15 +177,22 @@ TEST_CASE("history::an action that does not parse is dropped") {
 }
 
 TEST_CASE("history::occasions by name") {
-  for (const std::string_view name :
-       {"holiday", "birthday", "first_meet", "returning", "just_opened", "check_in", "event",
-        "life_choice", "cold_war"}) {
+  for (const std::string_view name : {
+           "holiday",
+           "birthday",
+           "first_meet",
+           "returning",
+           "just_opened",
+           "check_in",
+           "event",
+           "life_choice",
+           "cold_war",
+       }) {
     const auto occasion = routes::GreetingOccasion_from_name(name);
-    REQUIRE(occasion.has_value());
-    CHECK(routes::as_str(*occasion) == name);
+    CHECK(occasion.transform(routes::as_str) == name);
   }
-  CHECK_FALSE(routes::GreetingOccasion_from_name("Holiday").has_value());
-  CHECK_FALSE(routes::GreetingOccasion_from_name("").has_value());
+  CHECK(routes::GreetingOccasion_from_name("Holiday") == std::nullopt);
+  CHECK(routes::GreetingOccasion_from_name("") == std::nullopt);
 }
 
 TEST_CASE("history::the affinity snapshot") {
@@ -213,7 +220,7 @@ TEST_CASE("history::the affinity snapshot") {
                     R"("bond_tier":-3,"chem_tier":{},"bond_label":"hatred","chemistry_label":"{}",)"
                     R"("relationship_status":"dating","cold_war":true,"composed_relation":"{}"}})",
                     affinity.chem_tier_signed(), as_key(affinity.chemistry_label()),
-                    relation->key));
+                    relation ? relation->key : ""));
 }
 
 namespace {
@@ -273,9 +280,10 @@ VALUES
 )";
   static const std::string kExpanded = [] {
     std::string sql = kSql;
-    for (const std::string_view tail :
-         {"d1", "d5", "d6", "d7", "c1", "b1", "01", "02", "03", "04", "05", "06", "07",
-          "08", "09", "71", "72", "73", "e1", "e2", "e3", "ea", "a5", "a6", "aa"}) {
+    for (const std::string_view tail : {
+             "d1", "d5", "d6", "d7", "c1", "b1", "01", "02", "03", "04", "05", "06", "07",
+             "08", "09", "71", "72", "73", "e1", "e2", "e3", "ea", "a5", "a6", "aa",
+         }) {
       // An id is named after a `(` or a space, where no time has a colon.
       for (const char before : {'(', ' '}) {
         sql = replaced(std::move(sql), std::format("{}:{}", before, tail),
@@ -367,15 +375,16 @@ TEST_CASE("history::both routes show what a row carries", "[db]") {
   };
   const std::string entries = "[" + joined(slim, expected_marks()) + "]";
   CHECK(body(server, "GET", "/bff/v1/comp/chat/" + session + "/history") ==
-        R"({"session_id":")" + session + R"(","messages":)" + entries + R"(,"total":9})");
+        std::format(R"({{"session_id":"{}","messages":{},"total":9}})", session, entries));
 
   // The bundled start resumes with the same entries.
   Client client(server.port());
   client.send(post_json("/bff/v1/comp/chat/start", owner(),
                         std::format(R"({{"instance_id":"{}"}})", uid("b1"))));
   CHECK(read_answer(client).body ==
-        R"({"session_id":")" + session + R"(","instance_id":")" + uid("b1") +
-            R"(","persona_name":"Aria","is_new":false,"history":)" + entries + "}");
+        std::format(R"({{"session_id":"{}","instance_id":"{}","persona_name":"Aria",)"
+                    R"("is_new":false,"history":{}}})",
+                    session, uid("b1"), entries));
 
   // A group's rows show its members' reactions, the oldest first, and who spoke.
   for (const std::string_view path : {"/comp/chat/", "/bff/v1/comp/chat/"}) {

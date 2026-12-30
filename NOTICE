@@ -141,7 +141,12 @@ hyper 1.11.1. Copyright (c) 2014-2026 Sean McArthur. MIT. The HTTP/1 server's
 response head, chunked framing, keep-alive, the reading and draining of request
 bodies, `Expect: 100-continue`, the Display of its body read error and answers
 to requests it cannot parse, its watch for a client that leaves and what it
-then drops, in server/src/http/server.hpp and server/src/http/server.cpp.
+then drops, in server/src/http/server.hpp and server/src/http/server.cpp; the
+decoding of request bodies and its limits in server/src/http/body.hpp and
+server/src/http/body.cpp.
+
+httparse 1.10.1. Copyright (c) 2015-2025 Sean McArthur. MIT OR Apache-2.0. The
+grammar of header lines, for trailers, in server/src/http/body.cpp.
 
 tokio 1.53.1 / mio 1.2.3. Copyright (c) Tokio Contributors; Copyright (c) 2014
 Carl Lerche and other MIO contributors. MIT. `TcpListener::bind` over each

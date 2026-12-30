@@ -55,8 +55,12 @@ constexpr auto PDE_ACTION_WIRE = std::to_array<core::Wire<PdeAction>>({
 });
 
 VerdictNeeds read_verdict_needs(JsonReader& r) {
-  static constexpr std::array<std::string_view, 4> kFields{"social", "emotional", "outing",
-                                                           "indulgence"};
+  static constexpr std::array<std::string_view, 4> kFields{
+      "social",
+      "emotional",
+      "outing",
+      "indulgence",
+  };
   static constexpr std::array kDefaults{false, false, true, true};
   std::optional<core::NeedLevel> social;
   std::optional<core::NeedLevel> emotional;
@@ -92,7 +96,8 @@ std::optional<VerdictNeeds> read_lenient_needs(JsonReader& r) {
 PdeVerdict read_verdict(JsonReader& r) {
   static constexpr std::array<std::string_view, 9> kFields{
       "action",       "inner_state", "reply_mode",      "reason", "image_ref",
-      "aspect_ratio", "clothing",    "action_response", "needs"};
+      "aspect_ratio", "clothing",    "action_response", "needs",
+  };
   static constexpr std::array kDefaults{false, true, true, true, true, true, true, true, true};
   std::optional<PdeAction> action;
   PdeVerdict out;
@@ -345,7 +350,7 @@ asio::awaitable<PdeDecisionRun> run_pde_decision(AppState state, core::Uuid sess
       .user = std::move(ctx),
       .temperature = static_cast<float>(pde.temperature),
       .max_tokens = pde.max_tokens,
-      .sampling = std::move(pde.sampling),
+      .sampling = pde.sampling,
       .response_format = std::nullopt,
       .open_cap = pde.timeout,
       .attempt_budget = pde.timeout,

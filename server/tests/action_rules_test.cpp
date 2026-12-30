@@ -1,19 +1,30 @@
 // SPDX-License-Identifier: MIT
-// The rules of a user action's turn: settled answers, pictures, and the action as the judge reads
-// it.
+// The rules of a user action's turn: settled answers, pictures, the action as the judge reads it,
+// and what storing her answer writes.
+#include "log.hpp"
 #include "pipeline/action_rules.hpp"
 #include "prompt/prompt.hpp"
+#include "support/app_test.hpp"
 #include "support/decision_input.hpp"
+#include "support/repo_test.hpp"
+#include "support/test_database.hpp"
 
+#include "eros/core/affinity.hpp"
+#include "eros/core/events.hpp"
 #include "eros/core/events_fwd.hpp"
 #include "eros/core/pde.hpp"
 #include "eros/core/scope.hpp"
 #include "eros/core/types.hpp"
 #include "eros/core/types_fwd.hpp"
+#include "eros/store/pool.hpp"
 
+#include <boost/asio/io_context.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstdint>
+#include <format>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -28,6 +39,9 @@ using core::EventKind;
 using core::UserAction;
 using eros::server::testing::decision_input;
 using eros::server::testing::message_of;
+using eros::server::testing::run_until_done;
+using eros::store::testing::id;
+using eros::store::testing::must;
 using enum core::ActionResponse;
 
 template <class Kind> UserAction act(Kind kind = {}) {
@@ -59,19 +73,97 @@ std::optional<ActionType> changed(const UserAction& action, core::ActionResponse
 }
 
 std::string line(UserAction action, std::optional<core::ActionResponse> decided = std::nullopt) {
-  return pipeline::action_text(decision_input(std::move(action)), decided).value();
+  const auto text = pipeline::action_text(decision_input(std::move(action)), decided);
+  return must(text);
 }
+
+constexpr std::string_view kSession = "00000000-0000-0000-0000-0000000000d1";
+constexpr std::string_view kInstance = "00000000-0000-0000-0000-0000000000b1";
+constexpr std::string_view kMessage = "00000000-0000-0000-0000-0000000000e1";
+
+// A session dating at a chemistry of 0.7, one of its intimate events under way, and the message of
+// an action sent half an hour into it.
+class Answered {
+public:
+  explicit Answered(std::string_view type, std::string_view sql = "")
+      : pool_(run_until_done(
+            io_, eros::store::testing::seeded_pool(
+                     database_.url(),
+                     std::format(
+                         "INSERT INTO engine.companion_affinity (session_id, user_id, instance_id, "
+                         "relationship_status, intimacy, tension) VALUES ('{0}', "
+                         "'00000000-0000-0000-0000-0000000000c1', '{1}', 'dating', 0.7, 0.7);"
+                         "INSERT INTO engine.persona_events (instance_id, session_id, event_key, "
+                         "kind, started_at, ends_at) VALUES ('{1}', '{0}', 'before', "
+                         "'bathing_together', now() - interval '1 hour', now() + interval '1 "
+                         "hour');"
+                         "INSERT INTO engine.chat_messages (id, session_id, role, content, "
+                         "metadata, sent_at) VALUES ('{2}', '{0}', 'user', '', "
+                         "'{{\"action\":{{\"type\":\"{3}\"}}}}', now() - interval '30 minutes');",
+                         kSession, kInstance, kMessage, type) +
+                         std::string(sql)))) {
+    eros::server::log::init([](std::string_view) { return std::optional<std::string>{}; }, logged_,
+                            errors_);
+  }
+
+  void store(UserAction action, core::ActionResponse response, bool on_date = false,
+             bool moves_status = true) {
+    run_until_done(io_, pipeline::store_action_response(
+                            pool_, {
+                                       .user_message_id = id(kMessage),
+                                       .session_id = id(kSession),
+                                       .instance_id = id(kInstance),
+                                       .action = std::move(action),
+                                       .timezone = std::nullopt,
+                                       .response = response,
+                                       .on_date = on_date,
+                                       .relationship = moves_status ? std::optional(id(kSession))
+                                                                    : std::nullopt,
+                                       .tuning = core::AffinityTuning(),
+                                       .roll = 0.5,
+                                   }));
+  }
+
+  std::string text(std::string sql) {
+    return run_until_done(io_, eros::store::testing::scalar<std::string>(pool_, std::move(sql)));
+  }
+  std::string response() {
+    return text("SELECT COALESCE(metadata #>> '{action,response}', '-') FROM engine.chat_messages");
+  }
+  std::string status() { return text("SELECT relationship_status FROM engine.companion_affinity"); }
+  // The events, oldest first: key, kind, whether it is under way, and the minutes it lasts.
+  std::string events() {
+    return text("SELECT COALESCE(string_agg(concat_ws('|', event_key, kind, ends_at > now(), "
+                "floor(extract(epoch FROM ends_at - started_at) / 60)), ',' ORDER BY started_at), "
+                "'') FROM engine.persona_events");
+  }
+  [[nodiscard]] std::string logged() const { return logged_.str() + errors_.str(); }
+
+private:
+  eros::store::testing::TestDatabase database_;
+  boost::asio::io_context io_;
+  eros::store::Pool pool_;
+  std::ostringstream logged_;
+  std::ostringstream errors_;
+};
 
 } // namespace
 
 TEST_CASE("action_rules::a_picture_shows_only_on_an_accept_with_an_executor") {
-  for (const UserAction& a :
-       {act<UserAction::Photo>(), act<UserAction::Strip>(), act<UserAction::AskStrip>(),
-        UserAction::ask_dancing(), UserAction::ask_wear(),
-        act(UserAction::AskWearAccessory{.accessory = core::Accessory::Necklace}),
-        act<UserAction::ShowerTogether>(), act<UserAction::ToiletTogether>(),
-        UserAction::sex_together(), act<UserAction::FightTogether>(),
-        act<UserAction::HikeNakedTogether>(), act(UserAction::CustomTogether{.text = "看海"})}) {
+  for (const UserAction& a : {
+           act<UserAction::Photo>(),
+           act<UserAction::Strip>(),
+           act<UserAction::AskStrip>(),
+           UserAction::ask_dancing(),
+           UserAction::ask_wear(),
+           act(UserAction::AskWearAccessory{.accessory = core::Accessory::Necklace}),
+           act<UserAction::ShowerTogether>(),
+           act<UserAction::ToiletTogether>(),
+           UserAction::sex_together(),
+           act<UserAction::FightTogether>(),
+           act<UserAction::HikeNakedTogether>(),
+           act(UserAction::CustomTogether{.text = "看海"}),
+       }) {
     CHECK(pipeline::is_picture_action(a));
     CHECK(changed(a, Accept, ActionType::ReplyText, true) == ActionType::ReplyTextImage);
     CHECK(changed(a, Accept, ActionType::ReplyImage, true) == ActionType::ReplyTextImage);
@@ -85,8 +177,13 @@ TEST_CASE("action_rules::a_picture_shows_only_on_an_accept_with_an_executor") {
 }
 
 TEST_CASE("action_rules::a_plan_stands_on_an_action_without_a_picture") {
-  for (const UserAction& a : {act<UserAction::Kiss>(), act<UserAction::Propose>(),
-                              act<UserAction::Challenge>(), act<UserAction::Bet>(), cigarette()}) {
+  for (const UserAction& a : {
+           act<UserAction::Kiss>(),
+           act<UserAction::Propose>(),
+           act<UserAction::Challenge>(),
+           act<UserAction::Bet>(),
+           cigarette(),
+       }) {
     CHECK_FALSE(pipeline::is_picture_action(a));
     CHECK(changed(a, Accept, ActionType::ReplyText, true) == std::nullopt);
     CHECK(changed(a, Accept, ActionType::ReplyTextImage, true) == std::nullopt);
@@ -171,11 +268,17 @@ TEST_CASE("action_rules::the_line_of_a_settled_action") {
   CHECK(line(UserAction::ask_dancing(), Refuse) == "对方想看你跳支舞，这次你不会答应");
   // A gesture with the passion attribute is agreed to or not, never taken.
   CHECK(line(act<UserAction::FrenchKiss>(), Refuse).ends_with("，这次你不会答应"));
-  for (const UserAction& a :
-       {act<UserAction::AskStrip>(), UserAction::ask_wear(),
-        act(UserAction::AskWearAccessory{.accessory = core::Accessory::Necklace}),
-        act<UserAction::Bet>(), act<UserAction::PlayMahjong>(), act<UserAction::PlayPoker>(),
-        date(), act<UserAction::Propose>(), act<UserAction::BreakUp>()}) {
+  for (const UserAction& a : {
+           act<UserAction::AskStrip>(),
+           UserAction::ask_wear(),
+           act(UserAction::AskWearAccessory{.accessory = core::Accessory::Necklace}),
+           act<UserAction::Bet>(),
+           act<UserAction::PlayMahjong>(),
+           act<UserAction::PlayPoker>(),
+           date(),
+           act<UserAction::Propose>(),
+           act<UserAction::BreakUp>(),
+       }) {
     CHECK(line(a, Refuse).ends_with("，这次你不会答应"));
     CHECK(line(a, Accept).ends_with("，这次你会答应"));
   }
@@ -188,7 +291,8 @@ TEST_CASE("action_rules::the_line_reads_fkk_for_the_pair") {
     core::DecisionInput input = decision_input(std::move(action));
     message_of(input).fkk = true;
     message_of(input).affinity_scope = scope;
-    return pipeline::action_text(input, std::nullopt).value();
+    const auto text = pipeline::action_text(input, std::nullopt);
+    return must(text);
   };
   const UserAction jog = act<UserAction::JogTogether>();
   CHECK(with(jog, core::AffinityScope::full()).contains(eros::server::prompt::FKK_HALF_ASKED));
@@ -196,4 +300,54 @@ TEST_CASE("action_rules::the_line_reads_fkk_for_the_pair") {
   CHECK(with(act<UserAction::WalkTogether>(), core::AffinityScope::bond())
             .contains(eros::server::prompt::FKK_NAKED));
   CHECK_FALSE(with(UserAction::sex_together(), core::AffinityScope::full()).contains("天体"));
+}
+
+TEST_CASE("action_rules::an_accepted_together_action_is_stored_with_its_event", "[db]") {
+  Answered turn("shower_together");
+  turn.store(act<UserAction::ShowerTogether>(), Accept);
+  CHECK(turn.response() == "accept");
+  const std::int64_t minutes = core::lasts(EventKind::ShoweringTogether, 0.5).num_minutes();
+  // It displaces what she was doing.
+  CHECK(turn.events() ==
+        std::format("before|bathing_together|f|60,action:{}:showering_together|showering_together|"
+                    "t|{}",
+                    kMessage, minutes));
+  CHECK(turn.status() == "dating");
+}
+
+TEST_CASE("action_rules::a_refusal_or_a_date_places_no_event", "[db]") {
+  Answered turn("shower_together");
+  turn.store(act<UserAction::ShowerTogether>(), Refuse);
+  CHECK(turn.response() == "refuse");
+  CHECK(turn.events() == "before|bathing_together|t|120");
+  turn.store(act<UserAction::ShowerTogether>(), Accept, true);
+  CHECK(turn.response() == "accept");
+  CHECK(turn.events() == "before|bathing_together|t|120");
+}
+
+TEST_CASE("action_rules::an_accepted_break_up_ends_what_was_intimate", "[db]") {
+  Answered turn("break_up");
+  turn.store(act<UserAction::BreakUp>(), Accept);
+  CHECK(turn.response() == "accept");
+  CHECK(turn.status() == "ex");
+  CHECK(turn.events() == "before|bathing_together|f|60");
+}
+
+TEST_CASE("action_rules::an_ask_without_a_relationship_moves_no_status", "[db]") {
+  Answered turn("break_up");
+  turn.store(act<UserAction::BreakUp>(), Accept, false, false);
+  CHECK(turn.response() == "accept");
+  CHECK(turn.status() == "dating");
+  CHECK(turn.events() == "before|bathing_together|t|120");
+}
+
+TEST_CASE("action_rules::a_failed_write_is_logged_and_loses_the_event", "[db]") {
+  Answered turn("shower_together",
+                "CREATE FUNCTION engine.refuse() RETURNS trigger LANGUAGE plpgsql AS "
+                "$$ BEGIN RAISE EXCEPTION 'not now'; END $$; CREATE TRIGGER refuse BEFORE UPDATE "
+                "ON engine.chat_messages FOR EACH ROW EXECUTE FUNCTION engine.refuse();");
+  turn.store(act<UserAction::ShowerTogether>(), Accept);
+  CHECK(turn.logged().contains("stream: action response write failed: "));
+  CHECK(turn.response() == "-");
+  CHECK(turn.events() == "before|bathing_together|t|120");
 }

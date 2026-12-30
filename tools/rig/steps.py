@@ -9,6 +9,20 @@ import dataclasses
 
 JSON = "application/json"
 
+# The secrets of the service routes, by the variable that sets each on both servers.
+SECRETS = {
+    f"{name}_SECRET": f"rig-{name.lower().replace('_', '-')}-0123456789abcdef0123456789abcdef"
+    for name in (
+        "INSIGHTS_EXPORT",
+        "FACTS_EXPORT",
+        "USER_ERASE",
+        "GENOME_WRITE",
+        "BYOC_CALLER",
+        "SUPER",
+        "ADMIN",
+    )
+}
+
 
 @dataclasses.dataclass
 class Http:
@@ -27,11 +41,13 @@ class Http:
     # The types of the frames it must stream, repeats of one after another left out.
     frames: tuple[str, ...] | None = None
     error: str | None = None
+    headers: dict[str, str] = dataclasses.field(default_factory=dict)  # Sent as they are.
 
 
 @dataclasses.dataclass
 class Sql:
-    """The one value a query gives, as text: saved, or checked against `want`."""
+    """The one value a query gives, as text: saved, or checked against `want`. With neither, a
+    script that seeds rows."""
 
     name: str
     query: str
@@ -59,9 +75,32 @@ class Calls:
 
 
 @dataclasses.dataclass
+class Restart:
+    """Ends the server and starts it again on the same database, with these environment variables
+    and model sections beside those every scenario has. Without any it is the plain server, which
+    the next scenario gets in any case."""
+
+    name: str
+    environment: dict[str, str] = dataclasses.field(default_factory=dict)
+    sections: str = ""  # TOML, put after rig.toml.
+
+
+@dataclasses.dataclass
 class Within:
     """The time since the step `since` began is under `seconds`."""
 
     name: str
     since: str
     seconds: float
+
+
+@dataclasses.dataclass
+class Ticket:
+    """The saved `ticket` is the one `secret` signs for `user` and the saved `key`. Both are random
+    in every run, so the comparison masks them and this checks them."""
+
+    name: str
+    user: str
+    secret: str
+    key: str = "key"  # The names of the two variables.
+    ticket: str = "ticket"

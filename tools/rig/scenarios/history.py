@@ -150,7 +150,7 @@ INSERT INTO engine.chat_sessions (id, user_id, instance_id, channel) VALUES
 {MARKED}
 INSERT INTO engine.life_choices
   (session_id, kind, status, asked_at, resolved_at, message_id) VALUES
-  ('{MARKS}', 'confess', 'pending', now(), NULL, {at(13)}),
+  ('{MARKS}', 'confess', 'pending', '2126-12-01T10:00:13Z', NULL, {at(13)}),
   ('{MARKS}', 'propose', 'pending', '2026-12-01T10:00:14Z', NULL, {at(14)}),
   ('{MARKS}', 'eat_together', 'accepted', '2026-12-01T10:00:15Z', '2026-12-01T10:05:00Z',
    {at(15)}),
@@ -204,15 +204,15 @@ SHEETED = "".join(
 ) + message(FOREIGN, 1, 1, "user")
 
 
-def get(name: str, path: str, user: str | None = USER) -> Http:
-    return Http(name, "GET", path, user=user)
+def get(name: str, path: str, user: str | None = USER, status: int = 200) -> Http:
+    return Http(name, "GET", path, user=user, status=status)
 
 
-def both(name: str, path: str, user: str | None = USER) -> list[Http]:
+def both(name: str, path: str, user: str | None = USER, status: int = 200) -> list[Http]:
     """The same request to the canonical route and to the slim one."""
     return [
-        get(f"{name}_canonical", f"/comp{path}", user),
-        get(f"{name}_slim", f"/bff/v1/comp{path}", user),
+        get(f"{name}_canonical", f"/comp{path}", user, status),
+        get(f"{name}_slim", f"/bff/v1/comp{path}", user, status),
     ]
 
 
@@ -229,6 +229,7 @@ STEPS = [
         {"genome_id": "{genome}"},
         user=USER,
         save={"instance": "instance_id"},
+        status=200,
     ),
     Sql("seed", SEED),
     Sql("seed_group", GROUPED),
@@ -264,12 +265,21 @@ STEPS = [
     get(
         "two_cursors",
         f"/bff/v1/comp/chat/{SHEET}/history?before={sheet(9)}&after={sheet(1)}",
+        status=400,
     ),
-    get("foreign_cursor", f"/bff/v1/comp/chat/{SHEET}/history?around={uid('8a00', 7001)}"),
-    get("unknown_cursor", f"/bff/v1/comp/chat/{SHEET}/history?after={uid('8a00', 9999)}"),
-    get("bad_cursor", f"/bff/v1/comp/chat/{SHEET}/history?after=x"),
-    *both("another_user", f"/chat/{SHEET}/history", user="history_other"),
-    *both("nobody", f"/chat/{SHEET}/history", user=None),
+    get(
+        "foreign_cursor",
+        f"/bff/v1/comp/chat/{SHEET}/history?around={uid('8a00', 7001)}",
+        status=404,
+    ),
+    get(
+        "unknown_cursor",
+        f"/bff/v1/comp/chat/{SHEET}/history?after={uid('8a00', 9999)}",
+        status=404,
+    ),
+    get("bad_cursor", f"/bff/v1/comp/chat/{SHEET}/history?after=x", status=400),
+    *both("another_user", f"/chat/{SHEET}/history", user="history_other", status=403),
+    *both("nobody", f"/chat/{SHEET}/history", user=None, status=401),
     Settle("read"),
     Calls("no_calls", {"": 0}),
     Sql(
