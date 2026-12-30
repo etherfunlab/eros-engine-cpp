@@ -3,15 +3,15 @@
 
 // `tokio::time::timeout`: `task` bounded in time.
 
+#include "cancelled.hpp"
+
 #include <boost/asio/as_tuple.hpp>
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/cancel_after.hpp>
 #include <boost/asio/cancellation_type.hpp>
 #include <boost/asio/co_spawn.hpp>
-#include <boost/asio/error.hpp>
 #include <boost/asio/this_coro.hpp>
 #include <boost/asio/use_awaitable.hpp>
-#include <boost/system/system_error.hpp>
 
 #include <chrono>
 #include <exception>
@@ -57,10 +57,7 @@ boost::asio::awaitable<std::optional<T>> timeout(std::chrono::steady_clock::dura
   auto [thrown, done] =
       co_await asio::co_spawn(strand, detail::until_cancelled(std::move(task)),
                               asio::cancel_after(limit, asio::as_tuple(asio::use_awaitable)));
-  const auto cancellation = co_await asio::this_coro::cancellation_state;
-  if (cancellation.cancelled() != asio::cancellation_type::none) {
-    throw boost::system::system_error(asio::error::operation_aborted);
-  }
+  throw_if_cancelled(co_await asio::this_coro::cancellation_state);
   if (thrown) {
     std::rethrow_exception(thrown);
   }
