@@ -23,6 +23,10 @@ add_compile_options(-ffp-contract=off)
 
 add_library(eros_warnings INTERFACE)
 target_compile_options(eros_warnings INTERFACE -Wall -Wextra -Wpedantic -Werror)
+# GCC 14's optimiser reports coroutine frames and std::optional members that are initialised.
+# clang-tidy's analyzer looks for the real ones.
+target_compile_options(eros_warnings INTERFACE
+  $<$<CXX_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>)
 
 find_package(Catch2 3 CONFIG REQUIRED)
 include(Catch)
