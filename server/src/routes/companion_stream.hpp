@@ -9,6 +9,7 @@
 #include "byok.hpp"
 #include "error.hpp"
 #include "routes/companion.hpp"
+#include "routes/user_gender.hpp"
 
 #include "eros/core/json.hpp"
 #include "eros/core/json_read.hpp"
@@ -247,9 +248,6 @@ struct UserActionDto {
 };
 
 core::Value to_value(const UserActionDto& dto);
-
-// `UserGender`.
-enum class UserGender : std::uint8_t { Male, Female };
 
 // `UserGender::read`: `"male"` or `"female"` exactly; anything else, a non-string included, is
 // none.

@@ -79,15 +79,21 @@ target_link_libraries(eros_server_http PUBLIC eros_core Boost::asio Boost::beast
 
 # The chat prompt and the pure helpers around it, a library of its own so tests link it.
 add_library(eros_server_prompt STATIC
+  src/prompt/action.cpp
   src/prompt/anniversary.cpp
+  src/prompt/arc.cpp
   src/prompt/birthday.cpp
+  src/prompt/clothing.cpp
   src/prompt/history_window.cpp
   src/prompt/holiday.cpp
+  src/prompt/insight.cpp
+  src/prompt/judge.cpp
   src/prompt/memory_hygiene.cpp
   src/prompt/prompt.cpp
   src/prompt/relationship_context.cpp
   src/prompt/repetition.cpp
-  src/prompt/state.cpp)
+  src/prompt/state.cpp
+  src/prompt/tone.cpp)
 target_include_directories(eros_server_prompt PUBLIC src)
 target_link_libraries(eros_server_prompt PUBLIC eros_core eros_store PRIVATE eros_warnings)
 
@@ -106,7 +112,14 @@ add_executable(eros_server_tests
   tests/http_test.cpp
   tests/log_test.cpp
   tests/personas_test.cpp
+  tests/prompt_action_test.cpp
+  tests/prompt_arc_test.cpp
+  tests/prompt_clothing_test.cpp
+  tests/prompt_insight_test.cpp
+  tests/prompt_judge_test.cpp
+  tests/prompt_state_test.cpp
   tests/prompt_test.cpp
+  tests/prompt_tone_test.cpp
   tests/reaction_test.cpp
   tests/rejection_test.cpp
   tests/repetition_test.cpp

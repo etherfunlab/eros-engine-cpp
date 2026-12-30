@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -26,6 +27,7 @@ namespace memory = eros::store::repo::memory;
 using eros::core::Uuid;
 using eros::core::Value;
 using eros::store::Pool;
+using eros::store::testing::at;
 using eros::store::testing::id;
 using eros::store::testing::must;
 using eros::store::testing::row;
@@ -152,7 +154,110 @@ asio::awaitable<void> memories(std::string url) {
         std::vector<std::string>{"fears dogs", "works nights", "likes tea"});
 }
 
+std::vector<std::string> contents(const std::vector<memory::ProfileMemoryChange>& rows) {
+  std::vector<std::string> out;
+  out.reserve(rows.size());
+  for (const auto& r : rows) {
+    out.push_back(r.content);
+  }
+  return out;
+}
+
+// User `c1`'s extracted profile rows `m1` to `m3`, `m2` and `m3` of one instant; `m4` of user
+// `c2`; a raw profile row `m5` and a relationship row `m6`.
+constexpr std::string_view ROWS = R"(
+INSERT INTO engine.companion_memories
+  (id, user_id, session_id, instance_id, content, embedding, category, metadata, created_at)
+SELECT ('00000000-0000-0000-0000-0000000000f' || n)::uuid,
+       ('00000000-0000-0000-0000-0000000000c' || CASE WHEN n = 4 THEN 2 ELSE 1 END)::uuid,
+       '00000000-0000-0000-0000-0000000000d1',
+       CASE WHEN n = 6 THEN '00000000-0000-0000-0000-0000000000b1'::uuid END,
+       'm' || n, array_fill(0::real, ARRAY[512])::vector(512),
+       CASE WHEN n <> 5 THEN 'fact' END, CASE WHEN n = 1 THEN '{"domain": "work"}'::jsonb END,
+       '2026-12-01T00:00:00Z'::timestamptz + (n - CASE WHEN n = 3 THEN 1 ELSE 0 END) * interval
+         '1 hour'
+FROM generate_series(1, 6) AS g(n);
+)";
+
+asio::awaitable<void> profile_rows(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url), std::string(ROWS));
+  const Uuid c1 = id("00000000-0000-0000-0000-0000000000c1");
+  const Uuid c2 = id("00000000-0000-0000-0000-0000000000c2");
+  const Uuid m1 = id("00000000-0000-0000-0000-0000000000f1");
+  const Uuid m2 = id("00000000-0000-0000-0000-0000000000f2");
+
+  const auto changes = co_await memory::list_profile_changes(pool, {}, {}, 2);
+  REQUIRE(changes.has_value());
+  CHECK(contents(*changes) == std::vector<std::string>{"m1", "m2"});
+  const Value work{{"domain", "work"}};
+  const memory::ProfileMemoryChange first{
+      .id = m1,
+      .user_id = c1,
+      .content = "m1",
+      .category = "fact",
+      .metadata = std::optional<Value>(work),
+      .created_at = at("2026-12-01T01:00:00Z"),
+  };
+  CHECK(changes->front() == first);
+  const auto later =
+      co_await memory::list_profile_changes(pool, changes->back().created_at, m2, 10);
+  REQUIRE(later.has_value());
+  CHECK(contents(*later) == std::vector<std::string>{"m3", "m4"});
+
+  const auto owned = co_await memory::list_profile_owned(pool, c1, std::nullopt, 1);
+  REQUIRE(owned.has_value());
+  CHECK(contents(*owned) == std::vector<std::string>{"m3"});
+  const auto cursor = std::pair{owned->back().created_at, owned->back().id};
+  const auto older = co_await memory::list_profile_owned(pool, c1, cursor, 10);
+  REQUIRE(older.has_value());
+  CHECK(contents(*older) == std::vector<std::string>{"m2", "m1"});
+
+  // Another user's row, the raw row and the relationship row are not deletable.
+  const auto other = co_await memory::delete_profile_owned(pool, c2, m1);
+  REQUIRE(other.has_value());
+  CHECK_FALSE(*other);
+  for (const std::string_view kept :
+       {"00000000-0000-0000-0000-0000000000f5", "00000000-0000-0000-0000-0000000000f6"}) {
+    const auto refused = co_await memory::delete_profile_owned(pool, c1, id(kept));
+    REQUIRE(refused.has_value());
+    CHECK_FALSE(*refused);
+  }
+  const auto deleted = co_await memory::delete_profile_owned(pool, c1, m1);
+  REQUIRE(deleted.has_value());
+  CHECK(*deleted);
+  using Tombstone = std::tuple<std::int64_t, std::string, Uuid>;
+  const auto tombstones =
+      co_await row<Tombstone>(pool, "SELECT count(*) OVER (), kind, id FROM engine.row_deletions");
+  CHECK(tombstones == Tombstone{1, "memory", m1});
+  const auto left =
+      co_await scalar<std::int64_t>(pool, "SELECT count(*) FROM engine.companion_memories");
+  CHECK(left == 5);
+  // The profile is not marked due.
+  const auto states =
+      co_await scalar<std::int64_t>(pool, "SELECT count(*) FROM engine.human_profile_state");
+  CHECK(states == 0);
+
+  // `upsert` asks for no live session; the profile layer drops the instance.
+  const auto upserted = co_await memory::upsert(pool, memory::MemoryLayer::Profile,
+                                                id("00000000-0000-0000-0000-0000000000d1"), c1,
+                                                id("00000000-0000-0000-0000-0000000000b1"), "m7",
+                                                vec(1.0F), std::string("event"), std::nullopt);
+  REQUIRE(upserted.has_value());
+  const auto newest = co_await memory::list_profile_owned(pool, c1, std::nullopt, 1);
+  REQUIRE(newest.has_value());
+  REQUIRE(newest->size() == 1);
+  CHECK(newest->front().id == *upserted);
+}
+
 } // namespace
+
+TEST_CASE("repo_memory::profile_rows", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, profile_rows(database.url()));
+}
 
 TEST_CASE("repo_memory::upsert_if_live_and_search", "[db]") {
   const TestDatabase database;

@@ -169,6 +169,23 @@ asio::awaitable<std::expected<void, Error>> insert_assistant_row(Connection* con
   co_return std::expected<void, Error>{};
 }
 
+// The user row of an image-edit instruction: its id.
+asio::awaitable<std::expected<core::Uuid, Error>> insert_instruction(Connection* connection,
+                                                                     core::Uuid session_id,
+                                                                     std::string instruction,
+                                                                     core::Uuid source_message_id) {
+  const core::Value metadata{{"reply_to_message_id", source_message_id.to_string()}};
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  co_return co_await query_scalar<core::Uuid>(
+      "INSERT INTO engine.chat_messages (session_id, role, content, metadata) VALUES ($1, "
+      "'user', $2, $3) RETURNING id")
+      .bind(session_id)
+      .bind(instruction)
+      .bind(metadata)
+      .fetch_one(*connection);
+}
+
 } // namespace
 
 std::expected<ChatSession, Error> from_row(const Row& row,
@@ -521,6 +538,102 @@ latest_scopes(Pool pool, core::Uuid session_id) {
   } catch (const core::Json::exception&) {
     co_return Scopes{};
   }
+}
+
+asio::awaitable<std::expected<std::vector<ReplayMessage>, Error>>
+replay_chain(Pool pool, core::Uuid user_message_id) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  co_return co_await query_as<ReplayMessage>(std::string(REPLAY_CHAIN_SQL))
+      .bind(user_message_id)
+      .fetch_all(**connection);
+}
+
+asio::awaitable<std::expected<core::Uuid, Error>>
+insert_instruction_row(Pool pool, core::Uuid session_id, std::string instruction,
+                       core::Uuid source_message_id) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  co_return co_await insert_instruction(&**connection, session_id, std::move(instruction),
+                                        source_message_id);
+}
+
+asio::awaitable<std::expected<void, Error>> nudge_sent_at_after(Pool pool, core::Uuid row_id,
+                                                                core::Uuid after_id) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  auto done =
+      co_await query(
+          "UPDATE engine.chat_messages SET sent_at = GREATEST(sent_at, (SELECT sent_at + "
+          "interval '1 microsecond' FROM engine.chat_messages WHERE id = $2)) WHERE id = $1")
+          .bind(row_id)
+          .bind(after_id)
+          .execute(**connection);
+  if (!done) {
+    co_return std::unexpected(std::move(done.error()));
+  }
+  co_return std::expected<void, Error>{};
+}
+
+asio::awaitable<std::expected<core::Uuid, Error>>
+insert_instruction_turn(Pool pool, core::Uuid session_id, std::string instruction,
+                        core::Uuid source_message_id, AssistantInsert row) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  // An error past `begin` returns the connection inside the transaction: the pool closes it and
+  // the server rolls the transaction back.
+  auto begun = co_await begin(**connection);
+  if (!begun) {
+    co_return std::unexpected(std::move(begun.error()));
+  }
+  auto user_message_id = co_await insert_instruction(&**connection, session_id,
+                                                     std::move(instruction), source_message_id);
+  if (!user_message_id) {
+    co_return std::unexpected(std::move(user_message_id.error()));
+  }
+  const core::Uuid row_id = row.id;
+  auto inserted =
+      co_await insert_assistant_row(&**connection, session_id, *user_message_id, std::move(row));
+  if (!inserted) {
+    co_return std::unexpected(std::move(inserted.error()));
+  }
+  // One transaction has one `now()`, so both rows' `sent_at` would tie, and history orders by it
+  // alone.
+  auto stamped =
+      co_await query(
+          "UPDATE engine.chat_messages SET sent_at = GREATEST(clock_timestamp(), now() + "
+          "interval '1 microsecond') WHERE id = $1")
+          .bind(row_id)
+          .execute(**connection);
+  if (!stamped) {
+    co_return std::unexpected(std::move(stamped.error()));
+  }
+  auto bumped =
+      co_await query(std::string(BUMP_LAST_ACTIVE)).bind(session_id).execute(**connection);
+  if (!bumped) {
+    co_return std::unexpected(std::move(bumped.error()));
+  }
+  auto committed = co_await commit(**connection);
+  if (!committed) {
+    co_return std::unexpected(std::move(committed.error()));
+  }
+  co_return *user_message_id;
 }
 
 } // namespace eros::store::repo::chat

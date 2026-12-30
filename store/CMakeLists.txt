@@ -32,19 +32,35 @@ add_library(eros_store STATIC
   src/repo/arc.cpp
   src/repo/character_insight.cpp
   src/repo/chat.cpp
+  src/repo/chat_history.cpp
+  src/repo/chat_marks.cpp
+  src/repo/chat_proactive.cpp
   src/repo/chat_queue.cpp
+  src/repo/chat_voice.cpp
+  src/repo/decision.cpp
   src/repo/episode.cpp
+  src/repo/erasure.cpp
   src/repo/error_handling.cpp
   src/repo/events.cpp
   src/repo/generation.cpp
+  src/repo/group.cpp
+  src/repo/human_fact.cpp
   src/repo/human_insight.cpp
+  src/repo/image_events.cpp
+  src/repo/insight.cpp
   src/repo/journal.cpp
+  src/repo/lib.cpp
   src/repo/life_choices.cpp
   src/repo/memory.cpp
   src/repo/persona.cpp
+  src/repo/profile_state.cpp
+  src/repo/row_deletion.cpp
   src/repo/scan_state.cpp
+  src/repo/scene.cpp
   src/repo/scene_state.cpp
   src/repo/session_archive.cpp
+  src/repo/video_events.cpp
+  src/repo/user_insight.cpp
   src/types.cpp
   "${embedded_migrations_cpp}")
 target_include_directories(eros_store PUBLIC include PRIVATE src)
@@ -71,21 +87,38 @@ add_executable(eros_store_tests
   tests/repo_affinity_test.cpp
   tests/repo_arc_test.cpp
   tests/repo_character_insight_test.cpp
+  tests/repo_chat_history_test.cpp
   tests/repo_chat_latest_test.cpp
+  tests/repo_chat_marks_test.cpp
+  tests/repo_chat_proactive_test.cpp
   tests/repo_chat_queue_test.cpp
   tests/repo_chat_test.cpp
+  tests/repo_chat_voice_test.cpp
+  tests/repo_decision_test.cpp
   tests/repo_episode_test.cpp
+  tests/repo_erasure_test.cpp
   tests/repo_error_handling_test.cpp
   tests/repo_events_test.cpp
   tests/repo_generation_test.cpp
+  tests/repo_group_test.cpp
+  tests/repo_human_fact_test.cpp
   tests/repo_human_insight_test.cpp
+  tests/repo_image_events_test.cpp
+  tests/repo_insight_test.cpp
   tests/repo_journal_test.cpp
+  tests/repo_lib_test.cpp
   tests/repo_life_choices_test.cpp
   tests/repo_memory_test.cpp
   tests/repo_persona_test.cpp
+  tests/repo_profile_state_test.cpp
+  tests/repo_row_deletion_test.cpp
   tests/repo_scan_state_test.cpp
   tests/repo_scene_state_test.cpp
-  tests/repo_session_archive_test.cpp)
+  tests/repo_scene_test.cpp
+  tests/repo_session_archive_test.cpp
+  tests/repo_video_events_test.cpp)
+  tests/repo_session_archive_test.cpp
+  tests/repo_user_insight_test.cpp)
 target_include_directories(eros_store_tests PRIVATE src tests)
 target_compile_definitions(eros_store_tests PRIVATE EROS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_link_libraries(eros_store_tests PRIVATE eros_store eros_warnings PostgreSQL::PostgreSQL

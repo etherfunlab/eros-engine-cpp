@@ -278,7 +278,7 @@ asio::awaitable<void> run_stream_with(AppState state, TurnInputs in, FrameSink s
   const std::vector<core::ActiveEffect> given_effects = read_or(
       co_await handlers::load_effects(state.pool, turn->relationship, message.user_message_id),
       "lingering effects read");
-  if (!on_date) {
+  if (!message.has_action && !on_date) {
     const auto converted = co_await life_choice::convert_ignored_ask(
         state, message.session_id, message.instance_id, message.user_message_id);
     if (!converted) {

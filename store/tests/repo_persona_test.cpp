@@ -3,8 +3,11 @@
 
 #include "eros/core/json.hpp"
 #include "eros/core/persona.hpp"
+#include "eros/core/time.hpp"
+#include "eros/core/types_fwd.hpp"
 #include "eros/core/uuid.hpp"
 #include "eros/store/connection.hpp"
+#include "eros/store/error.hpp"
 #include "eros/store/migrate.hpp"
 #include "eros/store/pool.hpp"
 #include "eros/store/query.hpp"
@@ -15,6 +18,8 @@
 #include <boost/asio/this_coro.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <format>
 #include <optional>
@@ -267,7 +272,143 @@ asio::awaitable<void> instance_gates(std::string url) {
   CHECK(archived == std::nullopt);
 }
 
+asio::awaitable<void> genome_writes(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url));
+  const auto genome = id("00000000-0000-0000-0000-0000000000a1");
+  const auto chosen = id("00000000-0000-0000-0000-0000000000a2");
+  const repo::NewGenome card{
+      .name = "Kenji",
+      .system_prompt = "k",
+      .tip_personality = std::nullopt,
+      .art_metadata = Value{{"age", 30}},
+  };
+
+  const auto created = (co_await repo::create_genome(pool, chosen, card)).value();
+  CHECK(created == repo::UpsertedGenome{.id = chosen, .created = true});
+  // An id that exists is left as it is.
+  const auto existing = (co_await repo::create_genome(pool, genome, card)).value();
+  CHECK(existing == repo::UpsertedGenome{.id = genome, .created = false});
+  const auto kept = (co_await repo::get_genome(pool, genome)).value();
+  REQUIRE(kept.has_value());
+  CHECK(kept.value_or(PersonaGenome{}).name == "Aria");
+  const auto minted = (co_await repo::create_genome(pool, std::nullopt, card)).value();
+  CHECK(minted.created);
+  CHECK(minted.id != chosen);
+
+  const auto updated = (co_await repo::update_genome(pool, genome, card)).value();
+  CHECK(updated);
+  const auto loaded = (co_await repo::get_genome(pool, genome)).value();
+  REQUIRE(loaded.has_value());
+  const PersonaGenome row = loaded.value_or(PersonaGenome{});
+  CHECK(row.id == genome);
+  CHECK(row.name == "Kenji");
+  CHECK(row.system_prompt == "k");
+  CHECK(row.tip_personality == std::nullopt);
+  CHECK(row.art_metadata == Value{{"age", 30}});
+  const auto unknown = id("00000000-0000-0000-0000-0000000000a9");
+  const auto missing = (co_await repo::update_genome(pool, unknown, card)).value();
+  CHECK_FALSE(missing);
+  const auto none = (co_await repo::get_genome(pool, unknown)).value();
+  CHECK_FALSE(none.has_value());
+}
+
+asio::awaitable<void> instances(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url));
+  const auto genome = id("00000000-0000-0000-0000-0000000000a1");
+  const auto owner = id("00000000-0000-0000-0000-0000000000c1");
+  const auto other_owner = id("00000000-0000-0000-0000-0000000000c2");
+  const auto byoc_instance = id("00000000-0000-0000-0000-0000000000b2");
+
+  const auto created = (co_await repo::create_instance(pool, genome, other_owner)).value();
+  const auto found = (co_await repo::find_active_instance(pool, genome, other_owner)).value();
+  CHECK(found == created);
+  const auto duplicate = co_await repo::create_instance(pool, genome, other_owner);
+  REQUIRE_FALSE(duplicate.has_value());
+  CHECK(duplicate.error().kind == eros::store::ErrorKind::Database);
+
+  // An archived instance still has its owner; the key it holds sets it back to active.
+  co_await run_script(pool, "UPDATE engine.persona_instances SET status = 'archived'");
+  const auto archived_owner = (co_await repo::instance_owner(pool, byoc_instance)).value();
+  CHECK(archived_owner == owner);
+  const auto nobody = (co_await repo::instance_owner(pool, genome)).value();
+  CHECK_FALSE(nobody.has_value());
+  std::array<std::uint8_t, 32> key{};
+  key.fill(0xab);
+  const auto reactivated = (co_await repo::create_byoc_instance(pool, owner, key)).value();
+  CHECK(reactivated == byoc_instance);
+  const auto active = (co_await repo::load_byoc_instance(pool, byoc_instance)).value();
+  CHECK(active.has_value());
+  key.fill(0xcd);
+  const auto another = (co_await repo::create_byoc_instance(pool, owner, key)).value();
+  CHECK(another != byoc_instance);
+  const auto loaded = (co_await repo::load_byoc_instance(pool, another)).value();
+  CHECK(loaded == repo::ByocInstance{.instance_id = another,
+                                     .owner_uid = owner,
+                                     .key = std::vector<std::uint8_t>(32, 0xcd),
+                                     .items = {}});
+}
+
+asio::awaitable<void> items(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url));
+  const auto instance = id("00000000-0000-0000-0000-0000000000b1");
+  const auto byoc_instance = id("00000000-0000-0000-0000-0000000000b2");
+
+  // Every row, uncapped, newest first.
+  const auto rows = (co_await repo::list_items(pool, instance)).value();
+  REQUIRE(rows.size() == 25);
+  CHECK(rows.front().name == "c21");
+  CHECK(rows.front().kind == "clothing");
+  CHECK(rows.back().name == "lamp");
+  CHECK(rows.back().source == "gift");
+  CHECK(rows.back().created_at ==
+        eros::core::parse_rfc3339("2026-12-01T00:00:01Z").value_or(eros::core::Timestamp{}));
+
+  const auto inserted =
+      (co_await repo::insert_item(pool, byoc_instance, eros::core::ItemKind::Item, "围巾")).value();
+  CHECK(inserted.kind == "item");
+  CHECK(inserted.name == "围巾");
+  CHECK(inserted.source == "caller");
+  CHECK(inserted.user_message_id == std::nullopt);
+  const auto listed = (co_await repo::list_items(pool, byoc_instance)).value();
+  REQUIRE(listed.size() == 2);
+  CHECK(std::ranges::contains(listed, inserted));
+
+  // Only through its own instance.
+  const auto elsewhere = (co_await repo::delete_item(pool, instance, inserted.id)).value();
+  CHECK_FALSE(elsewhere);
+  const auto deleted = (co_await repo::delete_item(pool, byoc_instance, inserted.id)).value();
+  CHECK(deleted);
+  const auto again = (co_await repo::delete_item(pool, byoc_instance, inserted.id)).value();
+  CHECK_FALSE(again);
+  const auto left = (co_await repo::list_items(pool, byoc_instance)).value();
+  CHECK(left.size() == 1);
+}
+
 } // namespace
+
+TEST_CASE("repo_persona::create_update_and_get_genome", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, genome_writes(database.url()));
+}
+
+TEST_CASE("repo_persona::create_instance_and_byoc_instance", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, instances(database.url()));
+}
+
+TEST_CASE("repo_persona::items", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, items(database.url()));
+}
 
 TEST_CASE("repo_persona::load_instance_gate_returns_fields_and_filters_active", "[db]") {
   const TestDatabase database;
