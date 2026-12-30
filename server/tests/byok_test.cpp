@@ -178,9 +178,9 @@ std::vector<Value> streamed(const std::vector<Value>& requests) {
 class ByokServer {
 public:
   explicit ByokServer(const Value& own_rules, std::string_view chat_task = kOneModel,
-                      bool allow_private_network = true)
-      : own_(own_rules), platform_(Value::parse(R"({"rules":[]})")),
-        server_([&](asio::io_context& io) {
+                      bool allow_private_network = true,
+                      const Value& platform_rules = Value::parse(R"({"rules":[]})"))
+      : own_(own_rules), platform_(platform_rules), server_([&](asio::io_context& io) {
           eros::server::log::init(
               [](std::string_view name) {
                 return name == "RUST_LOG" ? std::optional<std::string>{"trace"} : std::nullopt;
@@ -552,6 +552,26 @@ TEST_CASE("byok::a_turn_is_served_by_the_users_provider", "[db]") {
   CHECK(of_type(again, "meta") == of_type(frames, "meta"));
   CHECK(server.own().requests().size() == 1);
   server.clean(sent + replayed + server.left_behind());
+}
+
+TEST_CASE("byok::the_platform_pays_for_the_judge", "[db]") {
+  const std::string judged = std::string(kOneModel) +
+                             "[tasks.pde_decision]\nmodel = \"fake/judge\"\n"
+                             "filter_prompt = \"DECIDE\"\n";
+  ByokServer server(Value::parse(R"({"rules":[]})"), judged, true,
+                    script({streams("fake/judge", {{.text = R"({"action":"reply_text"})"}})}));
+  const std::string sent = server.send(server.block());
+  CHECK(of_type(events(sent), "final").size() == 1);
+  REQUIRE(server.settled() == "done");
+  const auto own = server.own().requests();
+  REQUIRE(own.size() == 1);
+  CHECK(own[0]["body"]["model"] == "gpt-x");
+  CHECK(own[0]["headers"]["authorization"] == std::format("Bearer {}", kKey));
+  const auto platform = streamed(server.platform().requests());
+  REQUIRE(platform.size() == 1);
+  CHECK(platform[0]["body"]["model"] == "fake/judge");
+  CHECK(platform[0]["headers"]["authorization"] == "Bearer test-key");
+  server.clean(sent + server.left_behind());
 }
 
 TEST_CASE("byok::a_failing_turn_leaves_no_credential", "[db]") {

@@ -15,6 +15,7 @@
 #include "eros/core/base64.hpp"
 #include "eros/core/json.hpp"
 #include "eros/core/json_write.hpp"
+#include "eros/core/scope.hpp"
 #include "eros/core/tone.hpp"
 #include "eros/core/types.hpp"
 #include "eros/core/types_fwd.hpp"
@@ -219,6 +220,14 @@ public:
     CHECK_THROWS_AS(done.get(), boost::system::system_error);
   }
 
+  // Cancels a turn during its `slow_write`, and gives its frames.
+  Texts cancelled_in_write(pipeline::TurnInputs in) {
+    Texts frames;
+    check_cancelled_in_write(
+        on_own_strand(pipeline::run_stream_with(state(), std::move(in), sink(frames, ""), &dice)));
+    return frames;
+  }
+
   // The bodies of the requests to `model`.
   [[nodiscard]] std::vector<Value> requests_to(std::string_view model) const {
     std::vector<Value> out;
@@ -299,6 +308,29 @@ model = "fake/judge"
 filter_prompt = "DECIDE"
 )",
                      tones);
+}
+
+// The pair's affinity row: how close they are, and whether a cold war is on.
+std::string pair_at(double chemistry, bool cold_war) {
+  return std::format("INSERT INTO engine.companion_affinity (session_id, user_id, instance_id, "
+                     "intimacy, tension, relationship_status, cold_war_since) VALUES "
+                     "('00000000-0000-0000-0000-0000000000d1', "
+                     "'00000000-0000-0000-0000-0000000000c1', "
+                     "'00000000-0000-0000-0000-0000000000b1', {0}, {0}, 'dating', {1});",
+                     chemistry, cold_war ? "now()" : "NULL");
+}
+
+// An event of hers that began three hours ago and ends in `hours`.
+std::string event_of(std::string_view kind, int hours) {
+  return std::format("INSERT INTO engine.persona_events (instance_id, session_id, event_key, kind, "
+                     "started_at, ends_at) VALUES ('00000000-0000-0000-0000-0000000000b1', "
+                     "'00000000-0000-0000-0000-0000000000d1', '{0}', '{0}', now() - interval '3 "
+                     "hours', now() + make_interval(hours => {1}));",
+                     kind, hours);
+}
+
+std::string card(std::string_view art) {
+  return std::format("UPDATE engine.persona_genomes SET art_metadata = '{}';", art);
 }
 
 } // namespace
@@ -773,6 +805,48 @@ TEST_CASE("judged_turn::the_tone_picks_the_prompt_and_is_stored", "[db]") {
   }
 }
 
+// Each tone at a certainty, over what the turn read: the pair, what she is in the middle of (her
+// foreground) and what goes on behind it (her background).
+TEST_CASE("judged_turn::a_tone_needs_its_moment", "[db]") {
+  const auto tone_of = [](std::string_view tones, const std::string& sql,
+                          core::AffinityScope scope = core::AffinityScope::full()) {
+    JudgedTurn chat({verdict(R"({"action":"reply_text"})")}, toned(tones), sql);
+    auto in = chat.inputs();
+    in.message.affinity_scope = scope;
+    chat.turn(std::move(in));
+    return chat.replies();
+  };
+  const std::string trip = event_of("business_trip", 3);
+  const std::string reading = event_of("reading", 1);
+  const std::string plain = "echo: hello|f|-|-";
+  SECTION("mean, in a cold war") {
+    CHECK(tone_of("mean = 1.0", pair_at(0.5, true)) == "echo: hello|f|-|mean");
+    CHECK(tone_of("mean = 1.0", pair_at(0.5, false)) == plain);
+  }
+  SECTION("drowsy, just awake and with nothing under way") {
+    const std::string slept = event_of("asleep_together", -1);
+    CHECK(tone_of("drowsy = 1.0", slept + trip) == "echo: hello|f|-|drowsy");
+    CHECK(tone_of("drowsy = 1.0", slept + reading) == plain);
+    CHECK(tone_of("drowsy = 1.0", trip) == plain);
+  }
+  SECTION("erotic, between two who are close") {
+    const std::string addict = card(R"({"sex_addict":true})");
+    const std::string close = pair_at(0.5, false);
+    const std::string both = addict + close;
+    CHECK(tone_of("erotic = 1.0", both + trip) == "echo: hello|f|-|erotic");
+    CHECK(tone_of("erotic = 1.0", both + reading) == plain);
+    CHECK(tone_of("erotic = 1.0", addict + pair_at(0.5, true)) == plain);
+    CHECK(tone_of("erotic = 1.0", addict + pair_at(0.3, false)) == plain);
+    CHECK(tone_of("erotic = 1.0", close) == plain);
+    CHECK(tone_of("erotic = 1.0", both, core::AffinityScope::bond()) == plain);
+  }
+  SECTION("focused, at work") {
+    CHECK(tone_of("focused = 1.0", trip) == "echo: hello|f|-|focused");
+    CHECK(tone_of("focused = 1.0", event_of("temp_work", 1)) == "echo: hello|f|-|focused");
+    CHECK(tone_of("focused = 1.0", trip + reading) == plain);
+  }
+}
+
 TEST_CASE("judged_turn::the_scene_director", "[db]") {
   const Value judge = verdict(R"({"action":"reply_text"})");
   const std::string config = std::string(kJudged) + std::string(kDirector);
@@ -820,6 +894,49 @@ TEST_CASE("judged_turn::a_failed_read_does_not_stop_the_turn", "[db]") {
   }
   CHECK(logged.contains("pde: decision-event audit write failed: "));
   CHECK(chat.replies() == "echo: hello|f|-|-");
+}
+
+// The generation's time can run out at any await of the turn.
+TEST_CASE("judged_turn::a_turn_out_of_time", "[db]") {
+  const Value judge = verdict(R"({"action":"reply_text","action_response":"accept"})");
+  constexpr std::string_view kScanned = "SELECT count(*)::text FROM engine.relationship_scan_state";
+  SECTION("in none of its writes") {
+    JudgedTurn chat({judge}, std::string(kJudged), kActed);
+    auto in = chat.inputs();
+    in.message.action = UserAction{UserAction::Kiss{}};
+    chat.turn(std::move(in));
+    CHECK(chat.user_row() == "f|-|t|accept|-");
+    chat.until(std::string(kScanned), "1");
+  }
+  SECTION("while her answer to the action is stored") {
+    JudgedTurn chat({judge}, std::string(kJudged),
+                    std::string(kActed) +
+                        slow_write("UPDATE", "engine.chat_messages",
+                                   "NEW.metadata->'action'->>'response' IS NOT NULL"));
+    auto in = chat.inputs();
+    in.message.action = UserAction{UserAction::Kiss{}};
+    const Texts frames = chat.cancelled_in_write(std::move(in));
+    CHECK(types(frames).ends_with("done final "));
+    CHECK(chat.user_row() == "f|-|t|-|-");
+    // What the post-processing would do first.
+    chat.io().restart();
+    chat.io().run_for(std::chrono::milliseconds(300));
+    CHECK(chat.text(std::string(kScanned)) == "0");
+    CHECK(chat.logged().empty());
+  }
+  SECTION("while its session is read") {
+    JudgedTurn chat({judge}, std::string(kJudged),
+                    "ALTER TABLE engine.activities RENAME TO activities_kept; CREATE FUNCTION "
+                    "engine.read_slowly() RETURNS SETOF engine.activities_kept LANGUAGE plpgsql AS "
+                    "$$ BEGIN PERFORM pg_sleep(5); RETURN; END $$; CREATE VIEW engine.activities "
+                    "AS SELECT * FROM engine.read_slowly();");
+    CHECK(chat.cancelled_in_write(chat.inputs()).empty());
+  }
+  SECTION("while its affinity row is made") {
+    JudgedTurn chat({judge}, std::string(kJudged),
+                    slow_write("INSERT", "engine.companion_affinity", "true"));
+    CHECK(chat.cancelled_in_write(chat.inputs()).empty());
+  }
 }
 
 TEST_CASE("judged_turn::a_client_that_leaves", "[db]") {
