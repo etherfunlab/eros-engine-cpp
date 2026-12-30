@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "http/extract.hpp"
 
+#include "rust_parse.hpp"
+
 #include "eros/core/text.hpp"
 #include "eros/core/uuid.hpp"
 
@@ -16,6 +18,8 @@
 namespace eros::server::http {
 
 namespace {
+
+constexpr std::string_view EVENT_STREAM = "text/event-stream";
 
 // mime's `TOKEN_MAP`: RFC 7230's `tchar`.
 bool is_token(unsigned char c) {
@@ -174,6 +178,28 @@ bool visible_ascii(std::string_view value) {
   });
 }
 
+// The parameter `key`, percent-decoded.
+std::expected<std::string, Rejection> decoded_param(const Request& request, std::string_view key) {
+  const std::string* raw = request.param(key);
+  std::string decoded =
+      percent_decode(raw == nullptr ? std::string_view{} : std::string_view{*raw});
+  if (!core::is_valid_utf8(decoded)) {
+    return std::unexpected(Rejection{
+        .status = 400,
+        .body = "Invalid URL: Invalid UTF-8 in `" + std::string{key} + "`",
+    });
+  }
+  return decoded;
+}
+
+std::expected<core::Uuid, Rejection> parse_param(std::string_view key, std::string_view text) {
+  const auto id = core::Uuid::parse_str(text);
+  if (!id) {
+    return std::unexpected(path_uuid_rejection(key, text, id.error()));
+  }
+  return *id;
+}
+
 } // namespace
 
 bool json_content_type(const boost::beast::http::request_header<>& head) {
@@ -194,10 +220,49 @@ bool json_content_type(const boost::beast::http::request_header<>& head) {
           (mime->suffix && boost::beast::iequals(*mime->suffix, std::string_view{"json"})));
 }
 
-std::expected<core::Uuid, Rejection> path_uuid(const Request& request, std::string_view key) {
-  const std::string* raw = request.param(key);
-  const std::string_view segment = raw == nullptr ? std::string_view{} : std::string_view{*raw};
-  // percent_encoding's `percent_decode`: `%` and two hex digits is a byte, any other `%` itself.
+bool wants_stream(const boost::beast::http::request_header<>& head, bool body_flag) {
+  if (body_flag) {
+    return true;
+  }
+  // What comes before the next `separator`; `rest` moves past it.
+  const auto next = [](std::string_view& rest, char separator) {
+    const std::size_t end = std::min(rest.find(separator), rest.size());
+    const std::string_view piece = core::trim(rest.substr(0, end));
+    rest.remove_prefix(std::min(end + 1, rest.size()));
+    return piece;
+  };
+  const auto refuses = [](std::string_view parameter) {
+    const std::size_t equals = parameter.find('=');
+    if (equals == std::string_view::npos ||
+        !boost::beast::iequals(core::trim(parameter.substr(0, equals)), std::string_view{"q"})) {
+      return false;
+    }
+    const auto q = llm::detail::parse_f64(core::trim(parameter.substr(equals + 1)));
+    // Upstream reads an `f32`, in which a tiny number is zero.
+    return q && static_cast<float>(*q) == 0.0F;
+  };
+  const auto accepts = head.equal_range(boost::beast::http::field::accept);
+  for (auto field = accepts.first; field != accepts.second; ++field) {
+    std::string_view ranges = field->value();
+    if (!visible_ascii(ranges)) {
+      continue;
+    }
+    while (!ranges.empty()) {
+      const std::string_view range = next(ranges, ',');
+      std::string_view parameters = range;
+      bool asked = boost::beast::iequals(next(parameters, ';'), EVENT_STREAM);
+      while (asked && !parameters.empty()) {
+        asked = !refuses(next(parameters, ';'));
+      }
+      if (asked) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+std::string percent_decode(std::string_view text) {
   const auto hex = [](char c) -> std::optional<unsigned> {
     if (c >= '0' && c <= '9') {
       return static_cast<unsigned>(c - '0');
@@ -211,27 +276,46 @@ std::expected<core::Uuid, Rejection> path_uuid(const Request& request, std::stri
     return std::nullopt;
   };
   std::string decoded;
-  for (std::size_t i = 0; i < segment.size(); ++i) {
-    const auto high = i + 2 < segment.size() ? hex(segment[i + 1]) : std::nullopt;
-    const auto low = i + 2 < segment.size() ? hex(segment[i + 2]) : std::nullopt;
-    if (segment[i] == '%' && high && low) {
+  for (std::size_t i = 0; i < text.size(); ++i) {
+    const auto high = i + 2 < text.size() ? hex(text[i + 1]) : std::nullopt;
+    const auto low = i + 2 < text.size() ? hex(text[i + 2]) : std::nullopt;
+    if (text[i] == '%' && high && low) {
       decoded += static_cast<char>((*high << 4U) | *low);
       i += 2;
     } else {
-      decoded += segment[i];
+      decoded += text[i];
     }
   }
-  if (!core::is_valid_utf8(decoded)) {
-    return std::unexpected(Rejection{
-        .status = 400,
-        .body = "Invalid URL: Invalid UTF-8 in `" + std::string{key} + "`",
-    });
+  return decoded;
+}
+
+std::expected<core::Uuid, Rejection> path_uuid(const Request& request, std::string_view key) {
+  const auto decoded = decoded_param(request, key);
+  if (!decoded) {
+    return std::unexpected(decoded.error());
   }
-  auto id = core::Uuid::parse_str(decoded);
-  if (!id) {
-    return std::unexpected(path_uuid_rejection(key, decoded, id.error()));
+  return parse_param(key, *decoded);
+}
+
+std::expected<std::pair<core::Uuid, core::Uuid>, Rejection>
+path_uuids(const Request& request, std::string_view first, std::string_view second) {
+  const auto first_text = decoded_param(request, first);
+  if (!first_text) {
+    return std::unexpected(first_text.error());
   }
-  return *id;
+  const auto second_text = decoded_param(request, second);
+  if (!second_text) {
+    return std::unexpected(second_text.error());
+  }
+  const auto first_id = parse_param(first, *first_text);
+  if (!first_id) {
+    return std::unexpected(first_id.error());
+  }
+  const auto second_id = parse_param(second, *second_text);
+  if (!second_id) {
+    return std::unexpected(second_id.error());
+  }
+  return std::pair{*first_id, *second_id};
 }
 
 boost::asio::awaitable<std::expected<std::string, Rejection>> json_body(Request request) {

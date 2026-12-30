@@ -55,6 +55,12 @@ class IdsTest(unittest.TestCase):
         text = '"fake-gen-0123456789abcdef" "fake-gen-0123456789abcdef"'
         self.assertEqual(names.apply(text, "p"), '"<generation p#1>" "<generation p#1>"')
 
+    def test_a_generation_id_the_engine_minted(self) -> None:
+        minted = "byok-0123456789abcdef0123456789abcdef"
+        self.assertEqual(normalise.Names().apply(minted, "p"), "<generation p#1>")
+        for text in (minted[:-1], minted + "0", minted.replace("a", "A")):
+            self.assertEqual(normalise.Names().apply(text, "p"), text)
+
     def test_only_the_canonical_forms_are_ids(self) -> None:
         names = normalise.Names()
         for text in (
@@ -103,6 +109,15 @@ class TimestampsTest(unittest.TestCase):
         self.assertEqual(
             self.stamps(text), "<time 2 +00 ms b> <time 1 +00 ms b> <time 2 T+08:00 ms b>"
         )
+
+    def test_a_time_in_json_of_postgres(self) -> None:
+        text = '{"at": "2026-12-25T05:11:00.12345+00:00"}'
+        self.assertEqual(self.stamps(text), text)
+        self.assertEqual(
+            normalise.timestamps(text, self.WINDOWS, trimmed=True), '{"at": "<time 1 T+00:00 µs b>"}'
+        )
+        longer = text.replace(".12345", ".1234567")
+        self.assertEqual(normalise.timestamps(longer, self.WINDOWS, trimmed=True), longer)
 
     def test_other_times_stay(self) -> None:
         for text in (
@@ -169,6 +184,34 @@ SHARE = "主动分享一个自己的生活片段"
 QUESTION = "抛一个开放性问题，别问得刻意"
 
 
+class RowStampsTest(unittest.TestCase):
+    def test_a_minute_of_the_window_in_the_zone(self) -> None:
+        window = epoch(2026, 12, 25, 14, 5, 50), epoch(2026, 12, 25, 14, 6, 10)
+        text = "\\n".join(
+            f"[#{n} 2026-12-25 {time}] user: 08:06"
+            for n, time in enumerate(("08:04", "08:05", "08:06", "08:07", "14:05"), 1)
+        )
+        self.assertEqual(
+            normalise.row_stamps(text, "America/Chicago", window),
+            text.replace("2026-12-25 08:05", "<minute>").replace("2026-12-25 08:06", "<minute>"),
+        )
+
+    def test_another_form_stays(self) -> None:
+        window = epoch(2026, 12, 25, 14, 5), epoch(2026, 12, 25, 14, 6)
+        for text in ("2026-12-25 14:05", "[#1 2026-12-25 14:05]", "[1 2026-12-25 14:05] a"):
+            self.assertEqual(normalise.row_stamps(text, "UTC", window), text)
+
+
+class ProgramTest(unittest.TestCase):
+    def test_the_name_in_a_usage_line(self) -> None:
+        for name in ("eros-engine", "eros-engine-cpp"):
+            self.assertEqual(
+                normalise.program(f"no value\nusage: {name} backfill\n"),
+                "no value\nusage: <program> backfill\n",
+            )
+        self.assertEqual(normalise.program("usage: eros backfill"), "usage: eros backfill")
+
+
 def prompt(lines: list[str], rest: str = "\n\n---\n[iron_rules — 违反即失效]\n⓪ …") -> str:
     """The end of a system prompt as it stands in a request body, its line breaks escaped."""
     block = ""
@@ -208,6 +251,26 @@ class SseTest(unittest.TestCase):
             ["event: x\ndata: 1", ": pong", "data: cut<no blank line>"],
         )
         self.assertEqual(normalise.sse_frames(b"data: 1\n\n\n\n"), ["data: 1", ""])
+
+
+class ByocTest(unittest.TestCase):
+    def test_what_init_answers(self) -> None:
+        issued = '{"key":"%s","ticket":"%s"}' % ("a-_9" * 10 + "abc", "B" * 43)
+        masked = '{"key":"<byoc key>","ticket":"<byoc ticket>"}'
+        self.assertEqual(normalise.byoc_issued(issued), masked)
+        for other in (
+            issued.replace("B" * 43, "B" * 42),
+            issued.replace("B" * 43, "B" * 42 + "="),
+            issued.replace("a-", "a+"),
+            issued.replace(",", ", "),
+            issued + "\n",
+        ):
+            self.assertEqual(normalise.byoc_issued(other), other)
+
+    def test_a_stored_key(self) -> None:
+        self.assertEqual(normalise.byoc_key("\\x" + "0f" * 32), "<byoc key>")
+        for other in ("\\x" + "0f" * 31, "\\x" + "0F" * 32, "0f" * 33):
+            self.assertEqual(normalise.byoc_key(other), other)
 
 
 class IdentityTest(unittest.TestCase):

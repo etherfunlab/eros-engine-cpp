@@ -31,6 +31,10 @@ Rejection missing_json_content_type();
 Rejection path_uuid_rejection(std::string_view key, std::string_view value,
                               const core::UuidParseError& error);
 
+// `Query<T>` over a query serde_urlencoded refused with `error`, in the value of the field `path`,
+// or in no one value when that is empty: 400.
+Rejection query_rejection(std::string_view path, std::string_view error);
+
 // A body over the 2 MiB `DefaultBodyLimit`: 413.
 Rejection payload_too_large();
 

@@ -29,11 +29,12 @@ TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS / "rig"))
 sys.path.insert(0, str(TOOLS / "fake-provider"))
 
+import answers  # noqa: E402
 import driver  # noqa: E402
 import fake_provider  # noqa: E402
 import normalise  # noqa: E402
 from scenarios import broken_streams, malformed_bodies, text_reply  # noqa: E402
-from steps import Calls, Http, Settle, Sql, Within  # noqa: E402
+from steps import Calls, Command, Http, Restart, Settle, Sql, Ticket, Within  # noqa: E402
 
 SESSION = "018f0000-aaaa-7bbb-8ccc-000000000001"
 
@@ -54,6 +55,10 @@ class Engine(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self) -> None:
+        if self.path == "/held":
+            self.server.woken.wait(5)
+            self.answer(b'{"woken":%d}' % self.server.woken.is_set(), "application/json")
+            return
         self.answer(b"{}", "application/json")
 
     def do_POST(self) -> None:
@@ -70,6 +75,7 @@ class Engine(http.server.BaseHTTPRequestHandler):
                 "session_id": SESSION,
                 "sent": json.loads(body),
                 "authorization": self.headers["Authorization"],
+                "secret": self.headers["X-Secret"],
             }
             urllib.request.urlopen(self.server.provider + "/v1/embeddings", b'{"input":["a"]}')
             self.answer(json.dumps(seen).encode(), "application/json")
@@ -159,8 +165,10 @@ class RunTest(unittest.TestCase):
                     "/start",
                     {"genome_id": "{genome}", "text": "{not a variable}"},
                     user="ann",
-                    save={"session": "session_id"},
+                    save={"session": "session_id", "echoed": "secret"},
+                    headers={"x-secret": "s-1"},
                 ),
+                Sql("sent", "SELECT {echoed}", want="s-1"),
                 Settle("settled", until=("SELECT done {session}",)),
                 Within("in_time", since="start", seconds=60),
                 Calls("calls", {"/v1/embeddings": 1, "/chat": 0, "": 1}),
@@ -171,13 +179,14 @@ class RunTest(unittest.TestCase):
             ],
             {
                 "SELECT genome": "g-1",
+                "SELECT s-1": "s-1",
                 f"SELECT done {SESSION}": "t",
                 f"SELECT rows {driver.user_id('ann')}": "2",
             },
         )
         failed = [check for check in run.expectations if not check["ok"]]
         self.assertEqual(failed, [])
-        self.assertEqual(len(run.expectations), 8)
+        self.assertEqual(len(run.expectations), 9)
         self.assertEqual([s["calls"] for s in run.segments], [[0, 1], [1, 1]])
         self.assertEqual(run.segments[0]["name"], "sample/settled")
         start = json.loads(self.exchanges()["sample/start"]["body"])
@@ -227,6 +236,19 @@ class RunTest(unittest.TestCase):
         bad = Http("bad", "POST", "/broken", {}, status=200, frames=("a", "?"))
         self.assertEqual(self.failed(bad), [("status 200", "500"), ("frames a ?", "?")])
 
+    def test_rows_seeded_while_an_answer_is_held(self) -> None:
+        self.server.woken = threading.Event()
+
+        class Waking(Store):
+            def value(store, query: str) -> str:
+                self.server.woken.set()
+                return super().value(query)
+
+        with mock.patch(f"{__name__}.Store", Waking):
+            held = Http("held", "GET", "/held", user="ann", during="wake {user:ann}", status=200)
+            self.assertEqual(self.failed(held, **{f"wake {driver.user_id('ann')}": ""}), [])
+        self.assertEqual(self.exchanges()["sample/held"]["body"], '{"woken":1}')
+
     def test_a_scenario_without_steps(self) -> None:
         with self.assertRaisesRegex(driver.RigError, "sample has no steps"):
             self.run_steps([], {})
@@ -255,6 +277,22 @@ class RunTest(unittest.TestCase):
         driver.ANSWER_SECONDS = 0.3
         endless = driver.exchange(self.port, "POST", "/endless", b"{}", {})
         self.assertEqual((endless["status"], endless["error"]), (200, "Late"))
+
+    def test_a_ticket_is_checked_against_its_key(self) -> None:
+        key = base64.urlsafe_b64encode(bytes(range(32))).rstrip(b"=").decode()
+        signed = b"eros-byoc-init-v1" + uuid.UUID(driver.user_id("ann")).bytes + bytes(range(32))
+        digest = hmac.new(b"s" * 32, signed, "sha256").digest()
+        right = base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+        for ticket, ok in ((right, True), (key, False)):
+            run = self.run_steps(
+                [
+                    Sql("key", "key", save="key"),
+                    Sql("signed", "ticket", save="ticket"),
+                    Ticket("ticket", "ann", "s" * 32),
+                ],
+                {"key": key, "ticket": ticket},
+            )
+            self.assertEqual([check["ok"] for check in run.expectations], [ok])
 
     def test_a_server_that_ends_stops_the_run(self) -> None:
         with self.assertRaisesRegex(driver.RigError, "ended during sample/rows"):
@@ -298,14 +336,25 @@ class FakeDatabase(Store):
 class FakeServer:
     """A server that calls the provider while it stops."""
 
+    def __init__(self) -> None:
+        self.served: list[tuple[dict[str, str], str]] = []
+
     def run(self, arguments: list[str], environment: dict[str, str], log) -> int:
         return 0
 
     def serve(self, environment: dict[str, str], config: Path, log) -> None:
         host, _, port = environment["BIND_ADDR"].partition(":")
-        self.provider = re.search(r"http://127\.0\.0\.1:\d+", config.read_text("utf-8")).group()
+        self.served.append((environment, config.read_text("utf-8")))
+        self.provider = re.search(r"http://127\.0\.0\.1:\d+", self.served[-1][1]).group()
         self.http = http.server.ThreadingHTTPServer((host, int(port)), Engine)
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
+
+    def command(
+        self, arguments: list[str], environment: dict[str, str], config: Path
+    ) -> subprocess.CompletedProcess:
+        self.commanded = environment, config.read_text("utf-8")
+        script = "echo out; echo err >&2; exit 2"
+        return subprocess.run(["sh", "-c", script], capture_output=True, check=False)
 
     def alive(self) -> bool:
         return True
@@ -318,13 +367,16 @@ class FakeServer:
 
 class RunServerTest(unittest.TestCase):
     def run_server(self, *modules) -> dict:
+        self.server = FakeServer()
         with (
             tempfile.TemporaryDirectory() as tmp,
             mock.patch.object(driver, "SCENARIOS", modules),
             mock.patch.object(driver, "Database", FakeDatabase),
             mock.patch.dict("os.environ", DATABASE_URL="postgres://h/a"),
         ):
-            driver.run_server(Path(tmp) / "x", FakeServer())
+            driver.run_server(Path(tmp) / "x", self.server)
+            commands = (Path(tmp) / "x" / "commands.jsonl").read_text("utf-8")
+            self.commands = [json.loads(line) for line in commands.splitlines()]
             return json.loads((Path(tmp) / "x" / "meta.json").read_text("utf-8"))
 
     def module(self, *steps):
@@ -334,6 +386,57 @@ class RunServerTest(unittest.TestCase):
         meta = self.run_server(self.module(Sql("rows", "q", want="1")))
         self.assertEqual([c for c in meta["expectations"] if not c["ok"]], [])
         self.assertEqual([s["calls"] for s in meta["segments"]], [[0, 1]])
+
+    def test_a_restart_lasts_until_the_next_scenario(self) -> None:
+        swept = self.module(
+            Restart("sweeper", {"SNAPSHOT_DISABLED": "0"}, '[tasks.x]\nmodel = "rig/x"\n'),
+            Settle("settled"),
+        )
+        plain = self.module(Http("get", "POST", "/stream", {}))
+        plain.__name__ = "scenarios.plain"
+        meta = self.run_server(swept, plain, plain)
+        self.assertEqual([c for c in meta["expectations"] if not c["ok"]], [])
+        self.assertEqual(
+            [(e["SNAPSHOT_DISABLED"], "[tasks.x]" in c) for e, c in self.server.served],
+            [("1", False), ("0", True), ("1", False)],
+        )
+
+    def test_a_command_beside_the_server(self) -> None:
+        section = '[tasks.x]\nmodel = "rig/x"\n'
+        arguments = ("backfill", "--instance", "{user:ann}")
+        meta = self.run_server(
+            self.module(
+                Command("two", arguments, section, status=2), Command("zero", ("backfill",))
+            )
+        )
+        failed = [(c["step"], c["actual"]) for c in meta["expectations"] if not c["ok"]]
+        self.assertEqual(failed, [("sample/zero", "2")])
+        self.assertEqual(
+            self.commands[0],
+            {
+                "step": "sample/two",
+                "command": f"backfill --instance {driver.user_id('ann')}",
+                "status": 2,
+                "stdout": "out\n",
+                "stderr": "err\n",
+            },
+        )
+        environment, config = self.server.commanded
+        self.assertEqual(environment["DATABASE_URL"], FakeDatabase.url)
+        self.assertEqual(environment["RUST_LOG"], "off")
+        self.assertNotIn("[tasks.x]", config)
+        self.assertIn(self.server.provider, config)
+
+    def test_the_rules_of_the_scenarios(self) -> None:
+        module = self.module(Settle("settled"))
+        module.RULES = [answers.embeds("late", [[1.0]]), answers.says("m", {"a": "值"}, "x")]
+        with mock.patch.object(driver, "Provider", wraps=driver.Provider) as provider:
+            self.run_server(module)
+        (_, rules), _ = provider.call_args
+        self.assertEqual(list(rules), module.RULES)
+        spoken = rules[1]["respond"]["body"]["choices"][0]["message"]["content"]
+        self.assertEqual(spoken, '{"a": "值"}')
+        self.assertEqual(len(rules[0]["respond"]["body"]["data"][0]["embedding"]), 512)
 
     def test_nothing_to_run(self) -> None:
         for modules, found in (((), "no scenario"), ((self.module(),), "no steps")):

@@ -278,6 +278,7 @@ jobs:
       - run: python3 -m unittest tools/tests/rig_normalise_test.py
       - run: python3 -m unittest tools/tests/rig_compare_test.py
       - run: python3 -m unittest tools/tests/rig_driver_test.py
+      - run: python3 -m unittest tools/tests/release_version_test.py
       - run: tools/check-carried.sh
 
   # The goldens in llm/tests/golden are what upstream's eros-engine-llm answers at the UPSTREAM
@@ -304,7 +305,8 @@ jobs:
             tools/emoji-golden/target
             tools/tz-golden/target
             tools/lowercase-golden/target
-          key: goldens-${{ runner.os }}-${{ hashFiles('tools/llm-golden/Cargo.lock', 'tools/llm-golden/rust-toolchain.toml', 'tools/json-golden/Cargo.lock', 'tools/json-golden/rust-toolchain.toml', 'tools/tz-golden/Cargo.lock', 'tools/tz-golden/rust-toolchain.toml', 'tools/emoji-golden/Cargo.lock', 'tools/emoji-golden/rust-toolchain.toml', 'tools/lowercase-golden/Cargo.lock', 'tools/lowercase-golden/rust-toolchain.toml') }}
+            tools/holiday-golden/target
+          key: goldens-${{ runner.os }}-${{ hashFiles('tools/llm-golden/Cargo.lock', 'tools/llm-golden/rust-toolchain.toml', 'tools/json-golden/Cargo.lock', 'tools/json-golden/rust-toolchain.toml', 'tools/tz-golden/Cargo.lock', 'tools/tz-golden/rust-toolchain.toml', 'tools/emoji-golden/Cargo.lock', 'tools/emoji-golden/rust-toolchain.toml', 'tools/lowercase-golden/Cargo.lock', 'tools/lowercase-golden/rust-toolchain.toml', 'tools/holiday-golden/Cargo.lock', 'tools/holiday-golden/rust-toolchain.toml') }}
       - run: python3 tools/llm_golden_pins.py
       - name: Unit tests of the generator
         working-directory: tools/llm-golden
@@ -371,6 +373,19 @@ jobs:
         run: |
           git add --intent-to-add -- server/src/prompt/lowercase_table.inc
           git diff --exit-code -- server/src/prompt/lowercase_table.inc
+      - name: Install the holiday generator's toolchain
+        working-directory: tools/holiday-golden
+        run: rustup toolchain install
+      - name: Unit tests of the holiday generator
+        working-directory: tools/holiday-golden
+        run: cargo test --release --locked
+      - name: Regenerate the holiday table and goldens
+        working-directory: tools/holiday-golden
+        run: cargo run --release --locked -- --check-twice
+      - name: The holiday table and goldens are what the pinned crates give
+        run: |
+          git add --intent-to-add -- server/src/prompt/holiday_table.inc server/tests/goldens/holiday
+          git diff --exit-code -- server/src/prompt/holiday_table.inc server/tests/goldens/holiday
       # Like the pins check above, this clones upstream at the UPSTREAM tag.
       - name: The cases cover every public item and test of upstream
         run: python3 tools/llm_coverage.py

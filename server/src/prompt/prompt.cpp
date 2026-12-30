@@ -213,6 +213,10 @@ std::string_view period_cn(int hour) {
   return "深夜";
 }
 
+NowContext NowContext::for_user(const holiday::UserLocale& locale, core::Timestamp now) {
+  return {.now = now, .user_timezone = locale.timezone, .holidays = holiday::upcoming(locale, now)};
+}
+
 std::optional<std::string> holiday_line(const Holidays& days) {
   if (days.empty()) {
     return std::nullopt;
@@ -287,6 +291,13 @@ std::string now_context_at(core::Timestamp now, std::optional<std::string_view> 
       "这是你唯一的时间基准；用户提到「今天/今晚/明天/昨天/刚才/现在」时一律以此为准，"
       "不要编造其它日期或时间。",
       ymd(local), weekday_cn(local.weekday), local.hour, local.minute, period_cn(local.hour));
+}
+
+std::string persona_local_time(const CompanionPersona& persona, const NowContext& now) {
+  const core::tz::LocalTime local =
+      persona_clock_tz(meta_str(persona, "timezone"), now.user_timezone).at(now.now);
+  return std::format("{}（{}）{:02}:{:02}，{}", ymd(local), weekday_cn(local.weekday), local.hour,
+                     local.minute, period_cn(local.hour));
 }
 
 core::TurnNudges roll_nudges(const core::Affinity* affinity, core::AffinityScope scope, Rng& rng) {

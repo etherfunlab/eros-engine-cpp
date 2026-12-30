@@ -5,8 +5,10 @@
 #include "config/env.hpp"
 #include "log.hpp"
 #include "pipeline/affinity_turn.hpp"
-#include "pipeline/dreaming.hpp"
 #include "pipeline/post_process.hpp"
+#include "pipeline/turn.hpp"
+#include "prompt/action.hpp"
+#include "prompt/prompt.hpp"
 #include "support/app_test.hpp"
 #include "support/fake_provider.hpp"
 #include "support/provider_app.hpp"
@@ -784,66 +786,213 @@ TEST_CASE("post_process::a_configured_pass_that_is_not_ported_is_logged", "[db]"
   Turn turn(judged(kNeutral), R"(
 [tasks.affinity_evaluation]
 model = "fake/judge"
-[tasks.insight_extraction]
-model = "fake/facts"
-filter_prompt = "p"
-[tasks.character_insight_extraction]
-model = "fake/facts"
-filter_prompt = "p"
-[tasks.user_insight_extraction]
-model = "fake/facts"
-filter_prompt = "p"
 [tasks.scene_extraction]
-model = "fake/facts"
-filter_prompt = "p"
-[tasks.chat_reaction]
 model = "fake/facts"
 filter_prompt = "p"
 )");
   auto in = turn.inputs("hello there", "hi");
   in.secretary = pipeline::SecretaryTurn{};
-  in.reaction = pipeline::ReactionTurn{};
   turn.run(std::move(in));
-  for (const char* task : {
-           "insight_extraction",
-           "character_insight_extraction",
-           "user_insight_extraction",
-           "scene_extraction",
-           "chat_reaction",
-       }) {
-    CHECK(turn.log().contains(
-        std::format("WARN eros_engine_cpp: post-process: [tasks.{}] is not available yet", task)));
-  }
+  CHECK(turn.log().contains(
+      "WARN eros_engine_cpp: post-process: [tasks.scene_extraction] is not available yet"));
   CHECK(turn.models_asked() == "fake/judge ");
   CHECK(turn.event().starts_with("message|gen-judge|"));
 }
 
-TEST_CASE("post_process::a_scan_that_is_due_is_logged", "[db]") {
-  using eros::store::repo::scan_state::SCAN_K;
-  const std::string line =
-      std::format("WARN eros_engine_cpp: dreaming: the inline scan is not available yet "
-                  "instance_id={}\n",
-                  kInstance);
-  const auto scan = [](Turn& turn, std::int32_t pending, std::chrono::seconds tick) {
-    AppState state = turn.inputs("hello there", "hi").state;
-    auto env = std::make_shared<eros::server::config::Env>();
-    env->dreaming_tick = tick;
-    state.config = std::move(env);
-    pipeline::dreaming::scan_if_due(state, id(kInstance), {.pending_turns = pending});
-    return turn.log();
+TEST_CASE("post_process::reaction_due_is_a_strict_draw") {
+  CHECK_FALSE(pipeline::reaction_due(0.0, 0.0));
+  CHECK(pipeline::reaction_due(1.0, 0.999));
+  CHECK_FALSE(pipeline::reaction_due(0.25, 0.25));
+  CHECK(pipeline::reaction_due(0.25, 0.249));
+}
+
+TEST_CASE("post_process::her_reaction_to_the_message", "[db]") {
+  const auto models = [](std::string_view probability) {
+    return std::format("[tasks.affinity_evaluation]\nmodel = \"fake/judge\"\n"
+                       "[tasks.chat_reaction]\nmodel = \"fake/reactor\"\nprobability = {}\n"
+                       "filter_prompt = \"pick one\"\n",
+                       probability);
   };
-  constexpr std::chrono::seconds kTick{300};
-  {
-    Turn turn(judged(kNeutral), R"(
-[tasks.dreaming_scan]
+  const Value judge = answering("fake/judge", kNeutral, "gen-judge");
+  const Value rules =
+      script({judge, answering("fake/reactor", R"({"emoji":"🎉"})", "gen-reaction")});
+  const auto reaction = [](Turn& turn) {
+    return turn.text("SELECT COALESCE(reaction, '-') FROM engine.chat_messages WHERE id = '" +
+                     std::string(kMessage) + "'");
+  };
+  // The bodies of the reaction calls.
+  const auto asked = [](const Turn& turn) {
+    std::vector<Value> out;
+    for (const Value& request : turn.provider().requests()) {
+      if (request["body"].value("model", "") == "fake/reactor") {
+        out.push_back(request["body"]);
+      }
+    }
+    return out;
+  };
+  const auto payload = [&](const Turn& turn) {
+    return asked(turn).at(0)["messages"][1]["content"].get<std::string>();
+  };
+  SECTION("a turn she answered") {
+    Turn turn(rules, models("1.0"));
+    auto in = turn.inputs("hello there", "one");
+    in.produced.push_back(
+        {.message_id = id("00000000-0000-0000-0000-0000000000e3"), .full_text = " \n"});
+    in.produced.push_back(
+        {.message_id = id("00000000-0000-0000-0000-0000000000e4"), .full_text = "two"});
+    in.reaction = pipeline::ReactionTurn{};
+    std::get<core::Event::UserMessage>(in.event.value).audit =
+        core::LlmAudit{.user = "client-1", .session_id = std::nullopt, .metadata = std::nullopt};
+    turn.run(std::move(in));
+    REQUIRE(asked(turn).size() == 1);
+    CHECK(reaction(turn) == "🎉");
+    CHECK(turn.generations().contains("chat_reaction:gen-reaction:fake/reactor"));
+    CHECK(payload(turn).ends_with("[对方这条消息]\nhello there\n\n[她的回复]\none\ntwo"));
+    CHECK(asked(turn).at(0)["user"] == "client-1");
+    // The rest of the turn is done beside it.
+    CHECK(turn.count("companion_memories") == "2");
+    CHECK(turn.count("companion_affinity_events") == "1");
+  }
+  SECTION("a picture answered with a picture") {
+    Turn turn(rules, models("1.0"));
+    auto in = turn.inputs("", "");
+    in.plan.image_caption = "a cat";
+    in.reaction = pipeline::ReactionTurn{.user_image = pipeline::turn::UserImage{}};
+    const pipeline::turn::UserImage image;
+    const std::string line = pipeline::turn::with_image(&image, "");
+    turn.run(std::move(in));
+    CHECK(reaction(turn) == "🎉");
+    CHECK(payload(turn).ends_with("[对方这条消息]\n" + line + "\n\n[她的回复]\na cat"));
+  }
+  SECTION("an action without words") {
+    Turn turn(rules, models("1.0"));
+    auto in = turn.inputs("", "hi");
+    in.event = user_event("", UserAction{UserAction::Kiss{}});
+    in.reaction = pipeline::ReactionTurn{};
+    turn.run(std::move(in));
+    CHECK(reaction(turn) == "🎉");
+    const UserAction kiss{UserAction::Kiss{}};
+    const std::string line = eros::server::prompt::user_text_with_action(&kiss, std::nullopt, "");
+    CHECK(payload(turn).ends_with("[对方这条消息]\n" + line + "\n\n[她的回复]\nhi"));
+  }
+  SECTION("a call that fails costs the turn nothing") {
+    Turn turn(script({judge, down("fake/reactor")}), models("1.0"));
+    auto in = turn.inputs("hello there", "hi");
+    in.reaction = pipeline::ReactionTurn{};
+    turn.run(std::move(in));
+    CHECK(asked(turn).size() == 1);
+    CHECK(reaction(turn) == "-");
+    CHECK(turn.count("companion_memories") == "2");
+    CHECK(turn.count("companion_affinity_events") == "1");
+  }
+  const auto never = [&](std::string_view probability, const auto& change) {
+    Turn turn(rules, models(probability));
+    auto in = turn.inputs("hello there", "hi");
+    in.reaction = pipeline::ReactionTurn{};
+    change(in);
+    turn.run(std::move(in));
+    CHECK(asked(turn).empty());
+    CHECK(reaction(turn) == "-");
+  };
+  SECTION("a chance of nought") {
+    never("0.0", [](pipeline::PostProcessInputs&) {});
+  }
+  SECTION("no chat turn") {
+    never("1.0", [](pipeline::PostProcessInputs& in) { in.reaction.reset(); });
+  }
+  SECTION("a blank reply") {
+    never("1.0", [](pipeline::PostProcessInputs& in) { in.produced.front().full_text = "  "; });
+  }
+  SECTION("a blank message") {
+    never("1.0", [](pipeline::PostProcessInputs& in) { in.event = user_event(" \n"); });
+  }
+  SECTION("nothing the user sent") {
+    never("1.0",
+          [](pipeline::PostProcessInputs& in) { in.event = core::Event{core::Event::AppOpen{}}; });
+  }
+}
+
+// Each chain reads every message of the turn that says something, with the action's marker in front
+// of the user's line. The judge does not depend on them.
+TEST_CASE("post_process::the_insight_chains_run_beside_the_judge", "[db]") {
+  Turn turn(script({
+                answering("fake/judge", kNeutral, "gen-judge"),
+                answering("fake/facts", R"({"facts":[{"content":"likes hiking"}]})", "gen-facts"),
+                answering("fake/hers", R"({"facts":["lives in Oslo"]})", "gen-hers"),
+                answering("fake/fields", R"({"location":"Oslo"})", "gen-fields"),
+                down("fake/his"),
+            }),
+            R"(
+[tasks.affinity_evaluation]
+model = "fake/judge"
+[tasks.insight_extraction]
 model = "fake/facts"
 filter_prompt = "p"
-)");
-    CHECK_FALSE(scan(turn, SCAN_K - 1, kTick).contains("inline scan"));
-    // `DREAMING_DISABLED` reads as a tick of nought.
-    CHECK_FALSE(scan(turn, SCAN_K, std::chrono::seconds(0)).contains("inline scan"));
-    CHECK(scan(turn, SCAN_K, kTick).ends_with(line));
+[tasks.character_insight_extraction]
+model = "fake/hers"
+filter_prompt = "p"
+[tasks.character_insight_structuring]
+model = "fake/fields"
+[tasks.user_insight_extraction]
+model = "fake/his"
+filter_prompt = "p"
+)",
+            std::format("INSERT INTO engine.chat_messages (id, session_id, role, content) VALUES "
+                        "('00000000-0000-0000-0000-0000000000e2', '{0}', 'assistant', 'one'), "
+                        "('00000000-0000-0000-0000-0000000000e3', '{0}', 'assistant', ''), "
+                        "('00000000-0000-0000-0000-0000000000e4', '{0}', 'assistant', 'two');",
+                        kSession));
+  auto in = turn.inputs("", "one");
+  in.event = user_event("", UserAction{UserAction::Kiss{}});
+  in.produced.push_back(
+      {.message_id = id("00000000-0000-0000-0000-0000000000e3"), .full_text = ""});
+  in.produced.push_back(
+      {.message_id = id("00000000-0000-0000-0000-0000000000e4"), .full_text = "two"});
+  turn.run(std::move(in));
+
+  CHECK(turn.event().starts_with("message|gen-judge|"));
+  CHECK(turn.text("SELECT string_agg(right(message_id::text, 2), ',' ORDER BY created_at) FROM "
+                  "engine.human_insights_events") == "e2,e4");
+  CHECK(turn.text("SELECT concat_ws('|', content, occurrences) FROM engine.human_facts") ==
+        "likes hiking|2");
+  CHECK(turn.count("character_insights_events") == "4");
+  CHECK(turn.text("SELECT location FROM engine.character_insights") == "Oslo");
+  CHECK(turn.count("user_insights_events") == "0");
+  std::vector<std::string> read;
+  for (const Value& request : turn.provider().requests()) {
+    if (request["body"].value("model", "") == "fake/facts") {
+      read.push_back(request["body"]["messages"][1]["content"].get<std::string>());
+    }
   }
-  Turn turn(judged(kNeutral));
-  CHECK_FALSE(scan(turn, SCAN_K, kTick).contains("inline scan"));
+  const UserAction kiss{UserAction::Kiss{}};
+  const std::string line = eros::server::prompt::user_text_with_action(&kiss, std::nullopt, "");
+  CHECK_FALSE(line.empty());
+  CHECK(read == std::vector<std::string>{
+                    eros::server::prompt::facts_user_message(line, "one"),
+                    eros::server::prompt::facts_user_message(line, "two"),
+                });
+}
+
+// The scan reads up to the turn's own reply: the row of a later turn waits.
+TEST_CASE("post_process::the_twentieth_turn_scans_the_relationship", "[db]") {
+  const std::string seed = std::format(
+      "INSERT INTO engine.chat_messages (id, session_id, role, content, sent_at) VALUES "
+      "('00000000-0000-0000-0000-0000000000e2', '{0}', 'assistant', 'hi, you', "
+      "'2026-12-01T23:30:05Z'), ('00000000-0000-0000-0000-0000000000e3', '{0}', 'user', 'later', "
+      "'2026-12-01T23:31:00Z'); INSERT INTO engine.relationship_scan_state (instance_id, "
+      "scanned_through_at, live_from_at, pending_turns) VALUES ('{1}', '2026-12-01T00:00:00Z', "
+      "'2026-12-01T00:00:00Z', {2});",
+      kSession, kInstance, eros::store::repo::scan_state::SCAN_K - 1);
+  Value rules = judged(kNeutral);
+  rules["rules"].push_back(answering("fake/scan", R"({"episode":"聊了一会儿。"})", "gen-scan"));
+  Turn turn(rules,
+            std::string(kModels) +
+                "[tasks.dreaming_scan]\nmodel = \"fake/scan\"\nfilter_prompt = \"p\"\n",
+            seed);
+  turn.run("hello there", "hi, you");
+  CHECK(turn.text("SELECT concat_ws('|', pending_turns, scanned_through_at = "
+                  "'2026-12-01T23:30:05Z', claimed_at IS NULL, episodes_since_arc) FROM "
+                  "engine.relationship_scan_state") == "19|t|t|1");
+  CHECK(turn.text("SELECT concat_ws('|', summary, ended_at = '2026-12-01T23:30:05Z') FROM "
+                  "engine.relationship_episodes") == "聊了一会儿。|t");
 }

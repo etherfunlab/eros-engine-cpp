@@ -4,6 +4,7 @@
 
 #include "eros/llm/http_client.hpp"
 
+#include "eros/core/base64.hpp"
 #include "eros/core/text.hpp"
 #include "http_client_internal.hpp"
 #include "http_proxy.hpp"
@@ -32,11 +33,7 @@
 #include <boost/asio/use_awaitable.hpp>
 #include <boost/asio/write.hpp>
 #include <boost/beast/http/error.hpp>
-#include <boost/beast/http/message.hpp>
 #include <boost/beast/http/read.hpp>
-#include <boost/beast/http/string_body.hpp>
-#include <boost/beast/http/verb.hpp>
-#include <boost/beast/http/write.hpp>
 #include <boost/system/error_code.hpp>
 
 #include <openssl/ssl.h>
@@ -45,18 +42,21 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <expected>
+#include <format>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <thread>
 #include <tuple>
 #include <utility>
@@ -191,7 +191,8 @@ std::optional<std::string> take_basic_auth(llm::detail::CrateUrl& url) {
   }
   url.components().set_username("");
   url.components().set_password("");
-  return "Basic " + base64(username + ":" + password.value_or(""));
+  return "Basic " +
+         core::base64::encode(username + ":" + password.value_or(""), core::base64::STANDARD);
 }
 
 // One request as hyper-util's client gets it: from the caller, or from tower-http's redirect layer
@@ -562,30 +563,123 @@ connect(std::shared_ptr<ClientState> state, Uri uri, std::optional<Intercept> pr
   co_return connection;
 }
 
-beast::http::request<beast::http::string_body> request_message(Exchange exchange,
-                                                               std::string_view target) {
-  beast::http::request<beast::http::string_body> message;
-  if (const auto verb = beast::http::string_to_verb(exchange.method);
-      verb != beast::http::verb::unknown) {
-    message.method(verb);
-  } else {
-    message.method_string(exchange.method);
+char lower_ascii(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; }
+
+// The comma-separated parts of every value of `name`, trimmed; nothing when a value does not read
+// as visible ASCII (`HeaderValue::to_str`).
+std::optional<std::vector<std::string_view>> tokens_of(const HeaderMap& headers,
+                                                       std::string_view name) {
+  const auto visible = [](unsigned char c) { return (c >= 32 && c < 127) || c == '\t'; };
+  std::vector<std::string_view> tokens;
+  for (const auto& [key, value] : headers.entries()) {
+    if (key != name) {
+      continue;
+    }
+    if (!std::ranges::all_of(value, visible)) {
+      return std::nullopt;
+    }
+    for (std::size_t start = 0; start <= value.size();) {
+      const std::size_t comma = std::min(value.find(',', start), value.size());
+      tokens.push_back(core::trim(std::string_view{value}.substr(start, comma - start)));
+      start = comma + 1;
+    }
   }
-  message.target(target);
-  message.version(11);
-  for (const auto& [name, value] : exchange.headers.entries()) {
-    message.insert(name, value);
+  return tokens;
+}
+
+// hyper's `content_length_parse_all`: the one number every `content-length` agrees on.
+std::optional<std::uint64_t> declared_length(const HeaderMap& headers) {
+  std::optional<std::uint64_t> length;
+  for (const std::string_view token :
+       tokens_of(headers, "content-length").value_or(std::vector<std::string_view>{})) {
+    std::uint64_t number = 0;
+    const char* const end = std::to_address(token.end());
+    const auto [rest, error] = std::from_chars(std::to_address(token.begin()), end, number);
+    if (error != std::errc{} || rest != end || (length && *length != number)) {
+      return std::nullopt;
+    }
+    length = number;
   }
+  return length;
+}
+
+// A request as it goes over the connection.
+struct WireRequest {
+  std::string bytes;
+  // Whether whoever reads the connection finds the end of this request where it is, and takes the
+  // connection for no more than this one request's: only then may another request follow.
+  bool reusable = false;
+};
+
+// Whether a request with these headers leaves its connection fit for another caller's. The headers
+// may come from a user, and the pool is everyone's: a request that says anything of its own about
+// the connection, or names a host its URI does not, keeps the connection to itself. hyper reads
+// only `connection: close` this way.
+bool leaves_connection_alone(const HeaderMap& headers, const Uri& uri) {
+  constexpr auto ABOUT_THE_CONNECTION = std::to_array<std::string_view>(
+      {"connection", "expect", "keep-alive", "proxy-connection", "upgrade"});
+  const std::string* host = headers.get("host");
+  return host != nullptr && *host == host_header(uri) &&
+         std::ranges::none_of(ABOUT_THE_CONNECTION, [&headers](std::string_view name) {
+           return headers.get(name) != nullptr;
+         });
+}
+
+// The request as hyper writes it (`Client::set_length` and its encoder): the framing its headers
+// declare, corrected where it can be, and the body in that framing.
+//
+// - `transfer-encoding`: the body is one chunk, and `chunked` is added when it is not the last
+//   coding; a `content-length` that reads as a number goes.
+// - A `content-length` that reads as a number stays, and the body is cut to it. One beyond the
+//   body's end is sent as it is: the peer may answer without the rest.
+// - Any other `content-length`, or none, becomes the body's.
+WireRequest wire_request(Exchange exchange, std::string_view target) {
+  HeaderMap& headers = exchange.headers;
+  std::string& body = exchange.body;
+  const auto declared = declared_length(headers);
   // hyper writes a length for a body of known size, and for an empty one of a method that defines
   // a payload.
   const bool payload_method =
       exchange.method == "POST" || exchange.method == "PUT" || exchange.method == "PATCH";
-  if (exchange.headers.get("content-length") == nullptr &&
-      (!exchange.body.empty() || payload_method)) {
-    message.insert("content-length", std::to_string(exchange.body.size()));
+  bool framed = false;
+  if (body.empty()) {
+    headers.remove("transfer-encoding");
+    if (headers.get("content-length") == nullptr && payload_method) {
+      headers.insert("content-length", "0");
+    }
+  } else if (const std::string* coding = headers.get("transfer-encoding")) {
+    const auto codings = tokens_of(headers, "transfer-encoding");
+    if (!codings ||
+        !std::ranges::equal(codings->back(), std::string_view{"chunked"}, {}, lower_ascii)) {
+      headers.insert("transfer-encoding", *coding + ", chunked");
+    }
+    if (declared) {
+      headers.remove("content-length");
+    }
+    body = std::format("{:X}\r\n{}\r\n0\r\n\r\n", body.size(), body);
+    // Another coding, or a length beside this one, is not read alike by every server.
+    framed =
+        *headers.get("transfer-encoding") == "chunked" && headers.get("content-length") == nullptr;
+  } else if (declared) {
+    body.resize(std::min<std::uint64_t>(body.size(), *declared));
+  } else {
+    headers.insert("content-length", std::to_string(body.size()));
   }
-  message.body() = std::move(exchange.body);
-  return message;
+  if (headers.get("transfer-encoding") == nullptr) {
+    const std::string* length = headers.get("content-length");
+    framed = length == nullptr ? body.empty() : *length == std::to_string(body.size());
+  }
+
+  WireRequest wire{
+      .bytes = std::format("{} {} HTTP/1.1\r\n", exchange.method, target),
+      .reusable = framed && leaves_connection_alone(headers, exchange.uri),
+  };
+  for (const auto& [name, value] : headers.entries()) {
+    wire.bytes += std::format("{}: {}\r\n", name, value);
+  }
+  wire.bytes += "\r\n";
+  wire.bytes += body;
+  return wire;
 }
 
 std::unique_ptr<ResponseParser> new_parser(bool head) {
@@ -598,29 +692,6 @@ std::unique_ptr<ResponseParser> new_parser(bool head) {
 
 std::unexpected<HttpError> decode_error() {
   return std::unexpected(HttpError{.kind = HttpError::Kind::Decode});
-}
-
-// hyper's `connection_any_close`: a `connection` value that reads as visible ASCII
-// (`HeaderValue::to_str`) holds the token `close`, in any case, among its comma-separated tokens.
-bool asks_to_close(const HeaderMap& headers) {
-  const auto visible = [](unsigned char c) { return (c >= 32 && c < 127) || c == '\t'; };
-  for (const auto& [name, value] : headers.entries()) {
-    if (name != "connection" || !std::ranges::all_of(value, visible)) {
-      continue;
-    }
-    for (std::size_t start = 0; start <= value.size();) {
-      const std::size_t comma = std::min(value.find(',', start), value.size());
-      const std::string_view token =
-          core::trim(std::string_view{value}.substr(start, comma - start));
-      if (std::ranges::equal(token, std::string_view{"close"}, [](char a, char b) {
-            return (a >= 'A' && a <= 'Z' ? static_cast<char>(a - 'A' + 'a') : a) == b;
-          })) {
-        return true;
-      }
-      start = comma + 1;
-    }
-  }
-  return false;
 }
 
 } // namespace
@@ -638,24 +709,6 @@ std::string percent_decode(std::string_view text) {
     }
   }
   return bytes;
-}
-
-// Standard base64 with padding.
-std::string base64(std::string_view bytes) {
-  constexpr std::string_view ALPHABET =
-      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  std::string out;
-  for (std::size_t i = 0; i < bytes.size(); i += 3) {
-    const std::size_t n = std::min<std::size_t>(3, bytes.size() - i);
-    std::uint32_t group = 0;
-    for (std::size_t k = 0; k < 3; ++k) {
-      group = (group << 8U) | (k < n ? static_cast<unsigned char>(bytes[i + k]) : 0U);
-    }
-    for (std::size_t k = 0; k < 4; ++k) {
-      out.push_back(k <= n ? ALPHABET[(group >> (18U - (6U * k))) & 0x3FU] : '=');
-    }
-  }
-  return out;
 }
 
 void ResponseState::finish() {
@@ -727,14 +780,11 @@ send_hop(std::shared_ptr<ClientState> self, Exchange exchange) {
   }
 
   const bool head = exchange.method == "HEAD";
-  // hyper takes a request's `Connection: close` as the end of the connection, whatever the
-  // response says.
-  const bool request_close = asks_to_close(exchange.headers);
-  const auto message = request_message(std::move(exchange), target);
-  auto [error, written] = co_await with_stream(*connection, [&message](auto& stream) {
+  const WireRequest request = wire_request(std::move(exchange), target);
+  auto [error, written] = co_await with_stream(*connection, [&request](auto& stream) {
     // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
     // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.NullDereference)
-    return beast::http::async_write(stream, message, token());
+    return asio::async_write(stream, asio::buffer(request.bytes), token());
   });
   if (error) {
     co_return request_error();
@@ -764,8 +814,10 @@ send_hop(std::shared_ptr<ClientState> self, Exchange exchange) {
   state->connection = std::move(connection);
   state->parser = std::move(parser);
   state->pool = self->pool;
-  // A 101 switches the connection to another protocol: hyper never pools it.
-  state->reusable = !request_close && state->status != 101;
+  // A 101 switches the connection to another protocol: hyper never pools it. An HTTP/1.0 server
+  // may not have read the request's framing.
+  state->reusable =
+      request.reusable && state->status != 101 && state->parser->get().version() >= 11;
   if (state->parser->is_done()) {
     state->finish();
   }

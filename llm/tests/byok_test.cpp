@@ -17,10 +17,12 @@
 #include <boost/asio/ip/address.hpp>
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/use_future.hpp>
+#include <boost/system/error_code.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <memory>
@@ -45,6 +47,48 @@ template <class T> T run(asio::awaitable<T> task) {
   io.run();
   return result.get();
 }
+
+// A resolver whose answer to every name changes from one lookup to the next.
+class RebindingResolver final : public http::Resolver {
+public:
+  explicit RebindingResolver(std::vector<std::string> addresses)
+      : addresses_(std::move(addresses)) {}
+
+  asio::awaitable<std::expected<std::vector<tcp::endpoint>, std::string>>
+  resolve(std::string /*host*/, std::uint16_t port) override {
+    co_return std::vector<tcp::endpoint>{{asio::ip::make_address(addresses_.at(lookups++)), port}};
+  }
+
+  std::size_t lookups = 0;
+
+private:
+  std::vector<std::string> addresses_;
+};
+
+// A socket that listens on the loopback address, for a request that must not reach it.
+class Listener {
+public:
+  Listener() : acceptor_(io_, {asio::ip::make_address("127.0.0.1"), 0}) {
+    acceptor_.non_blocking(true);
+  }
+
+  [[nodiscard]] std::string url() const {
+    return "https://example.com:" + std::to_string(acceptor_.local_endpoint().port()) + "/v1/x";
+  }
+
+  // Whether anyone has connected.
+  [[nodiscard]] bool reached() {
+    boost::system::error_code error;
+    tcp::socket socket(io_);
+    // NOLINTNEXTLINE(bugprone-unused-return-value): the error says it all.
+    acceptor_.accept(socket, error);
+    return !error;
+  }
+
+private:
+  asio::io_context io_;
+  tcp::acceptor acceptor_;
+};
 
 // A resolver that answers every name with `addresses` and counts the lookups.
 class FixedResolver final : public http::Resolver {
@@ -96,9 +140,10 @@ asio::awaitable<std::string> error_body(std::string url) {
 }
 
 // `build_http(false)`, its guard asking `inner` instead of the system resolver.
-http::Client guarded_client(std::shared_ptr<http::Resolver> inner) {
+http::Client guarded_client(std::shared_ptr<http::Resolver> inner,
+                            std::chrono::milliseconds connect_timeout = std::chrono::seconds(5)) {
   http::ClientOptions options;
-  options.connect_timeout = std::chrono::seconds(5);
+  options.connect_timeout = connect_timeout;
   options.pool_idle_timeout = std::chrono::seconds(300);
   options.redirects = http::Redirects::None;
   options.proxies_from_env = false;
@@ -129,6 +174,69 @@ TEST_CASE("byok::the guard drops private answers and fails an all-private lookup
   REQUIRE(sent.error().source == "byok: destination address not allowed");
   REQUIRE(http::to_string(sent.error()) ==
           "error sending request for url (https://example.com:9/v1/x)");
+}
+
+TEST_CASE("byok::the guard refuses a name of any private address") {
+  for (const char* address : {
+           "0.0.0.0",
+           "10.0.0.1",
+           "100.64.0.1",
+           "127.0.0.1",
+           "127.255.255.254",
+           "169.254.169.254",
+           "172.16.0.1",
+           "192.168.1.1",
+           "198.18.0.1",
+           "224.0.0.1",
+           "::",
+           "::1",
+           "fc00::1",
+           "fd00:ec2::254",
+           "fe80::1",
+           "fec0::1",
+           "ff02::1",
+           "::ffff:10.0.0.1",
+           "::ffff:7f00:1",
+           "::ffff:169.254.169.254",
+           "64:ff9b::a00:1",
+       }) {
+    INFO(address);
+    auto named = std::make_shared<FixedResolver>(std::vector<std::string>{address});
+    byok::detail::GuardedResolver guard{named};
+    const auto refused = run(guard.resolve("example.com", 443));
+    REQUIRE(!refused);
+    CHECK(refused.error() == "byok: destination address not allowed");
+  }
+}
+
+TEST_CASE("byok::a name of a public and a private address is never connected to at the private") {
+  Listener listener;
+  // 192.0.2.1 is for documentation: nothing answers there.
+  auto mixed = std::make_shared<FixedResolver>(
+      std::vector<std::string>{"127.0.0.1", "192.0.2.1", "::ffff:127.0.0.1"});
+  const auto client = guarded_client(mixed, std::chrono::milliseconds(300));
+  const auto sent = run(status_of(client, listener.url()));
+  REQUIRE(!sent);
+  CHECK(sent.error().connect);
+  CHECK(!listener.reached());
+  // The addresses checked are the ones used: there is no second lookup.
+  CHECK(mixed->lookups == 1);
+}
+
+TEST_CASE("byok::every lookup of a name is judged anew") {
+  Listener listener;
+  auto rebinding =
+      std::make_shared<RebindingResolver>(std::vector<std::string>{"192.0.2.1", "127.0.0.1"});
+  const auto client = guarded_client(rebinding, std::chrono::milliseconds(300));
+  const auto first = run(status_of(client, listener.url()));
+  REQUIRE(!first);
+  CHECK(!first.error().source);
+  CHECK(rebinding->lookups == 1);
+  const auto second = run(status_of(client, listener.url()));
+  REQUIRE(!second);
+  CHECK(second.error().source == "byok: destination address not allowed");
+  CHECK(rebinding->lookups == 2);
+  CHECK(!listener.reached());
 }
 
 TEST_CASE("byok::an IP-literal URL bypasses the resolver") {

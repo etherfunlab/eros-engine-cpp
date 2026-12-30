@@ -9,11 +9,12 @@
 // that same context: a connection is never handed to another. The context must outlive the pool
 // and every connection taken from it.
 //
-// Waiters are served first come, first served. A connection that is returned clean is pinged, as
-// sqlx's release does, and goes back to the idle set; one that is not clean (cancelled mid-query,
-// inside a transaction, or with a result left unread) is closed, and the pool may open another in
-// its place. While a pool lives it keeps a timer on its context for sqlx's idle reaper, so the
-// context runs until the last handle and connection are gone.
+// Waiters are served first come, first served. A returned connection is pinged, as sqlx's release
+// does, and goes back to the idle set; one returned inside a transaction is rolled back first, as
+// sqlx's dropped `Transaction` is. One that was cancelled mid-query or has a result left unread, or
+// whose rollback or ping fails, is closed, and the pool may open another in its place. While a pool
+// lives it keeps a timer on its context for sqlx's idle reaper, so the context runs until the last
+// handle and connection are gone.
 
 #include "eros/store/connection.hpp"
 #include "eros/store/error.hpp"
@@ -57,7 +58,8 @@ struct PoolOptions {
 };
 
 // A connection taken from a pool, as sqlx's `PoolConnection`. Destroying it returns the connection
-// to the pool, or closes it when it is not clean.
+// to the pool, which rolls back a transaction left open; it closes one that was cancelled mid-query
+// or has a result left unread.
 class PoolConnection {
 public:
   // No connection. Asio's `co_spawn` needs a result it can default-construct.

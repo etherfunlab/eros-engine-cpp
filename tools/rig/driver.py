@@ -14,6 +14,7 @@ recorded for compare.py to report. The exit status is 1 when a server could not 
 0 otherwise. `DATABASE_URL` and `PSQL` are as in run.sh.
 """
 
+import concurrent.futures
 import contextlib
 import datetime
 import http.client
@@ -36,10 +37,68 @@ from pathlib import Path
 
 import normalise
 import steps
-from scenarios import broken_streams, malformed_bodies, refusals, text_reply
-from tokens import JWT_SECRET, bearer, user_id
+from scenarios import (
+    affinity,
+    broken_streams,
+    byoc_keys,
+    byok_turns,
+    dreaming_backfill,
+    dreaming_inline,
+    dreaming_sweep,
+    fact_groups,
+    genome_writes,
+    group_management,
+    history,
+    insight_chains,
+    instance_data,
+    malformed_bodies,
+    malformed_queries,
+    profile_rebuild,
+    reactions,
+    refusals,
+    service_feeds,
+    sessions,
+    snapshot,
+    text_reply,
+    town_routes,
+    user_erasure,
+    user_rows,
+    world_rounds,
+    world_town,
+)
+from tokens import JWT_SECRET, bearer, byoc_ticket, user_id
 
-SCENARIOS = (text_reply, broken_streams, malformed_bodies, refusals)
+# A sweeper takes every row that is due, of whichever scenario, so theirs come before those that
+# leave more rows of its kind.
+SCENARIOS = (
+    dreaming_sweep,
+    dreaming_inline,
+    dreaming_backfill,
+    text_reply,
+    broken_streams,
+    malformed_bodies,
+    refusals,
+    fact_groups,
+    profile_rebuild,
+    insight_chains,
+    snapshot,
+    world_rounds,
+    world_town,
+    town_routes,
+    service_feeds,
+    user_erasure,
+    genome_writes,
+    byoc_keys,
+    history,
+    sessions,
+    group_management,
+    affinity,
+    user_rows,
+    instance_data,
+    malformed_queries,
+    reactions,
+    byok_turns,
+)
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -49,11 +108,12 @@ SETTLE_SECONDS = 45  # For background work to finish after a turn.
 IDLE_SECONDS = 1.0  # Without a change, before a server counts as idle.
 STUCK_SECONDS = 10.0  # Without a change, before what is still awaited counts as not coming.
 ANSWER_SECONDS = 120  # For one response, from the request to its end.
+DURING_SECONDS = 0.5  # From a request to the rows a step seeds while it is held.
 STOP_SECONDS = 10  # For a server to end once it is told to.
 RUN_SECONDS = 600  # More than two runs take.
 LOOPBACK = "127.0.0.1"
 
-# The background work this rig does not cover, and the settings both servers share.
+# The settings both servers share. A scenario that is about a sweeper turns it on with a Restart.
 ENVIRONMENT = {
     "DREAMING_DISABLED": "1",
     "SNAPSHOT_DISABLED": "1",
@@ -64,9 +124,11 @@ ENVIRONMENT = {
     "FACT_GROUPING_DISABLED": "1",
     "OPENROUTER_API_KEY": "rig-openrouter-key",
     "SUPABASE_JWT_SECRET": JWT_SECRET,
+    "BYOK_CALLER_SECRET": byok_turns.SECRET,
+    "BYOK_ALLOW_PRIVATE_NETWORK": "true",  # The user's provider is on this host too.
     "RUST_LOG": "info",
     "NO_COLOR": "1",
-}
+} | steps.SECRETS
 
 
 class RigError(Exception):
@@ -235,6 +297,18 @@ class Binary:
             check=False,
         ).returncode
 
+    def command(
+        self, arguments: list[str], environment: dict[str, str], config: Path
+    ) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [self._path, *arguments],
+            env=self._environment(environment) | {"MODEL_CONFIG_PATH": str(config)},
+            cwd="/",
+            capture_output=True,
+            check=False,
+            timeout=ANSWER_SECONDS,
+        )
+
     def serve(self, environment: dict[str, str], config: Path, log) -> None:
         self._process = subprocess.Popen(
             [self._path, "serve"],
@@ -263,7 +337,7 @@ class Image:
 
     def __init__(self, image: str) -> None:
         self._image = image
-        self._container = "rig-" + secrets.token_hex(4)
+        self._container = ""
         self._process: subprocess.Popen | None = None
 
     def _command(self, environment: dict[str, str], *options: str) -> list[str]:
@@ -280,10 +354,25 @@ class Image:
             check=False,
         ).returncode
 
-    def serve(self, environment: dict[str, str], config: Path, log) -> None:
+    def _mount(self, config: Path) -> tuple[str, str]:
+        return "-v", f"{config.resolve()}:{self.CONFIG}:ro"
+
+    def command(
+        self, arguments: list[str], environment: dict[str, str], config: Path
+    ) -> subprocess.CompletedProcess:
         environment = environment | {"MODEL_CONFIG_PATH": self.CONFIG}
-        mount = f"{config.resolve()}:{self.CONFIG}:ro"
-        options = ("--name", self._container, "-v", mount)
+        return subprocess.run(
+            self._command(environment, *self._mount(config)) + arguments,
+            env=os.environ | environment,
+            capture_output=True,
+            check=False,
+            timeout=ANSWER_SECONDS,
+        )
+
+    def serve(self, environment: dict[str, str], config: Path, log) -> None:
+        self._container = "rig-" + secrets.token_hex(4)
+        environment = environment | {"MODEL_CONFIG_PATH": self.CONFIG}
+        options = ("--name", self._container, *self._mount(config))
         self._process = subprocess.Popen(
             self._command(environment, *options) + ["serve"],
             env=os.environ | environment,
@@ -390,22 +479,44 @@ class Run:
         self.expectations: list[dict] = []
         self.fixed_ids: set[str] = set()
         self._exchanges = (results / "exchanges.jsonl").open("w", encoding="utf-8")
+        self._commands = (results / "commands.jsonl").open("w", encoding="utf-8")
         self._variables: dict[str, str] = {}
         self._began: dict[str, float] = {}
         self._segment_start = time.time()
         self._zone = "UTC"
+        self._plain = True
+
+    def start(self, health: str, environment: dict[str, str], sections: str) -> None:
+        """Starts the server and waits until it answers, in an exchange named `health`."""
+        self.port = free_port()
+        config = self.model_config("model_config.toml", sections)
+        shared = {"DATABASE_URL": self.database.url, "BIND_ADDR": f"{LOOPBACK}:{self.port}"}
+        self._plain = not environment and not sections
+        with (self.results / "server.log").open("ab") as log:
+            self.server.serve(ENVIRONMENT | shared | environment, config, log)
+        wait_for_health(self, health)
+
+    def model_config(self, name: str, sections: str) -> Path:
+        """rig.toml with `sections` after it and the provider's origin in place, as `name`."""
+        config = self.results / name
+        text = (HERE / "rig.toml").read_text("utf-8") + sections
+        config.write_text(text.replace("http://provider.invalid", self.provider.origin), "utf-8")
+        return config
 
     def close(self) -> None:
         self._exchanges.close()
+        self._commands.close()
 
     def scenario(self, module) -> None:
         name = module.__name__.rpartition(".")[2]
         if not module.STEPS:
             raise RigError(f"scenario {name} has no steps")
-        self._variables = {}
+        self._variables = {"provider": self.provider.origin}
         self._began = {}
         self._zone = module.ZONE
         self.fixed_ids |= fixed_ids(module)
+        if not self._plain:
+            self.restart(f"{name}/healthz", steps.Restart("healthz"))
         for step in module.STEPS:
             if step.name in self._began:
                 raise RigError(f"scenario {name} has two steps named {step.name}")
@@ -452,13 +563,17 @@ class Run:
         self._exchanges.flush()
         return answer
 
+    def _seed_later(self, script: str) -> None:
+        time.sleep(DURING_SECONDS)
+        self.database.value(script)
+
     def http(self, where: str, step: steps.Http) -> None:
         body = step.body
         if isinstance(body, str):
             body = body.encode()
         elif body is not None and not isinstance(body, bytes):
             body = json.dumps(self.fill(body), ensure_ascii=False).encode()
-        headers = {}
+        headers = dict(step.headers)
         if step.user is not None:
             headers["Authorization"] = bearer(step.user)
         elif step.authorization is not None:
@@ -466,7 +581,12 @@ class Run:
         if step.content_type is not None and body is not None:
             headers["Content-Type"] = step.content_type
         path = self.fill(step.path)
-        answer = self.record(where, step.method, path, body, headers, step.error)
+        during = None if step.during is None else self.fill(step.during)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as beside:
+            seeded = None if during is None else beside.submit(self._seed_later, during)
+            answer = self.record(where, step.method, path, body, headers, step.error)
+            if seeded is not None:
+                seeded.result()
         if step.status is not None:
             status = answer["status"]
             self.expect(where, f"status {step.status}", str(status), status == step.status)
@@ -532,10 +652,40 @@ class Run:
             kind = f"provider calls with {part!r}" if part else "provider calls"
             self.expect(where, f"{want} {kind}", str(count), count == want)
 
+    def restart(self, where: str, step: steps.Restart) -> None:
+        self.server.stop()
+        self.start(where, step.environment, step.sections)
+
+    def command(self, where: str, step: steps.Command) -> None:
+        config = self.model_config("model_config.command.toml", step.sections)
+        environment = ENVIRONMENT | {"DATABASE_URL": self.database.url, "RUST_LOG": "off"}
+        arguments = [self.fill(argument) for argument in step.arguments]
+        try:
+            done = self.server.command(arguments, environment, config)
+        except subprocess.TimeoutExpired:
+            self.expect(where, "the command ends", f"running after {ANSWER_SECONDS} s", False)
+            return
+        # A sanitiser reports there, which is looked for in the log.
+        with (self.results / "server.log").open("ab") as log:
+            log.write(done.stderr)
+        entry = {"step": where, "command": " ".join(arguments), "status": done.returncode}
+        for name, output in (("stdout", done.stdout), ("stderr", done.stderr)):
+            entry[name] = output.decode("utf-8", "surrogateescape")
+        self._commands.write(json.dumps(entry) + "\n")
+        self._commands.flush()
+        self.expect(
+            where, f"exit {step.status}", str(done.returncode), done.returncode == step.status
+        )
+
     def within(self, where: str, step: steps.Within) -> None:
         taken = time.monotonic() - self._began[step.since]
         expected = f"under {step.seconds} s since {step.since}"
         self.expect(where, expected, f"{taken:.1f} s", taken < step.seconds)
+
+    def ticket(self, where: str, step: steps.Ticket) -> None:
+        want = byoc_ticket(step.secret, step.user, self._variables[step.key])
+        found = self._variables[step.ticket]
+        self.expect(where, want, found, found == want)
 
 
 def run_server(results: Path, server) -> None:
@@ -546,24 +696,18 @@ def run_server(results: Path, server) -> None:
     with (
         Database(os.environ["DATABASE_URL"]) as database,
         contextlib.closing(Provider(results, rules)) as provider,
-        (results / "server.log").open("wb") as log,
     ):
-        config = results / "model_config.toml"
-        text = (HERE / "rig.toml").read_text("utf-8")
-        config.write_text(text.replace("http://provider.invalid", provider.origin), "utf-8")
         environment = ENVIRONMENT | {"DATABASE_URL": database.url}
         for arguments in (["migrate"], ["seed-personas"]):
-            status = server.run(arguments, environment, log)
+            with (results / "server.log").open("ab") as log:
+                status = server.run(arguments, environment, log)
             if status != 0:
                 raise RigError(f"{arguments[0]} exited {status}")
         database.read_schema()
 
-        port = free_port()
-        environment["BIND_ADDR"] = f"{LOOPBACK}:{port}"
-        with contextlib.closing(Run(results, port, database, provider, server)) as run:
-            server.serve(environment, config, log)
+        with contextlib.closing(Run(results, 0, database, provider, server)) as run:
             try:
-                wait_for_health(run)
+                run.start("healthz", {}, "")
                 try:
                     if not SCENARIOS:
                         raise RigError("there is no scenario")
@@ -591,7 +735,7 @@ def run_server(results: Path, server) -> None:
         (results / "meta.json").write_text(json.dumps(meta, indent=1), "utf-8")
 
 
-def wait_for_health(run: Run) -> None:
+def wait_for_health(run: Run, name: str) -> None:
     deadline = time.monotonic() + START_SECONDS
     while exchange(run.port, "GET", "/healthz", None, {})["status"] is None:
         if not run.server.alive():
@@ -599,7 +743,7 @@ def wait_for_health(run: Run) -> None:
         if time.monotonic() >= deadline:
             raise RigError(f"the server did not answer within {START_SECONDS} s")
         time.sleep(0.1)
-    run.record("healthz", "GET", "/healthz", None, {})
+    run.record(name, "GET", "/healthz", None, {})
 
 
 def wait_for_one_day() -> None:

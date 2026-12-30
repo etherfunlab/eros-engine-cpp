@@ -24,6 +24,10 @@
 
 namespace eros::server {
 
+namespace byok {
+class ByokRuntime;
+} // namespace byok
+
 class StreamSlots;
 
 // `StreamSlotGuard`: one held stream slot, given back when the guard is destroyed. It keeps the
@@ -71,6 +75,8 @@ struct AppState {
   // `[tasks.chat_companion].output_regex`, compiled at boot.
   std::shared_ptr<const std::vector<llm::model_config::CompiledRegexRule>> output_regex;
   std::shared_ptr<StreamSlots> stream_slots;
+  // Upstream's `byok`: the client of the users' own providers, and their round-robin cursors.
+  std::shared_ptr<byok::ByokRuntime> byok;
   // Whether `[tasks.world_director]` and `[tasks.world_stories_director]` resolve.
   bool world_configured = false;
   bool stories_configured = false;

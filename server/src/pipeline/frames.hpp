@@ -2,11 +2,14 @@
 #pragma once
 
 // The wire frames of a streamed turn (upstream's `ProtocolFrame`, `pipeline/stream.rs`), their
-// JSON, and the message ids they carry. The frames that a user action's picture, the judge's
-// reasoning, a group or a proactive message send are stage 5's.
+// JSON, and the message ids they carry. The frames of an event, of a life choice's answer and of a
+// proactive message, and the date of a `final`, are not here yet.
+
+#include "routes/views.hpp"
 
 #include "eros/core/effects.hpp"
 #include "eros/core/json.hpp"
+#include "eros/core/needs.hpp"
 #include "eros/core/types_fwd.hpp"
 #include "eros/core/uuid.hpp"
 #include "eros/llm/failure.hpp"
@@ -16,6 +19,8 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -37,8 +42,20 @@ enum class StreamErrorCode : std::uint8_t {
   GenerationTimeout,
 };
 
-// `action_type` of a `meta` frame. A plain-text turn is `reply`.
-enum class FrameActionType : std::uint8_t { Reply, Ghost, ProductQa };
+// `action_type` of a `meta` frame and of a `cast` entry. A plain-text turn is `reply`: the wire has
+// no `reply_text`, though it has `reply_text_image`.
+enum class FrameActionType : std::uint8_t { Reply, Ghost, ReplyImage, ReplyTextImage, ProductQa };
+
+// `frame_action_for`: what the wire calls the action a turn was planned with.
+FrameActionType frame_action_for(core::ActionType action);
+
+// One speaker of a `cast` frame.
+struct CastEntry {
+  core::Uuid member_session_id;
+  FrameActionType action_type = FrameActionType::Reply;
+
+  bool operator==(const CastEntry&) const = default;
+};
 
 struct ProtocolFrame {
   struct Meta {
@@ -46,7 +63,7 @@ struct ProtocolFrame {
     FrameActionType action_type = FrameActionType::Reply;
     std::optional<std::string> model = std::nullopt;
     std::optional<std::string> continues_from = std::nullopt;
-    // Set on a replayed group turn's rows only.
+    // The group member who speaks this message; none on a 1:1 turn.
     std::optional<core::Uuid> speaker_session_id = std::nullopt;
 
     bool operator==(const Meta&) const = default;
@@ -98,18 +115,76 @@ struct ProtocolFrame {
 
     bool operator==(const ActionResponse&) const = default;
   };
-  // Its `needs` is `null`: only the judge rates them.
   struct BodyState {
     core::Uuid user_message_id;
     std::vector<core::ActiveEffect> effects;
+    std::optional<core::Needs> needs = std::nullopt;
 
     bool operator==(const BodyState&) const = default;
+  };
+  // A picture the client is to draw: the engine draws none itself.
+  struct ImageRequest {
+    std::string message_id;
+    // The whole prompt in padded standard base64.
+    std::string composed_prompt;
+    core::ImageRef image_ref = core::ImageRef::Face;
+    std::optional<std::string> aspect_ratio = std::nullopt;
+    // The second person in the picture, on a group turn that seated one.
+    std::optional<routes::ImageCompanion> companion = std::nullopt;
+
+    bool operator==(const ImageRequest&) const = default;
+  };
+  // Who is about to speak in a group turn, in order.
+  struct Cast {
+    std::vector<CastEntry> speakers;
+
+    bool operator==(const Cast&) const = default;
+  };
+  // A piece of the judge's reasoning, or of the group director's.
+  struct Reasoning {
+    std::string content;
+
+    bool operator==(const Reasoning&) const = default;
+  };
+  // One speaker of a group turn failed. The turn goes on with the next.
+  struct SpeakerError {
+    core::Uuid speaker_session_id;
+    StreamErrorCode code = StreamErrorCode::Internal;
+    std::string message;
+
+    bool operator==(const SpeakerError&) const = default;
+  };
+  // The end of one item of a speech-markup request, sent as `done`: its whole text.
+  struct SpeechDone {
+    std::string message_id;
+    std::string text;
+    bool truncated = false;
+    std::optional<core::Value> usage = std::nullopt;
+    std::optional<std::string> generation_id = std::nullopt;
+    // The model that served. For the route's JSON response: the frame leaves it out.
+    std::optional<std::string> model = std::nullopt;
+
+    bool operator==(const SpeechDone&) const = default;
+  };
+  // One item of a speech-markup request failed. The stream goes on.
+  struct ItemError {
+    std::string message_id;
+    std::string code;
+    std::string message;
+
+    bool operator==(const ItemError&) const = default;
+  };
+  // The end of a speech-markup stream, sent as `final` with nothing in it.
+  struct SpeechFinal {
+    bool operator==(const SpeechFinal&) const = default;
   };
 
   // A frame is any one of them. NOLINTNEXTLINE(google-explicit-constructor)
   template <class Frame> ProtocolFrame(Frame frame) : value(std::move(frame)) {}
 
-  std::variant<Meta, Delta, Done, Final, Error, ActionResponse, BodyState> value;
+  std::variant<Meta, Delta, Done, Final, Error, ActionResponse, BodyState, ImageRequest, Cast,
+               Reasoning, SpeakerError, SpeechDone, ItemError, SpeechFinal>
+      value;
 
   bool operator==(const ProtocolFrame&) const = default;
 };
@@ -122,6 +197,20 @@ std::string to_json_text(const ProtocolFrame& frame);
 
 // The frame of a turn that broke inside the engine: not retryable, `服务出现问题，请稍后再试`.
 ProtocolFrame internal_error(std::string message);
+
+// `build_image_request_frame[_with]`: the `image_request` frame of `composed_prompt`, which it
+// encodes.
+ProtocolFrame
+build_image_request_frame(std::string message_id, std::string_view composed_prompt,
+                          core::ImageRef image_ref, std::optional<std::string> aspect_ratio,
+                          std::optional<routes::ImageCompanion> companion = std::nullopt);
+
+// `delegated_image_only_frames[_with]`: the three frames of a turn that answers with a picture
+// alone: `meta`, `done`, `image_request`. A group turn sets the `meta`'s speaker afterwards.
+std::vector<ProtocolFrame>
+delegated_image_only_frames(const std::string& message_id, std::string_view composed_prompt,
+                            core::ImageRef image_ref, std::optional<std::string> aspect_ratio,
+                            std::optional<routes::ImageCompanion> companion = std::nullopt);
 
 // The failures of a turn by the column that owns them, each in the order they came.
 struct SplitFailures {

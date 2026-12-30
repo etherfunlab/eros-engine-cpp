@@ -9,6 +9,7 @@
 #include "byok.hpp"
 #include "error.hpp"
 #include "routes/companion.hpp"
+#include "routes/user_gender.hpp"
 
 #include "eros/core/json.hpp"
 #include "eros/core/json_read.hpp"
@@ -246,10 +247,12 @@ struct UserActionDto {
   bool operator==(const UserActionDto&) const = default;
 };
 
-core::Value to_value(const UserActionDto& dto);
+UserActionDto read_user_action(core::json::JsonReader& reader);
 
-// `UserGender`.
-enum class UserGender : std::uint8_t { Male, Female };
+// The fields `Serialize` writes, in declaration order: `type`, then each that is set.
+std::vector<std::pair<std::string_view, core::Value>> wire_fields(const UserActionDto& dto);
+
+core::Value to_value(const UserActionDto& dto);
 
 // `UserGender::read`: `"male"` or `"female"` exactly; anything else, a non-string included, is
 // none.

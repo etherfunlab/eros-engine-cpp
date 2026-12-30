@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
-//! Runs serde_json 1.0.151, serde 1.0.229, serde_path_to_error 0.1.20, axum 0.8.9 and uuid 1.26.1,
-//! at the versions upstream locks, over the cases in this crate and writes one golden file per
-//! area to `core/tests/goldens/json/<area>.jsonl`, which the C++ core reader and writer and the
-//! server's rejections are compared against. `char.alphanumeric` is the toolchain's own `char`
+//! Runs serde_json 1.0.151, serde 1.0.229, serde_path_to_error 0.1.20, axum 0.8.9, uuid 1.26.1,
+//! chrono 0.4.45, base64 0.22.1 and aes-gcm 0.10.3, at the versions upstream locks, over the cases
+//! in this crate and writes one golden file per area to `core/tests/goldens/json/<area>.jsonl`,
+//! which the C++ core reader and writer, its timestamp parsers and base64, and the server's
+//! rejections, query reader and sealed cards are compared against. `char.alphanumeric` is the toolchain's own `char`
 //! class behind core's `is_alphanumeric`.
 //!
 //!     json-golden [--area <a>]... [--check-twice]
@@ -10,11 +11,15 @@
 //! Without `--area` every area is written. `--check-twice` generates each area two times and
 //! fails when the two differ. Each area's file format is described in its module.
 
+mod aes_gcm_open;
+mod base64_codec;
 mod char_class;
 mod digest;
 mod plain;
+mod query;
 mod read_typed;
 mod read_value;
+mod time_parse;
 mod uuid_parse;
 mod write;
 
@@ -24,7 +29,7 @@ use std::process::ExitCode;
 
 type Generate = fn() -> Result<String, String>;
 
-const AREAS: [(&str, Generate); 8] = [
+const AREAS: [(&str, Generate); 12] = [
     ("read.value", read_value::golden),
     ("read.typed", read_typed::golden),
     ("write.float", write::float_golden),
@@ -33,6 +38,10 @@ const AREAS: [(&str, Generate); 8] = [
     ("write.struct", write::struct_golden),
     ("uuid.parse", uuid_parse::golden),
     ("char.alphanumeric", char_class::golden),
+    ("query", query::golden),
+    ("time.parse", time_parse::golden),
+    ("base64", base64_codec::golden),
+    ("aes.gcm", aes_gcm_open::golden),
 ];
 
 struct Args {

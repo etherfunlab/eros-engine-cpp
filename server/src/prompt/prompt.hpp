@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// Upstream's `prompt.rs`, the part a plain turn reaches: the companion's system prompt
-// (`build_prompt` over `render_prompt`) and its helpers, the persona readers of `art_metadata`, the
-// per-turn nudge dice, the affinity evaluator's and feeling summariser's prompts, and the texts of
-// her state the turn renders (lingering gives, events, reactions, the engine's clothing lines),
-// which `prompt/state.cpp` holds.
+// Upstream's `prompt.rs`: the companion's system prompt (`build_prompt` over `render_prompt`) and
+// its helpers, the persona readers of `art_metadata`, the per-turn nudge dice, the affinity
+// evaluator's and feeling summariser's prompts, and the texts of her state the turn renders
+// (lingering gives, needs, events, reactions, the engine's clothing lines), which
+// `prompt/state.cpp` holds. The other tones' prompts are in tone.hpp, a user action's texts in
+// action.hpp, her clothing when it comes off in clothing.hpp, and the prompts of the side calls in
+// judge.hpp, insight.hpp and arc.hpp.
 
+#include "prompt/holiday.hpp"
 #include "rng.hpp"
 
 #include "eros/core/affinity.hpp"
@@ -50,8 +53,7 @@ inline constexpr double NUDGE_AFFIRM_P = 0.33;
 inline constexpr double NUDGE_SHARE_P = 0.13;
 inline constexpr double NUDGE_QUESTION_P = 0.05;
 
-// Holidays in the user's local window, as `(days ahead, names)`.
-using Holidays = std::vector<std::pair<std::uint8_t, std::vector<std::string>>>;
+using holiday::Holidays;
 
 // Everything `[now]` renders: the instant, the user's time zone (the persona clock's fallback), and
 // the holidays in the user's local window. A value-initialised one is upstream's `Default`: the
@@ -62,6 +64,9 @@ struct NowContext {
   // GCC and Clang warn when a designated initialiser skips a member with no initialiser.
   // NOLINTNEXTLINE(readability-redundant-member-init)
   Holidays holidays{};
+
+  // What a turn of a user with `locale` renders at `now`.
+  static NowContext for_user(const holiday::UserLocale& locale, core::Timestamp now);
 };
 
 // What the reply hears of the persona's events, each line under `[now]` when set.
@@ -111,6 +116,10 @@ core::tz::Zone persona_clock_tz(std::optional<std::string_view> timezone,
 // The `[now]` time line: the persona's local date, weekday, time and day-part on the persona clock.
 std::string now_context_at(core::Timestamp now, std::optional<std::string_view> timezone,
                            const std::optional<core::tz::Zone>& user_timezone);
+
+// Her local date, weekday, time and day-part on the persona clock:
+// 「2026-11-28（周六）21:05，傍晚」.
+std::string persona_local_time(const core::CompanionPersona& persona, const NowContext& now);
 
 // Veto-then-roll: an axis the affinity already judged cold keeps its die out of the cup, and its
 // draw is not made. Draws, in this order, each only when its die is not vetoed: affirm, share,
@@ -304,6 +313,12 @@ std::string_view effect_direction(core::EffectPhase phase);
 // 支烟，烟劲很足，正在劲头上」. nullopt when nothing is at work.
 std::optional<std::string> body_state(std::span<const core::ActiveEffect> effects);
 
+// The persona's needs as the reply reads them: the levels that are not `mid`, joined by `；`.
+// `indulgence` speaks only when high, and names one habit that is `true`, chosen by `pick` (uniform
+// in [0, 1)); with none it is a general urge. nullopt when nothing is said.
+std::optional<std::string> needs_line(const core::Needs& n, const core::Habits& habits,
+                                      double pick);
+
 // A row's `metadata.action` without its stored `response`; anything that does not parse reads as
 // no action.
 std::optional<core::UserAction> action_from_metadata(const core::Value* meta);
@@ -358,6 +373,11 @@ std::string span_text(core::Duration d);
 
 // When an event ends: 「不到 1 小时后结束」, 「约 3 小时后结束」.
 std::string ends_text(core::Duration ends_in);
+
+// How long ago an event started and when it ends or how long it lasted: 「3 天前开始，约 2
+// 天后结束」, 「3 天前开始，持续 2 小时」.
+std::string event_when_text(core::Timestamp started_at, core::Timestamp ends_at,
+                            core::Timestamp now);
 
 // `[近期事件]`, the judge's line of her events: what is under way, an unexplained offline stretch,
 // a returned separation, a false alarm, the date they are back from. nullopt when nothing is.

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "http/extract.hpp"
 #include "http/rejection.hpp"
 #include "http/response.hpp"
 #include "http/router.hpp"
@@ -10,6 +11,8 @@
 #include <boost/asio/post.hpp>
 #include <boost/asio/this_coro.hpp>
 #include <boost/asio/use_awaitable.hpp>
+#include <boost/beast/http/field.hpp>
+#include <boost/beast/http/message.hpp>
 #include <boost/beast/http/verb.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -27,6 +30,7 @@
 #include <format>
 #include <iostream>
 #include <optional>
+#include <regex>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -67,6 +71,14 @@ std::string plain_ok(std::size_t length) {
                      "content-length: {}\r\ndate: <date>\r\n\r\n",
                      length);
 }
+
+// What a client gets of a request that cannot be parsed, before the connection ends.
+constexpr std::string_view kBadRequest =
+    "HTTP/1.1 400 Bad Request\r\nconnection: close\r\ncontent-length: 0\r\ndate: <date>\r\n\r\n";
+
+constexpr std::string_view kHeadTooLarge =
+    "HTTP/1.1 431 Request Header Fields Too Large\r\nconnection: close\r\ncontent-length: 0\r\n"
+    "date: <date>\r\n\r\n";
 
 } // namespace
 
@@ -198,14 +210,10 @@ TEST_CASE("http::keep_alive_serves_two_requests") {
   // What hyper cannot parse: a bare 400, and the connection ends.
   Client garbled(server.port());
   garbled.send("GET /a HTTP/1.1\r\nbad header\r\n\r\n");
-  CHECK(without_date(garbled.read_to_end()) ==
-        "HTTP/1.1 400 Bad Request\r\nconnection: close\r\ncontent-length: 0\r\ndate: <date>\r\n"
-        "\r\n");
+  CHECK(without_date(garbled.read_to_end()) == kBadRequest);
   Client huge(server.port());
   huge.send("GET /a HTTP/1.1\r\nx-big: " + std::string(http::kHeadLimit, 'x') + "\r\n\r\n");
-  CHECK(without_date(huge.read_to_end()) ==
-        "HTTP/1.1 431 Request Header Fields Too Large\r\nconnection: close\r\ncontent-length: 0\r\n"
-        "date: <date>\r\n\r\n");
+  CHECK(without_date(huge.read_to_end()) == kHeadTooLarge);
 }
 
 // A handler that throws, before or after it has waited, ends its connection with not one byte
@@ -263,6 +271,11 @@ constexpr std::string_view kTooLarge =
     "HTTP/1.1 413 Payload Too Large\r\ncontent-type: text/plain; charset=utf-8\r\n"
     "content-length: 56\r\ndate: <date>\r\n\r\n"
     "Failed to buffer the request body: length limit exceeded";
+
+constexpr std::string_view kUnread =
+    "HTTP/1.1 400 Bad Request\r\ncontent-type: text/plain; charset=utf-8\r\n"
+    "content-length: 71\r\ndate: <date>\r\n\r\n"
+    "Failed to buffer the request body: error reading a body from connection";
 
 } // namespace
 
@@ -367,21 +380,268 @@ TEST_CASE("http::mid_body_eof_is_400_where_the_body_is_read") {
   router.add(verb::post, "/echo", body_length);
   router.add(verb::post, "/ignore", says("ignored"));
   const TestServer server(std::move(router));
-  constexpr std::string_view kFailed =
-      "Failed to buffer the request body: error reading a body from connection";
 
   Client reading(server.port());
   reading.send(post("/echo", 10) + "abc");
   reading.finish();
-  CHECK(without_date(reading.read_to_end()) ==
-        std::format("HTTP/1.1 400 Bad Request\r\ncontent-type: text/plain; charset=utf-8\r\n"
-                    "content-length: {}\r\ndate: <date>\r\n\r\n{}",
-                    kFailed.size(), kFailed));
+  CHECK(without_date(reading.read_to_end()) == kUnread);
 
   Client ignoring(server.port());
   ignoring.send(post("/ignore", 10) + "abc");
   ignoring.finish();
   CHECK(without_date(ignoring.read_to_end()) == plain_ok(7) + "ignored");
+}
+
+// hyper reads trailers and drops them: they are never among the request's headers, however the
+// request arrives. The connection goes on after them.
+TEST_CASE("http::trailers_are_not_headers") {
+  http::Router router;
+  router.add(verb::post, "/type", [](http::Request request) -> asio::awaitable<http::Response> {
+    const auto body = co_await request.read_body();
+    std::string text = body.value_or("unread");
+    text += std::format(" {} {}", request.head.count("content-type"), request.head.count("x-more"));
+    co_return http::text_response(200, text);
+  });
+  const TestServer server(std::move(router));
+  Client client(server.port());
+  for (int i = 0; i < 2; ++i) {
+    client.send("POST /type HTTP/1.1\r\nhost: localhost\r\ntransfer-encoding: chunked\r\n\r\n"
+                "2\r\n{}\r\n0\r\ncontent-type: application/json\r\nx-more: 1\r\n\r\n");
+    CHECK(without_date(client.read_head()) == plain_ok(6));
+    CHECK(client.read(6) == "{} 0 0");
+  }
+}
+
+// A chunk's extensions that go on for ever: refused at 16 KiB, as a body that is not well framed.
+// A route that does not read the body answers as ever, and the connection ends.
+TEST_CASE("http::endless_chunk_extensions_are_refused") {
+  http::Router router;
+  router.add(verb::post, "/echo", body_length);
+  router.add(verb::post, "/ignore", says("ignored"));
+  const TestServer server(std::move(router));
+  const auto head = [](std::string_view target) {
+    return std::format("POST {} HTTP/1.1\r\nhost: localhost\r\ntransfer-encoding: chunked\r\n\r\n"
+                       "2;",
+                       target);
+  };
+
+  Client reading(server.port());
+  reading.send(head("/echo"));
+  reading.send(std::string(16383, 'x'));
+  CHECK(reading.quiet_for(std::chrono::milliseconds(200)));
+  reading.send("x");
+  CHECK(without_date(reading.read_to_end()) == kUnread);
+
+  Client ignoring(server.port());
+  ignoring.send(head("/ignore") + std::string(16384, 'x'));
+  CHECK(without_date(ignoring.read_to_end()) == plain_ok(7) + "ignored");
+}
+
+// hyper parses 100 headers.
+TEST_CASE("http::over_100_headers_are_431") {
+  http::Router router;
+  router.add(verb::get, "/a", says("a"));
+  const TestServer server(std::move(router));
+  const auto request = [](int headers) {
+    std::string out = "GET /a HTTP/1.1\r\n";
+    for (int i = 0; i < headers; ++i) {
+      out += "x-same: 1\r\n";
+    }
+    return out + "\r\n";
+  };
+
+  Client client(server.port());
+  client.send(request(100));
+  CHECK(without_date(client.read_head()) == plain_ok(1));
+  CHECK(client.read(1) == "a");
+  client.send(request(101));
+  CHECK(without_date(client.read_to_end()) == kHeadTooLarge);
+}
+
+// How a head frames the body, as hyper has it: which heads it refuses, with the bare 400 of a
+// request it cannot parse and the end of the connection, and what it makes of the others.
+TEST_CASE("http::heads_are_framed_as_hyper_frames_them") {
+  http::Router router;
+  router.add(verb::post, "/echo", body_length);
+  const TestServer server(std::move(router));
+  const auto request = [](std::string_view headers, std::string_view body) {
+    return std::format("POST /echo HTTP/1.1\r\nhost: localhost\r\n{}\r\n{}", headers, body);
+  };
+  constexpr std::string_view kChunks = "5\r\nhello\r\n0\r\n\r\n";
+
+  for (const std::string_view headers : {
+           // The last coding is not `chunked`, nor is one with a parameter.
+           "transfer-encoding: chunked;x\r\n",
+           "transfer-encoding: chunked x\r\n",
+           "transfer-encoding: chunked, gzip\r\n",
+           "transfer-encoding: chunked,\r\n",
+           "transfer-encoding: \"chunked\"\r\n",
+           "transfer-encoding: \xC3\xA9, chunked\r\n",
+           "transfer-encoding:\r\n",
+           // Of two lines the last counts.
+           "transfer-encoding: chunked\r\ntransfer-encoding: gzip\r\n",
+           // Folded lines, whatever the header.
+           "transfer-encoding:\r\n chunked\r\n",
+           "transfer-encoding: gzip,\r\n\tchunked\r\n",
+           "content-length:\r\n 5\r\n",
+           "content-length: 5\r\nx-folded: a\r\n b\r\n",
+           " x-first: a\r\n",
+           // What is no header line, though it is one that frames the body.
+           "transfer-encoding : chunked\r\n",
+           "transfer-encoding\r\n",
+           "transfer-encoding: \x01, chunked\r\n",
+           // Lengths.
+           "content-length: 5, 5\r\n",
+           "content-length: +5\r\n",
+           "content-length: 0x5\r\n",
+           "content-length:\r\n",
+           "content-length: 18446744073709551616\r\n",
+           "content-length: 5\r\ncontent-length: 6\r\n",
+           // A length is looked at until the transfer encoding has come.
+           "content-length: x\r\ntransfer-encoding: chunked\r\n",
+       }) {
+    INFO(headers);
+    Client client(server.port());
+    client.send(request(headers, kChunks));
+    CHECK(without_date(client.read_to_end()) == kBadRequest);
+  }
+  Client old(server.port());
+  old.send("POST /echo HTTP/1.0\r\ntransfer-encoding: chunked\r\n\r\n");
+  CHECK(without_date(old.read_to_end()) == kBadRequest);
+  Client longest(server.port());
+  longest.send(request("content-length: 18446744073709551614\r\n", ""));
+  CHECK(without_date(longest.read_to_end()) == kHeadTooLarge);
+
+  // Taken, and the connection goes on.
+  Client client(server.port());
+  for (const auto& [headers, body] : {
+           std::pair{"transfer-encoding: chunked\r\n", kChunks},
+           std::pair{"Transfer-Encoding: \tCHUNKED \r\n", kChunks},
+           std::pair{"transfer-encoding: gzip,chunked\r\n", kChunks},
+           std::pair{"transfer-encoding: chunked;x, chunked\r\n", kChunks},
+           std::pair{"transfer-encoding: chunked, chunked\r\n", kChunks},
+           std::pair{"transfer-encoding: chunked\r\ntransfer-encoding: chunked\r\n", kChunks},
+           std::pair{"transfer-encoding: gzip\r\ntransfer-encoding: chunked\r\n", kChunks},
+           std::pair{"content-length: 5 \r\n", std::string_view{"hello"}},
+           std::pair{"content-length: 5\r\ncontent-length: 05\r\n", std::string_view{"hello"}},
+           std::pair{"content-length: 5\ncontent-type: text/plain\n", std::string_view{"hello"}},
+       }) {
+    INFO(headers);
+    client.send(request(headers, body));
+    CHECK(without_date(client.read_head()) == plain_ok(1));
+    CHECK(client.read(1) == "5");
+  }
+
+  // With both headers the chunks count, and the connection ends; a length after the transfer
+  // encoding is not even read.
+  for (const std::string_view headers : {
+           "transfer-encoding: chunked\r\ncontent-length: 3\r\n",
+           "content-length: 3\r\ntransfer-encoding: chunked\r\n",
+           "transfer-encoding: chunked\r\ncontent-length: x\r\n",
+       }) {
+    INFO(headers);
+    Client both(server.port());
+    both.send(request(headers, kChunks) + request("content-length: 0\r\n", ""));
+    CHECK(without_date(both.read_to_end()) ==
+          "HTTP/1.1 200 OK\r\ncontent-type: text/plain; charset=utf-8\r\ncontent-length: 1\r\n"
+          "connection: close\r\ndate: <date>\r\n\r\n5");
+  }
+}
+
+// A head that comes in pieces is the same head, wherever it is cut; one whose start is no request
+// is refused before it has ended.
+TEST_CASE("http::a_head_in_pieces") {
+  http::Router router;
+  router.add(verb::post, "/echo", body_length);
+  const TestServer server(std::move(router));
+
+  Client client(server.port());
+  for (const std::string_view piece : {
+           "POST /echo HT",
+           "TP/1.1\r",
+           "\ntransfer-enc",
+           "oding: chun",
+           "ked\r\n",
+           "\r",
+           "\n5\r\nhel",
+       }) {
+    CHECK(client.quiet_for(std::chrono::milliseconds(20)));
+    client.send(piece);
+  }
+  client.send("lo\r\n0\r\n\r\n");
+  CHECK(without_date(client.read_head()) == plain_ok(1));
+  CHECK(client.read(1) == "5");
+
+  Client garbage(server.port());
+  garbage.send("\x16\x03\x01");
+  CHECK(without_date(garbage.read_to_end()) == kBadRequest);
+
+  Client gone(server.port());
+  gone.send("POST /echo HTTP/1.1\r\nhost: loc");
+  gone.finish();
+  CHECK(gone.read_to_end().empty());
+}
+
+// A 204 has neither body nor `content-length`, and the connection goes on; a `HEAD` it answers does
+// have one, as hyper writes the header axum sets.
+TEST_CASE("http::a_204_has_no_content_length") {
+  const auto done = [](http::Request) -> asio::awaitable<http::Response> {
+    co_return http::empty_response(204);
+  };
+  http::Router router;
+  router.add(verb::delete_, "/gone", done);
+  router.add(verb::get, "/gone", done);
+  router.add(verb::get, "/a", says("a"));
+  const TestServer server(std::move(router));
+  Client client(server.port());
+  const auto ask = [&client](std::string_view method) {
+    client.send(std::format("{} /gone HTTP/1.1\r\nhost: localhost\r\n\r\n", method));
+    return without_date(client.read_head());
+  };
+
+  constexpr std::string_view kNoContent = "HTTP/1.1 204 No Content\r\ndate: <date>\r\n\r\n";
+  CHECK(ask("DELETE") == kNoContent);
+  CHECK(ask("GET") == kNoContent);
+  CHECK(ask("HEAD") == "HTTP/1.1 204 No Content\r\ncontent-length: 0\r\ndate: <date>\r\n\r\n");
+  client.send(get("/a"));
+  CHECK(without_date(client.read_head()) == plain_ok(1));
+  CHECK(client.read(1) == "a");
+}
+
+// tower-http's `TraceLayer`: every 5xx is one ERROR line, and nothing below it is logged.
+TEST_CASE("http::a_5xx_is_logged") {
+  // The log keeps a pointer to its stream until the next `init`.
+  static std::ostringstream lines;
+  static std::ostringstream after;
+  const auto no_variables = [](std::string_view) { return std::optional<std::string>{}; };
+  eros::server::log::init(no_variables, lines, std::cerr);
+  const auto answers = [](unsigned status) {
+    return [status](http::Request) -> asio::awaitable<http::Response> {
+      co_return http::empty_response(status);
+    };
+  };
+  http::Router router;
+  router.add(verb::get, "/500", answers(500));
+  router.add(verb::get, "/503", answers(503));
+  router.add(verb::get, "/599", answers(599));
+  router.add(verb::get, "/404", answers(404));
+  router.add(verb::get, "/200", answers(200));
+  const TestServer server(std::move(router));
+  Client client(server.port());
+  for (const std::string_view path : {"/200", "/404", "/500", "/503", "/599"}) {
+    client.send(get(path));
+    client.read_head();
+  }
+  eros::server::log::init(no_variables, after, std::cerr);
+
+  static const std::regex times("(^|\n)[0-9T:.-]+Z|latency=[0-9]+ ms");
+  CHECK(std::regex_replace(lines.str(), times, "$1<>") ==
+        "<> ERROR tower_http::trace::on_failure: response failed "
+        "classification=Status code: 500 Internal Server Error <>\n"
+        "<> ERROR tower_http::trace::on_failure: response failed "
+        "classification=Status code: 503 Service Unavailable <>\n"
+        "<> ERROR tower_http::trace::on_failure: response failed "
+        "classification=Status code: 599 <unknown status code> <>\n");
 }
 
 // axum's accept loop: an error other than a connection's own is logged, and accepting resumes a
@@ -477,4 +737,50 @@ TEST_CASE("http::router_prefers_literals_and_backtracks") {
   CHECK(router.find(verb::get, "/a/b/d").handler != router.find(verb::get, "/a/b/c").handler);
   CHECK_FALSE(router.find(verb::get, "/x/start").allow);
   CHECK(router.find(verb::post, "/x/start").allow == "GET,HEAD");
+}
+
+TEST_CASE("http::wants_stream_reads_the_body_flag_or_accept") {
+  const auto wants = [](const std::vector<std::string>& accepts, bool body_flag = false) {
+    boost::beast::http::request_header<> head;
+    for (const std::string& accept : accepts) {
+      head.insert(boost::beast::http::field::accept, accept);
+    }
+    return http::wants_stream(head, body_flag);
+  };
+  CHECK_FALSE(wants({}));
+  CHECK(wants({}, true));
+  for (const std::string_view asks : {
+           "text/event-stream",
+           "TEXT/Event-Stream",
+           "application/json, text/event-stream;q=0.9",
+           " text/event-stream ; q = 1 ",
+           "text/event-stream;q=0, text/event-stream",
+           "text/event-stream;level=0",
+           "text/event-stream;q",
+           "text/event-stream;q=",
+           "text/event-stream;q=nan",
+           "text/event-stream;q=0x0",
+           "text/event-stream;",
+       }) {
+    INFO(asks);
+    CHECK(wants({std::string(asks)}));
+  }
+  for (const std::string_view refuses : {
+           "text/event-stream;q=0",
+           "text/event-stream; q=0.0",
+           "text/event-stream;v=1;Q=-0",
+           "text/event-stream;q=1e-60",
+           "*/*",
+           "text/*",
+           "application/json",
+           "",
+           ",;,",
+           "x;text/event-stream",
+           "text/event-stream\xe9",
+       }) {
+    INFO(refuses);
+    CHECK_FALSE(wants({std::string(refuses)}));
+  }
+  // Every header counts, and the body's `false` does not veto it.
+  CHECK(wants({"application/json", "text/event-stream"}));
 }

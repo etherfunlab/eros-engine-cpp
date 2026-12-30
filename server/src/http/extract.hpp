@@ -2,7 +2,8 @@
 #pragma once
 
 // axum 0.8.9's `Json<T>` extractor: the content type is checked first, then the body is read under
-// the 2 MiB limit, then it is decoded as `Json::from_bytes` decodes it.
+// the 2 MiB limit, then it is decoded as `Json::from_bytes` decodes it. Also the path's parameters
+// and what the `Accept` headers ask for.
 
 #include "http/rejection.hpp"
 #include "http/router.hpp"
@@ -25,14 +26,26 @@ namespace eros::server::http {
 // allowed.
 bool json_content_type(const boost::beast::http::request_header<>& head);
 
+// `wants_stream` (upstream's `routes/dto.rs`): whether a request asks for the event stream of a
+// route that can answer either way: `stream` is true in its body, or an `Accept` names
+// `text/event-stream`, with no `q` of zero. `*/*` does not ask for it.
+bool wants_stream(const boost::beast::http::request_header<>& head, bool body_flag);
+
 // The content type, then `Request::read_body`: the body's bytes, or the rejection of the first
 // step that refuses.
 boost::asio::awaitable<std::expected<std::string, Rejection>> json_body(Request request);
+
+// percent_encoding's `percent_decode`: `%` and two hex digits is a byte, any other `%` itself.
+std::string percent_decode(std::string_view text);
 
 // axum's `Path<Uuid>` for the route parameter `key`: the segment percent-decoded, then parsed. A
 // decoded segment that is not UTF-8 is 400 `Invalid URL: Invalid UTF-8 in `<key>``; one the uuid
 // crate refuses is `path_uuid_rejection`.
 std::expected<core::Uuid, Rejection> path_uuid(const Request& request, std::string_view key);
+// `Path<(Uuid, Uuid)>`, for a route with two parameters: both are checked for UTF-8, in path
+// order, before the first is parsed.
+std::expected<std::pair<core::Uuid, core::Uuid>, Rejection>
+path_uuids(const Request& request, std::string_view first, std::string_view second);
 
 // `Json::<T>::from_bytes`: `serde_path_to_error::deserialize` over `from_slice`, then `end()`.
 template <class T>

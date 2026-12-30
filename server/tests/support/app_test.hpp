@@ -6,6 +6,7 @@
 
 #include "app_state.hpp"
 #include "auth/jwt.hpp"
+#include "byok.hpp"
 #include "config/env.hpp"
 #include "support/http_server.hpp"
 
@@ -91,6 +92,7 @@ test_state(store::Pool pool,
   if (!model_config) {
     throw std::runtime_error("empty model config refused");
   }
+  auto byok = std::make_shared<byok::ByokRuntime>(env->byok_allow_private_network);
   return AppState{
       .config = std::move(env),
       .pool = std::move(pool),
@@ -101,6 +103,7 @@ test_state(store::Pool pool,
           std::make_shared<const llm::model_config::ModelConfig>(std::move(*model_config)),
       .output_regex = std::make_shared<const std::vector<llm::model_config::CompiledRegexRule>>(),
       .stream_slots = std::make_shared<StreamSlots>(),
+      .byok = std::move(byok),
       .world_configured = false,
       .stories_configured = false,
   };

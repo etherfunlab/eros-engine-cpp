@@ -21,7 +21,7 @@ _IDS = re.compile(
     r"(?<![0-9A-Za-z-])(?:"
     r"(?P<uuid>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
     rf"|(?P<ulid>[0-7][{_CROCKFORD}]{{25}})"
-    r"|(?P<generation>fake-gen-[0-9a-f]{16})"
+    r"|(?P<generation>fake-gen-[0-9a-f]{16}|byok-[0-9a-f]{32})"
     r")(?![0-9A-Za-z-])"
 )
 
@@ -91,12 +91,14 @@ def _digits(match: re.Match) -> int:
     return len(match.group(4) or ".") - 1
 
 
-def _instant(match: re.Match, windows: Windows) -> tuple[int, str] | None:
+def _instant(match: re.Match, windows: Windows, trimmed: bool) -> tuple[int, str] | None:
     """The nanoseconds since the epoch of a timestamp and the name of the window it lies in, None
     when it lies in none."""
     date, separator, clock, fraction, zone = match.groups()
     digits = _digits(match)
-    if digits > 9 or (separator == "T" and digits not in (0, 3, 6, 9)):
+    if digits > 9:
+        return None
+    if separator == "T" and digits not in (0, 3, 6, 9) and not (trimmed and digits < 6):
         return None
     offset = "+00:00" if zone == "Z" else zone if ":" in zone else zone + ":00"
     try:
@@ -110,10 +112,12 @@ def _instant(match: re.Match, windows: Windows) -> tuple[int, str] | None:
     return None
 
 
-def instants(text: str, windows: Windows) -> list[tuple[int, int]]:
+def instants(text: str, windows: Windows, trimmed: bool = False) -> list[tuple[int, int]]:
     """The timestamps `timestamps` replaces, each as its nanoseconds since the epoch and the
     digits of its fraction."""
-    found = ((_instant(match, windows), _digits(match)) for match in _TIMESTAMP.finditer(text))
+    found = (
+        (_instant(match, windows, trimmed), _digits(match)) for match in _TIMESTAMP.finditer(text)
+    )
     return [(place[0], digits) for place, digits in found if place is not None]
 
 
@@ -123,17 +127,23 @@ def ranks(found: Iterable[int]) -> dict[int, int]:
 
 
 def timestamps(
-    text: str, windows: Windows, places: dict[int, int] | None = None, digits: int | None = None
+    text: str,
+    windows: Windows,
+    places: dict[int, int] | None = None,
+    digits: int | None = None,
+    trimmed: bool = False,
 ) -> str:
     """Replaces a timestamp with a zone, in Postgres's text form or in RFC 3339, whose instant
     lies in one of the windows. What stays is the window's name, the time's place among those of
     `places` (by default those of the text), the form (the separator when it is a `T`, and the
-    zone) and the unit its fraction goes down to: that of `digits`, by default its own."""
+    zone) and the unit its fraction goes down to: that of `digits`, by default its own. An
+    RFC 3339 fraction has 0, 3, 6 or 9 digits, or with `trimmed` any number up to 6, as Postgres
+    writes a time into a JSON value."""
     if places is None:
-        places = ranks(instant for instant, _ in instants(text, windows))
+        places = ranks(instant for instant, _ in instants(text, windows, trimmed))
 
     def replace(match: re.Match) -> str:
-        found = _instant(match, windows)
+        found = _instant(match, windows, trimmed)
         if found is None:
             return match.group()
         instant, name = found
@@ -186,6 +196,24 @@ def now_line(text: str, zone: str, window: Window) -> str:
     return _NOW.sub(replace, text)
 
 
+_STAMP = re.compile(r"(?<=\[#)(\d+) (\d{4}-\d\d-\d\d \d\d:\d\d)(?=\] )")
+
+
+def row_stamps(text: str, zone: str, window: Window) -> str:
+    """Replaces the local time of a numbered row in a relationship scan's transcript,
+    `[#3 2026-12-25 08:05] `, where it is one of the window's minutes in `zone`."""
+
+    def replace(match: re.Match) -> str:
+        minutes = range(int(window[0] // 60), int(window[1] // 60) + 1)
+        tz = zoneinfo.ZoneInfo(zone)
+        local = (datetime.datetime.fromtimestamp(minute * 60, tz) for minute in minutes)
+        if match.group(2) in {f"{at:%Y-%m-%d %H:%M}" for at in local}:
+            return f"{match.group(1)} <minute>"
+        return match.group()
+
+    return _STAMP.sub(replace, text)
+
+
 # The nudge block as a request body holds it: a JSON string with its line breaks escaped.
 _AFTER_NUDGES = "\\n\\n---\\n[iron_rules"
 _NUDGE_HEADER = "\\n\\n[this_turn]（这一轮自然融入，别刻意）"
@@ -224,7 +252,28 @@ def sse_frames(body: bytes) -> list[str]:
     return [event for event in events if event != ": ping"]
 
 
+_BYOC_ISSUED = re.compile(r'\{"key":"[\w-]{43}","ticket":"[\w-]{43}"\}', re.ASCII)
+_BYOC_KEY = re.compile(r"\\x[0-9a-f]{64}")
+
+
+def byoc_issued(text: str) -> str:
+    """The body of a BYOC `init`, whose key is random and whose ticket follows from the key."""
+    if not _BYOC_ISSUED.fullmatch(text):
+        return text
+    return '{"key":"<byoc key>","ticket":"<byoc ticket>"}'
+
+
+def byoc_key(cell: str) -> str:
+    """A cell of `persona_instances.byoc_key`: 32 bytes in Postgres's text form."""
+    return "<byoc key>" if _BYOC_KEY.fullmatch(cell) else cell
+
+
 def identity(text: str) -> str:
     """The body of `/healthz` without the two fields in which the servers name themselves."""
     text = re.sub(r'"service":"eros-engine(-cpp)?"', '"service":"<service>"', text)
     return re.sub(r'"version":"\d+\.\d+\.\d+(-[0-9a-z.]+)?"', '"version":"<version>"', text)
+
+
+def program(text: str) -> str:
+    """What a subcommand printed without the program's own name in its usage line."""
+    return re.sub(r"(?m)^usage: eros-engine(-cpp)? ", "usage: <program> ", text)

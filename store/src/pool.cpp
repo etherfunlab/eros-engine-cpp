@@ -27,6 +27,8 @@
 #include <boost/asio/use_awaitable.hpp>
 #include <boost/system/error_code.hpp>
 
+#include <libpq-fe.h>
+
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
@@ -488,14 +490,32 @@ void spawn_maintenance(const std::shared_ptr<PoolState>& state) {
                  asio::detached);
 }
 
+// Whether the connection waits for its next statement inside a transaction, one that failed
+// included. A connection cancelled mid-query is dirty, and one with a result unread is active.
+bool idle_in_transaction(Connection* connection) {
+  const detail::ConnectionState* state = detail::ConnectionAccess::state(*connection);
+  if (state == nullptr || state->dirty || PQstatus(state->conn) != CONNECTION_OK) {
+    return false;
+  }
+  const PGTransactionStatusType status = PQtransactionStatus(state->conn);
+  return status == PQTRANS_INTRANS || status == PQTRANS_INERROR;
+}
+
 // sqlx's `Floating::return_to_pool`: a connection past `max_lifetime`, or whose ping fails, is
-// closed; any other goes back idle.
+// closed; any other goes back idle. sqlx's dropped `Transaction` has queued a `ROLLBACK` by then,
+// which its ping sends ahead of the `Sync`; the ping fails with it.
 asio::awaitable<void> return_to_pool(Hold hold, Live live) {
   const auto state = hold.state();
   bool returned = false;
   if (!beyond_max_lifetime(state->options, live)) {
-    auto pinged = co_await ping(live.connection);
-    returned = pinged.has_value();
+    std::expected<void, Error> usable;
+    if (idle_in_transaction(&live.connection)) {
+      usable = co_await rollback(live.connection);
+    }
+    if (usable) {
+      usable = co_await ping(live.connection);
+    }
+    returned = usable.has_value();
   }
   if (returned) {
     put_idle(std::move(hold), std::move(live));
@@ -586,9 +606,9 @@ PoolConnection& PoolConnection::operator=(PoolConnection&& other) noexcept {
 
 PoolConnection::~PoolConnection() { give_back(); }
 
-// sqlx's `Drop for PoolConnection`, which spawns `return_to_pool`. A connection that is not clean
-// is closed here instead: a cancelled operation, an open transaction or an unread result must not
-// reach the next user.
+// sqlx's `Drop for PoolConnection`, which spawns `return_to_pool`. A connection left by a
+// cancelled operation or with a result unread is closed here instead: neither must reach the next
+// user.
 // Only allocation or a broken mutex fails here, which ends the process as it does in Rust.
 // NOLINTNEXTLINE(bugprone-exception-escape)
 void PoolConnection::give_back() noexcept {
@@ -596,7 +616,7 @@ void PoolConnection::give_back() noexcept {
     return;
   }
   Hold hold{std::move(pool_), true};
-  if (!connection_.is_clean()) {
+  if (!connection_.is_clean() && !idle_in_transaction(&connection_)) {
     connection_.close();
     const auto state = hold.state();
     {

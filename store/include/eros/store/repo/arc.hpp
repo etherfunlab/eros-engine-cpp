@@ -39,4 +39,13 @@ std::expected<ArcRow, Error> from_row(const Row& row, std::type_identity<ArcRow>
 boost::asio::awaitable<std::expected<std::optional<ArcRow>, Error>> load(Pool pool,
                                                                          core::Uuid instance_id);
 
+// `replace_if_live`: store a rewritten arc while the relationship lives (its scan state row
+// exists), the arc it replaces moving to `previous_arc`; false when it does not, and nothing is
+// written. A delete of the state row that has not committed holds the write until it does. The
+// first write needs `opening`, else it is a `Protocol` error; the stored opening is then kept.
+boost::asio::awaitable<std::expected<bool, Error>>
+replace_if_live(Pool pool, core::Uuid instance_id, std::optional<std::string> opening,
+                std::string arc, core::Timestamp folded_through,
+                std::optional<std::string> generation_id);
+
 } // namespace eros::store::repo::arc

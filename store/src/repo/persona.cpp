@@ -3,6 +3,8 @@
 
 #include "eros/core/json.hpp"
 #include "eros/core/persona.hpp"
+#include "eros/core/time.hpp"
+#include "eros/core/types_fwd.hpp"
 #include "eros/core/uuid.hpp"
 #include "eros/store/connection.hpp"
 #include "eros/store/error.hpp"
@@ -12,6 +14,7 @@
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/this_coro.hpp>
 
+#include <array>
 #include <cstdint>
 #include <expected>
 #include <optional>
@@ -36,6 +39,25 @@ constexpr std::string_view INSTANCE_ITEMS_SQL =
     "PARTITION BY kind ORDER BY max(created_at) DESC, name) AS rn FROM "
     "engine.persona_instance_items WHERE instance_id = pi.id GROUP BY kind, name ) t WHERE "
     "t.rn <= $2 ), '[]'::json) AS items";
+
+// `get_genome`'s row.
+struct GenomeRow {
+  core::PersonaGenome genome;
+};
+
+std::expected<GenomeRow, Error> from_row(const Row& row, std::type_identity<GenomeRow> /*type*/) {
+  RowReader r{row};
+  return r.finish(GenomeRow{
+      .genome =
+          core::PersonaGenome{
+              .id = r.get<core::Uuid>("id"),
+              .name = r.get<std::string>("name"),
+              .system_prompt = r.get<std::string>("system_prompt"),
+              .tip_personality = r.get<std::optional<std::string>>("tip_personality"),
+              .art_metadata = r.get<core::Value>("art_metadata"),
+          },
+  });
+}
 
 // `load_companion`'s row.
 struct Joined {
@@ -152,9 +174,95 @@ std::expected<InstanceGate, Error> from_row(const Row& row,
   });
 }
 
+std::expected<InstanceItemRow, Error> from_row(const Row& row,
+                                               std::type_identity<InstanceItemRow> /*type*/) {
+  RowReader r{row};
+  return r.finish(InstanceItemRow{
+      .id = r.get<core::Uuid>("id"),
+      .kind = r.get<std::string>("kind"),
+      .name = r.get<std::string>("name"),
+      .source = r.get<std::string>("source"),
+      .user_message_id = r.get<std::optional<core::Uuid>>("user_message_id"),
+      .created_at = r.get<core::Timestamp>("created_at"),
+  });
+}
+
 asio::awaitable<std::expected<UpsertedGenome, Error>>
 upsert_genome(Connection& connection, const core::PersonaGenome& genome) {
   return upsert(&connection, genome);
+}
+
+asio::awaitable<std::expected<UpsertedGenome, Error>>
+create_genome(Pool pool, std::optional<core::Uuid> id, NewGenome card) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  auto inserted = co_await query_scalar<core::Uuid>(
+                      "INSERT INTO engine.persona_genomes (id, name, system_prompt, "
+                      "tip_personality, art_metadata) VALUES (COALESCE($1, gen_random_uuid()), $2, "
+                      "$3, $4, $5) ON CONFLICT (id) DO NOTHING RETURNING id")
+                      .bind(id)
+                      .bind(card.name)
+                      .bind(card.system_prompt)
+                      .bind(card.tip_personality)
+                      .bind(card.art_metadata)
+                      .fetch_optional(**connection);
+  if (!inserted) {
+    co_return std::unexpected(std::move(inserted.error()));
+  }
+  if (*inserted) {
+    co_return UpsertedGenome{.id = **inserted, .created = true};
+  }
+  if (id) {
+    co_return UpsertedGenome{.id = *id, .created = false};
+  }
+  co_return std::unexpected(Error{.kind = ErrorKind::RowNotFound, .message = {}});
+}
+
+asio::awaitable<std::expected<bool, Error>> update_genome(Pool pool, core::Uuid id,
+                                                          NewGenome card) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  auto updated = co_await query("UPDATE engine.persona_genomes SET name = $2, system_prompt = $3, "
+                                "tip_personality = $4, art_metadata = $5 WHERE id = $1")
+                     .bind(id)
+                     .bind(card.name)
+                     .bind(card.system_prompt)
+                     .bind(card.tip_personality)
+                     .bind(card.art_metadata)
+                     .execute(**connection);
+  if (!updated) {
+    co_return std::unexpected(std::move(updated.error()));
+  }
+  co_return *updated == 1;
+}
+
+asio::awaitable<std::expected<std::optional<core::PersonaGenome>, Error>>
+get_genome(Pool pool, core::Uuid genome_id) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  auto row = co_await query_as<GenomeRow>("SELECT id, name, system_prompt, tip_personality, "
+                                          "art_metadata FROM engine.persona_genomes WHERE id = $1")
+                 .bind(genome_id)
+                 .fetch_optional(**connection);
+  if (!row) {
+    co_return std::unexpected(std::move(row.error()));
+  }
+  if (!*row) {
+    co_return std::optional<core::PersonaGenome>{};
+  }
+  co_return std::move((**row).genome);
 }
 
 asio::awaitable<std::expected<std::optional<GenomeGate>, Error>>
@@ -183,6 +291,20 @@ load_instance_gate(Pool pool, core::Uuid instance_id) {
       "pg.name      AS genome_name FROM engine.persona_instances pi LEFT JOIN "
       "engine.persona_genomes pg ON pg.id = pi.genome_id WHERE pi.id = $1 AND pi.status = "
       "'active'")
+      .bind(instance_id)
+      .fetch_optional(**connection);
+}
+
+asio::awaitable<std::expected<std::optional<core::Uuid>, Error>>
+instance_owner(Pool pool, core::Uuid instance_id) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  co_return co_await query_scalar<core::Uuid>(
+      "SELECT owner_uid FROM engine.persona_instances WHERE id = $1")
       .bind(instance_id)
       .fetch_optional(**connection);
 }
@@ -268,6 +390,21 @@ load_byoc_instance(Pool pool, core::Uuid instance_id) {
   };
 }
 
+asio::awaitable<std::expected<core::Uuid, Error>> create_instance(Pool pool, core::Uuid genome_id,
+                                                                  core::Uuid owner_uid) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  co_return co_await query_scalar<core::Uuid>(
+      "INSERT INTO engine.persona_instances (genome_id, owner_uid) VALUES ($1, $2) RETURNING id")
+      .bind(genome_id)
+      .bind(owner_uid)
+      .fetch_one(**connection);
+}
+
 asio::awaitable<std::expected<std::optional<core::Uuid>, Error>>
 find_active_instance(Pool pool, core::Uuid genome_id, core::Uuid owner_uid) {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
@@ -298,6 +435,73 @@ ensure_active_instance(Pool pool, core::Uuid genome_id, core::Uuid owner_uid) {
       .bind(genome_id)
       .bind(owner_uid)
       .fetch_one(**connection);
+}
+
+asio::awaitable<std::expected<core::Uuid, Error>>
+create_byoc_instance(Pool pool, core::Uuid owner_uid, std::array<std::uint8_t, 32> key) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  co_return co_await query_scalar<core::Uuid>(
+      "INSERT INTO engine.persona_instances (owner_uid, byoc_key) VALUES ($1, $2) ON CONFLICT "
+      "(byoc_key) WHERE byoc_key IS NOT NULL DO UPDATE SET status = 'active' RETURNING id")
+      .bind(owner_uid)
+      .bind(std::vector<std::uint8_t>(key.begin(), key.end()))
+      .fetch_one(**connection);
+}
+
+asio::awaitable<std::expected<std::vector<InstanceItemRow>, Error>>
+list_items(Pool pool, core::Uuid instance_id) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  co_return co_await query_as<InstanceItemRow>(
+      "SELECT id, kind, name, source, user_message_id, created_at FROM "
+      "engine.persona_instance_items WHERE instance_id = $1 ORDER BY created_at DESC, id")
+      .bind(instance_id)
+      .fetch_all(**connection);
+}
+
+asio::awaitable<std::expected<InstanceItemRow, Error>>
+insert_item(Pool pool, core::Uuid instance_id, core::ItemKind kind, std::string name) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  co_return co_await query_as<InstanceItemRow>(
+      "INSERT INTO engine.persona_instance_items (instance_id, kind, name, source) VALUES ($1, $2, "
+      "$3, 'caller') RETURNING id, kind, name, source, user_message_id, created_at")
+      .bind(instance_id)
+      .bind(core::as_str(kind))
+      .bind(name)
+      .fetch_one(**connection);
+}
+
+asio::awaitable<std::expected<bool, Error>> delete_item(Pool pool, core::Uuid instance_id,
+                                                        core::Uuid item_id) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto connection = co_await pool.acquire();
+  if (!connection) {
+    co_return std::unexpected(std::move(connection.error()));
+  }
+  auto deleted =
+      co_await query("DELETE FROM engine.persona_instance_items WHERE id = $1 AND instance_id = $2")
+          .bind(item_id)
+          .bind(instance_id)
+          .execute(**connection);
+  if (!deleted) {
+    co_return std::unexpected(std::move(deleted.error()));
+  }
+  co_return *deleted == 1;
 }
 
 } // namespace eros::store::repo::persona

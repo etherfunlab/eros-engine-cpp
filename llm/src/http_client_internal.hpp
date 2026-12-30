@@ -66,9 +66,6 @@ template <class F> auto with_stream(Connection& connection, F&& f) {
 // `percent_encoding::percent_decode`: `%` and two hex digits is a byte, anything else itself.
 std::string percent_decode(std::string_view text);
 
-// Standard base64 with padding.
-std::string base64(std::string_view bytes);
-
 // reqwest's socket options: no Nagle delay; TCP keep-alive probes after 15 s idle, every 15 s,
 // three of them.
 void set_socket_options(boost::asio::ip::tcp::socket& socket);
@@ -123,8 +120,8 @@ struct ResponseState {
   std::unique_ptr<ResponseParser> parser;
   std::shared_ptr<Pool> pool;
   bool failed = false;
-  // Neither the request asked to close the connection nor the response switched protocols.
-  bool reusable = true;
+  // The request and the head of its response leave the connection fit for another request.
+  bool reusable = false;
 
   // The body is complete: the connection goes back to the pool when it may be reused.
   void finish();

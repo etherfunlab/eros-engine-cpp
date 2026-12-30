@@ -21,12 +21,14 @@ from pathlib import Path
 import normalise
 
 SHOWN = 20  # Differences printed per category; the rest are counted.
+ZEROS = 8  # Differences passed over as a time that happens to end in zeros.
 BEFORE, AFTER = 80, 240  # Characters of a text shown around its first difference.
 
 # Tables whose rows upstream itself writes in no fixed order, so that their times are not compared
 # across rows.
 UNORDERED = {
     "engine.persona_genomes",  # `seed-personas` takes the files as the file system lists them.
+    "engine.llm_generations",  # The background work of a turn asks its models at the same time.
 }
 
 
@@ -46,6 +48,7 @@ class Run:
     name: str
     expectations: list[dict]
     http: dict[str, str]
+    commands: dict[str, str]
     frames: dict[str, list[str]]
     provider: dict[str, list[str]]
     tables: dict[str, Table]
@@ -78,6 +81,8 @@ def load(root: Path) -> Run:
         text = exchange["body"]
         if exchange["request"].endswith(" /healthz"):
             text = normalise.identity(text)
+        if exchange["request"].endswith(" /v2/comp/byoc/init"):
+            text = normalise.byoc_issued(text)
         if ["content-type", "text/event-stream"] in exchange["headers"]:
             frames[step] = [clean(frame) for frame in normalise.sse_frames(body)]
             text = "<frames>"
@@ -88,6 +93,17 @@ def load(root: Path) -> Run:
             answer.insert(0, f"the exchange failed: {exchange['error']}")
         http[step] = "\n".join([names.apply(exchange["request"], step), *answer])
 
+    commands: dict[str, str] = {}
+    for command in lines(root / "commands.jsonl"):
+        printed = [
+            f"{command['command']}",
+            f"exit {command['status']}",
+            f"stdout: {command['stdout']}",
+            f"stderr: {normalise.program(command['stderr'])}",
+        ]
+        text = normalise.timestamps("\n".join(printed), windows)
+        commands[command["step"]] = names.apply(text, command["step"])
+
     provider: dict[str, list[str]] = {}
     calls = list(lines(root / "provider.jsonl"))
     for segment in meta["segments"]:
@@ -96,7 +112,8 @@ def load(root: Path) -> Run:
             last = len(calls)  # The provider may have logged one after they were counted.
         texts = []
         for call in calls[first:last]:
-            raw = normalise.now_line(call["raw"], segment["zone"], tuple(segment["window"]))
+            where = segment["zone"], tuple(segment["window"])
+            raw = normalise.row_stamps(normalise.now_line(call["raw"], *where), *where)
             raw = normalise.timestamps(normalise.nudges(raw), windows)
             headers = sorted(f"{name}: {value}" for name, value in call["headers"].items())
             texts.append("\n".join([f"{call['method']} {call['path']}", *headers, "", raw]))
@@ -111,7 +128,7 @@ def load(root: Path) -> Run:
         for name, table in json.loads((root / "tables.json").read_text("utf-8")).items()
     }
     name_rows(tables, names)
-    return Run(root.name, meta["expectations"], http, frames, provider, tables)
+    return Run(root.name, meta["expectations"], http, commands, frames, provider, tables)
 
 
 def lines(path: Path):
@@ -126,7 +143,9 @@ def clean_table(
     """The times of a row keep their order among each other. The unit of a time is that of its
     column: Postgres writes no trailing zeros, so one time in a thousand looks like whole
     milliseconds."""
-    found = [[normalise.instants(cell or "", windows) for cell in row] for row in rows]
+    found = [
+        [normalise.instants(cell or "", windows, trimmed=True) for cell in row] for row in rows
+    ]
     digits = [
         max((digits for cell in cells for _, digits in cell), default=0) for cells in zip(*found)
     ]
@@ -137,7 +156,9 @@ def clean_table(
         for column, cell, most in zip(columns, row, digits):
             if cell is not None and column == "execution_time" and cell.isdigit():
                 cell = "<nanoseconds>"  # What a migration took; -1 while it has not finished.
-            cleaned.append(cell and normalise.timestamps(cell, windows, places, most))
+            if cell is not None and column == "byoc_key":
+                cell = normalise.byoc_key(cell)
+            cleaned.append(cell and normalise.timestamps(cell, windows, places, most, True))
         table.rows.append(cleaned)
         table.times.append(
             [
@@ -192,6 +213,7 @@ def write_normalised(run: Run, root: Path) -> None:
     root.mkdir(exist_ok=True)
     parts = {
         "http": [f"### {step}\n{text}\n" for step, text in run.http.items()],
+        "commands": [f"### {step}\n{text}\n" for step, text in run.commands.items()],
         "frames": [f"### {step}\n" + "\n".join(f) + "\n" for step, f in run.frames.items()],
         "provider": [
             f"### {segment}\n{text}\n" for segment, texts in run.provider.items() for text in texts
@@ -262,11 +284,18 @@ def unmatched(left: list, right: list, alike) -> list[tuple]:
     return pairs + [(a, None) for a in only_left] + [(None, b) for b in only_right]
 
 
+def finest(text: str | None) -> str | None:
+    """`text` with every named time in microseconds."""
+    return text and re.sub(r"(<time \d+ \S+) m?s ", r"\1 µs ", text)
+
+
 class Report:
     def __init__(self, left: Run, right: Run) -> None:
         self.runs = left, right
         self.names = left.name, right.name
         self.found: dict[str, list[str]] = {}
+        # The differences that a time ending in zeros explains.
+        self.zeros: list[tuple[str, str, str]] = []
 
     def add(self, category: str, where: str, detail: str) -> None:
         self.found.setdefault(category, []).append(f"--- {where}\n{detail}")
@@ -276,7 +305,11 @@ class Report:
             side = self.names[0] if right is None else self.names[1]
             self.add(category, where, f"    only {side} | {excerpt(left or right or '', 0)}")
         elif left != right:
-            self.add(category, where, both(self.names, left, right))
+            detail = both(self.names, left, right)
+            if finest(left) == finest(right):
+                self.zeros.append((category, where, detail))
+            else:
+                self.add(category, where, detail)
 
     def expectations(self) -> None:
         for run in self.runs:
@@ -291,6 +324,11 @@ class Report:
         left, right = (run.http for run in self.runs)
         for step in {**left, **right}:
             self.texts("http", step, left.get(step), right.get(step))
+
+    def commands(self) -> None:
+        left, right = (run.commands for run in self.runs)
+        for step in {**left, **right}:
+            self.texts("commands", step, left.get(step), right.get(step))
 
     def frames(self) -> None:
         left, right = (run.frames for run in self.runs)
@@ -348,9 +386,19 @@ class Report:
                 for column, *cells in zip(left.columns, a, b)
                 if cells[0] != cells[1]
             ]
-            self.add("tables", name, "\n".join(details))
+            single = len(left.rows) == 1  # More times than one do not all end in zeros.
+            if single and all(finest(x) == finest(y) for x, y in zip(a, b)):
+                self.zeros.append(("tables", name, "\n".join(details)))
+            else:
+                self.add("tables", name, "\n".join(details))
 
     def show(self) -> int:
+        if len(self.zeros) > ZEROS:
+            for difference in self.zeros:
+                self.add(*difference)
+        elif self.zeros:
+            places = ", ".join(where for _, where, _ in self.zeros)
+            print(f"passed over, as a time that ends in zeros: {places}")
         for category, found in self.found.items():
             print(f"=== {category}")
             for text in found[:SHOWN]:
@@ -382,6 +430,7 @@ def main(argv: list[str]) -> int:
     report = Report(*runs)
     report.expectations()
     report.http()
+    report.commands()
     report.frames()
     report.provider()
     report.tables()
