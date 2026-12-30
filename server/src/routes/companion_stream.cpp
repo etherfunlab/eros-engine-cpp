@@ -3,6 +3,7 @@
 
 #include "dto.hpp"
 
+#include "eros/core/base64.hpp"
 #include "eros/core/debug_str.hpp"
 #include "eros/core/json.hpp"
 #include "eros/core/json_read.hpp"
@@ -477,60 +478,9 @@ free_text(const std::optional<std::string>& raw, std::string_view field, std::si
   return std::string{t};
 }
 
-// base64 0.22.1's `STANDARD` decode: the standard alphabet, padding required and canonical, and the
-// bits past the last byte zero.
-std::optional<std::string> decode_standard_base64(std::string_view input) {
-  const auto value_of = [](char c) -> int {
-    if (c >= 'A' && c <= 'Z') {
-      return c - 'A';
-    }
-    if (c >= 'a' && c <= 'z') {
-      return c - 'a' + 26;
-    }
-    if (c >= '0' && c <= '9') {
-      return c - '0' + 52;
-    }
-    if (c == '+') {
-      return 62;
-    }
-    if (c == '/') {
-      return 63;
-    }
-    return -1;
-  };
-  if (input.size() % 4 != 0) {
-    return std::nullopt;
-  }
-  std::size_t padding = 0;
-  while (padding < input.size() && padding < 2 && input[input.size() - 1 - padding] == '=') {
-    ++padding;
-  }
-  const std::size_t symbols = input.size() - padding;
-  std::string out;
-  std::uint32_t buffer = 0;
-  int bits = 0;
-  for (std::size_t i = 0; i < symbols; ++i) {
-    const int v = value_of(input[i]);
-    if (v < 0) {
-      return std::nullopt;
-    }
-    buffer = (buffer << 6U) | static_cast<std::uint32_t>(v);
-    bits += 6;
-    if (bits >= 8) {
-      bits -= 8;
-      out += static_cast<char>((buffer >> static_cast<unsigned>(bits)) & 0xFFU);
-    }
-  }
-  // A last group of one symbol cannot hold a byte; the leftover bits must be zero.
-  if (symbols % 4 == 1 || (buffer & ((1U << static_cast<unsigned>(bits)) - 1U)) != 0) {
-    return std::nullopt;
-  }
-  return out;
-}
-
 // The act of a `sex_together` from base64: STANDARD, then UTF-8 text.
 std::expected<std::string, std::string> decoded(std::string_view b64, std::string_view field) {
-  auto bytes = decode_standard_base64(core::trim(b64));
+  auto bytes = core::base64::decode(core::trim(b64), core::base64::STANDARD);
   if (!bytes) {
     return std::unexpected(std::format("action.{} must be base64", field));
   }
