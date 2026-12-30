@@ -3,7 +3,7 @@
 
 #include "app_state.hpp"
 #include "log.hpp"
-#include "pipeline/frames.hpp"
+#include "pipeline/output_filter.hpp"
 #include "pipeline/signals.hpp"
 #include "timeout.hpp"
 
@@ -159,8 +159,7 @@ std::string_view as_str(PdeStatus self) {
 }
 
 PdeStatus status_for_operation(std::span<const AttemptFailure> failures) {
-  return split_failures(failures).llm_attempts.empty() ? PdeStatus::GatewayError
-                                                       : PdeStatus::UpstreamError;
+  return operation_hit_upstream(failures) ? PdeStatus::UpstreamError : PdeStatus::GatewayError;
 }
 
 namespace detail {
