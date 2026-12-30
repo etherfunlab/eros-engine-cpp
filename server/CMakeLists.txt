@@ -231,4 +231,4 @@ catch_discover_tests(eros_server_tests)
 
 add_test(NAME version_line COMMAND eros-engine-cpp --version)
 set_tests_properties(version_line PROPERTIES
-  PASS_REGULAR_EXPRESSION "^eros-engine-cpp [0-9]+\\.[0-9]+\\.[0-9]+ \\(eros-engine v[0-9]+\\.[0-9]+\\.[0-9]+\\)\n$")
+  PASS_REGULAR_EXPRESSION "^eros-engine-cpp [0-9]+\\.[0-9]+\\.[0-9]+(-[0-9]+|-dev\\.[0-9]+)? \\(eros-engine v[0-9]+\\.[0-9]+\\.[0-9]+\\)\n$")
