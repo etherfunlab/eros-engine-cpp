@@ -11,6 +11,7 @@ import email.utils
 import itertools
 import re
 import zoneinfo
+from collections.abc import Iterable
 
 Window = tuple[float, float]  # Seconds since the epoch, both ends included.
 
@@ -24,15 +25,21 @@ _IDS = re.compile(
 )
 
 
+def uuids(text: str) -> set[str]:
+    return {match.group() for match in _IDS.finditer(text) if match.lastgroup == "uuid"}
+
+
 class Names:
-    """Names for ids, given by the order of first appearance within a place.
+    """Names for ids, given by the order of first appearance within a place. The `fixed` UUIDs
+    are the scenarios' own, the same in every run, and stay as they are.
 
     A ULID and the UUID of the same 128 bits are one id: the engine stores a message under the
     UUID of the ULID it sent in the frames. Counting per place keeps one extra id in one place
     from renaming every id after it.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, fixed: Iterable[str] = ()) -> None:
+        self._fixed = {self._key("uuid", text) for text in fixed}
         self._names: dict[int | str, str] = {}
         self._counts: dict[str, int] = {}
 
@@ -53,6 +60,8 @@ class Names:
 
         def name(match: re.Match) -> str:
             key = self._key(match.lastgroup, match.group())
+            if key in self._fixed:
+                return match.group()
             if key not in self._names:
                 self._counts[place] = self._counts.get(place, 0) + 1
                 self._names[key] = f"{place}#{self._counts[place]}"
@@ -64,8 +73,10 @@ class Names:
         """`text` with named ids replaced by their names and the others by `?`."""
 
         def name(match: re.Match) -> str:
-            known = self._names.get(self._key(match.lastgroup, match.group()), "?")
-            return f"<{match.lastgroup} {known}>"
+            key = self._key(match.lastgroup, match.group())
+            if key in self._fixed:
+                return match.group()
+            return f"<{match.lastgroup} {self._names.get(key, '?')}>"
 
         return _IDS.sub(name, text)
 
@@ -75,24 +86,53 @@ _TIMESTAMP = re.compile(
 )
 
 
-def timestamps(text: str, window: Window) -> str:
+def _digits(match: re.Match) -> int:
+    return len(match.group(4) or ".") - 1
+
+
+def _instant(match: re.Match, window: Window) -> int | None:
+    """The nanoseconds since the epoch of a timestamp of the window, None for any other."""
+    date, separator, clock, fraction, zone = match.groups()
+    digits = _digits(match)
+    if digits > 9 or (separator == "T" and digits not in (0, 3, 6, 9)):
+        return None
+    offset = "+00:00" if zone == "Z" else zone if ":" in zone else zone + ":00"
+    try:
+        seconds = int(datetime.datetime.fromisoformat(f"{date}T{clock}{offset}").timestamp())
+    except ValueError:
+        return None
+    instant = seconds * 10**9 + int((fraction or ".")[1:].ljust(9, "0"))
+    return instant if window[0] <= instant / 10**9 <= window[1] else None
+
+
+def instants(text: str, window: Window) -> list[tuple[int, int]]:
+    """The timestamps `timestamps` replaces, each as its nanoseconds since the epoch and the
+    digits of its fraction."""
+    found = ((_instant(match, window), _digits(match)) for match in _TIMESTAMP.finditer(text))
+    return [(instant, digits) for instant, digits in found if instant is not None]
+
+
+def ranks(found: Iterable[int]) -> dict[int, int]:
+    """The place of each instant in their order, from 1; equal instants share one."""
+    return {instant: place for place, instant in enumerate(sorted(set(found)), 1)}
+
+
+def timestamps(
+    text: str, window: Window, places: dict[int, int] | None = None, digits: int | None = None
+) -> str:
     """Replaces a timestamp with a zone, in Postgres's text form or in RFC 3339, whose instant
-    lies in the window. The form stays: the separator when it is a `T`, and the zone."""
+    lies in the window. What stays is its place among those of `places` (by default those of the
+    text), the form (the separator when it is a `T`, and the zone) and the unit its fraction goes
+    down to: that of `digits`, by default its own."""
+    if places is None:
+        places = ranks(instant for instant, _ in instants(text, window))
 
     def replace(match: re.Match) -> str:
-        date, separator, clock, fraction, zone = match.groups()
-        digits = len(fraction) - 1 if fraction else 0
-        if separator == "T" and digits not in (0, 3, 6, 9):
+        instant = _instant(match, window)
+        if instant is None:
             return match.group()
-        offset = "+00:00" if zone == "Z" else zone if ":" in zone else zone + ":00"
-        try:
-            instant = datetime.datetime.fromisoformat(f"{date}T{clock}{offset}").timestamp()
-        except ValueError:
-            return match.group()
-        instant += float("0" + fraction) if fraction else 0
-        if not window[0] <= instant <= window[1]:
-            return match.group()
-        return f"<time {separator.strip()}{zone}>"
+        unit = ("s", "ms", "µs", "ns")[((_digits(match) if digits is None else digits) + 2) // 3]
+        return f"<time {places[instant]} {match.group(2).strip()}{match.group(5)} {unit}>"
 
     return _TIMESTAMP.sub(replace, text)
 

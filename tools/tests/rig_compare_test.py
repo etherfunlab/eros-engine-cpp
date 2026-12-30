@@ -22,6 +22,9 @@ import compare  # noqa: E402
 START = datetime.datetime(2026, 12, 25, 14, 5, 10, tzinfo=datetime.timezone.utc).timestamp()
 
 
+USER = "018f0000-aaaa-5bbb-8ccc-000000000001"  # An id the scenario fixed.
+
+
 class Side:
     """The results of one server: ids, minute and nudge its own, all else as the other's."""
 
@@ -29,7 +32,9 @@ class Side:
         start = START + 60 * minute
         self.session, self.message = str(uuid.uuid4()), uuid.uuid4()
         stamp = f"2026-12-25 14:{5 + minute:02}:11.25+00"
+        later = f"2026-12-25 14:{5 + minute:02}:12.123456+00"
         self.meta = {
+            "fixed_ids": [USER],
             "window": [start, start + 30],
             "segments": [
                 {
@@ -72,13 +77,16 @@ class Side:
         ]
         self.tables = {
             "engine.chat_messages": {
-                "columns": ["id", "session_id", "content", "sent_at"],
+                "columns": ["id", "session_id", "content", "sent_at", "read_at"],
                 "rows": [
-                    [str(uuid.uuid4()), self.session, "hello", stamp],
-                    [str(self.message), self.session, "well", stamp],
+                    [str(uuid.uuid4()), self.session, "hello", stamp, later],
+                    [str(self.message), self.session, "well", later, later],
                 ],
             },
-            "engine.chat_sessions": {"columns": ["id"], "rows": [[self.session]]},
+            "engine.chat_sessions": {
+                "columns": ["id", "user_id"],
+                "rows": [[self.session, USER]],
+            },
         }
 
     @staticmethod
@@ -191,6 +199,49 @@ class CompareTest(unittest.TestCase):
         self.assert_differs("only upstream", "hello")
         del self.cpp.tables["engine.chat_messages"]
         self.assert_differs("engine.chat_messages")
+
+    def test_an_id_the_scenario_fixed(self) -> None:
+        # In every place, so that no name would tell it from the right one.
+        self.cpp.tables["engine.chat_sessions"]["rows"][0][1] = str(uuid.uuid4())
+        self.assert_differs("user_id", USER)
+
+    def test_the_order_of_the_times_of_a_row(self) -> None:
+        row = self.cpp.tables["engine.chat_messages"]["rows"][0]
+        row[3], row[4] = row[4], row[3]
+        self.assert_differs("sent_at", "read_at", "<time 2 +00 µs>")
+        row[3] = row[4]
+        self.assert_differs("read_at", "<time 1 +00 µs>")
+
+    def test_the_order_of_the_rows(self) -> None:
+        rows = self.cpp.tables["engine.chat_messages"]["rows"]
+        early, late = rows[0][3], rows[1][3]
+        # Within each row the read time still follows, so only the rows changed places.
+        rows[0][3], rows[0][4] = late, late.replace(":12.", ":13.")
+        rows[1][3] = rows[1][4] = early.replace(".25", ".250001")
+        self.assert_differs("engine.chat_messages: rows by sent_at", "1 < 2", "2 < 1")
+
+    def test_times_cut_to_milliseconds(self) -> None:
+        # One time in a thousand ends in zeros, so a column is judged by all of its times.
+        for side, fraction in ((self.cpp, ".123"), (self.upstream, ".123456")):
+            rows = side.tables["engine.chat_messages"]["rows"]
+            rows[0][4] = rows[0][4].replace(":12.123456", f":13{fraction}")
+        self.assertEqual(self.compare()[0], 0)
+        rows = self.cpp.tables["engine.chat_messages"]["rows"]
+        rows[1][3] = rows[1][4] = rows[0][4]
+        self.assert_differs("read_at", "<time 2 +00 ms>")
+
+    def test_rows_upstream_writes_in_no_order(self) -> None:
+        for side, seconds in ((self.cpp, (1, 2)), (self.upstream, (2, 1))):
+            minute = side.tables["engine.chat_messages"]["rows"][0][3][:17]
+            side.tables["engine.persona_genomes"] = {
+                "columns": ["name", "created_at"],
+                "rows": [[n, f"{minute}{10 + s}.123456+00"] for n, s in zip("ab", seconds)],
+            }
+        self.assertEqual(self.compare()[0], 0)
+
+    def test_a_call_after_the_last_segment(self) -> None:
+        self.cpp.calls.append(self.cpp.call("/embeddings", '{"input":"late"}'))
+        self.assert_differs("provider", '"input":"late"')
 
     def test_migration_times(self) -> None:
         for side, time in ((self.cpp, "812"), (self.upstream, "90133")):
