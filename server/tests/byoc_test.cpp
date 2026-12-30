@@ -169,11 +169,11 @@ TEST_CASE("byoc::ticket_binds_secret_user_and_key") {
       ticket, expected, [](std::uint8_t a, char b) { return a == static_cast<std::uint8_t>(b); }));
 
   CHECK(byoc::verify_ticket(secret, user, key, ticket));
-  CHECK_FALSE(byoc::verify_ticket(std::string(32, 't'), user, key, ticket));
-  CHECK_FALSE(byoc::verify_ticket(secret, id("00000000-0000-0000-0000-0000000000c2"), key, ticket));
-  CHECK_FALSE(byoc::verify_ticket(secret, user, filled(4), ticket));
-  CHECK_FALSE(byoc::verify_ticket(secret, user, key, std::span(ticket).first(31)));
-  CHECK_FALSE(byoc::verify_ticket(secret, user, key, {}));
+  CHECK(!byoc::verify_ticket(std::string(32, 't'), user, key, ticket));
+  CHECK(!byoc::verify_ticket(secret, id("00000000-0000-0000-0000-0000000000c2"), key, ticket));
+  CHECK(!byoc::verify_ticket(secret, user, filled(4), ticket));
+  CHECK(!byoc::verify_ticket(secret, user, key, std::span(ticket).first(31)));
+  CHECK(!byoc::verify_ticket(secret, user, key, {}));
 
   CHECK(byoc::mint_key() != byoc::mint_key());
 }
