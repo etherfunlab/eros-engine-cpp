@@ -19,6 +19,7 @@
 
 #include <boost/asio/awaitable.hpp>
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -28,6 +29,11 @@
 #include <vector>
 
 namespace eros::server::pipeline {
+
+// The time a streamed call has from the request to the response's head.
+inline constexpr std::chrono::seconds STREAM_OPEN_TIMEOUT{20};
+// The time one model's whole generation has from then on.
+inline constexpr std::chrono::seconds STREAM_TOTAL_TIMEOUT{120};
 
 // What a burst that answered the user leaves for the end of its turn.
 struct BurstOutcome {

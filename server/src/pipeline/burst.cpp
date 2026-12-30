@@ -60,11 +60,6 @@ using llm::openrouter::DeltaStream;
 using log::kTarget;
 using Clock = std::chrono::steady_clock;
 
-// A provider that accepts the connection and never sends headers gives the attempt up.
-constexpr std::chrono::seconds STREAM_OPEN_TIMEOUT{20};
-// The cap on one model's whole generation.
-constexpr std::chrono::seconds STREAM_TOTAL_TIMEOUT{120};
-
 std::uint64_t millis_since(Clock::time_point start) {
   return static_cast<std::uint64_t>(
       std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start).count());
@@ -767,28 +762,11 @@ ProtocolFrame chain_failed(std::span<const AttemptFailure> failures) {
     return out;
   }
   const AttemptFailure& last = failures.back();
+  out.code = stream_error_code_for(last);
   out.retryable = llm::failure::is_retryable_status(llm::failure::response_status_for(last));
   if (const auto* upstream = std::get_if<llm::failure::UpstreamAttempt>(&last.value)) {
-    if (upstream->http_status == 429) {
-      out.code = StreamErrorCode::RateLimited;
-    }
     out.upstream_status = upstream->http_status;
     out.provider_code = upstream->provider_code;
-    return out;
-  }
-  switch (std::get<GatewayError>(last.value).kind) {
-  case GatewayKind::OpenTimeout:
-  case GatewayKind::TotalTimeout:
-  case GatewayKind::IdleTimeout:
-    out.code = StreamErrorCode::Timeout;
-    break;
-  case GatewayKind::Config:
-    out.code = StreamErrorCode::Internal;
-    break;
-  case GatewayKind::Transport:
-  case GatewayKind::Decode:
-  case GatewayKind::ChainExhausted:
-    break;
   }
   return out;
 }

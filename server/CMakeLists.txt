@@ -57,6 +57,7 @@ add_library(eros_server_cli STATIC
   src/pipeline/scene.cpp
   src/pipeline/signals.cpp
   src/pipeline/snapshot.cpp
+  src/pipeline/speech.cpp
   src/pipeline/story.cpp
   src/pipeline/stream.cpp
   src/pipeline/transcript.cpp
@@ -78,6 +79,7 @@ add_library(eros_server_cli STATIC
   src/routes/health.cpp
   src/routes/receipts.cpp
   src/routes/router.cpp
+  src/routes/speech.cpp
   src/routes/world_town.cpp
   src/routes/svc.cpp
   src/routes/views.cpp
@@ -183,6 +185,7 @@ add_executable(eros_server_tests
   tests/reply_request_test.cpp
   tests/scene_test.cpp
   tests/snapshot_test.cpp
+  tests/speech_test.cpp
   tests/sse_test.cpp
   tests/story_test.cpp
   tests/stream_request_test.cpp
