@@ -116,17 +116,14 @@ add_executable(eros_store_tests
   tests/repo_persona_test.cpp
   tests/repo_profile_state_test.cpp
   tests/repo_row_deletion_test.cpp
+  tests/repo_scan_event_test.cpp
   tests/repo_scan_state_test.cpp
   tests/repo_scene_state_test.cpp
   tests/repo_scene_test.cpp
   tests/repo_session_archive_test.cpp
-  tests/repo_user_insight_test.cpp
-  tests/repo_video_events_test.cpp)
-  tests/repo_scan_event_test.cpp
-  tests/repo_scan_state_test.cpp
-  tests/repo_scene_state_test.cpp
-  tests/repo_session_archive_test.cpp
   tests/repo_story_test.cpp
+  tests/repo_user_insight_test.cpp
+  tests/repo_video_events_test.cpp
   tests/repo_world_test.cpp
   tests/repo_world_town_test.cpp)
 target_include_directories(eros_store_tests PRIVATE src tests)
