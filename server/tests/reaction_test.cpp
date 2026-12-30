@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Upstream's `reaction.rs` tests for `resolve`, `base` and `ReactionAllowlist`, over the table
-// tools/emoji-golden writes from emojis 0.9.0.
+// Upstream's `reaction.rs` tests for `resolve`, `base`, `ReactionAllowlist` and `validate`, over
+// the table tools/emoji-golden writes from emojis 0.9.0.
 #include "reaction.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -16,7 +16,9 @@ namespace {
 using eros::server::reaction::base;
 using eros::server::reaction::Emoji;
 using eros::server::reaction::ReactionAllowlist;
+using eros::server::reaction::ReactionError;
 using eros::server::reaction::resolve;
+using eros::server::reaction::validate;
 
 // `resolve(s).map(|e| e.as_str())`.
 std::optional<std::string_view> resolved(std::string_view s) {
@@ -101,4 +103,24 @@ TEST_CASE("reaction::allowlist_matches_on_base") {
 // Multi-person skin tones are emoji too, and the data set groups the mixed-tone handshake under 🤝.
 TEST_CASE("reaction::mixed_tone_handshake_resolves") {
   CHECK(allowlist("🤝").allows(emoji("🫱🏻‍🫲🏿")));
+}
+
+TEST_CASE("reaction::validate_gives_the_form_that_is_stored") {
+  CHECK(validate("❤", std::nullopt) == "❤️");
+  CHECK(validate("❤️", std::nullopt) == "❤️");
+  const std::optional narrowed = allowlist("👍🏽, ❤");
+  CHECK(validate("👍🏻", narrowed) == "👍🏻");
+  CHECK(validate("❤", narrowed) == "❤️");
+}
+
+TEST_CASE("reaction::validate_says_what_is_wrong") {
+  const std::optional narrowed = allowlist("👍");
+  for (const std::string_view raw : {"", "ab", "👍👍", "👍 ", " 👍"}) {
+    INFO(raw);
+    CHECK(validate(raw, std::nullopt).error() == ReactionError::NotAnEmoji);
+    CHECK(validate(raw, narrowed).error() == ReactionError::NotAnEmoji);
+  }
+  CHECK(validate("🔥", narrowed).error() == ReactionError::NotAllowed);
+  CHECK(to_string(ReactionError::NotAnEmoji) == "emoji must be exactly one standard emoji");
+  CHECK(to_string(ReactionError::NotAllowed) == "emoji is not allowed on this deployment");
 }

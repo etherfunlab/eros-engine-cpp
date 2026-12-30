@@ -245,11 +245,15 @@ TEST_CASE("image_compose::the_inputs_are_the_slots_themselves") {
 TEST_CASE("image_compose::reads_an_answer") {
   using Case = std::pair<std::string_view, ComposeReply>;
   const std::vector<Case> cases{
-      {R"({"prompt":" on a rooftop at dusk ","caption":" 在天台看夕阳 "})",
-       {.prompt = "on a rooftop at dusk", .caption = "在天台看夕阳"}},
-      {"Sure! Here you go:\n{\"prompt\":\"a selfie in a cafe\",\"caption\":\"咖啡店自拍\"}\nHope "
-       "that helps.",
-       {.prompt = "a selfie in a cafe", .caption = "咖啡店自拍"}},
+      {
+          R"({"prompt":" on a rooftop at dusk ","caption":" 在天台看夕阳 "})",
+          {.prompt = "on a rooftop at dusk", .caption = "在天台看夕阳"},
+      },
+      {
+          "Sure! Here you go:\n"
+          "{\"prompt\":\"a selfie in a cafe\",\"caption\":\"咖啡店自拍\"}\nHope that helps.",
+          {.prompt = "a selfie in a cafe", .caption = "咖啡店自拍"},
+      },
       {"```json\n{\"prompt\":\"x {y}\"}\n```", {.prompt = "x {y}", .caption = std::nullopt}},
       {R"({"prompt":"x","caption":"   "})", {.prompt = "x", .caption = std::nullopt}},
       {R"({"prompt":"x","caption":null,"mood":1})", {.prompt = "x", .caption = std::nullopt}},
@@ -257,12 +261,16 @@ TEST_CASE("image_compose::reads_an_answer") {
       // serde reads a struct from its fields in order too.
       {R"(["x","c"])", {.prompt = "x", .caption = "c"}},
       // Neither JSON nor holding any that fits: the text is the prompt.
-      {"  a windswept portrait on the cliffs  ",
-       {.prompt = "a windswept portrait on the cliffs", .caption = std::nullopt}},
+      {
+          "  a windswept portrait on the cliffs  ",
+          {.prompt = "a windswept portrait on the cliffs", .caption = std::nullopt},
+      },
       {R"({"subject":"x"})", {.prompt = R"({"subject":"x"})", .caption = std::nullopt}},
       {R"({"prompt":null})", {.prompt = R"({"prompt":null})", .caption = std::nullopt}},
-      {R"({"prompt":"x","caption":7})",
-       {.prompt = R"({"prompt":"x","caption":7})", .caption = std::nullopt}},
+      {
+          R"({"prompt":"x","caption":7})",
+          {.prompt = R"({"prompt":"x","caption":7})", .caption = std::nullopt},
+      },
       {R"({"prompt":"x")", {.prompt = R"({"prompt":"x")", .caption = std::nullopt}},
       {R"("x")", {.prompt = R"("x")", .caption = std::nullopt}},
       {" ", {.prompt = "", .caption = std::nullopt}},
@@ -320,8 +328,10 @@ TEST_CASE("image_compose::the_marker_holds_what_there_is") {
 
 TEST_CASE("image_compose::an_answer_is_stored_as_ok", "[db]") {
   FilterTurn turn(
-      script({answers("draw/one", "Here:\n```json\n{\"prompt\":\"she leans on the counter\","
-                                  "\"caption\":\"厨房里的她\"}\n```")}),
+      script({
+          answers("draw/one", "Here:\n```json\n{\"prompt\":\"she leans on the counter\","
+                              "\"caption\":\"厨房里的她\"}\n```"),
+      }),
       kConfig);
   const ComposeRun run = turn.run(compose(turn));
   const auto outcome = unwrap(run.outcome);
@@ -362,6 +372,30 @@ TEST_CASE("image_compose::an_answer_is_stored_as_ok", "[db]") {
   CHECK_FALSE(body.contains("response_format"));
   CHECK_FALSE(body.contains("user"));
   CHECK_FALSE(body.contains("session_id"));
+}
+
+TEST_CASE("image_compose::the_model_is_the_one_that_served", "[db]") {
+  // The second of the chain answers, so the model asked is not the task's first one either.
+  Value answer = answers("draw/two", "x");
+  Value& body = answer["respond"]["body"];
+  std::string model;
+  std::string recorded;
+  SECTION("as the provider names it") {
+    body["model"] = "served/model";
+    model = "served/model";
+    recorded = "served/model|served/model";
+  }
+  SECTION("or the one asked, when it names none") {
+    body.erase("model");
+    model = "draw/two";
+    // The generation's row holds only what the provider said.
+    recorded = "none|none";
+  }
+  FilterTurn turn(script({fails("draw/one", 503), answer}), kConfig);
+  const ComposeRun run = turn.run(compose(turn));
+  CHECK(unwrap(run.outcome).model == model);
+  CHECK(turn.text("SELECT COALESCE(model, 'none') || '|' || COALESCE(served_model, 'none') "
+                  "FROM engine.llm_generations") == recorded);
 }
 
 TEST_CASE("image_compose::the_next_model_is_asked_after_any_failure", "[db]") {

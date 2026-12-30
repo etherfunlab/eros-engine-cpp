@@ -6,6 +6,7 @@
 // scene director, pictures, product answers and the filters are stage 5's.
 
 #include "app_state.hpp"
+#include "byok.hpp"
 #include "pipeline/frames.hpp"
 #include "rng.hpp"
 
@@ -20,6 +21,7 @@
 
 #include <boost/asio/awaitable.hpp>
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -52,6 +54,8 @@ struct PersistedUserMessage {
 struct TurnInputs {
   PersistedUserMessage message;
   core::CompanionPersona persona;
+  // The user's own provider for the turn's reply; null when the platform's models answer it.
+  std::shared_ptr<const byok::ByokTurn> byok = nullptr;
 };
 
 // Runs the turn, its frames to `sink` in order, and hands a reply to post-processing. Returns once

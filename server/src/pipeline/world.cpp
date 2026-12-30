@@ -428,8 +428,7 @@ asio::awaitable<void> run_sweeper(AppState state, ResolvedWorldDirector resolved
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   const auto executor = co_await asio::this_coro::executor;
-  // tokio takes a period it cannot add to the clock for about 30 years.
-  Interval tick(executor, std::min(state.config->world.tick, config::Seconds{946'080'000}));
+  Interval tick(executor, state.config->world.tick);
   for (;;) {
     co_await tick.tick();
     const auto rounds = co_await run_round(state, resolved);

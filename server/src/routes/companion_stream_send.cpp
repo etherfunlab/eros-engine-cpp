@@ -85,12 +85,13 @@ std::optional<std::string> outfit_of(const StreamSendRequest& req) {
 struct Validated {
   std::vector<core::PromptTrait> prompt_traits;
   std::optional<core::LlmAudit> audit;
+  std::shared_ptr<const byok::ByokTurn> byok;
 };
 
 // Every check made before the database is asked anything.
 std::expected<Validated, AppError> validated(const AppState& state,
                                              const boost::beast::http::request_header<>& head,
-                                             const StreamSendRequest& req) {
+                                             const StreamSendRequest& req, core::Uuid user_id) {
   if (req.character) {
     if (auto key = byoc::admit(state.config->keys(config::Gate::Byoc), head); !key) {
       return std::unexpected(std::move(key.error()));
@@ -110,12 +111,19 @@ std::expected<Validated, AppError> validated(const AppState& state,
   if (!audit) {
     return std::unexpected(invalid_payload(to_string(audit.error())));
   }
+  std::shared_ptr<const byok::ByokTurn> byok;
   if (req.byok) {
-    if (auto admitted = byok::admit_and_prepare(state, head, *req.byok); !admitted) {
-      return std::unexpected(std::move(admitted.error()));
+    auto prepared = byok::admit_and_prepare(state, head, *req.byok, user_id);
+    if (!prepared) {
+      return std::unexpected(std::move(prepared.error()));
     }
+    byok = std::move(*prepared);
   }
-  return Validated{.prompt_traits = std::move(*traits), .audit = std::move(*audit)};
+  return Validated{
+      .prompt_traits = std::move(*traits),
+      .audit = std::move(*audit),
+      .byok = std::move(byok),
+  };
 }
 
 // `load_instance` and `into_persona`: the persona of a genome instance. Opening the card of a BYOC
@@ -409,6 +417,7 @@ asio::awaitable<std::expected<http::Response, AppError>> send(AppState state, co
               .has_action = action_of(req).has_value(),
           },
       .persona = std::move(*persona),
+      .byok = std::move(valid.byok),
   };
   const auto executor = co_await asio::this_coro::executor;
   auto [response, sink] = http::sse_response(executor);
@@ -431,13 +440,13 @@ asio::awaitable<http::Response> send_message_stream(AppState state, http::Reques
   if (!req) {
     co_return http::rejection_response(std::move(req.error()));
   }
-  auto valid = validated(state, request.head, *req);
-  if (!valid) {
-    co_return into_response(valid.error());
-  }
   // `require_auth` sets the user on every request of the authenticated tree, before the handler.
   // NOLINTNEXTLINE(bugprone-unchecked-optional-access)
   const core::Uuid user_id = *request.user;
+  auto valid = validated(state, request.head, *req, user_id);
+  if (!valid) {
+    co_return into_response(valid.error());
+  }
   auto response = co_await send(state, *session_id, user_id, std::move(*req), std::move(*valid));
   if (!response) {
     co_return into_response(response.error());

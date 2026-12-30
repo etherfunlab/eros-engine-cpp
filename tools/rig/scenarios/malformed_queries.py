@@ -72,6 +72,41 @@ CURSORS = {
     "bad_limit_too": "limit=x&before=x",
 }
 
+# Query strings of the affinity event route. Without an `after` nothing is waited for.
+WAITS = {
+    "wait_empty": "wait=",
+    "wait_word": "wait=x",
+    "wait_negative": "wait=-1",
+    "wait_minus_zero": "wait=-0",
+    "wait_plus_escaped": "wait=%2B1",
+    "wait_float": "wait=0.5",
+    "wait_biggest": "wait=18446744073709551615",
+    "wait_too_big": "wait=18446744073709551616",
+    "wait_twice": "wait=1&wait=2",
+    "after_empty": "after=&wait=0",
+    "after_word": "after=x",
+    "after_bare": f"after={SOME.replace('-', '')}&wait=0",
+    "both_bad": "wait=x&after=x",
+}
+
+# Query strings of a user's own rows.
+POSITIONS = {
+    "at_empty": "before=",
+    "at_word": "before=x",
+    "at_a_date": "before=2026-12-01",
+    "at_no_offset": "before=2026-12-01T10:00:00",
+    "at_impossible": "before=2026-13-01T10:00:00Z",
+    "at_too_long": "before=2026-12-01T10:00:00ZZ",
+    "at_relaxed": f"before=2026-12-1T1:2:3Z&before_id={SOME}",
+    "at_spaces": f"before=%202026-12-01T10:00:00Z&before_id={SOME}",
+    "at_plus": f"before=2026-12-01T10:00:00+00:00&before_id={SOME}",
+    "at_nanoseconds": f"before=2026-12-01T10:00:00.123456789Z&before_id={SOME}",
+    "at_leap_second": f"before=2016-12-31T23:59:60Z&before_id={SOME}",
+    "at_year_zero": f"before=0000-01-01T00:00:00Z&before_id={SOME}",
+    "id_empty": "before_id=",
+    "id_bad_first": "before_id=x&before=x&limit=x",
+}
+
 # One segment that is no id.
 SEGMENTS = {
     "word": "abc",
@@ -94,6 +129,25 @@ ROUTES = {
     "character": ("GET", "/comp/instance/", "/profile"),
     "read": ("POST", "/comp/chat/", "/read"),
     "archive": ("DELETE", "/comp/instance/", "/sessions"),
+    "affinity": ("GET", "/bff/v1/comp/affinity/", ""),
+    "affinity_event": ("GET", "/bff/v1/comp/affinity/", "/event"),
+    "affinities": ("GET", "/bff/v1/comp/affinities/", ""),
+    "facts": ("GET", "/v2/comp/user/", "/facts"),
+    "fact_groups": ("GET", "/v2/comp/user/", "/fact-groups"),
+    "memories": ("GET", "/v2/comp/user/", "/memories"),
+    "insight_character": ("GET", "/v2/comp/instance/", "/insight/character"),
+    "insight_user": ("GET", "/v2/comp/instance/", "/insight/user"),
+    "items": ("GET", "/v2/comp/instance/", "/items"),
+    "item_add": ("POST", "/v2/comp/instance/", "/items"),
+}
+
+# The routes with two, as the text before each and after the second.
+PAIR_ROUTES = {
+    "image_request": ("GET", "/comp/chat/", "/messages/", "/image-request"),
+    "fact_delete": ("DELETE", "/v2/comp/user/", "/facts/", ""),
+    "fact_group_delete": ("DELETE", "/v2/comp/user/", "/fact-groups/", ""),
+    "memory_delete": ("DELETE", "/v2/comp/user/", "/memories/", ""),
+    "item_delete": ("DELETE", "/v2/comp/instance/", "/items/", ""),
 }
 
 PAIRS = {
@@ -135,6 +189,11 @@ STEPS = [
     *queries("canonical", "/comp/chat/{session}/history", QUERIES),
     *queries("slim", "/bff/v1/comp/chat/{session}/history", QUERIES),
     *queries("cursor", "/bff/v1/comp/chat/{session}/history", CURSORS),
+    *queries("affinity_event", "/bff/v1/comp/affinity/{session}/event", WAITS),
+    *queries("affinities", "/bff/v1/comp/affinities/{user:queries}", QUERIES),
+    *queries("facts", "/v2/comp/user/{user:queries}/facts", QUERIES | POSITIONS),
+    *queries("fact_groups", "/v2/comp/user/{user:queries}/fact-groups", POSITIONS),
+    *queries("memories", "/v2/comp/user/{user:queries}/memories", POSITIONS),
     *queries("unread_cursor", "/comp/chat/{session}/history", {"word": "before=x"}),
     # The path is looked at before the query.
     Http("path_before_query", "GET", "/comp/chat/x/history?limit=x", user=USER),
@@ -152,12 +211,8 @@ STEPS = [
         for name, segment in SEGMENTS.items()
     ),
     *(
-        Http(
-            f"path_image_request_{name}",
-            "GET",
-            f"/comp/chat/{first}/messages/{second}/image-request",
-            user=USER,
-        )
+        Http(f"path_{route}_{name}", method, before + first + between + second + after, user=USER)
+        for route, (method, before, between, after) in PAIR_ROUTES.items()
         for name, (first, second) in PAIRS.items()
     ),
     Http("wrong_method", "PUT", "/comp/chat/{session}/history", user=USER),

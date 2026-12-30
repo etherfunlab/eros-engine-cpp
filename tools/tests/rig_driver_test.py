@@ -34,7 +34,7 @@ import driver  # noqa: E402
 import fake_provider  # noqa: E402
 import normalise  # noqa: E402
 from scenarios import broken_streams, malformed_bodies, text_reply  # noqa: E402
-from steps import Calls, Http, Restart, Settle, Sql, Ticket, Within  # noqa: E402
+from steps import Calls, Command, Http, Restart, Settle, Sql, Ticket, Within  # noqa: E402
 
 SESSION = "018f0000-aaaa-7bbb-8ccc-000000000001"
 
@@ -55,6 +55,10 @@ class Engine(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self) -> None:
+        if self.path == "/held":
+            self.server.woken.wait(5)
+            self.answer(b'{"woken":%d}' % self.server.woken.is_set(), "application/json")
+            return
         self.answer(b"{}", "application/json")
 
     def do_POST(self) -> None:
@@ -232,6 +236,19 @@ class RunTest(unittest.TestCase):
         bad = Http("bad", "POST", "/broken", {}, status=200, frames=("a", "?"))
         self.assertEqual(self.failed(bad), [("status 200", "500"), ("frames a ?", "?")])
 
+    def test_rows_seeded_while_an_answer_is_held(self) -> None:
+        self.server.woken = threading.Event()
+
+        class Waking(Store):
+            def value(store, query: str) -> str:
+                self.server.woken.set()
+                return super().value(query)
+
+        with mock.patch(f"{__name__}.Store", Waking):
+            held = Http("held", "GET", "/held", user="ann", during="wake {user:ann}", status=200)
+            self.assertEqual(self.failed(held, **{f"wake {driver.user_id('ann')}": ""}), [])
+        self.assertEqual(self.exchanges()["sample/held"]["body"], '{"woken":1}')
+
     def test_a_scenario_without_steps(self) -> None:
         with self.assertRaisesRegex(driver.RigError, "sample has no steps"):
             self.run_steps([], {})
@@ -332,6 +349,13 @@ class FakeServer:
         self.http = http.server.ThreadingHTTPServer((host, int(port)), Engine)
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
 
+    def command(
+        self, arguments: list[str], environment: dict[str, str], config: Path
+    ) -> subprocess.CompletedProcess:
+        self.commanded = environment, config.read_text("utf-8")
+        script = "echo out; echo err >&2; exit 2"
+        return subprocess.run(["sh", "-c", script], capture_output=True, check=False)
+
     def alive(self) -> bool:
         return True
 
@@ -351,6 +375,8 @@ class RunServerTest(unittest.TestCase):
             mock.patch.dict("os.environ", DATABASE_URL="postgres://h/a"),
         ):
             driver.run_server(Path(tmp) / "x", self.server)
+            commands = (Path(tmp) / "x" / "commands.jsonl").read_text("utf-8")
+            self.commands = [json.loads(line) for line in commands.splitlines()]
             return json.loads((Path(tmp) / "x" / "meta.json").read_text("utf-8"))
 
     def module(self, *steps):
@@ -374,6 +400,32 @@ class RunServerTest(unittest.TestCase):
             [(e["SNAPSHOT_DISABLED"], "[tasks.x]" in c) for e, c in self.server.served],
             [("1", False), ("0", True), ("1", False)],
         )
+
+    def test_a_command_beside_the_server(self) -> None:
+        section = '[tasks.x]\nmodel = "rig/x"\n'
+        arguments = ("backfill", "--instance", "{user:ann}")
+        meta = self.run_server(
+            self.module(
+                Command("two", arguments, section, status=2), Command("zero", ("backfill",))
+            )
+        )
+        failed = [(c["step"], c["actual"]) for c in meta["expectations"] if not c["ok"]]
+        self.assertEqual(failed, [("sample/zero", "2")])
+        self.assertEqual(
+            self.commands[0],
+            {
+                "step": "sample/two",
+                "command": f"backfill --instance {driver.user_id('ann')}",
+                "status": 2,
+                "stdout": "out\n",
+                "stderr": "err\n",
+            },
+        )
+        environment, config = self.server.commanded
+        self.assertEqual(environment["DATABASE_URL"], FakeDatabase.url)
+        self.assertEqual(environment["RUST_LOG"], "off")
+        self.assertNotIn("[tasks.x]", config)
+        self.assertIn(self.server.provider, config)
 
     def test_the_rules_of_the_scenarios(self) -> None:
         module = self.module(Settle("settled"))

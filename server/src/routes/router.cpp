@@ -2,15 +2,20 @@
 #include "routes/router.hpp"
 
 #include "auth/middleware.hpp"
+#include "routes/bff_affinity.hpp"
 #include "routes/bff_companion.hpp"
 #include "routes/byoc_routes.hpp"
 #include "routes/companion.hpp"
 #include "routes/companion_stream.hpp"
 #include "routes/genomes.hpp"
 #include "routes/health.hpp"
+#include "routes/insight.hpp"
 #include "routes/persona.hpp"
+#include "routes/persona_items.hpp"
+#include "routes/reaction.hpp"
 #include "routes/speech.hpp"
 #include "routes/svc.hpp"
+#include "routes/user_rows.hpp"
 #include "routes/world_town.hpp"
 
 namespace eros::server::routes {
@@ -27,6 +32,11 @@ http::Router router(const AppState& state) {
   svc(router, state);
   genomes(router, state);
   bff_companion(router, state);
+  bff_affinity(router, state);
+  insight(router, state);
+  persona_items(router, state);
+  user_rows(router, state);
+  reaction(router, state);
   return router;
 }
 
