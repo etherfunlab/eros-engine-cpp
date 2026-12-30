@@ -782,7 +782,7 @@ TEST_CASE("picture_state::a_failed_read_is_warned", "[db]") {
     room.sql("ALTER TABLE engine.chat_messages RENAME TO gone;");
     const auto scene =
         room.run(pipeline::passion_scene(room.pool(), id(kSideInstance), current, std::nullopt,
-                                         TurnAction{}, std::nullopt, std::nullopt, pair(true)));
+                                         TurnAction(), std::nullopt, std::nullopt, pair(true)));
     CHECK(must(scene).intimacy.her_clothing == "什么都没穿");
     CHECK(said("image-compose: passion act read failed: "));
   }
