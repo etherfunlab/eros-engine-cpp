@@ -52,6 +52,7 @@ add_library(eros_server_cli STATIC
   src/pipeline/input_filter.cpp
   src/pipeline/life_choice.cpp
   src/pipeline/output_filter.cpp
+  src/pipeline/picture_prompt.cpp
   src/pipeline/picture_state.cpp
   src/pipeline/post_process.cpp
   src/pipeline/reaction.cpp
@@ -113,6 +114,7 @@ target_link_libraries(eros_server_log PUBLIC eros_store PRIVATE eros_core eros_l
 add_library(eros_server_http STATIC
   src/http/body.cpp
   src/http/extract.cpp
+  src/http/head.cpp
   src/http/query.cpp
   src/http/rejection.cpp
   src/http/response.cpp
@@ -185,6 +187,7 @@ add_executable(eros_server_tests
   tests/output_filter_test.cpp
   tests/persona_items_test.cpp
   tests/personas_test.cpp
+  tests/picture_prompt_test.cpp
   tests/picture_state_test.cpp
   tests/post_process_test.cpp
   tests/profile_rebuild_test.cpp
