@@ -3,12 +3,17 @@
 
 #include "eros/core/json.hpp"
 #include "eros/core/uuid.hpp"
+#include "eros/store/connection.hpp"
 #include "eros/store/pool.hpp"
+#include "support/lock_test.hpp"
 #include "support/repo_test.hpp"
 #include "support/test_database.hpp"
 
 #include <boost/asio/awaitable.hpp>
+#include <boost/asio/co_spawn.hpp>
 #include <boost/asio/io_context.hpp>
+#include <boost/asio/this_coro.hpp>
+#include <boost/asio/use_future.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdint>
@@ -30,6 +35,7 @@ namespace chat = eros::store::repo::chat;
 using eros::core::Uuid;
 using eros::core::Value;
 using eros::store::Pool;
+using eros::store::testing::finished;
 using eros::store::testing::id;
 using eros::store::testing::must;
 using eros::store::testing::run;
@@ -37,6 +43,7 @@ using eros::store::testing::run_script;
 using eros::store::testing::scalar;
 using eros::store::testing::seeded_pool;
 using eros::store::testing::TestDatabase;
+using eros::store::testing::until_waiting;
 
 // The message `...00NN`.
 Uuid m(int n) { return id(std::format("00000000-0000-0000-0000-{:012}", n)); }
@@ -198,6 +205,57 @@ asio::awaitable<void> interrupts(std::string url) {
   CHECK(none == 0);
 }
 
+// The generator and the interrupt both hold the user row from before they read until they commit.
+asio::awaitable<void> one_at_a_time(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto executor = co_await asio::this_coro::executor;
+  const Pool pool = co_await seeded_pool(std::move(url), std::string(ROWS));
+
+  // The generator waits for an interrupt that has marked the turn unheard, then writes no reply.
+  auto holder = (co_await pool.acquire()).value();
+  const auto begun = co_await eros::store::begin(*holder);
+  REQUIRE(begun.has_value());
+  const auto marked = co_await eros::store::execute_script(
+      *holder, "UPDATE engine.chat_messages SET metadata = '{\"voice_interrupt\": true}' WHERE id "
+               "= '00000000-0000-0000-0000-000000000001'");
+  REQUIRE(marked.has_value());
+  auto generator = asio::co_spawn(
+      executor,
+      chat::insert_voice_assistant_message(pool, D2(), m(1), m(11), "never heard", std::nullopt,
+                                           false, std::nullopt, std::nullopt, std::nullopt),
+      asio::use_future);
+  co_await until_waiting(pool, 1);
+  const auto interrupted = co_await eros::store::commit(*holder);
+  REQUIRE(interrupted.has_value());
+  const auto generated = co_await finished(std::move(generator));
+  REQUIRE(generated.has_value());
+  const auto none = co_await replies_to(pool, m(1));
+  CHECK(none == 0);
+
+  // The interrupt waits for a generator that has written its reply, then marks that reply.
+  const auto begun_again = co_await eros::store::begin(*holder);
+  REQUIRE(begun_again.has_value());
+  const auto written = co_await eros::store::execute_script(
+      *holder,
+      "SELECT 1 FROM engine.chat_messages WHERE id = '00000000-0000-0000-0000-000000000002' FOR "
+      "UPDATE; INSERT INTO engine.chat_messages (id, session_id, role, content, user_message_id, "
+      "assistant_action_type, channel) VALUES ('00000000-0000-0000-0000-000000000012', "
+      "'00000000-0000-0000-0000-0000000000d2', 'assistant', 'answer', "
+      "'00000000-0000-0000-0000-000000000002', 'reply', 'voice')");
+  REQUIRE(written.has_value());
+  auto interrupt = asio::co_spawn(
+      executor, chat::upsert_voice_interrupt(pool, D2(), m(2), m(22), ""), asio::use_future);
+  co_await until_waiting(pool, 1);
+  const auto replied = co_await eros::store::commit(*holder);
+  REQUIRE(replied.has_value());
+  const auto unheard = (co_await finished(std::move(interrupt))).value();
+  CHECK(unheard == m(12));
+  const Reply reply = co_await reply_to(pool, m(2));
+  CHECK(reply == Reply{m(12), "answer", std::nullopt, false, Value{{"voice_interrupt", true}},
+                       std::nullopt});
+}
+
 asio::awaitable<void> interrupts_after_reply(std::string url) {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
@@ -292,6 +350,12 @@ TEST_CASE("repo_chat_voice::interrupt_before_a_reply", "[db]") {
   const TestDatabase database;
   asio::io_context io;
   run(io, interrupts(database.url()));
+}
+
+TEST_CASE("repo_chat_voice::generator_and_interrupt_one_at_a_time", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, one_at_a_time(database.url()));
 }
 
 TEST_CASE("repo_chat_voice::interrupt_after_a_reply", "[db]") {

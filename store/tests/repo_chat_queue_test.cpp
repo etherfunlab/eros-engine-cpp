@@ -14,7 +14,9 @@
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/experimental/awaitable_operators.hpp>
 #include <boost/asio/io_context.hpp>
+#include <boost/asio/steady_timer.hpp>
 #include <boost/asio/this_coro.hpp>
+#include <boost/asio/use_awaitable.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -296,17 +298,30 @@ asio::awaitable<void> run_sql(Pool pool, std::string sql) {
   REQUIRE(done.has_value());
 }
 
-// `claim_next` until there is nothing to claim, onto `claimed`.
-asio::awaitable<void> claim_all(Pool pool, std::shared_ptr<std::vector<Uuid>> claimed) {
+// A worker: `claim_next` until there is nothing to claim, onto `mine`. After its first claim it
+// waits for the other worker's, so that neither takes every turn alone. A claim that fails, or a
+// worker that never claims, fails the test.
+asio::awaitable<void> claim_all(Pool pool, std::shared_ptr<std::vector<Uuid>> mine,
+                                std::shared_ptr<const std::vector<Uuid>> other) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto executor = co_await asio::this_coro::executor;
+  asio::steady_timer timer(executor);
   while (true) {
-    // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
-    // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
     const auto turn = co_await queue::claim_next(pool);
-    if (!turn || !*turn) {
-      co_return;
+    INFO((turn ? std::string() : to_string(turn.error())));
+    REQUIRE(turn.has_value());
+    if (!*turn) {
+      break;
     }
-    claimed->push_back((*turn)->queue_id);
+    mine->push_back((*turn)->queue_id);
+    for (int tries = 0; other->empty() && tries < 200; ++tries) {
+      timer.expires_after(std::chrono::milliseconds(25));
+      co_await timer.async_wait(asio::use_awaitable);
+    }
+    REQUIRE_FALSE(other->empty());
   }
+  CHECK_FALSE(mine->empty());
 }
 
 asio::awaitable<void> claims(std::string url) {
@@ -377,16 +392,18 @@ asio::awaitable<void> concurrent_claims(std::string url) {
   REQUIRE(unlocked.has_value());
 
   // Two workers at once, each claim on a connection of its own.
-  auto claimed = std::make_shared<std::vector<Uuid>>();
+  auto first = std::make_shared<std::vector<Uuid>>();
+  auto second = std::make_shared<std::vector<Uuid>>();
   using boost::asio::experimental::awaitable_operators::operator&&;
-  co_await (claim_all(pool, claimed) && claim_all(pool, claimed));
-  std::ranges::sort(*claimed);
+  co_await (claim_all(pool, first, second) && claim_all(pool, second, first));
+  std::vector<Uuid> claimed = *first;
+  claimed.insert(claimed.end(), second->begin(), second->end());
+  std::ranges::sort(claimed);
   std::vector<Uuid> expected;
   for (const int n : {2, 6, 8, 10, 12, 14, 16}) {
     expected.push_back(queue_id(n));
   }
-  CHECK(*claimed == expected);
-  CHECK(pool.size() >= 2);
+  CHECK(claimed == expected);
 }
 
 asio::awaitable<void> reaps(std::string url) {
@@ -394,24 +411,28 @@ asio::awaitable<void> reaps(std::string url) {
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   const Pool pool = co_await seeded_pool(std::move(url));
   using std::chrono::seconds;
-  // Claims two minutes old at attempts 1 and 3, two of the latter in one session, and a young one
-  // at 3.
+  // Claims two minutes old: one at 1 attempt, and three at 3, two of them in session 1 and one in
+  // session 2. A young one at 3.
   co_await run_sql(pool, more_sessions() + queue_sql(1, session_text(0), 1, "2 minutes", 1) +
                              queue_sql(2, session_text(1), 2, "2 minutes", 3) +
                              queue_sql(3, session_text(1), 3, "2 minutes", 3) +
-                             queue_sql(4, session_text(2), 4, "10 seconds", 3));
+                             queue_sql(4, session_text(2), 4, "2 minutes", 3) +
+                             queue_sql(5, session_text(3), 5, "10 seconds", 3));
   const auto early = (co_await queue::reap_stale(pool, seconds(600), 3, "sorry")).value();
   CHECK(early.empty());
 
   auto reaped = (co_await queue::reap_stale(pool, seconds(60), 3, "sorry")).value();
   std::ranges::sort(reaped, {}, &queue::ReapedTurn::queue_id);
   const Uuid s1 = id(session_text(1));
+  const Uuid s2 = id(session_text(2));
   CHECK(reaped ==
         std::vector{
             queue::ReapedTurn{
                 .queue_id = queue_id(2), .session_id = s1, .user_message_id = message_id(2)},
             queue::ReapedTurn{
                 .queue_id = queue_id(3), .session_id = s1, .user_message_id = message_id(3)},
+            queue::ReapedTurn{
+                .queue_id = queue_id(4), .session_id = s2, .user_message_id = message_id(4)},
         });
 
   using State = std::tuple<std::string, std::int32_t, bool, std::optional<std::string>>;
@@ -423,18 +444,22 @@ asio::awaitable<void> reaps(std::string url) {
                       State{"pending", 1, false, stale},
                       State{"failed", 3, true, stale},
                       State{"failed", 3, true, stale},
+                      State{"failed", 3, true, stale},
                       State{"claimed", 3, true, std::nullopt},
                   });
-  // One notice for each failed turn, bound to its driving message, and its session bumped.
+  // One notice for each failed turn, in its own session and bound to its driving message; both
+  // sessions bumped, no other.
   using Notice = std::tuple<Uuid, std::string, std::optional<Uuid>>;
   const auto notices = co_await fetch<Notice>(
       pool, "SELECT session_id, content, user_message_id FROM engine.chat_messages WHERE role = "
             "'system_error' ORDER BY user_message_id");
-  CHECK(notices ==
-        std::vector{Notice{s1, "sorry", message_id(2)}, Notice{s1, "sorry", message_id(3)}});
+  CHECK(notices == std::vector{Notice{s1, "sorry", message_id(2)},
+                               Notice{s1, "sorry", message_id(3)},
+                               Notice{s2, "sorry", message_id(4)}});
   const auto bumped = co_await fetch<std::tuple<Uuid>>(
-      pool, "SELECT id FROM engine.chat_sessions WHERE last_active_at > '2026-01-01T00:00:00Z'");
-  CHECK(bumped == std::vector{std::tuple<Uuid>{s1}});
+      pool, "SELECT id FROM engine.chat_sessions WHERE last_active_at > '2026-01-01T00:00:00Z' "
+            "ORDER BY id");
+  CHECK(bumped == std::vector{std::tuple<Uuid>{s1}, std::tuple<Uuid>{s2}});
 
   const auto again = (co_await queue::reap_stale(pool, seconds(60), 3, "sorry")).value();
   CHECK(again.empty());
