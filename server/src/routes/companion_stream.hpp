@@ -86,6 +86,9 @@ struct ImageReplyParams {
 
 core::Value to_value(const ImageReplyParams& params);
 
+// `Option<StyleKey>`.
+std::optional<llm::model_config::StyleKey> read_optional_style(core::json::JsonReader& reader);
+
 // `UserActionKind`: which action a turn carries. Its enumerators are in the order of
 // `core::UserAction`'s alternatives, so a kind is the index of the action it names.
 enum class UserActionKind : std::uint8_t {

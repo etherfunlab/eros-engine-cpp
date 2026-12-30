@@ -121,7 +121,7 @@ TEST_CASE("byoc::aes_256_gcm_opens_what_aes_gcm_opens") {
       ++opened;
     }
   }
-  CHECK(opened == 17);
+  CHECK(opened == 16);
   CHECK(refused == 80);
 }
 

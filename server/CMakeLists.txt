@@ -66,6 +66,7 @@ add_library(eros_server_cli STATIC
   src/pipeline/scene.cpp
   src/pipeline/signals.cpp
   src/pipeline/snapshot.cpp
+  src/pipeline/speech.cpp
   src/pipeline/story.cpp
   src/pipeline/stream.cpp
   src/pipeline/transcript.cpp
@@ -81,6 +82,7 @@ add_library(eros_server_cli STATIC
   src/pipeline/world_town.cpp
   src/prompt_log.cpp
   src/reaction.cpp
+  src/routes/activities.cpp
   src/routes/byoc_routes.cpp
   src/routes/bff_affinity.cpp
   src/routes/bff_companion.cpp
@@ -91,12 +93,15 @@ add_library(eros_server_cli STATIC
   src/routes/genomes.cpp
   src/routes/group.cpp
   src/routes/health.cpp
+  src/routes/persona.cpp
   src/routes/insight.cpp
   src/routes/owned.cpp
   src/routes/persona_items.cpp
   src/routes/reaction.cpp
   src/routes/receipts.cpp
   src/routes/router.cpp
+  src/routes/speech.cpp
+  src/routes/session_effects.cpp
   src/routes/world_town.cpp
   src/routes/svc.cpp
   src/routes/user_rows.cpp
@@ -158,12 +163,14 @@ target_link_libraries(eros-engine-cpp PRIVATE eros_server_cli eros_server_http e
 
 add_executable(eros_server_tests
   tests/action_rules_test.cpp
+  tests/activity_test.cpp
   tests/async_test.cpp
   tests/auth_test.cpp
   tests/bff_affinity_test.cpp
   tests/backfill_test.cpp
   tests/byoc_routes_test.cpp
   tests/byoc_test.cpp
+  tests/byoc_turn_test.cpp
   tests/byok_test.cpp
   tests/cli_test.cpp
   tests/companion_test.cpp
@@ -193,6 +200,7 @@ add_executable(eros_server_tests
   tests/life_choice_test.cpp
   tests/log_test.cpp
   tests/output_filter_test.cpp
+  tests/persona_test.cpp
   tests/persona_items_test.cpp
   tests/personas_test.cpp
   tests/picture_prompt_test.cpp
@@ -218,6 +226,8 @@ add_executable(eros_server_tests
   tests/reply_request_test.cpp
   tests/scene_test.cpp
   tests/snapshot_test.cpp
+  tests/speech_test.cpp
+  tests/session_effects_test.cpp
   tests/sse_test.cpp
   tests/story_test.cpp
   tests/stream_request_test.cpp

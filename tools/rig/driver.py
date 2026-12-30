@@ -41,10 +41,13 @@ from scenarios import (
     affinity,
     broken_streams,
     byoc_keys,
+    byoc_turns,
     byok_turns,
+    dates,
     dreaming_backfill,
     dreaming_inline,
     dreaming_sweep,
+    effects,
     fact_groups,
     genome_writes,
     group_management,
@@ -54,12 +57,14 @@ from scenarios import (
     judged_turns,
     malformed_bodies,
     malformed_queries,
+    picture_prompt,
     profile_rebuild,
     reactions,
     refusals,
     service_feeds,
     sessions,
     snapshot,
+    speech_markup,
     text_reply,
     town_routes,
     user_erasure,
@@ -91,6 +96,9 @@ SCENARIOS = (
     user_erasure,
     genome_writes,
     byoc_keys,
+    byoc_turns,
+    dates,
+    effects,
     history,
     sessions,
     group_management,
@@ -100,6 +108,8 @@ SCENARIOS = (
     malformed_queries,
     reactions,
     byok_turns,
+    speech_markup,
+    picture_prompt,
     judged_turns,
     voice_turns,
 )
@@ -114,7 +124,7 @@ STUCK_SECONDS = 10.0  # Without a change, before what is still awaited counts as
 ANSWER_SECONDS = 120  # For one response, from the request to its end.
 DURING_SECONDS = 0.5  # From a request to the rows a step seeds while it is held.
 STOP_SECONDS = 10  # For a server to end once it is told to.
-RUN_SECONDS = 600  # More than two runs take.
+RUN_SECONDS = 1200  # More than two runs take.
 LOOPBACK = "127.0.0.1"
 
 # The settings both servers share. A scenario that is about a sweeper turns it on with a Restart.
