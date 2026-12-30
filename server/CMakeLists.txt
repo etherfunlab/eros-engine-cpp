@@ -42,6 +42,7 @@ add_library(eros_server_cli STATIC
   src/pipeline/handlers.cpp
   src/pipeline/judge.cpp
   src/pipeline/life_choice.cpp
+  src/pipeline/output_filter.cpp
   src/pipeline/post_process.cpp
   src/pipeline/reasoning_call.cpp
   src/pipeline/reply_request.cpp
