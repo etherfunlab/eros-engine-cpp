@@ -37,12 +37,16 @@ add_library(eros_server_cli STATIC
   src/pipeline/burst.cpp
   src/pipeline/chat_queue.cpp
   src/pipeline/dreaming.cpp
+  src/pipeline/fact_groups.cpp
   src/pipeline/frames.cpp
   src/pipeline/handlers.cpp
+  src/pipeline/insights.cpp
   src/pipeline/life_choice.cpp
   src/pipeline/post_process.cpp
+  src/pipeline/profile_rebuild.cpp
   src/pipeline/reply_request.cpp
   src/pipeline/signals.cpp
+  src/pipeline/snapshot.cpp
   src/pipeline/stream.cpp
   src/pipeline/turn.cpp
   src/prompt_log.cpp
@@ -115,13 +119,16 @@ add_executable(eros_server_tests
   tests/disconnect_test.cpp
   tests/dotenv_test.cpp
   tests/env_test.cpp
+  tests/fact_groups_test.cpp
   tests/frames_test.cpp
   tests/health_test.cpp
   tests/holiday_test.cpp
   tests/http_test.cpp
+  tests/insights_test.cpp
   tests/life_choice_test.cpp
   tests/log_test.cpp
   tests/personas_test.cpp
+  tests/profile_rebuild_test.cpp
   tests/prompt_action_test.cpp
   tests/prompt_arc_test.cpp
   tests/prompt_clothing_test.cpp
@@ -136,6 +143,7 @@ add_executable(eros_server_tests
   tests/rejection_test.cpp
   tests/repetition_test.cpp
   tests/reply_request_test.cpp
+  tests/snapshot_test.cpp
   tests/sse_test.cpp
   tests/stream_request_test.cpp
   tests/stream_test.cpp

@@ -10,7 +10,11 @@
 #include "log.hpp"
 #include "openapi.hpp"
 #include "personas.hpp"
+#include "pipeline/fact_groups.hpp"
+#include "pipeline/profile_rebuild.hpp"
+#include "pipeline/snapshot.hpp"
 #include "routes/router.hpp"
+#include "task.hpp"
 
 #include "eros/core/text.hpp"
 #include "eros/llm/embedding.hpp"
@@ -25,6 +29,7 @@
 #include "eros/store/pool.hpp"
 #include "eros/store/repo/persona.hpp"
 
+#include <boost/asio/any_io_executor.hpp>
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/co_spawn.hpp>
 #include <boost/asio/io_context.hpp>
@@ -304,15 +309,20 @@ int database_command(std::ostream& err, const store::EnvLookup& env, const Datab
   return 0;
 }
 
-// The background tasks upstream spawns before it binds, by their switches. None is ported yet:
-// switched off, each logs upstream's line and does nothing, as upstream's returns at once; switched
-// on, each says once that it is not part of this build.
-void start_background_tasks(const config::Env& cfg) {
-  const auto task = [](std::string_view module, std::string_view name,
-                       std::optional<std::string_view> off) {
+// The background tasks upstream spawns before it binds, by their switches. Switched off, each logs
+// upstream's line and does not start. One that is not ported yet says once that it is not part of
+// this build.
+void start_background_tasks(const asio::any_io_executor& executor, const AppState& state) {
+  using Sweeper = asio::awaitable<void> (*)(AppState);
+  const config::Env& cfg = *state.config;
+  // `sweeper` is null while it is not ported.
+  const auto task = [&](std::string_view module, std::string_view name,
+                        std::optional<std::string_view> off, Sweeper sweeper) {
     const std::string target = std::format("{}::pipeline::{}", kTarget, module);
     if (off) {
       log::info(target, *off);
+    } else if (sweeper != nullptr) {
+      spawn(executor, sweeper(state));
     } else {
       log::warn(target, std::format("{} is not part of this build", name));
     }
@@ -320,18 +330,12 @@ void start_background_tasks(const config::Env& cfg) {
   const auto when = [](bool condition, std::string_view line) {
     return condition ? std::optional{line} : std::nullopt;
   };
-  task("dreaming", "dreaming sweeper",
-       when(cfg.dreaming_tick.count() == 0,
-            "dreaming sweeper disabled (DREAMING_DISABLED=1 or tick=0)"));
-  task("snapshot", "snapshot sweeper",
-       when(cfg.snapshot.disabled, "snapshot sweeper disabled (SNAPSHOT_DISABLED=1)"));
   std::optional<std::string_view> world_off;
   if (cfg.world.disabled) {
     world_off = "world sweeper disabled (WORLD_DISABLED)";
   } else if (cfg.world.tick.count() == 0) {
     world_off = "world sweeper disabled (WORLD_TICK_SECS=0)";
   }
-  task("world", "world sweeper", world_off);
   std::optional<std::string_view> town_off;
   if (cfg.world.disabled) {
     town_off = "world_town sweeper disabled (WORLD_DISABLED)";
@@ -340,15 +344,25 @@ void start_background_tasks(const config::Env& cfg) {
   } else if (cfg.world.tick.count() == 0) {
     town_off = "world sweeper disabled (WORLD_TICK_SECS=0) — world_town sweeper inert";
   }
-  task("world_town", "world_town sweeper", town_off);
+  task("dreaming", "dreaming sweeper",
+       when(cfg.dreaming_tick.count() == 0,
+            "dreaming sweeper disabled (DREAMING_DISABLED=1 or tick=0)"),
+       nullptr);
+  task("snapshot", "snapshot sweeper",
+       when(cfg.snapshot.disabled, "snapshot sweeper disabled (SNAPSHOT_DISABLED=1)"),
+       pipeline::snapshot::sweeper);
+  task("world", "world sweeper", world_off, nullptr);
+  task("world_town", "world_town sweeper", town_off, nullptr);
   task("chat_queue", "chat-queue worker",
-       when(cfg.chat_queue.disabled, "chat-queue worker disabled (CHAT_QUEUE_DISABLED)"));
+       when(cfg.chat_queue.disabled, "chat-queue worker disabled (CHAT_QUEUE_DISABLED)"), nullptr);
   task("profile_rebuild", "profile rebuild sweeper",
        when(cfg.profile_rebuild.tick.count() == 0,
-            "profile rebuild sweeper disabled (PROFILE_REBUILD_DISABLED=1 or tick=0)"));
+            "profile rebuild sweeper disabled (PROFILE_REBUILD_DISABLED=1 or tick=0)"),
+       pipeline::profile_rebuild::sweeper);
   task("fact_groups", "fact-group sweeper",
        when(cfg.fact_grouping.tick.count() == 0,
-            "fact-group sweeper disabled (FACT_GROUPING_DISABLED=1 or tick=0)"));
+            "fact-group sweeper disabled (FACT_GROUPING_DISABLED=1 or tick=0)"),
+       pipeline::fact_groups::sweeper);
 }
 
 // `load_model_config`: `MODEL_CONFIG_PATH` or `MODEL_CONFIG_DIR`, else the example file, parsed
@@ -514,10 +528,10 @@ asio::awaitable<std::optional<AnyhowError>> run_server(std::shared_ptr<const con
     co_return std::move(state.error());
   }
   auto router = std::make_shared<const http::Router>(routes::router(*state));
-  start_background_tasks(*cfg);
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   const auto executor = co_await asio::this_coro::executor;
+  start_background_tasks(executor, *state);
   auto acceptor = http::bind(executor, cfg->bind_addr);
   if (!acceptor) {
     co_return AnyhowError{.context = std::move(acceptor.error()), .causes = {}};

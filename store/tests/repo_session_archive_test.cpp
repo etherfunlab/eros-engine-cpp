@@ -4,11 +4,13 @@
 #include "eros/core/uuid.hpp"
 #include "eros/store/connection.hpp"
 #include "eros/store/pool.hpp"
+#include "support/background.hpp"
 #include "support/repo_test.hpp"
 #include "support/test_database.hpp"
 
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/io_context.hpp>
+#include <boost/asio/this_coro.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdint>
@@ -23,13 +25,16 @@ namespace asio = boost::asio;
 namespace session_archive = eros::store::repo::session_archive;
 using eros::core::Uuid;
 using eros::store::Pool;
+using eros::store::testing::finish;
 using eros::store::testing::id;
 using eros::store::testing::row;
 using eros::store::testing::run;
 using eros::store::testing::run_script;
 using eros::store::testing::scalar;
 using eros::store::testing::seeded_pool;
+using eros::store::testing::start;
 using eros::store::testing::TestDatabase;
+using eros::store::testing::wait_for_lock_wait;
 
 asio::awaitable<bool> live(Pool pool, std::string_view session) {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
@@ -220,6 +225,47 @@ asio::awaitable<void> archives(std::string url) {
   CHECK(same == kept);
 }
 
+// The archive waits on the parent's row, which a transaction opening a date holds; the date's
+// sub-session, committed meanwhile, goes with it.
+asio::awaitable<void> archive_waits(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto executor = co_await asio::this_coro::executor;
+  const Pool pool = co_await seeded_pool(std::move(url), "");
+  auto opening = (co_await pool.acquire()).value();
+  const auto begun = co_await eros::store::begin(*opening);
+  REQUIRE(begun.has_value());
+  const auto locked = co_await session_archive::lock_live_session(
+      *opening, id("00000000-0000-0000-0000-0000000000d1"));
+  REQUIRE(locked.has_value());
+  CHECK(*locked);
+  const auto opened = co_await eros::store::execute_script(*opening, R"(
+INSERT INTO engine.chat_sessions (id, user_id, instance_id, channel) VALUES
+  ('00000000-0000-0000-0000-0000000000d5', '00000000-0000-0000-0000-0000000000c1',
+   '00000000-0000-0000-0000-0000000000b1', 'activity');
+INSERT INTO engine.activities (session_id, sub_session_id, duration, place, content) VALUES
+  ('00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000d5', 'short', '海边',
+   '散步');
+)");
+  REQUIRE(opened.has_value());
+
+  const auto archiving =
+      start(executor,
+            session_archive::archive_relationship(pool, id("00000000-0000-0000-0000-0000000000c1"),
+                                                  id("00000000-0000-0000-0000-0000000000b1")));
+  co_await wait_for_lock_wait(pool);
+  CHECK_FALSE(archiving->has_value());
+  const auto committed = co_await eros::store::commit(*opening);
+  REQUIRE(committed.has_value());
+  const auto archived = co_await finish(archiving);
+  REQUIRE(archived.has_value());
+  // The text and the voice session, and the date's.
+  CHECK(*archived == 3);
+  const auto open = co_await scalar<std::int64_t>(
+      pool, "SELECT count(*) FROM engine.chat_sessions WHERE NOT archived");
+  CHECK(open == 0);
+}
+
 } // namespace
 
 TEST_CASE("repo_session_archive::is_live_and_lock", "[db]") {
@@ -232,4 +278,10 @@ TEST_CASE("repo_session_archive::archive_relationship_twice", "[db]") {
   const TestDatabase database;
   asio::io_context io;
   run(io, archives(database.url()));
+}
+
+TEST_CASE("repo_session_archive::archive_takes_a_sub_session_committed_while_it_waited", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, archive_waits(database.url()));
 }

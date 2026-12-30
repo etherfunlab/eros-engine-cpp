@@ -6,6 +6,8 @@ Each run has a user of its own and stays under a minute, because affinity decays
 minute.
 """
 
+import dataclasses
+
 from steps import Calls, Http, Settle, Sql, Within
 
 ZONE = "America/Chicago"  # Aria's clock, which the prompt's `[now]` line reads.
@@ -15,6 +17,21 @@ REPLY = '"stream":true'
 EVALUATION = "你就是对话里的这个角色。刚跟对方聊完一轮"
 SUMMARY = "你就是对话里的这个角色。静下来回味一下"
 EMBEDDING = "/v1/embeddings"
+FRAMES = ("meta", "delta", "done", "final")
+
+
+def post_processed(moves: bool) -> tuple[str, ...]:
+    """What a turn's background work leaves behind, as the conditions of a `Settle`."""
+    return (
+        "SELECT count(*) = 1 FROM engine.chat_turn_queue "
+        "WHERE session_id = '{session}' AND status = 'done'",
+        "SELECT count(*) = 2 FROM engine.companion_memories WHERE session_id = '{session}'",
+        "SELECT count(*) = 1 FROM engine.companion_affinity_events e "
+        "JOIN engine.companion_affinity a ON a.id = e.affinity_id "
+        "WHERE a.session_id = '{session}'",
+        f"SELECT count(feeling_clause) = {int(moves)} FROM engine.companion_affinity "
+        "WHERE session_id = '{session}'",
+    )
 
 
 def run(user: str, message: str, recalls: bool, moves: bool, **options) -> list:
@@ -26,9 +43,10 @@ def run(user: str, message: str, recalls: bool, moves: bool, **options) -> list:
         "/comp/chat/{session}/message/stream",
         {"content": message, "client_msg_id": f"rig-text-reply-{user:->13}", **options},
         user=user,
+        status=200,
+        frames=FRAMES,
     )
     embeddings = 2 + recalls  # The two memories, and the query when the scope recalls.
-    affinity = "FROM engine.companion_affinity WHERE session_id = '{session}'"
     messages = "FROM engine.chat_messages WHERE session_id = '{session}'"
     journal = "FROM engine.relationship_journal WHERE instance_id = '{instance}'"
     return [
@@ -41,19 +59,7 @@ def run(user: str, message: str, recalls: bool, moves: bool, **options) -> list:
             save={"session": "session_id", "instance": "instance_id"},
         ),
         send,
-        Settle(
-            f"{user}_settled",
-            until=(
-                "SELECT count(*) = 1 FROM engine.chat_turn_queue "
-                "WHERE session_id = '{session}' AND status = 'done'",
-                "SELECT count(*) = 2 FROM engine.companion_memories "
-                "WHERE session_id = '{session}'",
-                "SELECT count(*) = 1 FROM engine.companion_affinity_events e "
-                "JOIN engine.companion_affinity a ON a.id = e.affinity_id "
-                "WHERE a.session_id = '{session}'",
-                f"SELECT count(feeling_clause) = {int(moves)} {affinity}",
-            ),
-        ),
+        Settle(f"{user}_settled", until=post_processed(moves)),
         Within(f"{user}_in_time", since=f"{user}_start", seconds=60),
         Calls(
             f"{user}_calls",
@@ -78,7 +84,7 @@ def run(user: str, message: str, recalls: bool, moves: bool, **options) -> list:
             want=str(2 + moves),
         ),
         # The same message again: the stored turn is replayed, and nothing else happens.
-        Http(f"{user}_replay", send.method, send.path, send.body, user=user),
+        dataclasses.replace(send, name=f"{user}_replay"),
         Settle(f"{user}_replayed"),
         Calls(f"{user}_replay_calls", {"": 0}),
         Sql(f"{user}_messages_after_replay", f"SELECT count(*) {messages}", want="2"),

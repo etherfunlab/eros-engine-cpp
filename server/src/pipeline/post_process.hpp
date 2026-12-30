@@ -68,9 +68,9 @@ struct PostProcessInputs {
 std::span<const core::AffinityLine>
 tier_drop_for(const core::Event& event, const core::ActionPlan& plan, const core::Worlds& setting);
 
-// The turn's post-processing: her relationship counts the turn, then the memory rows and the
-// affinity pass run side by side, then her relationship's scan. Nothing when the session is
-// archived or its owner erased. Runs on a strand.
+// The turn's post-processing: her relationship counts the turn, then the memory rows, the affinity
+// pass and the insight chains run side by side, then her relationship's scan. Nothing when the
+// session is archived or its owner erased. Runs on a strand.
 boost::asio::awaitable<void> run_with(PostProcessInputs inputs);
 
 // Starts the turn's post-processing on the context of `executor` and returns at once.
