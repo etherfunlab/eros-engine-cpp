@@ -320,6 +320,22 @@ TEST_CASE("disconnect::a client that leaves as an HTTP/1.0 stream ends") {
   CHECK(leave_as_the_stream_ends("GET /slow HTTP/1.0\r\n\r\n", false).empty());
 }
 
+// Once a byte of the next request has come, hyper watches the client no longer: the handler goes on
+// to its end.
+TEST_CASE("disconnect::a client that leaves after its next request is not seen to go") {
+  Seen seen;
+  http::Router router;
+  router.add(verb::get, "/slow", works(seen, 200ms));
+  const TestServer server(std::move(router));
+  Client client(server.port());
+  client.send(kGet);
+  REQUIRE(reaches(seen.started, 1));
+  client.send(kGet.substr(0, 3));
+  std::this_thread::sleep_for(50ms);
+  client.close();
+  CHECK(reaches(seen.finished, 1));
+}
+
 TEST_CASE("disconnect::a spawned turn goes on without its client") {
   Seen seen;
   http::Router router;
