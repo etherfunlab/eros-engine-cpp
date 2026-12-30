@@ -2,6 +2,7 @@
 #include "pipeline/wardrobe.hpp"
 
 #include "app_state.hpp"
+#include "cancelled.hpp"
 #include "log.hpp"
 #include "pipeline/inner_state.hpp"
 #include "pipeline/output_filter.hpp"
@@ -29,6 +30,7 @@
 #include "eros/store/repo/image_events.hpp"
 
 #include <boost/asio/awaitable.hpp>
+#include <boost/asio/this_coro.hpp>
 
 #include <format>
 #include <optional>
@@ -223,6 +225,7 @@ asio::awaitable<std::optional<LastWorn>> last_worn(store::Pool pool, core::Uuid 
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   auto worn = co_await image_events::last_worn(pool, instance_id, driving_message, now,
                                                turn::WINDOW_MINUTES);
+  throw_if_cancelled(co_await asio::this_coro::cancellation_state);
   if (!worn) {
     log::warn(kTarget, std::format("wardrobe: last-worn read failed instance={} error={}",
                                    instance_id.to_string(), store::to_string(worn.error())));

@@ -46,6 +46,7 @@ using eros::server::testing::refuses;
 using eros::server::testing::says;
 using eros::server::testing::says_late;
 using eros::server::testing::script;
+using eros::server::testing::trigger;
 using eros::store::repo::scan_state::BackfillRow;
 using eros::store::testing::at;
 using eros::store::testing::id;
@@ -356,6 +357,70 @@ TEST_CASE("backfill::a_segment_whose_claim_goes_stops_the_run", "[db]") {
   CHECK(state_of(bench) == "01:09|-|0|0|f|0");
   CHECK(bench.text("SELECT count(*)::text FROM engine.relationship_episodes") == "0");
   CHECK(events(bench) == "backfill|empty|60|0|f");
+}
+
+// A segment cut short among its writes stops the run before the second one. Three episodes are
+// counted, so one more would start an arc rewrite.
+TEST_CASE("backfill::a_segment_cut_short_among_its_writes_stops_the_run", "[db]") {
+  constexpr std::string_view refresh =
+      "UPDATE ON engine.relationship_scan_state FOR EACH ROW WHEN (OLD.claimed_at IS NOT NULL AND "
+      "NEW.claimed_at IS NOT NULL)";
+  constexpr std::string_view release =
+      "UPDATE engine.relationship_scan_state SET claimed_at = NULL;";
+  constexpr std::string_view refuse = "RAISE EXCEPTION 'refused';";
+  struct Case {
+    std::string meddling;
+    std::string log;
+    std::string event;
+    std::string written;
+  };
+  const std::vector<Case> cases{
+      {
+          .meddling = trigger(std::format("BEFORE {}", refresh), refuse),
+          .log = "claim check failed: error returned from database: refused",
+          .event = "backfill|failed|60|0|f",
+          .written = "0|0",
+      },
+      {
+          .meddling = trigger(std::format("AFTER {}", refresh), release),
+          .log = "claim gone before the episode write, scan discarded",
+          .event = "backfill|empty|60|0|f",
+          .written = "0|0",
+      },
+      {
+          .meddling = trigger("BEFORE UPDATE OF backfilled_through_at ON "
+                              "engine.relationship_scan_state FOR EACH ROW",
+                              refuse),
+          .log = "cursor write failed: error returned from database: refused",
+          .event = "backfill|failed|60|1|t",
+          .written = "1|1",
+      },
+      {
+          .meddling = trigger("AFTER INSERT ON engine.relationship_episodes FOR EACH ROW", release),
+          .log = "claim gone before the cursor moved, scan discarded",
+          .event = "backfill|empty|60|1|t",
+          .written = "1|1",
+      },
+  };
+  for (const Case& one : cases) {
+    Bench bench(script({says(kScan, kAnswer, "gen-1")}),
+                std::format("{}[tasks.arc_rewrite]\nmodel = \"fake/arc\"\n", kModels),
+                history(kText, 0, 70) + opened(69, 0) +
+                    "UPDATE engine.relationship_scan_state SET episodes_since_arc = 3;" +
+                    one.meddling);
+    const auto plans = planned(bench);
+    const Tally tally = run(bench, plans);
+    INFO(one.log << '\n' << bench.logged());
+    CHECK(tally == Tally{.failed = 1});
+    CHECK(bench.asked(kScan) == 1);
+    CHECK(bench.asked("fake/arc") == 0);
+    CHECK(bench.logged().contains("dreaming scan: " + one.log));
+    CHECK(events(bench) == one.event);
+    // The mark has not moved, and the run has given its claim back.
+    CHECK(state_of(bench) == "01:09|-|0|1|f|3");
+    CHECK(bench.text("SELECT concat_ws('|', (SELECT count(*) FROM engine.companion_memories), "
+                     "(SELECT count(*) FROM engine.relationship_episodes))") == one.written);
+  }
 }
 
 // A live turn's scan during the backfill of the same relationship waits for the segment to end.

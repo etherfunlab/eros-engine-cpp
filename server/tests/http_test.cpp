@@ -72,6 +72,14 @@ std::string plain_ok(std::size_t length) {
                      length);
 }
 
+// What a client gets of a request that cannot be parsed, before the connection ends.
+constexpr std::string_view kBadRequest =
+    "HTTP/1.1 400 Bad Request\r\nconnection: close\r\ncontent-length: 0\r\ndate: <date>\r\n\r\n";
+
+constexpr std::string_view kHeadTooLarge =
+    "HTTP/1.1 431 Request Header Fields Too Large\r\nconnection: close\r\ncontent-length: 0\r\n"
+    "date: <date>\r\n\r\n";
+
 } // namespace
 
 // No route matches: 404 with nothing but `content-length: 0` and `date`, whatever the method, and
@@ -202,14 +210,10 @@ TEST_CASE("http::keep_alive_serves_two_requests") {
   // What hyper cannot parse: a bare 400, and the connection ends.
   Client garbled(server.port());
   garbled.send("GET /a HTTP/1.1\r\nbad header\r\n\r\n");
-  CHECK(without_date(garbled.read_to_end()) ==
-        "HTTP/1.1 400 Bad Request\r\nconnection: close\r\ncontent-length: 0\r\ndate: <date>\r\n"
-        "\r\n");
+  CHECK(without_date(garbled.read_to_end()) == kBadRequest);
   Client huge(server.port());
   huge.send("GET /a HTTP/1.1\r\nx-big: " + std::string(http::kHeadLimit, 'x') + "\r\n\r\n");
-  CHECK(without_date(huge.read_to_end()) ==
-        "HTTP/1.1 431 Request Header Fields Too Large\r\nconnection: close\r\ncontent-length: 0\r\n"
-        "date: <date>\r\n\r\n");
+  CHECK(without_date(huge.read_to_end()) == kHeadTooLarge);
 }
 
 // A handler that throws, before or after it has waited, ends its connection with not one byte
@@ -451,9 +455,131 @@ TEST_CASE("http::over_100_headers_are_431") {
   CHECK(without_date(client.read_head()) == plain_ok(1));
   CHECK(client.read(1) == "a");
   client.send(request(101));
-  CHECK(without_date(client.read_to_end()) ==
-        "HTTP/1.1 431 Request Header Fields Too Large\r\nconnection: close\r\n"
-        "content-length: 0\r\ndate: <date>\r\n\r\n");
+  CHECK(without_date(client.read_to_end()) == kHeadTooLarge);
+}
+
+// How a head frames the body, as hyper has it: which heads it refuses, with the bare 400 of a
+// request it cannot parse and the end of the connection, and what it makes of the others.
+TEST_CASE("http::heads_are_framed_as_hyper_frames_them") {
+  http::Router router;
+  router.add(verb::post, "/echo", body_length);
+  const TestServer server(std::move(router));
+  const auto request = [](std::string_view headers, std::string_view body) {
+    return std::format("POST /echo HTTP/1.1\r\nhost: localhost\r\n{}\r\n{}", headers, body);
+  };
+  constexpr std::string_view kChunks = "5\r\nhello\r\n0\r\n\r\n";
+
+  for (const std::string_view headers : {
+           // The last coding is not `chunked`, nor is one with a parameter.
+           "transfer-encoding: chunked;x\r\n",
+           "transfer-encoding: chunked x\r\n",
+           "transfer-encoding: chunked, gzip\r\n",
+           "transfer-encoding: chunked,\r\n",
+           "transfer-encoding: \"chunked\"\r\n",
+           "transfer-encoding: \xC3\xA9, chunked\r\n",
+           "transfer-encoding:\r\n",
+           // Of two lines the last counts.
+           "transfer-encoding: chunked\r\ntransfer-encoding: gzip\r\n",
+           // Folded lines, whatever the header.
+           "transfer-encoding:\r\n chunked\r\n",
+           "transfer-encoding: gzip,\r\n\tchunked\r\n",
+           "content-length:\r\n 5\r\n",
+           "content-length: 5\r\nx-folded: a\r\n b\r\n",
+           " x-first: a\r\n",
+           // What is no header line, though it is one that frames the body.
+           "transfer-encoding : chunked\r\n",
+           "transfer-encoding\r\n",
+           "transfer-encoding: \x01, chunked\r\n",
+           // Lengths.
+           "content-length: 5, 5\r\n",
+           "content-length: +5\r\n",
+           "content-length: 0x5\r\n",
+           "content-length:\r\n",
+           "content-length: 18446744073709551616\r\n",
+           "content-length: 5\r\ncontent-length: 6\r\n",
+           // A length is looked at until the transfer encoding has come.
+           "content-length: x\r\ntransfer-encoding: chunked\r\n",
+       }) {
+    INFO(headers);
+    Client client(server.port());
+    client.send(request(headers, kChunks));
+    CHECK(without_date(client.read_to_end()) == kBadRequest);
+  }
+  Client old(server.port());
+  old.send("POST /echo HTTP/1.0\r\ntransfer-encoding: chunked\r\n\r\n");
+  CHECK(without_date(old.read_to_end()) == kBadRequest);
+  Client longest(server.port());
+  longest.send(request("content-length: 18446744073709551614\r\n", ""));
+  CHECK(without_date(longest.read_to_end()) == kHeadTooLarge);
+
+  // Taken, and the connection goes on.
+  Client client(server.port());
+  for (const auto& [headers, body] : {
+           std::pair{"transfer-encoding: chunked\r\n", kChunks},
+           std::pair{"Transfer-Encoding: \tCHUNKED \r\n", kChunks},
+           std::pair{"transfer-encoding: gzip,chunked\r\n", kChunks},
+           std::pair{"transfer-encoding: chunked;x, chunked\r\n", kChunks},
+           std::pair{"transfer-encoding: chunked, chunked\r\n", kChunks},
+           std::pair{"transfer-encoding: chunked\r\ntransfer-encoding: chunked\r\n", kChunks},
+           std::pair{"transfer-encoding: gzip\r\ntransfer-encoding: chunked\r\n", kChunks},
+           std::pair{"content-length: 5 \r\n", std::string_view{"hello"}},
+           std::pair{"content-length: 5\r\ncontent-length: 05\r\n", std::string_view{"hello"}},
+           std::pair{"content-length: 5\ncontent-type: text/plain\n", std::string_view{"hello"}},
+       }) {
+    INFO(headers);
+    client.send(request(headers, body));
+    CHECK(without_date(client.read_head()) == plain_ok(1));
+    CHECK(client.read(1) == "5");
+  }
+
+  // With both headers the chunks count, and the connection ends; a length after the transfer
+  // encoding is not even read.
+  for (const std::string_view headers : {
+           "transfer-encoding: chunked\r\ncontent-length: 3\r\n",
+           "content-length: 3\r\ntransfer-encoding: chunked\r\n",
+           "transfer-encoding: chunked\r\ncontent-length: x\r\n",
+       }) {
+    INFO(headers);
+    Client both(server.port());
+    both.send(request(headers, kChunks) + request("content-length: 0\r\n", ""));
+    CHECK(without_date(both.read_to_end()) ==
+          "HTTP/1.1 200 OK\r\ncontent-type: text/plain; charset=utf-8\r\ncontent-length: 1\r\n"
+          "connection: close\r\ndate: <date>\r\n\r\n5");
+  }
+}
+
+// A head that comes in pieces is the same head, wherever it is cut; one whose start is no request
+// is refused before it has ended.
+TEST_CASE("http::a_head_in_pieces") {
+  http::Router router;
+  router.add(verb::post, "/echo", body_length);
+  const TestServer server(std::move(router));
+
+  Client client(server.port());
+  for (const std::string_view piece : {
+           "POST /echo HT",
+           "TP/1.1\r",
+           "\ntransfer-enc",
+           "oding: chun",
+           "ked\r\n",
+           "\r",
+           "\n5\r\nhel",
+       }) {
+    CHECK(client.quiet_for(std::chrono::milliseconds(20)));
+    client.send(piece);
+  }
+  client.send("lo\r\n0\r\n\r\n");
+  CHECK(without_date(client.read_head()) == plain_ok(1));
+  CHECK(client.read(1) == "5");
+
+  Client garbage(server.port());
+  garbage.send("\x16\x03\x01");
+  CHECK(without_date(garbage.read_to_end()) == kBadRequest);
+
+  Client gone(server.port());
+  gone.send("POST /echo HTTP/1.1\r\nhost: loc");
+  gone.finish();
+  CHECK(gone.read_to_end().empty());
 }
 
 // A 204 has neither body nor `content-length`, and the connection goes on; a `HEAD` it answers does
