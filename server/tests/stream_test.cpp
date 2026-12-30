@@ -3,6 +3,7 @@
 // and the fake provider: what a turn sends, what it leaves stored, and when its slot is free again.
 #include "app_state.hpp"
 #include "config/env.hpp"
+#include "log.hpp"
 #include "pipeline/frames.hpp"
 #include "pipeline/stream.hpp"
 #include "rng.hpp"
@@ -31,10 +32,12 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <iostream>
 #include <iterator>
 #include <memory>
 #include <optional>
 #include <regex>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -872,6 +875,41 @@ TEST_CASE("stream::the_turn_outlives_its_client", "[db]") {
   CHECK(chat.settled() == "done");
   CHECK(chat.text("SELECT content FROM engine.chat_messages WHERE role = 'assistant'") == "late");
   CHECK(chat.slots_free());
+}
+
+// Upstream drops the handler, which then logs nothing of the read it was waiting for.
+TEST_CASE("stream::a_replay_ends_with_its_client", "[db]") {
+  // The log keeps a pointer to its stream until the next `init`.
+  static std::ostringstream lines;
+  static std::ostringstream after;
+  const auto no_variables = [](std::string_view) { return std::optional<std::string>{}; };
+  // A turn already answered.
+  ChatServer chat(
+      no_rules(), kOneModel, std::make_shared<Env>(),
+      std::format("INSERT INTO engine.chat_messages (session_id, role, content, client_msg_id) "
+                  "VALUES ('00000000-0000-0000-0000-0000000000d1', 'user', 'hello', '{}'); INSERT "
+                  "INTO engine.chat_messages (session_id, role, content, user_message_id) SELECT "
+                  "session_id, 'assistant', 'hi', id FROM engine.chat_messages",
+                  client_msg_id(1)));
+  REQUIRE(chat.turn(body_of("hello", 1)).size() == 4);
+  REQUIRE(chat.slots_free());
+
+  eros::server::log::init(no_variables, lines, std::cerr);
+  auto lock = chat.hold("LOCK TABLE engine.activities IN ACCESS EXCLUSIVE MODE");
+  const auto client = chat.send(body_of("hello", 1));
+  std::int64_t waiting = 0;
+  for (int i = 0; i < 400 && waiting == 0; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    waiting = chat.scalar<std::int64_t>(
+        "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND "
+        "wait_event_type = 'Lock' AND query LIKE '%a.sub_session_id = $1%'");
+  }
+  REQUIRE(waiting == 1);
+  client->close();
+  CHECK(chat.slots_free());
+  chat.release(lock);
+  eros::server::log::init(no_variables, after, std::cerr);
+  CHECK_FALSE(lines.str().contains("lingering effects"));
 }
 
 TEST_CASE("stream::an_offline_persona_does_not_answer", "[db]") {
