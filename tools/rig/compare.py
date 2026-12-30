@@ -47,6 +47,7 @@ class Run:
     name: str
     expectations: list[dict]
     http: dict[str, str]
+    commands: dict[str, str]
     frames: dict[str, list[str]]
     provider: dict[str, list[str]]
     tables: dict[str, Table]
@@ -89,6 +90,17 @@ def load(root: Path) -> Run:
             answer.insert(0, f"the exchange failed: {exchange['error']}")
         http[step] = "\n".join([names.apply(exchange["request"], step), *answer])
 
+    commands: dict[str, str] = {}
+    for command in lines(root / "commands.jsonl"):
+        printed = [
+            f"{command['command']}",
+            f"exit {command['status']}",
+            f"stdout: {command['stdout']}",
+            f"stderr: {normalise.program(command['stderr'])}",
+        ]
+        text = normalise.timestamps("\n".join(printed), windows)
+        commands[command["step"]] = names.apply(text, command["step"])
+
     provider: dict[str, list[str]] = {}
     calls = list(lines(root / "provider.jsonl"))
     for segment in meta["segments"]:
@@ -97,7 +109,8 @@ def load(root: Path) -> Run:
             last = len(calls)  # The provider may have logged one after they were counted.
         texts = []
         for call in calls[first:last]:
-            raw = normalise.now_line(call["raw"], segment["zone"], tuple(segment["window"]))
+            where = segment["zone"], tuple(segment["window"])
+            raw = normalise.row_stamps(normalise.now_line(call["raw"], *where), *where)
             raw = normalise.timestamps(normalise.nudges(raw), windows)
             headers = sorted(f"{name}: {value}" for name, value in call["headers"].items())
             texts.append("\n".join([f"{call['method']} {call['path']}", *headers, "", raw]))
@@ -112,7 +125,7 @@ def load(root: Path) -> Run:
         for name, table in json.loads((root / "tables.json").read_text("utf-8")).items()
     }
     name_rows(tables, names)
-    return Run(root.name, meta["expectations"], http, frames, provider, tables)
+    return Run(root.name, meta["expectations"], http, commands, frames, provider, tables)
 
 
 def lines(path: Path):
@@ -195,6 +208,7 @@ def write_normalised(run: Run, root: Path) -> None:
     root.mkdir(exist_ok=True)
     parts = {
         "http": [f"### {step}\n{text}\n" for step, text in run.http.items()],
+        "commands": [f"### {step}\n{text}\n" for step, text in run.commands.items()],
         "frames": [f"### {step}\n" + "\n".join(f) + "\n" for step, f in run.frames.items()],
         "provider": [
             f"### {segment}\n{text}\n" for segment, texts in run.provider.items() for text in texts
@@ -295,6 +309,11 @@ class Report:
         for step in {**left, **right}:
             self.texts("http", step, left.get(step), right.get(step))
 
+    def commands(self) -> None:
+        left, right = (run.commands for run in self.runs)
+        for step in {**left, **right}:
+            self.texts("commands", step, left.get(step), right.get(step))
+
     def frames(self) -> None:
         left, right = (run.frames for run in self.runs)
         for step in {**left, **right}:
@@ -385,6 +404,7 @@ def main(argv: list[str]) -> int:
     report = Report(*runs)
     report.expectations()
     report.http()
+    report.commands()
     report.frames()
     report.provider()
     report.tables()
