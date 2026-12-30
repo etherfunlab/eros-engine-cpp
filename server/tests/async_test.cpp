@@ -30,6 +30,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <exception>
 #include <future>
 #include <optional>
@@ -118,6 +119,19 @@ TEST_CASE("interval::a cancelled wait takes no tick") {
   }());
   CHECK(after >= 490ms);
   CHECK(after < 990ms);
+}
+
+TEST_CASE("interval::a period the clock cannot hold is a long one") {
+  asio::thread_pool pool(kThreads);
+  using Seconds = std::chrono::duration<std::uint64_t>;
+  for (const Seconds period : {Seconds{9'999'999'999}, Seconds::max()}) {
+    CHECK(run(pool, [](Seconds period) -> asio::awaitable<bool> {
+      // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): as in `sleep`.
+      Interval interval(co_await asio::this_coro::executor, period);
+      co_await interval.tick();
+      co_return co_await times_out(interval.tick());
+    }(period)));
+  }
 }
 
 TEST_CASE("notify::keeps one permit") {
