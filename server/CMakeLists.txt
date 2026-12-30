@@ -144,6 +144,7 @@ add_executable(eros_server_tests
   tests/auth_test.cpp
   tests/byoc_routes_test.cpp
   tests/byoc_test.cpp
+  tests/byoc_turn_test.cpp
   tests/cli_test.cpp
   tests/companion_test.cpp
   tests/cron_test.cpp
