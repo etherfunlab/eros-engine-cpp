@@ -2,10 +2,12 @@
 #include "cli.hpp"
 #include "eros/server/build_info.hpp"
 
+#include "eros/core/json.hpp"
 #include "eros/llm/model_config.hpp"
 #include "eros/store/connection.hpp"
 #include "eros/store/options.hpp"
 #include "eros/store/query.hpp"
+#include "support/fake_provider.hpp"
 #include "support/test_database.hpp"
 
 #include <boost/asio/as_tuple.hpp>
@@ -522,8 +524,8 @@ TEST_CASE("cli::usage_line_is_upstreams_with_identity") {
 }
 
 TEST_CASE("cli::unknown_subcommand_exits_2") {
-  // `backfill-dreaming` is not ported yet; upstream has no `--help`.
-  for (const std::string_view name : {"frobnicate", "backfill-dreaming", "--help", ""}) {
+  // Upstream has no `--help`.
+  for (const std::string_view name : {"frobnicate", "--help", ""}) {
     const auto got = call({name, "ignored"});
     INFO(name);
     REQUIRE(got.status == 2);
@@ -1066,14 +1068,15 @@ TEST_CASE("cli::serve_bind_error_is_anyhow_text", "[db]") {
   REQUIRE(on.status == 1);
   CHECK(on.err == std::format("Error: {} (os error {})\n",
                               std::generic_category().message(EADDRINUSE), EADDRINUSE));
-  // The tasks that are ported have started and may have logged that by now; the others say once
-  // that they are not part of this build.
+  CHECK(on.out.contains(" INFO eros_engine_cpp::pipeline::dreaming: dreaming_scan not configured — "
+                        "dreaming sweeper inert\n"));
+  // The tasks that are ported have started and may have logged that by now, or what they miss in a
+  // database without the schema; the others say once that they are not part of this build.
   auto warned = lines_from(on.out, "dreaming");
   std::erase_if(warned,
                 [](const std::string& line) { return !line.contains("not part of this build"); });
   std::vector<std::string> expected;
   for (const auto& [module, name] : std::initializer_list<std::pair<const char*, const char*>>{
-           {"dreaming", "dreaming sweeper"},
            {"chat_queue", "chat-queue worker"},
        }) {
     expected.push_back(std::format(
@@ -1266,4 +1269,115 @@ TEST_CASE("cli::serve_answers_healthz_until_signalled", "[db]") {
   INFO(done.err);
   CHECK(done.signalled);
   CHECK(done.signal == SIGTERM);
+}
+
+namespace {
+
+// Two hours of a relationship of the seed's genome, a turn every two minutes.
+constexpr std::string_view kHistory = R"(
+INSERT INTO engine.persona_genomes (id, name, system_prompt)
+VALUES ('00000000-0000-0000-0000-0000000000a1', 'Aria', 'p');
+INSERT INTO engine.persona_instances (id, genome_id, owner_uid) VALUES
+  ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000a1',
+   '00000000-0000-0000-0000-0000000000c1');
+INSERT INTO engine.chat_sessions (id, user_id, instance_id) VALUES
+  ('00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000c1',
+   '00000000-0000-0000-0000-0000000000b1');
+INSERT INTO engine.chat_messages (session_id, role, content, sent_at)
+SELECT '00000000-0000-0000-0000-0000000000d1', CASE WHEN g % 2 = 0 THEN 'user' ELSE 'assistant' END,
+  'm' || g, '2026-09-01T00:00:00Z'::timestamptz + g * interval '1 minute'
+FROM generate_series(0, 69) g;
+)";
+
+constexpr std::string_view kPlan = "instance_id                               rows  segments\n"
+                                   "00000000-0000-0000-0000-0000000000b1        70         2\n"
+                                   "1 relationships, 70 rows: 2 scan calls, about 0 arc rewrites\n";
+
+constexpr std::string_view kScanTask =
+    "[tasks.dreaming_scan]\nmodel = \"fake/scan\"\nfilter_prompt = \"p\"\n";
+
+} // namespace
+
+TEST_CASE("cli::backfill_refuses_a_flag_with_its_usage") {
+  // Before the configuration is read.
+  const EnvLookup env = variables({{"BYOK_CALLER_SECRET", "short"}});
+  const auto got = call({"backfill-dreaming", "--dry-run", "--force"}, env);
+  CHECK(got.status == 2);
+  CHECK(got.out.empty());
+  CHECK(got.err == "unknown flag: --force\nusage: eros-engine-cpp backfill-dreaming [--dry-run] "
+                   "[--min-rows N] [--limit N] [--instance UUID]\n");
+  const auto refused = call({"backfill-dreaming"}, env);
+  CHECK(refused.status == 1);
+  CHECK(refused.err == "Error: BYOK_CALLER_SECRET must be at least 32 bytes\n");
+}
+
+// Before a client or a pool is built: there is no key, and no database.
+TEST_CASE("cli::backfill_without_a_scan_task_exits_2") {
+  const ScratchDirectory directory;
+  const std::string path = (directory.path() / "config.toml").string();
+  std::ofstream(path) << "[tasks.arc_rewrite]\nmodel = \"fake/arc\"\n";
+  for (const auto& words : {
+           std::initializer_list<std::string_view>{"backfill-dreaming"},
+           std::initializer_list<std::string_view>{"backfill-dreaming", "--dry-run"},
+       }) {
+    const auto got = call(words, variables({{"MODEL_CONFIG_PATH", path}}));
+    CHECK(got.status == 2);
+    CHECK(got.out.empty());
+    CHECK(got.err == "backfill-dreaming: [tasks.dreaming_scan] is not configured; nothing to scan "
+                     "with\n");
+  }
+  std::ofstream(path) << kScanTask;
+  const auto no_database = call({"backfill-dreaming"}, variables({{"MODEL_CONFIG_PATH", path}}));
+  CHECK(no_database.status == 1);
+  CHECK(no_database.err ==
+        "Error: DATABASE_URL is required\n\nCaused by:\n    environment variable not found\n");
+}
+
+TEST_CASE("cli::backfill_plans_and_runs", "[db]") {
+  const TestDatabase database;
+  const ScratchDirectory directory;
+  const std::string path = (directory.path() / "config.toml").string();
+  const eros::llm::testing::FakeProvider provider(eros::core::Value::parse(R"({"rules":[
+      {"match":{"model":"fake/scan"},"times":1,"respond":{"body":{"id":"gen-1","model":"fake/scan",
+       "choices":[{"message":{"content":"{\"episode\":\"聊了很久。\"}"}}]}}},
+      {"match":{"model":"fake/scan"},"times":9,"respond":{"openrouter_error":
+       {"status":400,"code":400,"message":"no"}}}]})"));
+  std::ofstream(path) << std::format("[providers.openrouter]\nchat = \"{0}/api/v1/chat/completions"
+                                     "\"\nembeddings = \"{0}/v1/embeddings\"\n"
+                                     "[tasks.embedding]\nmodel = \"fake/embed@openrouter\"\n{1}",
+                                     provider.base_url(), kScanTask);
+  const Variables keyless{{"DATABASE_URL", database.url()}, {"MODEL_CONFIG_PATH", path}};
+  Variables keyed = keyless;
+  keyed.emplace("OPENROUTER_API_KEY", "test-key");
+
+  // A database without the schema.
+  const auto bare = call({"backfill-dreaming", "--dry-run"}, variables(keyless));
+  CHECK(bare.status == 1);
+  CHECK(bare.err.starts_with("Error: error returned from database: relation "));
+  CHECK(bare.err.contains("\n\nCaused by:\n    relation "));
+
+  REQUIRE(call({"migrate"}, variables(keyless)).status == 0);
+  REQUIRE(run_script(database.options(), std::string(kHistory)));
+
+  // A dry run needs no key and asks nobody.
+  const auto dry = call({"backfill-dreaming", "--dry-run"}, variables(keyless));
+  CHECK(dry.status == 0);
+  CHECK(dry.err.empty());
+  CHECK(dry.out == kPlan);
+  CHECK(provider.requests().empty());
+
+  // A run needs the key, but nothing to verify tokens with.
+  const auto refused = call({"backfill-dreaming"}, variables(keyless));
+  CHECK(refused.status == 1);
+  CHECK(refused.err == "Error: OPENROUTER_API_KEY is required\n\nCaused by:\n    environment "
+                       "variable not found\n");
+  CHECK(refused.out.empty());
+
+  // A failed segment is told in the tally and does not fail the command.
+  const auto ran = call({"backfill-dreaming"}, variables(keyed));
+  INFO(ran.out);
+  CHECK(ran.status == 0);
+  CHECK(ran.err.empty());
+  CHECK(ran.out.starts_with(kPlan));
+  CHECK(ran.out.ends_with("segments: 1 ok, 0 empty, 1 failed; relationships skipped: 0\n"));
 }

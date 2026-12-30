@@ -21,6 +21,7 @@ add_library(eros_server_cli STATIC
   src/app_state.cpp
   src/auth/jwt.cpp
   src/auth/middleware.cpp
+  src/backfill.cpp
   src/byoc.cpp
   src/byok.cpp
   src/cli.cpp
@@ -38,6 +39,9 @@ add_library(eros_server_cli STATIC
   src/pipeline/burst.cpp
   src/pipeline/chat_queue.cpp
   src/pipeline/dreaming.cpp
+  src/pipeline/dreaming/parse.cpp
+  src/pipeline/dreaming/render.cpp
+  src/pipeline/dreaming/scan.cpp
   src/pipeline/fact_groups.cpp
   src/pipeline/frames.cpp
   src/pipeline/handlers.cpp
@@ -146,6 +150,7 @@ add_executable(eros_server_tests
   tests/async_test.cpp
   tests/auth_test.cpp
   tests/bff_affinity_test.cpp
+  tests/backfill_test.cpp
   tests/byoc_routes_test.cpp
   tests/byoc_test.cpp
   tests/byok_test.cpp
@@ -154,6 +159,8 @@ add_executable(eros_server_tests
   tests/cron_test.cpp
   tests/disconnect_test.cpp
   tests/dotenv_test.cpp
+  tests/dreaming_parse_test.cpp
+  tests/dreaming_test.cpp
   tests/env_test.cpp
   tests/fact_groups_test.cpp
   tests/frames_test.cpp

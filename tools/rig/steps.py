@@ -90,6 +90,18 @@ class Restart:
 
 
 @dataclasses.dataclass
+class Command:
+    """Runs a subcommand of the server's program on the scenario's database and waits for its end.
+    What it prints is compared, the log aside, which is off. It has the model sections of
+    `sections` alone, whatever the running server was started with."""
+
+    name: str
+    arguments: tuple[str, ...]
+    sections: str = ""  # TOML, put after rig.toml.
+    status: int = 0  # The status it must exit with.
+
+
+@dataclasses.dataclass
 class Within:
     """The time since the step `since` began is under `seconds`."""
 

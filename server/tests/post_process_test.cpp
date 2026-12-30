@@ -5,7 +5,6 @@
 #include "config/env.hpp"
 #include "log.hpp"
 #include "pipeline/affinity_turn.hpp"
-#include "pipeline/dreaming.hpp"
 #include "pipeline/post_process.hpp"
 #include "pipeline/turn.hpp"
 #include "prompt/action.hpp"
@@ -974,32 +973,26 @@ filter_prompt = "p"
                 });
 }
 
-TEST_CASE("post_process::a_scan_that_is_due_is_logged", "[db]") {
-  using eros::store::repo::scan_state::SCAN_K;
-  const std::string line =
-      std::format("WARN eros_engine_cpp: dreaming: the inline scan is not available yet "
-                  "instance_id={}\n",
-                  kInstance);
-  const auto scan = [](Turn& turn, std::int32_t pending, std::chrono::seconds tick) {
-    AppState state = turn.inputs("hello there", "hi").state;
-    auto env = std::make_shared<eros::server::config::Env>();
-    env->dreaming_tick = tick;
-    state.config = std::move(env);
-    pipeline::dreaming::scan_if_due(state, id(kInstance), {.pending_turns = pending});
-    return turn.log();
-  };
-  constexpr std::chrono::seconds kTick{300};
-  {
-    Turn turn(judged(kNeutral), R"(
-[tasks.dreaming_scan]
-model = "fake/facts"
-filter_prompt = "p"
-)");
-    CHECK_FALSE(scan(turn, SCAN_K - 1, kTick).contains("inline scan"));
-    // `DREAMING_DISABLED` reads as a tick of nought.
-    CHECK_FALSE(scan(turn, SCAN_K, std::chrono::seconds(0)).contains("inline scan"));
-    CHECK(scan(turn, SCAN_K, kTick).ends_with(line));
-  }
-  Turn turn(judged(kNeutral));
-  CHECK_FALSE(scan(turn, SCAN_K, kTick).contains("inline scan"));
+// The scan reads up to the turn's own reply: the row of a later turn waits.
+TEST_CASE("post_process::the_twentieth_turn_scans_the_relationship", "[db]") {
+  const std::string seed = std::format(
+      "INSERT INTO engine.chat_messages (id, session_id, role, content, sent_at) VALUES "
+      "('00000000-0000-0000-0000-0000000000e2', '{0}', 'assistant', 'hi, you', "
+      "'2026-12-01T23:30:05Z'), ('00000000-0000-0000-0000-0000000000e3', '{0}', 'user', 'later', "
+      "'2026-12-01T23:31:00Z'); INSERT INTO engine.relationship_scan_state (instance_id, "
+      "scanned_through_at, live_from_at, pending_turns) VALUES ('{1}', '2026-12-01T00:00:00Z', "
+      "'2026-12-01T00:00:00Z', {2});",
+      kSession, kInstance, eros::store::repo::scan_state::SCAN_K - 1);
+  Value rules = judged(kNeutral);
+  rules["rules"].push_back(answering("fake/scan", R"({"episode":"聊了一会儿。"})", "gen-scan"));
+  Turn turn(rules,
+            std::string(kModels) +
+                "[tasks.dreaming_scan]\nmodel = \"fake/scan\"\nfilter_prompt = \"p\"\n",
+            seed);
+  turn.run("hello there", "hi, you");
+  CHECK(turn.text("SELECT concat_ws('|', pending_turns, scanned_through_at = "
+                  "'2026-12-01T23:30:05Z', claimed_at IS NULL, episodes_since_arc) FROM "
+                  "engine.relationship_scan_state") == "19|t|t|1");
+  CHECK(turn.text("SELECT concat_ws('|', summary, ended_at = '2026-12-01T23:30:05Z') FROM "
+                  "engine.relationship_episodes") == "聊了一会儿。|t");
 }
