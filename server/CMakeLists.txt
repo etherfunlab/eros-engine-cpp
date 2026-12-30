@@ -67,15 +67,18 @@ add_library(eros_server_cli STATIC
   src/prompt_log.cpp
   src/reaction.cpp
   src/routes/byoc_routes.cpp
+  src/routes/bff_companion.cpp
   src/routes/companion.cpp
   src/routes/companion_async.cpp
   src/routes/companion_stream.cpp
   src/routes/companion_stream_send.cpp
   src/routes/genomes.cpp
   src/routes/health.cpp
+  src/routes/receipts.cpp
   src/routes/router.cpp
   src/routes/world_town.cpp
   src/routes/svc.cpp
+  src/routes/views.cpp
   src/task.cpp
   "${embedded_openapi_cpp}")
 # llm's TOML bridge and its Rust number parsing are internal headers of llm.
@@ -144,6 +147,7 @@ add_executable(eros_server_tests
   tests/frames_test.cpp
   tests/genomes_test.cpp
   tests/health_test.cpp
+  tests/history_test.cpp
   tests/holiday_test.cpp
   tests/http_test.cpp
   tests/inner_state_test.cpp

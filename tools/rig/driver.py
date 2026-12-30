@@ -41,11 +41,14 @@ from scenarios import (
     byoc_keys,
     fact_groups,
     genome_writes,
+    history,
     insight_chains,
     malformed_bodies,
+    malformed_queries,
     profile_rebuild,
     refusals,
     service_feeds,
+    sessions,
     snapshot,
     text_reply,
     town_routes,
@@ -73,6 +76,9 @@ SCENARIOS = (
     user_erasure,
     genome_writes,
     byoc_keys,
+    history,
+    sessions,
+    malformed_queries,
 )
 
 HERE = Path(__file__).resolve().parent

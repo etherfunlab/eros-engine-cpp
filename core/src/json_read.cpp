@@ -838,6 +838,20 @@ std::string JsonReader::read_string(std::string_view expected) {
   return parse_str();
 }
 
+std::int64_t JsonReader::read_i64() {
+  const Number n = read_number("i64");
+  if (const auto* u = std::get_if<std::uint64_t>(&n.value)) {
+    if (*u > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
+      error(invalid_value_message(unexpected_integer(*u), "i64"));
+    }
+    return static_cast<std::int64_t>(*u);
+  }
+  if (const auto* i = std::get_if<std::int64_t>(&n.value)) {
+    return *i;
+  }
+  error(invalid_type(unexpected_float(std::get<double>(n.value)), "i64"));
+}
+
 std::uint64_t JsonReader::read_u64() {
   const Number n = read_number("u64");
   if (const auto* u = std::get_if<std::uint64_t>(&n.value)) {
