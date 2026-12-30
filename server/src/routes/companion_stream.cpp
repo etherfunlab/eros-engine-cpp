@@ -299,98 +299,6 @@ core::Value to_value(const RemainClothingDto& remain) {
   return out;
 }
 
-UserActionDto read_user_action(JsonReader& r) {
-  static constexpr std::array<std::string_view, 18> kFields{
-      "type",
-      "item",
-      "kind",
-      "name",
-      "style",
-      "name_base64",
-      "active",
-      "remain_clothing",
-      "ignore_orientation",
-      "protection",
-      "quantity",
-      "text",
-      "amount_usd",
-      "duration",
-      "place",
-      "content",
-      "fkk",
-      "accessory",
-  };
-  static constexpr std::array kDefaults{
-      false, true, true, true, true, true, true, true, true,
-      true,  true, true, true, true, true, true, true, true,
-  };
-  std::optional<UserActionKind> kind;
-  UserActionDto out;
-  dto::read_struct(r, "struct UserActionDto", kFields, kDefaults, false, [&](std::size_t i) {
-    switch (i) {
-    case 0:
-      kind = read_enum<UserActionKind>(r, USER_ACTION_KIND_NAMES);
-      break;
-    case 1:
-      out.item = read_optional_enum<GivenItemDto>(r, GIVEN_ITEM_NAMES);
-      break;
-    case 2:
-      out.item_kind = read_optional_enum<ItemKindDto>(r, ITEM_KIND_NAMES);
-      break;
-    case 3:
-      out.name = dto::read_optional_string(r);
-      break;
-    case 4:
-      out.style = dto::read_optional_string(r);
-      break;
-    case 5:
-      out.name_base64 = dto::read_optional_string(r);
-      break;
-    case 6:
-      out.active = read_optional_enum<PartyDto>(r, PARTY_NAMES);
-      break;
-    case 7:
-      out.remain_clothing = dto::optional(r, read_remain_clothing);
-      break;
-    case 8:
-      out.ignore_orientation = dto::read_optional_bool(r);
-      break;
-    case 9:
-      out.protection = dto::read_optional_bool(r);
-      break;
-    case 10:
-      out.quantity = dto::optional(r, [](JsonReader& v) { return v.read_u32(); });
-      break;
-    case 11:
-      out.text = dto::read_optional_string(r);
-      break;
-    case 12:
-      out.amount_usd = dto::optional(r, [](JsonReader& v) { return v.read_f64(); });
-      break;
-    case 13:
-      out.duration = read_optional_enum<DateDurationDto>(r, DATE_DURATION_NAMES);
-      break;
-    case 14:
-      out.place = dto::read_optional_string(r);
-      break;
-    case 15:
-      out.content = dto::read_optional_string(r);
-      break;
-    case 16:
-      out.fkk = dto::read_optional_bool(r);
-      break;
-    default:
-      out.accessory = read_optional_enum<AccessoryDto>(r, ACCESSORY_NAMES);
-      break;
-    }
-  });
-  if (!kind) {
-    r.missing_field("type");
-  }
-  out.kind = *kind;
-  return out;
-}
-
 ImageReplyParams read_image_params(JsonReader& r) {
   static constexpr std::array<std::string_view, 4> kFields{
       "force",
@@ -854,13 +762,104 @@ std::expected<core::UserAction, std::string> UserActionDto::to_core() const {
   return action;
 }
 
-// `skip_serializing_if = "Option::is_none"` on every field but `type`.
-core::Value to_value(const UserActionDto& dto) {
-  core::Value out = core::Value::object();
-  out["type"] = name_of(dto.kind, USER_ACTION_KIND_NAMES);
+UserActionDto read_user_action(JsonReader& r) {
+  static constexpr std::array<std::string_view, 18> kFields{
+      "type",
+      "item",
+      "kind",
+      "name",
+      "style",
+      "name_base64",
+      "active",
+      "remain_clothing",
+      "ignore_orientation",
+      "protection",
+      "quantity",
+      "text",
+      "amount_usd",
+      "duration",
+      "place",
+      "content",
+      "fkk",
+      "accessory",
+  };
+  static constexpr std::array kDefaults{
+      false, true, true, true, true, true, true, true, true,
+      true,  true, true, true, true, true, true, true, true,
+  };
+  std::optional<UserActionKind> kind;
+  UserActionDto out;
+  dto::read_struct(r, "struct UserActionDto", kFields, kDefaults, false, [&](std::size_t i) {
+    switch (i) {
+    case 0:
+      kind = read_enum<UserActionKind>(r, USER_ACTION_KIND_NAMES);
+      break;
+    case 1:
+      out.item = read_optional_enum<GivenItemDto>(r, GIVEN_ITEM_NAMES);
+      break;
+    case 2:
+      out.item_kind = read_optional_enum<ItemKindDto>(r, ITEM_KIND_NAMES);
+      break;
+    case 3:
+      out.name = dto::read_optional_string(r);
+      break;
+    case 4:
+      out.style = dto::read_optional_string(r);
+      break;
+    case 5:
+      out.name_base64 = dto::read_optional_string(r);
+      break;
+    case 6:
+      out.active = read_optional_enum<PartyDto>(r, PARTY_NAMES);
+      break;
+    case 7:
+      out.remain_clothing = dto::optional(r, read_remain_clothing);
+      break;
+    case 8:
+      out.ignore_orientation = dto::read_optional_bool(r);
+      break;
+    case 9:
+      out.protection = dto::read_optional_bool(r);
+      break;
+    case 10:
+      out.quantity = dto::optional(r, [](JsonReader& v) { return v.read_u32(); });
+      break;
+    case 11:
+      out.text = dto::read_optional_string(r);
+      break;
+    case 12:
+      out.amount_usd = dto::optional(r, [](JsonReader& v) { return v.read_f64(); });
+      break;
+    case 13:
+      out.duration = read_optional_enum<DateDurationDto>(r, DATE_DURATION_NAMES);
+      break;
+    case 14:
+      out.place = dto::read_optional_string(r);
+      break;
+    case 15:
+      out.content = dto::read_optional_string(r);
+      break;
+    case 16:
+      out.fkk = dto::read_optional_bool(r);
+      break;
+    default:
+      out.accessory = read_optional_enum<AccessoryDto>(r, ACCESSORY_NAMES);
+      break;
+    }
+  });
+  if (!kind) {
+    r.missing_field("type");
+  }
+  out.kind = *kind;
+  return out;
+}
+
+std::vector<std::pair<std::string_view, core::Value>> wire_fields(const UserActionDto& dto) {
+  std::vector<std::pair<std::string_view, core::Value>> out;
+  out.emplace_back("type", name_of(dto.kind, USER_ACTION_KIND_NAMES));
   const auto put = [&out](std::string_view key, const auto& field, auto write) {
     if (field) {
-      out[std::string{key}] = write(*field);
+      out.emplace_back(key, write(*field));
     }
   };
   const auto same = [](const auto& v) { return core::Value(v); };
@@ -882,6 +881,14 @@ core::Value to_value(const UserActionDto& dto) {
   put("content", dto.content, same);
   put("fkk", dto.fkk, same);
   put("accessory", dto.accessory, [](AccessoryDto v) { return name_of(v, ACCESSORY_NAMES); });
+  return out;
+}
+
+core::Value to_value(const UserActionDto& dto) {
+  core::Value out = core::Value::object();
+  for (auto& [key, value] : wire_fields(dto)) {
+    out[std::string{key}] = std::move(value);
+  }
   return out;
 }
 
