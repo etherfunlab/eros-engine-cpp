@@ -39,10 +39,8 @@ convert_ignored_ask(AppState state, core::Uuid session_id, core::Uuid instance_i
                     core::Uuid user_message_id);
 
 // After a judged turn's affinity is written: starts or ends a cold war, then puts to the user each
-// choice the relationship calls for, in upstream's order. Every failure is logged and swallowed.
-//
-// Her words come through the proactive path, which is stage 5's: an ask that is due is logged as
-// not sent, and writes nothing.
+// choice the relationship calls for, in upstream's order: her words, through `proactive::greet`,
+// with the pending choice beside them. Every failure is logged and swallowed. Runs on a strand.
 boost::asio::awaitable<void> maybe_ask(AppState state, core::Uuid session_id, core::Uuid user_id,
                                        core::Uuid instance_id, core::CompanionPersona persona);
 

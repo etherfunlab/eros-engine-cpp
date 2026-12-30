@@ -10,7 +10,9 @@
 #include "support/repo_test.hpp"
 #include "task.hpp"
 
+#include "eros/core/affinity.hpp"
 #include "eros/core/effects.hpp"
+#include "eros/core/events_fwd.hpp"
 #include "eros/core/json.hpp"
 #include "eros/core/needs.hpp"
 #include "eros/core/types_fwd.hpp"
@@ -158,6 +160,46 @@ TEST_CASE("frames::pictures_groups_reasoning_and_speech") {
         R"({"type":"item_error","message_id":"m","code":"not_found",)"
         R"("message":"no such message"})");
   CHECK(text(ProtocolFrame::SpeechFinal{}) == R"({"type":"final"})");
+}
+
+TEST_CASE("frames::a_message_she_starts_and_what_goes_before_it") {
+  const auto text = [](auto frame) { return to_json_text(std::move(frame)); };
+  CHECK(text(ProtocolFrame::ProactiveDone{
+            .message_id = "01J",
+            .sent_at = at("2026-11-10T08:00:00Z"),
+            .occasion = eros::server::routes::GreetingOccasion::Event,
+        }) == R"({"type":"done","message_id":"01J","truncated":false,"usage":null,)"
+              R"("generation_id":null,"sent_at":"2026-11-10T08:00:00Z","occasion":"event"})");
+  CHECK(text(ProtocolFrame::Meta{.message_id = "m", .action_type = FrameActionType::Proactive}) ==
+        R"({"type":"meta","message_id":"m","action_type":"proactive"})");
+  CHECK(text(ProtocolFrame::Error{
+            .code = StreamErrorCode::Superseded, .message = "m", .user_message = "u"}) ==
+        R"({"type":"error","code":"superseded","retryable":false,"message":"m",)"
+        R"("user_message":"u"})");
+
+  CHECK(text(ProtocolFrame::Event{}) == R"({"type":"event","event":null})");
+  const eros::server::routes::EventView event{
+      .kind = core::EventKind::TakingSelfie,
+      .category = core::EventCategory::Short,
+      .started_at = at("2026-11-10T08:00:00Z"),
+      .ends_at = at("2026-11-10T08:30:00Z"),
+      .message_id = std::nullopt,
+      .text = std::nullopt,
+  };
+  const Value sent = Value::parse(text(ProtocolFrame::Event{.event = event}));
+  CHECK(sent["type"] == "event");
+  CHECK(sent["event"]["kind"] == "taking_selfie");
+  CHECK(sent["event"]["ends_at"] == "2026-11-10T08:30:00Z");
+
+  const Value declined = Value::parse(text(
+      ProtocolFrame::Resolved{.status = "declined", .affinity = core::Affinity::unrecorded()}));
+  CHECK(declined["type"] == "resolved");
+  CHECK(declined["status"] == "declined");
+  CHECK(declined["affinity"].is_object());
+  CHECK_FALSE(declined.contains("event"));
+  CHECK(Value::parse(text(ProtocolFrame::Resolved{.status = "accepted",
+                                                  .affinity = core::Affinity::unrecorded(),
+                                                  .event = event}))["event"] == sent["event"]);
 }
 
 TEST_CASE("frames::an_image_request_carries_its_prompt_in_base64") {

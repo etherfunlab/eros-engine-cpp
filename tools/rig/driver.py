@@ -59,6 +59,7 @@ from scenarios import (
     malformed_queries,
     picture_edits,
     picture_prompt,
+    proactive,
     profile_rebuild,
     reactions,
     refusals,
@@ -116,6 +117,7 @@ SCENARIOS = (
     voice_turns,
     picture_edits,
     video_prompts,
+    proactive,
 )
 
 HERE = Path(__file__).resolve().parent
