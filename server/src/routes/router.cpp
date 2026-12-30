@@ -6,6 +6,7 @@
 #include "routes/companion.hpp"
 #include "routes/companion_stream.hpp"
 #include "routes/health.hpp"
+#include "routes/reaction.hpp"
 
 namespace eros::server::routes {
 
@@ -15,6 +16,7 @@ http::Router router(const AppState& state) {
   companion(router, state);
   companion_stream(router, state);
   bff_companion(router, state);
+  reaction(router, state);
   return router;
 }
 
