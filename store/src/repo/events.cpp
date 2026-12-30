@@ -245,8 +245,8 @@ end_intimate(Pool pool, core::Uuid instance_id, std::optional<core::Uuid> messag
   if (!connection) {
     co_return std::unexpected(std::move(connection.error()));
   }
-  // An early return past `begin` returns the connection inside the transaction: the pool closes
-  // it and the server rolls the transaction back, as dropping sqlx's `Transaction` does.
+  // An early return past `begin` returns the connection inside the transaction, and the pool
+  // rolls it back, as dropping sqlx's `Transaction` does.
   auto begun = co_await begin(**connection);
   if (!begun) {
     co_return std::unexpected(std::move(begun.error()));
@@ -336,8 +336,8 @@ insert(Pool pool, NewEvent e, std::optional<chat::ProactiveInsert> message) {
   if (!connection) {
     co_return std::unexpected(std::move(connection.error()));
   }
-  // An early return past `begin` returns the connection inside the transaction: the pool closes
-  // it and the server rolls the transaction back, as dropping sqlx's `Transaction` does.
+  // An early return past `begin` returns the connection inside the transaction, and the pool
+  // rolls it back, as dropping sqlx's `Transaction` does.
   auto begun = co_await begin(**connection);
   if (!begun) {
     co_return std::unexpected(std::move(begun.error()));
@@ -427,8 +427,8 @@ asio::awaitable<std::expected<EventRecord, Error>> insert_preempting(Pool pool, 
   if (!connection) {
     co_return std::unexpected(std::move(connection.error()));
   }
-  // An early return past `begin` returns the connection inside the transaction: the pool closes
-  // it and the server rolls the transaction back, as dropping sqlx's `Transaction` does.
+  // An early return past `begin` returns the connection inside the transaction, and the pool
+  // rolls it back, as dropping sqlx's `Transaction` does.
   auto begun = co_await begin(**connection);
   if (!begun) {
     co_return std::unexpected(std::move(begun.error()));

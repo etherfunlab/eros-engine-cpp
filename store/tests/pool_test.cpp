@@ -170,7 +170,7 @@ asio::awaitable<TimeoutOutcome> second_acquire(ConnectOptions options) {
   co_return outcome;
 }
 
-enum class Dirt : std::uint8_t { CancelledQuery, OpenTransaction, UnreadResult };
+enum class Dirt : std::uint8_t { CancelledQuery, CancelledInTransaction, UnreadResult };
 
 struct DirtyOutcome {
   bool clean_before_drop = true;
@@ -182,8 +182,13 @@ struct DirtyOutcome {
 
 asio::awaitable<void> make_dirty(Connection* connection, Dirt dirt) {
   const auto executor = co_await asio::this_coro::executor;
+  if (dirt == Dirt::CancelledInTransaction) {
+    const auto begun = co_await begin(*connection);
+    REQUIRE(begun);
+  }
   switch (dirt) {
-  case Dirt::CancelledQuery: {
+  case Dirt::CancelledQuery:
+  case Dirt::CancelledInTransaction: {
     auto [thrown, done] =
         co_await asio::co_spawn(executor, query("SELECT pg_sleep(10)").fetch_all(*connection),
                                 asio::cancel_after(50ms, asio::as_tuple(asio::use_awaitable)));
@@ -191,10 +196,6 @@ asio::awaitable<void> make_dirty(Connection* connection, Dirt dirt) {
     REQUIRE(!done);
     break;
   }
-  case Dirt::OpenTransaction: {
-    auto begun = co_await execute_script(*connection, "BEGIN");
-    REQUIRE(begun);
-  } break;
   case Dirt::UnreadResult:
     REQUIRE(PQsendQuery(detail::ConnectionAccess::state(*connection)->conn, "SELECT 1") == 1);
     break;
@@ -218,6 +219,56 @@ asio::awaitable<DirtyOutcome> drop_dirty(ConnectOptions options, Dirt dirt) {
   }
   outcome.size_after = pool.size();
   outcome.pid_after = co_await backend_pid(pool);
+  co_return outcome;
+}
+
+struct RolledBackOutcome {
+  std::size_t size_after = 0;
+  std::int32_t pid = 0;
+  std::int32_t pid_after = 0;
+  bool clean_after = false;
+  bool lock_free = false;
+  std::int64_t rows = -1;
+};
+
+// A connection dropped inside a transaction that holds a lock and has written a row; `failed` when
+// its last statement failed.
+asio::awaitable<RolledBackOutcome> drop_transaction(ConnectOptions options, bool failed) {
+  const auto executor = co_await asio::this_coro::executor;
+  auto observer = (co_await Connection::connect(options)).value();
+  const Pool pool = (co_await Pool::connect(executor, options, one_conn(600s))).value();
+  RolledBackOutcome outcome;
+  {
+    auto connection = (co_await pool.acquire()).value();
+    outcome.pid =
+        (co_await query_scalar<std::int32_t>("SELECT pg_backend_pid()").fetch_one(*connection))
+            .value();
+    const auto created = co_await execute_script(*connection, "CREATE TABLE written (n int)");
+    REQUIRE(created);
+    const auto begun = co_await begin(*connection);
+    REQUIRE(begun);
+    const auto written = co_await execute_script(
+        *connection, "SELECT pg_advisory_xact_lock(7); INSERT INTO written VALUES (1)");
+    REQUIRE(written);
+    if (failed) {
+      const auto refused = co_await execute_script(*connection, "SELECT 1/0");
+      REQUIRE(!refused);
+    }
+  }
+  outcome.size_after = pool.size();
+  {
+    auto connection = (co_await pool.acquire()).value();
+    outcome.clean_after = connection->is_clean();
+    outcome.pid_after =
+        (co_await query_scalar<std::int32_t>("SELECT pg_backend_pid()").fetch_one(*connection))
+            .value();
+    outcome.lock_free =
+        (co_await query_scalar<bool>("SELECT pg_try_advisory_xact_lock(7)").fetch_one(observer))
+            .value();
+    outcome.rows =
+        (co_await query_scalar<std::int64_t>("SELECT count(*) FROM written").fetch_one(observer))
+            .value();
+  }
   co_return outcome;
 }
 
@@ -330,8 +381,9 @@ struct ReturnOutcome {
   std::size_t num_idle = 0;
 };
 
-// A connection whose server session ends while it is held, then returned clean.
-asio::awaitable<ReturnOutcome> return_killed(ConnectOptions options) {
+// A connection whose server session ends while it is held, then returned clean, or inside a
+// transaction.
+asio::awaitable<ReturnOutcome> return_killed(ConnectOptions options, bool in_transaction) {
   const auto executor = co_await asio::this_coro::executor;
   auto killer = (co_await Connection::connect(options)).value();
   const Pool pool = (co_await Pool::connect(executor, options, one_conn(600s))).value();
@@ -341,6 +393,10 @@ asio::awaitable<ReturnOutcome> return_killed(ConnectOptions options) {
     const auto pid =
         (co_await query_scalar<std::int32_t>("SELECT pg_backend_pid()").fetch_one(*connection))
             .value();
+    if (in_transaction) {
+      const auto begun = co_await begin(*connection);
+      REQUIRE(begun);
+    }
     auto killed = co_await query("SELECT pg_terminate_backend($1, 5000)").bind(pid).execute(killer);
     REQUIRE(killed);
     outcome.clean_before_drop = connection->is_clean();
@@ -609,7 +665,8 @@ TEST_CASE("pool::acquire_timeout", "[db]") {
 
 TEST_CASE("pool::dirty_not_returned", "[db]") {
   const TestDatabase database;
-  const auto dirt = GENERATE(Dirt::CancelledQuery, Dirt::OpenTransaction, Dirt::UnreadResult);
+  const auto dirt =
+      GENERATE(Dirt::CancelledQuery, Dirt::CancelledInTransaction, Dirt::UnreadResult);
   CAPTURE(static_cast<int>(dirt));
   asio::io_context io;
   const auto outcome = run(io, drop_dirty(database.options(), dirt));
@@ -617,6 +674,19 @@ TEST_CASE("pool::dirty_not_returned", "[db]") {
   CHECK(outcome.size_before == 1);
   CHECK(outcome.size_after == 0);
   CHECK(outcome.pid_after != outcome.pid);
+}
+
+TEST_CASE("pool::dropped_transaction_rolled_back", "[db]") {
+  const TestDatabase database;
+  const bool failed = GENERATE(false, true);
+  CAPTURE(failed);
+  asio::io_context io;
+  const auto outcome = run(io, drop_transaction(database.options(), failed));
+  CHECK(outcome.size_after == 1);
+  CHECK(outcome.pid_after == outcome.pid);
+  CHECK(outcome.clean_after);
+  CHECK(outcome.lock_free);
+  CHECK(outcome.rows == 0);
 }
 
 TEST_CASE("pool::four_threads", "[db]") {
@@ -653,10 +723,12 @@ TEST_CASE("pool::fifo", "[db]") {
 
 TEST_CASE("pool::release_ping_discards_dead", "[db]") {
   const TestDatabase database;
+  const bool in_transaction = GENERATE(false, true);
+  CAPTURE(in_transaction);
   asio::io_context io;
-  const auto outcome = run(io, return_killed(database.options()));
-  // libpq has not seen the session end; the ping on return finds it.
-  CHECK(outcome.clean_before_drop);
+  const auto outcome = run(io, return_killed(database.options(), in_transaction));
+  // libpq has not seen the session end; the ping on return finds it, or the rollback before it.
+  CHECK(outcome.clean_before_drop == !in_transaction);
   CHECK(outcome.emptied);
   CHECK(outcome.num_idle == 0);
 }

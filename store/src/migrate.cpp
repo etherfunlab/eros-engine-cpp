@@ -222,8 +222,8 @@ asio::awaitable<std::expected<void, MigrateFailure>> collapse(Pool pool, Migrate
     co_return std::expected<void, MigrateFailure>{};
   }
   // sqlx's dropped `Transaction` queues a `ROLLBACK` that runs before the connection is used
-  // again, and its failure reaches no caller. After a failed statement the connection is left in
-  // its failed transaction instead, and the pool closes it.
+  // again, and its failure reaches no caller. After a failed statement, which may have broken the
+  // connection, the rollback is left to the pool.
   if (folded || folded.error().kind != MigrateFailure::Kind::Sql) {
     std::ignore = co_await rollback(*connection);
   }
