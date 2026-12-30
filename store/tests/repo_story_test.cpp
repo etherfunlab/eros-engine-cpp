@@ -676,7 +676,7 @@ asio::awaitable<void> recalls(std::string url) {
   for (const auto& [instance, owner, token] : due) {
     const std::string name = instance == id(B1) ? "a" : "b";
     const story::StoryRound round{
-        .insight = {},
+        .insight = StoryInsight{},
         .digest = "近况 " + name,
         .events =
             {
