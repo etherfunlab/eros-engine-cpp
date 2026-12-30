@@ -26,6 +26,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <format>
 #include <memory>
 #include <optional>
 #include <sstream>
@@ -87,6 +88,14 @@ inline core::Value refuses(std::string_view model, int times = 100) {
                  core::Value::parse(
                      R"({"openrouter_error":{"status":400,"code":400,"message":"no such model"}})"),
                  times);
+}
+
+// SQL for a trigger that runs `body` at `when`, such as `AFTER INSERT ON <table> FOR EACH ROW`.
+inline std::string trigger(std::string_view when, std::string_view body) {
+  return std::format("CREATE FUNCTION engine.meddle() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN "
+                     "{} RETURN NEW; END $$; CREATE TRIGGER meddle {} EXECUTE FUNCTION "
+                     "engine.meddle();",
+                     body, when);
 }
 
 // ─── The state ─────────────────────────────────────────────────────────────────────────────────

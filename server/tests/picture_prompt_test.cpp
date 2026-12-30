@@ -274,7 +274,7 @@ TEST_CASE("picture_prompt::the_plans_clothing_goes_before_the_steward", "[db]") 
   PictureAsk ask = studio.ask({});
   SECTION("her outfit") {
     ask.plan.clothing = "运动背心";
-    studio.build(std::move(ask));
+    studio.build(ask);
     CHECK(studio.composer_slot() == "运动背心");
     const Value inputs = studio.inputs();
     CHECK(inputs["clothing_source"] == "plan");
@@ -283,7 +283,7 @@ TEST_CASE("picture_prompt::the_plans_clothing_goes_before_the_steward", "[db]") 
   }
   SECTION("a blank one wins, and names no source") {
     ask.plan.clothing = " ";
-    studio.build(std::move(ask));
+    studio.build(ask);
     CHECK(studio.composer_slot() == "（无）");
     const Value inputs = studio.inputs();
     CHECK_FALSE(inputs.contains("clothing_source"));
@@ -298,14 +298,14 @@ TEST_CASE("picture_prompt::the_engines_clothing_leaves_the_stored_outfit", "[db]
   TurnFacts facts;
   facts.engine_clothing = "红色连体泳衣";
   SECTION("an event's line") {
-    studio.build(studio.ask(std::move(facts)));
+    studio.build(studio.ask(facts));
     CHECK_FALSE(studio.inputs().contains("wear"));
     CHECK(studio.outfit().empty());
   }
   // An outfit kept into the water is stored again, so that the next event can keep it.
   SECTION("an outfit she keeps") {
     facts.inherited = "swimsuit";
-    studio.build(studio.ask(std::move(facts)));
+    studio.build(studio.ask(facts));
     CHECK(studio.inputs()["wear"] == "swimsuit");
     CHECK(studio.outfit() == "红色连体泳衣|engine|swimsuit");
   }
@@ -319,7 +319,7 @@ TEST_CASE("picture_prompt::an_accepted_accessory_keeps_her_outfit_and_records_it
   SECTION("over her stored outfit") {
     facts.accessory = core::Accessory::Necklace;
     facts.before.outfit = stored("女仆装", "engine", "maid");
-    studio.build(studio.ask(std::move(facts)));
+    studio.build(studio.ask(facts));
     CHECK(studio.payloads_to("steward").empty());
     CHECK(studio.composer_slot() == "女仆装，戴着项链");
     const Value inputs = studio.inputs();
@@ -331,7 +331,7 @@ TEST_CASE("picture_prompt::an_accepted_accessory_keeps_her_outfit_and_records_it
   }
   SECTION("over the steward's answer") {
     facts.accessory = core::Accessory::Lipstick;
-    studio.build(studio.ask(std::move(facts)));
+    studio.build(studio.ask(facts));
     CHECK(studio.payloads_to("steward").front().contains("刚涂上对方想看的口红，正在给对方看"));
     CHECK(studio.composer_slot() == "白T恤，涂着口红");
     const Value inputs = studio.inputs();
@@ -347,7 +347,7 @@ TEST_CASE("picture_prompt::the_steward_fails_open", "[db]") {
   Studio studio({fails("steward", 500), answers("composer", "SUBJECT")}, kSteward);
   TurnFacts facts;
   SECTION("nothing dresses her") {
-    const DelegatedImagePrompt img = studio.build(studio.ask(std::move(facts)));
+    const DelegatedImagePrompt img = studio.build(studio.ask(facts));
     CHECK(studio.composer_slot() == "（无）");
     const Value row = studio.row();
     CHECK(row["status"] == "ok");
@@ -361,11 +361,13 @@ TEST_CASE("picture_prompt::the_steward_fails_open", "[db]") {
   }
   // The empty slot of an accepted `favorite` is stored with its `wear`.
   SECTION("an empty asked slot is stored empty") {
-    facts.asked = AskedWear{.wear = "favorite",
-                            .engine = std::nullopt,
-                            .asked = "她最喜欢的那身衣服",
-                            .fallback = std::nullopt};
-    studio.build(studio.ask(std::move(facts)));
+    facts.asked = AskedWear{
+        .wear = "favorite",
+        .engine = std::nullopt,
+        .asked = "她最喜欢的那身衣服",
+        .fallback = std::nullopt,
+    };
+    studio.build(studio.ask(facts));
     CHECK(studio.outfit() == "|-|favorite");
   }
 }
