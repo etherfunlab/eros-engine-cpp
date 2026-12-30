@@ -8,6 +8,7 @@
 #include "auth/jwt.hpp"
 #include "byok.hpp"
 #include "config/env.hpp"
+#include "pipeline/notify.hpp"
 #include "support/http_server.hpp"
 
 #include "eros/core/uuid.hpp"
@@ -17,6 +18,7 @@
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/co_spawn.hpp>
 #include <boost/asio/io_context.hpp>
+#include <boost/asio/system_executor.hpp>
 #include <boost/asio/use_future.hpp>
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
@@ -104,6 +106,7 @@ test_state(store::Pool pool,
       .output_regex = std::make_shared<const std::vector<llm::model_config::CompiledRegexRule>>(),
       .stream_slots = std::make_shared<StreamSlots>(),
       .byok = std::move(byok),
+      .chat_queue_notify = std::make_shared<pipeline::Notify>(boost::asio::system_executor()),
       .world_configured = false,
       .stories_configured = false,
   };

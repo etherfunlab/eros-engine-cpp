@@ -65,32 +65,13 @@ using eros::store::testing::id;
 using routes::QueuedTurnParams;
 using routes::StreamSendRequest;
 
-// The params the stream handler stores for `req`, built as it builds them.
-QueuedTurnParams params_of(const StreamSendRequest& req) {
-  return QueuedTurnParams{
-      .tier = req.tier,
-      .memory_scope = req.memory_scope,
-      .affinity_scope = req.affinity_scope,
-      .prompt_traits = req.prompt_traits,
-      .audit = req.audit,
-      .image_url = req.image_url,
-      .image = req.image,
-      .reply_to_message_id = req.reply_to_message_id,
-      .user_timezone = eros::server::holiday::bounded_raw(req.user_timezone),
-      .user_country = eros::server::holiday::bounded_raw(req.user_country),
-      .user_region = eros::server::holiday::bounded_raw(req.user_region),
-      .user_gender = routes::read_user_gender(req.user_gender),
-      .action = req.action,
-      .outfit = routes::validated_outfit(req.outfit).value_or(std::nullopt),
-      .byok = req.byok ? std::optional{byok::QueuedByok{
-                             .fallback_to_platform = req.byok->fallback_to_platform,
-                         }}
-                       : std::nullopt,
-  };
+std::string params_text(const StreamSendRequest& req) {
+  return eros::core::json::value_text(routes::to_value(routes::queued_params(req)));
 }
 
-std::string params_text(const StreamSendRequest& req) {
-  return eros::core::json::value_text(routes::to_value(params_of(req)));
+// The params as the worker reads them back.
+std::expected<QueuedTurnParams, std::string> read_params(std::string_view text) {
+  return eros::core::json::read_content(text, routes::read_queued_turn_params);
 }
 
 std::expected<StreamSendRequest, http::Rejection> decode(std::string_view body) {
@@ -555,10 +536,35 @@ TEST_CASE("stream::queue_params_json_has_upstream_keys") {
     for (const DecodeCase& c : kDecodeCases) {
       if (c.id == which) {
         INFO(c.id);
-        CHECK(params_text(must_decode(c.body)) == c.expected);
+        const StreamSendRequest req = must_decode(c.body);
+        CHECK(params_text(req) == c.expected);
+        CHECK(read_params(params_text(req)) == routes::queued_params(req));
       }
     }
   }
+  CHECK(read_params(eros::core::json::value_text(routes::to_value(every))) == every);
+}
+
+TEST_CASE("stream::queue_params_are_read_leniently_but_typed") {
+  // A row of an older engine has fewer keys, and one of a newer engine more.
+  CHECK(read_params("{}") == QueuedTurnParams{});
+  CHECK(read_params(R"({"tier":"gold","later":[1]})") == [] {
+    QueuedTurnParams out;
+    out.tier = "gold";
+    return out;
+  }());
+  CHECK(read_params(R"({"byok":{"fallback_to_platform":true}})")->byok ==
+        byok::QueuedByok{.fallback_to_platform = true});
+  const auto refused = [](std::string_view text) {
+    const auto params = read_params(text);
+    REQUIRE_FALSE(params.has_value());
+    return params.error();
+  };
+  CHECK(refused(R"({"tier":7})") == "invalid type: integer `7`, expected a string");
+  CHECK(refused(R"({"byok":{}})") == "missing field `fallback_to_platform`");
+  CHECK(refused(R"({"user_gender":"other"})") ==
+        "unknown variant `other`, expected `male` or `female`");
+  CHECK(refused("7") == "invalid type: integer `7`, expected struct QueuedTurnParams");
 }
 
 namespace {

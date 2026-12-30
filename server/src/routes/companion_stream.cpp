@@ -299,6 +299,8 @@ core::Value to_value(const RemainClothingDto& remain) {
   return out;
 }
 
+} // namespace
+
 ImageReplyParams read_image_params(JsonReader& r) {
   static constexpr std::array<std::string_view, 4> kFields{
       "force",
@@ -326,6 +328,8 @@ ImageReplyParams read_image_params(JsonReader& r) {
   });
   return out;
 }
+
+namespace {
 
 // ── Validation helpers ───────────────────────────────────────────────────────────────────────
 

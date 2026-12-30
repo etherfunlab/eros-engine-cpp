@@ -19,6 +19,7 @@
 #include "pipeline/chat_queue.hpp"
 #include "pipeline/frames.hpp"
 #include "pipeline/handlers.hpp"
+#include "pipeline/notify.hpp"
 #include "pipeline/stream.hpp"
 #include "prompt/holiday.hpp"
 #include "rng.hpp"
@@ -67,14 +68,6 @@ using store::repo::chat_queue::ClaimedEnqueueOutcome;
 
 AppError invalid_payload(std::string message) {
   return byok::pre_error(400, "invalid_payload", std::move(message));
-}
-
-std::optional<core::UserAction> action_of(const StreamSendRequest& req) {
-  if (!req.action) {
-    return std::nullopt;
-  }
-  auto action = req.action->to_core();
-  return action ? std::optional(std::move(*action)) : std::nullopt;
 }
 
 std::optional<std::string> outfit_of(const StreamSendRequest& req) {
@@ -154,8 +147,16 @@ load_persona(AppState state, core::Uuid instance_id, std::optional<std::string> 
   co_return TurnPersona{.persona = std::move(*persona), .byoc = byoc};
 }
 
-// `resolve_quote`: the message the request answers, as the model reads it; none when the session
-// has no such message.
+} // namespace
+
+std::optional<core::UserAction> action_of(const StreamSendRequest& req) {
+  if (!req.action) {
+    return std::nullopt;
+  }
+  auto action = req.action->to_core();
+  return action ? std::optional(std::move(*action)) : std::nullopt;
+}
+
 asio::awaitable<std::expected<std::optional<core::QuotedMessage>, AppError>>
 resolve_quote(store::Pool pool, core::Uuid session_id, std::optional<core::Uuid> reply_to) {
   if (!reply_to) {
@@ -180,9 +181,6 @@ resolve_quote(store::Pool pool, core::Uuid session_id, std::optional<core::Uuid>
   };
 }
 
-// `build_user_row_metadata`: what the user row keeps of its request. The `_raw` keys are the
-// request's own values, beside the resolved ones the assistant row records. None when there is
-// nothing to keep.
 std::optional<core::Value>
 build_user_row_metadata(const StreamSendRequest& req,
                         const std::optional<core::QuotedMessage>& quote) {
@@ -221,29 +219,7 @@ build_user_row_metadata(const StreamSendRequest& req,
   return out.empty() ? std::nullopt : std::optional(std::move(out));
 }
 
-QueuedTurnParams queued_params(const StreamSendRequest& req) {
-  std::optional<byok::QueuedByok> queued_byok;
-  if (req.byok) {
-    queued_byok = byok::QueuedByok{.fallback_to_platform = req.byok->fallback_to_platform};
-  }
-  return {
-      .tier = req.tier,
-      .memory_scope = req.memory_scope,
-      .affinity_scope = req.affinity_scope,
-      .prompt_traits = req.prompt_traits,
-      .audit = req.audit,
-      .image_url = req.image_url,
-      .image = req.image,
-      .reply_to_message_id = req.reply_to_message_id,
-      .user_timezone = holiday::bounded_raw(req.user_timezone),
-      .user_country = holiday::bounded_raw(req.user_country),
-      .user_region = holiday::bounded_raw(req.user_region),
-      .user_gender = read_user_gender(req.user_gender),
-      .action = req.action,
-      .outfit = outfit_of(req),
-      .byok = queued_byok,
-  };
-}
+namespace {
 
 AppError duplicate(std::string_view code, std::string message, std::string user_message,
                    core::Uuid user_message_id) {
@@ -282,7 +258,10 @@ asio::awaitable<void> drive_turn(AppState state, StreamSlotGuard /*slot*/,
   }
   // The stream ends with the turn, not with the writes that settle it.
   sink.close();
-  co_await pipeline::chat_queue::settle_turn(state, turn, std::move(*outcome));
+  co_await pipeline::chat_queue::settle_turn(state, std::move(turn), std::move(*outcome),
+                                             pipeline::chat_queue::SettleMode::TerminalOnFailure);
+  // Turns queued in the session waited for this one's claim to go.
+  state.chat_queue_notify->notify_one();
 }
 
 // The turn's lingering effects as the live turn read them; none, after a warning, when they cannot
@@ -428,9 +407,13 @@ asio::awaitable<std::expected<http::Response, AppError>> send(AppState state, co
   }
 
   const auto& claimed = std::get<ClaimedEnqueueOutcome::Claimed>(outcome->value);
-  const pipeline::chat_queue::ClaimedTurn turn{
+  pipeline::chat_queue::ClaimedTurn turn{
       .queue_id = claimed.queue_id,
+      .session_id = session_id,
       .user_message_id = claimed.user_message_id,
+      .user_id = user_id,
+      .attempts = 1,
+      .params = std::nullopt,
   };
   pipeline::TurnInputs in{
       .message =
@@ -461,7 +444,8 @@ asio::awaitable<std::expected<http::Response, AppError>> send(AppState state, co
   };
   const auto executor = co_await asio::this_coro::executor;
   auto [response, sink] = http::sse_response(executor);
-  spawn(executor, drive_turn(state, std::move(*slot), turn, std::move(in), std::move(sink)));
+  spawn(executor,
+        drive_turn(state, std::move(*slot), std::move(turn), std::move(in), std::move(sink)));
   co_return std::move(response);
 }
 

@@ -280,6 +280,7 @@ http::Router authenticated_router(std::vector<std::string> caller_secrets) {
       .output_regex = nullptr,
       .stream_slots = nullptr,
       .byok = nullptr,
+      .chat_queue_notify = nullptr,
       .world_configured = false,
       .stories_configured = false,
   };

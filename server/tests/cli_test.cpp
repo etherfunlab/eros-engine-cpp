@@ -1073,19 +1073,6 @@ TEST_CASE("cli::serve_bind_error_is_anyhow_text", "[db]") {
                               std::generic_category().message(EADDRINUSE), EADDRINUSE));
   CHECK(on.out.contains(" INFO eros_engine_cpp::pipeline::dreaming: dreaming_scan not configured — "
                         "dreaming sweeper inert\n"));
-  // The tasks that are ported have started and may have logged that by now, or what they miss in a
-  // database without the schema; the others say once that they are not part of this build.
-  auto warned = lines_from(on.out, "dreaming");
-  std::erase_if(warned,
-                [](const std::string& line) { return !line.contains("not part of this build"); });
-  std::vector<std::string> expected;
-  for (const auto& [module, name] : std::initializer_list<std::pair<const char*, const char*>>{
-           {"chat_queue", "chat-queue worker"},
-       }) {
-    expected.push_back(std::format(
-        " WARN eros_engine_cpp::pipeline::{}: {} is not part of this build", module, name));
-  }
-  CHECK(warned == expected);
   // The configuration has no world section.
   CHECK(on.out.contains(" INFO eros_engine_cpp::pipeline::world: world_director not configured — "
                         "world sweeper inert\n"));
