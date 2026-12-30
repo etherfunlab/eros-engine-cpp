@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
-// The sweepers' primitives, each under a context that several threads run.
+// The sweepers' primitives and `AbortOnDrop`, each under a context that several threads run.
 
+#include "abort_on_drop.hpp"
 #include "pipeline/interval.hpp"
 #include "pipeline/notify.hpp"
 #include "pipeline/semaphore.hpp"
@@ -9,8 +10,10 @@
 #include <boost/asio/any_io_executor.hpp>
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/co_spawn.hpp>
+#include <boost/asio/detached.hpp>
 #include <boost/asio/error.hpp>
 #include <boost/asio/experimental/awaitable_operators.hpp>
+#include <boost/asio/io_context.hpp>
 #include <boost/asio/post.hpp>
 #include <boost/asio/steady_timer.hpp>
 #include <boost/asio/strand.hpp>
@@ -27,12 +30,14 @@
 #include <future>
 #include <optional>
 #include <stdexcept>
+#include <tuple>
 #include <utility>
 #include <vector>
 
 namespace {
 
 namespace asio = boost::asio;
+using eros::server::AbortOnDrop;
 using eros::server::timeout;
 using eros::server::pipeline::Interval;
 using eros::server::pipeline::Notify;
@@ -216,4 +221,87 @@ TEST_CASE("semaphore::a permit comes back when it is dropped") {
   last.reset();
 
   CHECK_FALSE(Semaphore(pool.get_executor(), 0).try_acquire());
+}
+
+TEST_CASE("abort_on_drop::ends its task with its owner and not before") {
+  asio::thread_pool pool(kThreads);
+  std::atomic<int> finished = 0;
+  const auto task = [&finished](Clock::duration wait) -> asio::awaitable<int> {
+    co_await sleep(wait);
+    co_return ++finished;
+  };
+
+  SECTION("joined while it runs, and after it") {
+    const auto both = [&task](Clock::duration wait) -> asio::awaitable<int> {
+      // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): as in `sleep`.
+      AbortOnDrop<int> early(co_await asio::this_coro::executor, task(wait));
+      co_await sleep(30ms);
+      const auto result = co_await early.join();
+      co_return result.value_or(-1);
+    };
+    CHECK(run(pool, both(100ms)) == 1);
+    CHECK(run(pool, both(1ms)) == 2);
+  }
+  SECTION("what it throws is handed over") {
+    CHECK_FALSE(run(pool, []() -> asio::awaitable<bool> {
+      const auto throws = []() -> asio::awaitable<int> {
+        co_await sleep(1ms);
+        throw std::runtime_error("boom");
+      };
+      // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): as in `sleep`.
+      AbortOnDrop<int> early(co_await asio::this_coro::executor, throws());
+      const auto result = co_await early.join();
+      co_return result.has_value();
+    }()));
+  }
+  SECTION("dropped before the join") {
+    run(pool, [](auto task) -> asio::awaitable<void> {
+      // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): as in `sleep`.
+      const AbortOnDrop<int> early(co_await asio::this_coro::executor, task(100ms));
+      co_await sleep(20ms);
+    }(task));
+    run(pool, sleep(200ms));
+    CHECK(finished == 0);
+  }
+  SECTION("its owner cancelled inside the join") {
+    const auto owner = [&task]() -> asio::awaitable<int> {
+      // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): as in `sleep`.
+      AbortOnDrop<int> early(co_await asio::this_coro::executor, task(100ms));
+      const auto result = co_await early.join();
+      co_return result.value_or(-1);
+    };
+    CHECK(run(pool, timeout(20ms, owner())) == std::nullopt);
+    run(pool, sleep(200ms));
+    CHECK(finished == 0);
+  }
+  SECTION("moved, it has one owner") {
+    const auto owner = [&task]() -> asio::awaitable<int> {
+      std::optional<AbortOnDrop<int>> kept;
+      {
+        // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): as in `sleep`.
+        AbortOnDrop<int> early(co_await asio::this_coro::executor, task(50ms));
+        kept.emplace(std::move(early));
+      }
+      const auto result = co_await kept->join();
+      co_return result.value_or(-1);
+    };
+    CHECK(run(pool, owner()) == 1);
+  }
+}
+
+TEST_CASE("abort_on_drop::a context may end under it") {
+  asio::io_context io;
+  asio::co_spawn(
+      asio::make_strand(io),
+      []() -> asio::awaitable<void> {
+        // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): as in `sleep`.
+        AbortOnDrop<int> early(co_await asio::this_coro::executor, []() -> asio::awaitable<int> {
+          co_await sleep(1h);
+          co_return 1;
+        }());
+        std::ignore = co_await early.join();
+      }(),
+      asio::detached);
+  io.run_for(20ms);
+  CHECK_FALSE(io.stopped());
 }
