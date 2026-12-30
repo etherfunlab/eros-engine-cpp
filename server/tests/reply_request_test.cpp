@@ -6,6 +6,7 @@
 
 #include "app_state.hpp"
 #include "config/env.hpp"
+#include "error.hpp"
 #include "pipeline/activity.hpp"
 #include "pipeline/handlers.hpp"
 #include "pipeline/signals.hpp"
@@ -21,7 +22,10 @@
 
 #include "eros/core/affinity.hpp"
 #include "eros/core/json.hpp"
+#include "eros/core/needs.hpp"
 #include "eros/core/scope.hpp"
+#include "eros/core/time.hpp"
+#include "eros/core/tone.hpp"
 #include "eros/core/types.hpp"
 #include "eros/core/types_fwd.hpp"
 #include "eros/core/uuid.hpp"
@@ -43,6 +47,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <expected>
 #include <format>
 #include <memory>
 #include <optional>
@@ -202,15 +207,27 @@ asio::awaitable<core::DecisionInput> input_of(Pool pool, core::Event::UserMessag
 }
 
 asio::awaitable<pipeline::ReplyRequest> request_of(AppState state, core::Event::UserMessage message,
-                                                   bool render_reactions = true) {
+                                                   bool render_reactions = true,
+                                                   core::ActionPlan plan = plain_plan(),
+                                                   core::Tone tone = core::Tone::Default,
+                                                   Uuid session = session_id()) {
   const Uuid driving = message.message_id;
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   auto input = co_await input_of(state.pool, std::move(message));
-  auto built = co_await pipeline::build_reply_request_with(
-      state, std::move(input), plain_plan(), session_id(), user_id(), instance_id(), driving,
-      eros::server::prompt::NowContext{.now = core::utc_now()}, render_reactions,
-      pipeline::turn::TurnFacts(), true);
+  const eros::server::prompt::NowContext now{.now = core::utc_now()};
+  pipeline::turn::TurnFacts facts;
+  facts.needs = "想要人陪";
+  auto built = std::expected<pipeline::ReplyRequest, eros::server::AppError>{};
+  if (core::on_emotional_template(tone)) {
+    built = co_await pipeline::build_emotional_reply_request(
+        state, std::move(input), std::move(plan), session, user_id(), instance_id(), driving, now,
+        std::move(facts), tone);
+  } else {
+    built = co_await pipeline::build_reply_request_with(
+        state, std::move(input), std::move(plan), session, user_id(), instance_id(), driving, now,
+        render_reactions, std::move(facts), true, tone);
+  }
   if (!built) {
     throw std::runtime_error("the reply request failed");
   }
@@ -273,16 +290,26 @@ TEST_CASE("handlers::user_row_text") {
   CHECK(handlers::effective_user_text(row) == "原文");
   row.pre_filter_content = "改写";
   CHECK(handlers::effective_user_text(row) == "改写");
-  CHECK(handlers::model_facing_user_text(row) == "改写");
+  CHECK(handlers::model_facing_user_text(row, false) == "改写");
   CHECK(handlers::recall_query_text(row) == "改写");
 
   constexpr std::string_view described =
       R"({"image_url":"u","vision":{"description":"一只猫","scene":"客厅","ocr_text":" "}})";
-  CHECK(handlers::model_facing_user_text(chat_row("user", "看", described)) ==
+  CHECK(handlers::model_facing_user_text(chat_row("user", "看", described), false) ==
         "[用户发送了一张图片]\n画面：一只猫\n场景：客厅\n\n看");
   CHECK(handlers::recall_query_text(chat_row("user", "", described)) == "一只猫");
   CHECK(handlers::recall_query_text(chat_row("user", "看", described)) == "看");
   CHECK(handlers::recall_query_text(chat_row("user", " ")).empty());
+
+  // An action's marker goes before the text and after the picture's preamble; a stored `fkk` is
+  // worded by the turn's pair.
+  CHECK(handlers::model_facing_user_text(
+            chat_row("user", "", R"({"action":{"type":"hug"},"vision":{"description":"一只猫"}})"),
+            false) == "[用户发送了一张图片]\n画面：一只猫\n\n（想抱你）");
+  const chat::ChatMessage jog = chat_row(
+      "user", "跑吧", R"({"action":{"type":"jog_together","fkk":true,"response":"accept"}})");
+  CHECK(handlers::model_facing_user_text(jog, false) == "（想和你一起慢跑）跑吧");
+  CHECK(handlers::model_facing_user_text(jog, true) != "（想和你一起慢跑）跑吧");
 }
 
 TEST_CASE("handlers::model_facing_history") {
@@ -290,31 +317,32 @@ TEST_CASE("handlers::model_facing_history") {
     CHECK(
         texts(model_facing_history({chat_row("user", "在吗？"),
                                     chat_row("assistant", "好呀。我等你（凑近你耳边）别迟到哦。")},
-                                   true)) == Texts{"在吗？", "我等你别迟到哦。"});
+                                   true, false)) == Texts{"在吗？", "我等你别迟到哦。"});
   }
   SECTION("a row that strips to nothing is left out, a blank user row is not") {
     CHECK(texts(model_facing_history({chat_row("user", "在吗"), chat_row("assistant", "唔。"),
                                       chat_row("assistant", "嗯。（转身离开）"),
                                       chat_row("assistant", "  "), chat_row("user", "怎么了")},
-                                     true)) == Texts{"在吗", "怎么了"});
+                                     true, false)) == Texts{"在吗", "怎么了"});
   }
   SECTION("without the strip every row stays whole") {
     CHECK(texts(model_facing_history({chat_row("user", "在吗"), chat_row("assistant", "唔。")},
-                                     false)) == Texts{"在吗", "唔。"});
+                                     false, false)) == Texts{"在吗", "唔。"});
   }
   SECTION("the strip never touches a picture's marker") {
     CHECK(texts(model_facing_history(
               {photo_row("", "海边的黄昏"), photo_row("", "好美啊！夕阳（自拍）"),
                photo_row("唔。你看这个。", "海边"), photo_row("给你看~", "海边"),
                chat_row("assistant", "", R"({"image":{}})")},
-              true)) == Texts{"[你的照片：海边的黄昏]", "[你的照片：好美啊！夕阳（自拍）]",
-                              "你看这个。\n\n[你的照片：海边]", "[你的照片：海边]", "[你的照片]"});
+              true, false)) == Texts{"[你的照片：海边的黄昏]", "[你的照片：好美啊！夕阳（自拍）]",
+                                     "你看这个。\n\n[你的照片：海边]", "[你的照片：海边]",
+                                     "[你的照片]"});
   }
   SECTION("rows of a channel and of an unknown role are left out") {
     chat::ChatMessage qa = chat_row("user", "这个产品是什么");
     qa.channel = "product_qa";
     CHECK(texts(model_facing_history(
-              {qa, chat_row("gift_user", "礼物"), chat_row("user", "普通消息")}, true)) ==
+              {qa, chat_row("gift_user", "礼物"), chat_row("user", "普通消息")}, true, false)) ==
           Texts{"普通消息"});
   }
 }
@@ -613,6 +641,221 @@ VALUES ('00000000-0000-0000-0000-0000000000c1', '设计师', '慢热');
   const std::string bare =
       contents(run_until_done(io, request_of(state, message, false)).request).front();
   CHECK_FALSE(bare.contains("❤️"));
+}
+
+TEST_CASE("reply_request::world_and_stories", "[db]") {
+  const TestDatabase database;
+  const FakeProvider provider(Value::parse(R"({"rules":[]})"));
+  asio::io_context io;
+  const Pool pool = run_until_done(io, seeded_pool(database.url(), six_exchanges() + R"(
+INSERT INTO engine.world_enrollments (owner_uid, stories_enabled)
+VALUES ('00000000-0000-0000-0000-0000000000c1', true);
+INSERT INTO engine.world_states (owner_uid, seed, digests) VALUES
+  ('00000000-0000-0000-0000-0000000000c1', '{}',
+   '{"00000000-0000-0000-0000-0000000000b1": "镇上在修桥"}');
+INSERT INTO engine.world_memories (owner_uid, instance_id, content, embedding, script_date)
+VALUES ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000b1',
+        '桥头的灯坏了', array_fill(0.1::real, ARRAY[512])::vector, current_date);
+INSERT INTO engine.persona_story_insights (instance_id, owner_uid, digest)
+VALUES ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000c1',
+        '她在准备展览');
+)"));
+  auto env = std::make_shared<eros::server::config::Env>();
+  core::Event::UserMessage message;
+  message.content = "第5轮用户消息";
+  message.message_id = id("00000000-0000-0000-0000-0000000000e5");
+  const auto system = [&](const AppState& state, core::Tone tone = core::Tone::Default) {
+    return contents(
+               run_until_done(io, request_of(state, message, true, plain_plan(), tone)).request)
+        .front();
+  };
+
+  AppState state = provider_state(pool, provider, eros::server::testing::kOneModel, env);
+  CHECK_FALSE(system(state).contains("镇上在修桥"));
+  state.stories_configured = true;
+  // Stories stand on World memories.
+  CHECK_FALSE(system(state).contains("她在准备展览"));
+  state.world_configured = true;
+  const std::string both = system(state);
+  CHECK(both.contains("镇上在修桥"));
+  CHECK(both.contains("桥头的灯坏了"));
+  CHECK(both.contains("她在准备展览"));
+  // The emotional template embeds nothing, so it reads the digests alone.
+  const std::string emotional = system(state, core::Tone::Emotional);
+  CHECK(emotional.contains("镇上在修桥"));
+  CHECK_FALSE(emotional.contains("桥头的灯坏了"));
+  CHECK(emotional.contains("她在准备展览"));
+
+  env->world.stories_prompt_disabled = true;
+  CHECK_FALSE(system(state).contains("她在准备展览"));
+  env->world.prompt_disabled = true;
+  CHECK_FALSE(system(state).contains("镇上在修桥"));
+
+  // A failed read leaves the reply without its part.
+  *env = eros::server::config::Env{};
+  run_until_done(io, run_script(pool, "DROP TABLE engine.world_memories CASCADE; "
+                                      "DROP TABLE engine.persona_story_insights CASCADE;"));
+  const std::string degraded = system(state);
+  CHECK(degraded.contains("镇上在修桥"));
+  CHECK_FALSE(degraded.contains("她在准备展览"));
+}
+
+TEST_CASE("reply_request::tones", "[db]") {
+  const TestDatabase database;
+  const FakeProvider provider(Value::parse(R"({"rules":[]})"));
+  asio::io_context io;
+  const Pool pool =
+      run_until_done(io, seeded_pool(database.url(), six_exchanges() + std::string{kFullInsights}));
+  const AppState state = provider_state(pool, provider);
+  core::Event::UserMessage message;
+  message.content = "第5轮用户消息";
+  message.message_id = id("00000000-0000-0000-0000-0000000000e5");
+  message.memory_scope = core::MemoryScope::None;
+  const auto sent = [&](core::Tone tone) {
+    return contents(
+        run_until_done(io, request_of(state, message, true, plain_plan(), tone)).request);
+  };
+  using enum core::Tone;
+  const Texts plain = sent(Default);
+  for (const core::Tone tone : {Focused, Mean}) {
+    const Texts got = sent(tone);
+    CHECK(got.size() == plain.size());
+    CHECK(got.front() != plain.front());
+    CHECK(got.front().contains("想要人陪"));
+  }
+  CHECK(sent(Focused).front() != sent(Mean).front());
+  // The emotional template carries the driving line and nothing before it.
+  for (const core::Tone tone : {Emotional, Erotic, Drowsy}) {
+    const Texts got = sent(tone);
+    REQUIRE(got.size() == 2);
+    CHECK(got[1] == "第5轮用户消息");
+    CHECK(got[0].contains("想要人陪"));
+    CHECK(got[0].contains("策展人"));
+  }
+  CHECK(sent(Emotional).front() != sent(Erotic).front());
+  CHECK(sent(Erotic).front() != sent(Drowsy).front());
+
+  // A driving row of another session: the event's own words.
+  message.content = "说过的话";
+  message.message_id = id("00000000-0000-0000-0000-0000000000ff");
+  message.action.emplace(core::UserAction::Hug{});
+  const Texts absent = sent(Emotional);
+  REQUIRE(absent.size() == 2);
+  CHECK(absent[1] == "（想抱你）说过的话");
+}
+
+TEST_CASE("reply_request::her_place_is_the_directors", "[db]") {
+  const TestDatabase database;
+  const FakeProvider provider(Value::parse(R"({"rules":[]})"));
+  asio::io_context io;
+  const Pool pool =
+      run_until_done(io, seeded_pool(database.url(), six_exchanges() + std::string{kFullInsights}));
+  core::Event::UserMessage message;
+  message.content = "第5轮用户消息";
+  message.message_id = id("00000000-0000-0000-0000-0000000000e5");
+  message.memory_scope = core::MemoryScope::None;
+  const std::string directed = std::string{eros::server::testing::kOneModel} + R"(
+[tasks.pde_scene]
+model = "fake/director"
+filter_prompt = "PLACE"
+)";
+  for (const core::Tone tone : {core::Tone::Default, core::Tone::Emotional}) {
+    const auto request_with = [&](std::string_view config) {
+      const AppState state = provider_state(pool, provider, config);
+      return contents(
+          run_until_done(io, request_of(state, message, true, plain_plan(), tone)).request);
+    };
+    const Texts own = request_with(eros::server::testing::kOneModel);
+    const Texts placed = request_with(directed);
+    CHECK(own.front().contains("连轴转了两周"));
+    CHECK_FALSE(placed.front().contains("连轴转了两周"));
+    CHECK(placed.front().contains("策展人"));
+    // The history window still counts the whole row.
+    CHECK(placed.size() == own.size());
+  }
+}
+
+TEST_CASE("reply_request::action_turn", "[db]") {
+  const TestDatabase database;
+  const FakeProvider provider(Value::parse(R"({"rules":[]})"));
+  asio::io_context io;
+  const Pool pool = run_until_done(io, seeded_pool(database.url(), six_exchanges() + R"(
+UPDATE engine.chat_messages SET metadata = '{"action":{"type":"kiss"}}'
+WHERE id = '00000000-0000-0000-0000-0000000000e5';
+)"));
+  const AppState state = provider_state(pool, provider);
+  core::Event::UserMessage message;
+  message.content = "第5轮用户消息";
+  message.message_id = id("00000000-0000-0000-0000-0000000000e5");
+  message.memory_scope = core::MemoryScope::None;
+  message.action.emplace(core::UserAction::Kiss{});
+  for (const core::Tone tone : {core::Tone::Default, core::Tone::Emotional}) {
+    core::ActionPlan plan = plain_plan();
+    plan.action_response = core::ActionResponse::Refuse;
+    const Texts sent =
+        contents(run_until_done(io, request_of(state, message, true, plan, tone)).request);
+    CHECK(sent.front().contains("对方凑过来想亲你"));
+    CHECK(sent.back() == "（凑过来想亲你）第5轮用户消息");
+    // Nothing is said of an action nothing was decided about.
+    const Texts undecided =
+        contents(run_until_done(io, request_of(state, message, true, plain_plan(), tone)).request);
+    CHECK_FALSE(undecided.front().contains("[user_action]"));
+  }
+}
+
+TEST_CASE("reply_request::date_history", "[db]") {
+  const TestDatabase database;
+  const FakeProvider provider(Value::parse(R"({"rules":[]})"));
+  asio::io_context io;
+  const Pool pool = run_until_done(io, seeded_pool(database.url(), six_exchanges() + R"(
+INSERT INTO engine.chat_sessions (id, user_id, instance_id, channel) VALUES
+  ('00000000-0000-0000-0000-0000000000d9', '00000000-0000-0000-0000-0000000000c1',
+   '00000000-0000-0000-0000-0000000000b1', 'activity');
+INSERT INTO engine.activities (session_id, sub_session_id, duration, place, content, created_at)
+VALUES ('00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000d9', 'short',
+        '海边', '看日落', now() - interval '1 minute' + interval '9 seconds');
+INSERT INTO engine.chat_messages (id, session_id, role, content) VALUES
+  ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000d9', 'user',
+   '到了吗');
+)"));
+  const AppState state = provider_state(pool, provider);
+  core::Event::UserMessage message;
+  message.content = "到了吗";
+  message.message_id = id("00000000-0000-0000-0000-0000000000f1");
+  message.memory_scope = core::MemoryScope::None;
+  const Texts sent = contents(
+      run_until_done(io, request_of(state, message, true, plain_plan(), core::Tone::Default,
+                                    id("00000000-0000-0000-0000-0000000000d9")))
+          .request);
+  // The parent's rows up to the start of the date, then the date's own.
+  REQUIRE(sent.size() > 2);
+  CHECK(sent.back() == "到了吗");
+  CHECK(sent[sent.size() - 2] == "第4轮用户消息");
+}
+
+TEST_CASE("handlers::load_needs", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  const Pool pool = run_until_done(io, seeded_pool(database.url(), R"(
+INSERT INTO engine.chat_messages (id, session_id, role, content, sent_at, metadata) VALUES
+  ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000d1', 'user', '一',
+   '2026-12-01T00:00:00Z',
+   '{"needs":{"social":"high","emotional":"low","outing":"high","indulgence":"low"}}'),
+  ('00000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-0000000000d1', 'user', '二',
+   '2026-12-01T00:30:00Z', NULL);
+)"));
+  const core::Needs rated{.social = core::NeedLevel::High,
+                          .emotional = core::NeedLevel::Low,
+                          .outing = core::NeedLevel::High,
+                          .indulgence = core::NeedLevel::Low};
+  const auto now = core::parse_rfc3339_strict("2026-12-31T12:00:00Z").value();
+  const auto needs = [&](std::optional<Uuid> before) {
+    return run_until_done(io, handlers::load_needs(pool, instance_id(), before, now, {})).value();
+  };
+  // Carried to the row it is read before, or to the moment asked.
+  CHECK(needs(id("00000000-0000-0000-0000-0000000000f2")) == core::carried(rated, 0.5, {}));
+  CHECK(needs(std::nullopt) == core::carried(rated, (30.0 * 24) + 12, {}));
+  CHECK_FALSE(needs(id("00000000-0000-0000-0000-0000000000f1")).has_value());
 }
 
 TEST_CASE("activity::admit_send_on_plain_sessions", "[db]") {

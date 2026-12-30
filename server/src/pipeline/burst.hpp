@@ -12,6 +12,7 @@
 
 #include "eros/core/json.hpp"
 #include "eros/core/scope.hpp"
+#include "eros/core/tone.hpp"
 #include "eros/core/types.hpp"
 #include "eros/core/uuid.hpp"
 #include "eros/llm/failure.hpp"
@@ -20,6 +21,7 @@
 
 #include <boost/asio/awaitable.hpp>
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -67,6 +69,8 @@ struct BurstInputs {
   // when that is not set.
   std::optional<llm::model_config::ResolvedOutputFilter> filter = {};
   std::optional<double> random_draw = {};
+  // The tone the turn drew, `Default` when its roll won none; none for a turn that rolled none.
+  std::optional<core::Tone> tone = {};
   // NOLINTEND(readability-redundant-member-init)
 };
 
@@ -97,5 +101,14 @@ std::optional<core::Value> filter_usage_keys(std::optional<core::Value> usage,
 
 // The `error` frame of a chain none of whose models served, by its last failure.
 ProtocolFrame chain_failed(std::span<const llm::failure::AttemptFailure> failures);
+
+// A provider that accepts the connection and never sends headers gives the attempt up.
+inline constexpr std::chrono::seconds STREAM_OPEN_TIMEOUT{20};
+// The cap on one model's whole generation.
+inline constexpr std::chrono::seconds STREAM_TOTAL_TIMEOUT{120};
+
+// The failure of an attempt given up by either of them.
+llm::failure::AttemptFailure stream_open_timed_out(std::string task, std::string model);
+llm::failure::AttemptFailure stream_total_timed_out(std::string task, std::string model);
 
 } // namespace eros::server::pipeline

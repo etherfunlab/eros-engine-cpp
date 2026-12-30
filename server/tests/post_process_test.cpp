@@ -220,6 +220,7 @@ public:
         .event = user_event(content),
         .plan = plan_of(ActionType::ReplyText),
         .produced = {},
+        .user_locale = {},
         .secretary = std::nullopt,
         .reaction = std::nullopt,
     };
@@ -782,22 +783,31 @@ TEST_CASE("post_process::a_date_turn_is_not_judged", "[db]") {
   CHECK(turn.models_asked().empty());
 }
 
-// The passes that are not ported say so when they are configured, and only then.
-TEST_CASE("post_process::a_configured_pass_that_is_not_ported_is_logged", "[db]") {
-  Turn turn(judged(kNeutral), R"(
+// The secretary of a chat turn reads its scene and writes down where she is; without one, as on a
+// date, she is not asked.
+TEST_CASE("post_process::the_scene_secretary_runs_on_a_chat_turn", "[db]") {
+  Turn turn(script({
+                answering("fake/judge", kNeutral, "gen-judge"),
+                answering("fake/secretary", "在山顶看风景", "gen-scene"),
+            }),
+            R"(
 [tasks.affinity_evaluation]
 model = "fake/judge"
 [tasks.scene_extraction]
-model = "fake/facts"
+model = "fake/secretary"
 filter_prompt = "p"
 )");
   auto in = turn.inputs("hello there", "hi");
-  in.secretary = pipeline::SecretaryTurn{};
   turn.run(std::move(in));
-  CHECK(turn.log().contains(
-      "WARN eros_engine_cpp: post-process: [tasks.scene_extraction] is not available yet"));
   CHECK(turn.models_asked() == "fake/judge ");
-  CHECK(turn.event().starts_with("message|gen-judge|"));
+  auto chat = turn.inputs("hello there", "hi");
+  chat.secretary =
+      pipeline::SecretaryTurn{.scene = "和对方在爬山", .user_image = {}, .stored_place = {}};
+  turn.run(std::move(chat));
+  CHECK(turn.text("SELECT concat_ws('|', role, status, scene, generation_id, "
+                  "payload->>'scene') FROM engine.chat_scene_events") ==
+        "secretary|ok|在山顶看风景|gen-scene|和对方在爬山");
+  CHECK(turn.text("SELECT place FROM engine.chat_scene_state") == "在山顶看风景");
 }
 
 TEST_CASE("post_process::reaction_due_is_a_strict_draw") {

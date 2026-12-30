@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// Upstream's `run_stream_with` and `replay_stream` (`pipeline/stream.rs`) for a 1:1 text turn: what
-// the turn reads, what is decided, the reply streamed, and what it leaves stored. The judge, the
-// scene director, pictures, product answers and the filters are stage 5's.
+// Upstream's `run_stream_with` and `replay_stream` (`pipeline/stream.rs`) for a 1:1 turn: what the
+// turn reads, what is decided, the reply streamed, and what it leaves stored. The rules on its
+// action are in turn_rules.hpp, the judge and the plan in turn_plan.hpp, a product answer in
+// product_answer.hpp, and what the reply is built from in reply_facts.hpp.
 
 #include "app_state.hpp"
 #include "byok.hpp"
 #include "pipeline/frames.hpp"
+#include "prompt/holiday.hpp"
 #include "rng.hpp"
+#include "routes/companion_stream.hpp"
+#include "routes/user_gender.hpp"
 
 #include "eros/core/effects.hpp"
 #include "eros/core/json.hpp"
+#include "eros/core/needs.hpp"
 #include "eros/core/persona.hpp"
 #include "eros/core/scope.hpp"
 #include "eros/core/types.hpp"
@@ -43,9 +48,21 @@ struct PersistedUserMessage {
   core::MemoryScope memory_scope = core::MemoryScope_default();
   core::AffinityScope affinity_scope = {};
   std::optional<core::QuotedMessage> quote = {};
+  // What the user did besides talking, and the `fkk` on it.
+  std::optional<core::UserAction> action = {};
+  bool fkk = false;
+  // The outfit the caller named for the turn.
+  std::optional<std::string> outfit = {};
+  // The picture the user sent.
+  std::optional<std::string> image_url = {};
+  // The request's `image` block: its caller takes a picture this turn.
+  std::optional<routes::ImageReplyParams> image = {};
+  holiday::UserLocale user_locale = {};
+  std::optional<routes::UserGender> user_gender = {};
   // NOLINTEND(readability-redundant-member-init)
-  // Whether the request carried an action. Only an ordinary message answers a choice of hers.
-  bool has_action = false;
+
+  // Whether the caller asks for a picture whatever is decided.
+  [[nodiscard]] bool force_image() const { return image && image->force; }
 
   // `to_event`: the turn as the decision and the post-processing see it.
   [[nodiscard]] core::Event to_event() const;
@@ -70,9 +87,10 @@ void replay_stream(const AppState& state, bool ghost,
                    const std::vector<store::repo::chat::ReplayMessage>& rows,
                    const FrameSink& sink);
 
-// `body_state_frame`: the turn's lingering effects; none when there are none.
+// `body_state_frame`: the turn's lingering effects and her needs; none when there is neither.
 std::optional<ProtocolFrame> body_state_frame(core::Uuid user_message_id,
-                                              const std::vector<core::ActiveEffect>& effects);
+                                              const std::vector<core::ActiveEffect>& effects,
+                                              const std::optional<core::Needs>& needs);
 
 // `action_response_frame`: the response stored with a user row's action; none without one.
 std::optional<ProtocolFrame> action_response_frame(core::Uuid user_message_id,

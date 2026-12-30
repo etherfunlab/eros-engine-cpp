@@ -63,11 +63,6 @@ using llm::openrouter::DeltaStream;
 using log::kTarget;
 using Clock = std::chrono::steady_clock;
 
-// A provider that accepts the connection and never sends headers gives the attempt up.
-constexpr std::chrono::seconds STREAM_OPEN_TIMEOUT{20};
-// The cap on one model's whole generation.
-constexpr std::chrono::seconds STREAM_TOTAL_TIMEOUT{120};
-
 std::uint64_t millis_since(Clock::time_point start) {
   return static_cast<std::uint64_t>(
       std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start).count());
@@ -81,6 +76,9 @@ core::Value build_metadata(const BurstInputs& in) {
   out["affinity_scope"] = core::Value(core::Json(in.affinity_scope));
   if (in.tier) {
     out["tier"] = *in.tier;
+  }
+  if (in.tone) {
+    out["tone"] = std::string(core::as_str(*in.tone));
   }
   return out;
 }
@@ -184,10 +182,7 @@ asio::awaitable<void> run_attempt(const BurstInputs& in, const FrameSink& sink,
   if (!opened) {
     log::warn(kTarget, std::format("{}: open timeout ({}s), advancing chain", source,
                                    STREAM_OPEN_TIMEOUT.count()));
-    attempt.fail(
-        timed_out(task, model, GatewayKind::OpenTimeout,
-                  std::format("stream open timeout after {}s", STREAM_OPEN_TIMEOUT.count())),
-        failures);
+    attempt.fail(stream_open_timed_out(task, model), failures);
     co_return;
   }
   if (!*opened) {
@@ -204,10 +199,7 @@ asio::awaitable<void> run_attempt(const BurstInputs& in, const FrameSink& sink,
     if (!polled) {
       log::warn(kTarget, std::format("{}: total timeout ({}s), advancing chain", source,
                                      STREAM_TOTAL_TIMEOUT.count()));
-      attempt.fail(
-          timed_out(task, model, GatewayKind::TotalTimeout,
-                    std::format("stream total timeout after {}s", STREAM_TOTAL_TIMEOUT.count())),
-          failures);
+      attempt.fail(stream_total_timed_out(task, model), failures);
       break;
     }
     std::optional<std::expected<DeltaChunk, llm::LlmError>>& item = *polled;
@@ -299,7 +291,11 @@ asio::awaitable<BurstOutcome> replace_failed(const BurstInputs& in, const FrameS
   if (last) {
     continued = ulid_string(*last);
   }
-  sink(ProtocolFrame::Meta{.message_id = ulid_string(id), .continues_from = std::move(continued)});
+  sink(ProtocolFrame::Meta{
+      .message_id = ulid_string(id),
+      .action_type = frame_action_for(in.plan_action),
+      .continues_from = std::move(continued),
+  });
   sink(ProtocolFrame::Delta{.message_id = ulid_string(id), .content = content});
   sink(ProtocolFrame::Done{.message_id = ulid_string(id)});
   BurstOutcome out;
@@ -436,7 +432,7 @@ drive_live(const BurstInputs& in, const FrameSink& sink, const std::string& task
     }
     sink(ProtocolFrame::Meta{
         .message_id = message_id,
-        .action_type = FrameActionType::Reply,
+        .action_type = frame_action_for(in.plan_action),
         .model = shown_model(in, hop, bare_model),
         .continues_from = std::move(continued),
     });
@@ -586,7 +582,7 @@ asio::awaitable<BurstOutcome> serve_empty(const BurstInputs& in, const FrameSink
                    "stream(filtered): ghost-fallback");
   sink(ProtocolFrame::Meta{
       .message_id = ulid_string(id),
-      .action_type = FrameActionType::Reply,
+      .action_type = frame_action_for(in.plan_action),
       .model = shown_model(in, hop, bare_model),
   });
   sink(ProtocolFrame::Done{
@@ -620,7 +616,7 @@ serve_filtered(const BurstInputs& in, const FrameSink& sink,
   const auto open = [&] {
     sink(ProtocolFrame::Meta{
         .message_id = ulid_string(id),
-        .action_type = FrameActionType::Reply,
+        .action_type = frame_action_for(in.plan_action),
         .model = shown_model(in, hop, bare_model),
     });
   };
@@ -761,6 +757,16 @@ std::optional<core::Value> filter_usage_keys(std::optional<core::Value> usage,
     }
   }
   return usage;
+}
+
+AttemptFailure stream_open_timed_out(std::string task, std::string model) {
+  return timed_out(std::move(task), std::move(model), GatewayKind::OpenTimeout,
+                   std::format("stream open timeout after {}s", STREAM_OPEN_TIMEOUT.count()));
+}
+
+AttemptFailure stream_total_timed_out(std::string task, std::string model) {
+  return timed_out(std::move(task), std::move(model), GatewayKind::TotalTimeout,
+                   std::format("stream total timeout after {}s", STREAM_TOTAL_TIMEOUT.count()));
 }
 
 ProtocolFrame chain_failed(std::span<const AttemptFailure> failures) {
