@@ -12,7 +12,8 @@ JSON = "application/json"
 
 @dataclasses.dataclass
 class Http:
-    """One request, on a connection of its own."""
+    """One request, on a connection of its own. The run fails when the response does not come to
+    its end, unless `error` names the way it is meant to fail, such as `RemoteDisconnected`."""
 
     name: str
     method: str
@@ -21,6 +22,10 @@ class Http:
     user: str | None = None  # Whose bearer token it carries.
     content_type: str | None = JSON
     save: dict[str, str] = dataclasses.field(default_factory=dict)  # Variable: response key.
+    status: int | None = None  # The status it must have, when the scenario depends on it.
+    # The types of the frames it must stream, repeats of one after another left out.
+    frames: tuple[str, ...] | None = None
+    error: str | None = None
 
 
 @dataclasses.dataclass
@@ -35,7 +40,8 @@ class Sql:
 
 @dataclasses.dataclass
 class Settle:
-    """Waits until every query in `until` gives true and the server has been idle for a moment.
+    """Waits until the server has been idle for a moment, with no query and no transaction open,
+    while every query in `until` gives true.
     It closes a segment: the provider calls since the last one are compared as one set."""
 
     name: str

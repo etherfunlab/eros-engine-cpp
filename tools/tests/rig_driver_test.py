@@ -11,6 +11,7 @@ import hashlib
 import hmac
 import http.server
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -21,6 +22,7 @@ import unittest
 import urllib.request
 import uuid
 from pathlib import Path
+from unittest import mock
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS / "rig"))
@@ -71,12 +73,24 @@ class Engine(http.server.BaseHTTPRequestHandler):
             urllib.request.urlopen(self.server.provider + "/v1/embeddings", b'{"input":["a"]}')
             self.answer(json.dumps(seen).encode(), "application/json")
             return
+        if self.path == "/broken":
+            self.send_error(500)
+            return
         self.send_response(200)
         self.send_header("content-type", "text/event-stream")
         self.send_header("transfer-encoding", "chunked")
         self.end_headers()
+        if self.path == "/typed":
+            self.wfile.write(b"14\r\ndata: {\"type\":\"a\"}\n\n\r\n" * 2)
         for piece in (b"data: 1\n", b"\ndata", b": 2\n\n: ping\n\n"):
             self.wfile.write(b"%x\r\n%s\r\n" % (len(piece), piece))
+        if self.path == "/endless":
+            self.close_connection = True
+            with contextlib.suppress(OSError):
+                while True:
+                    self.wfile.write(b"8\r\n: ping\n\n\r\n")
+                    time.sleep(0.02)
+            return
         if self.path == "/cut":
             self.close_connection = True
         else:
@@ -88,14 +102,17 @@ class Store:
 
     def __init__(self, values: dict[str, str]) -> None:
         self.values = values
-        self.asked: list[str] = []
+        self.busy = 0
 
     def value(self, query: str) -> str:
-        self.asked.append(query)
-        return self.values[query]
+        value = self.values[query]
+        # A list answers one after the other, the last one from then on.
+        if isinstance(value, list):
+            return value.pop(0) if len(value) > 1 else value[0]
+        return value
 
-    def state(self) -> str:
-        return "still"
+    def state(self) -> tuple[int, str]:
+        return self.busy, "still"
 
 
 class RunTest(unittest.TestCase):
@@ -115,8 +132,11 @@ class RunTest(unittest.TestCase):
             self.addCleanup(setattr, driver, name, getattr(driver, name))
             setattr(driver, name, 0.05)
 
-    def run_steps(self, steps: list, values: dict[str, str], alive: bool = True) -> driver.Run:
+    def run_steps(
+        self, steps: list, values: dict[str, str], alive: bool = True, busy: int = 0
+    ) -> driver.Run:
         store = Store(values)
+        store.busy = busy
         engine = types.SimpleNamespace(alive=lambda: alive)
         run = driver.Run(self.results, self.port, store, self.provider, engine)
         module = types.SimpleNamespace(__name__="scenarios.sample", ZONE="UTC", STEPS=steps)
@@ -183,6 +203,58 @@ class RunTest(unittest.TestCase):
             ["sample/start", "sample/send", "sample/settled", "sample/calls", "sample/rows"],
         )
 
+    def failed(self, *steps, busy: int = 0, **values) -> list[tuple[str, str]]:
+        run = self.run_steps(list(steps), values, busy=busy)
+        return [(c["expected"], c["actual"]) for c in run.expectations if not c["ok"]]
+
+    def test_an_exchange_that_fails(self) -> None:
+        self.assertEqual(
+            self.failed(Http("gone", "POST", "/hang-up", {}), Http("cut", "POST", "/cut", {})),
+            [
+                ("a response that comes to its end", "RemoteDisconnected"),
+                ("a response that comes to its end", "IncompleteRead"),
+            ],
+        )
+        meant = Http("gone", "POST", "/hang-up", {}, error="RemoteDisconnected")
+        self.assertEqual(self.failed(meant), [])
+        whole = Http("whole", "POST", "/stream", {}, error="RemoteDisconnected")
+        self.assertEqual(self.failed(whole), [("RemoteDisconnected", "None")])
+
+    def test_the_status_and_the_frames_a_step_requires(self) -> None:
+        good = Http("good", "POST", "/typed", {}, status=200, frames=("a", "?"))
+        self.assertEqual(self.failed(good), [])
+        bad = Http("bad", "POST", "/broken", {}, status=200, frames=("a", "?"))
+        self.assertEqual(self.failed(bad), [("status 200", "500"), ("frames a ?", "?")])
+
+    def test_a_scenario_without_steps(self) -> None:
+        with self.assertRaisesRegex(driver.RigError, "sample has no steps"):
+            self.run_steps([], {})
+
+    def test_settled_until_the_end(self) -> None:
+        # True before the work began, and no more once it was done.
+        driver.STUCK_SECONDS = 0.5
+        self.assertEqual(self.failed(Settle("s", until=("q",)), q=["t", "f", "t"]), [])
+        ((_, found),) = self.failed(Settle("s", until=("q",)), q=["t", "f"])
+        self.assertIn("still waiting for: q", found)
+
+    def test_an_open_transaction_is_not_settled(self) -> None:
+        ((_, found),) = self.failed(Settle("s"), busy=1)
+        self.assertIn("1 connections with a query or a transaction open", found)
+
+    def test_the_ids_a_scenario_fixes(self) -> None:
+        run = self.run_steps(
+            [Http("send", "POST", "/stream", {"id": SESSION}, user="ann"), Sql("q", "{user:bob}")],
+            {driver.user_id("bob"): ""},
+        )
+        users = {driver.user_id(name) for name in ("ann", "bob")}
+        self.assertEqual(run.fixed_ids, {SESSION} | users)
+
+    def test_a_response_without_end(self) -> None:
+        self.addCleanup(setattr, driver, "ANSWER_SECONDS", driver.ANSWER_SECONDS)
+        driver.ANSWER_SECONDS = 0.3
+        endless = driver.exchange(self.port, "POST", "/endless", b"{}", {})
+        self.assertEqual((endless["status"], endless["error"]), (200, "Late"))
+
     def test_a_server_that_ends_stops_the_run(self) -> None:
         with self.assertRaisesRegex(driver.RigError, "ended during sample/rows"):
             self.run_steps([Sql("rows", "q")], {"q": ""}, alive=False)
@@ -201,6 +273,90 @@ class RunTest(unittest.TestCase):
     def test_an_answer_before_the_body_was_read(self) -> None:
         early = driver.exchange(self.port, "POST", "/refuse", b"{}", {})
         self.assertEqual((early["status"], early["body"]), (200, "too large"))
+
+
+class FakeDatabase(Store):
+    url = "postgres://h/a"
+
+    def __init__(self, server_url: str) -> None:
+        super().__init__({"q": "1"})
+
+    def __enter__(self) -> "FakeDatabase":
+        return self
+
+    def __exit__(self, *_) -> None:
+        pass
+
+    def read_schema(self) -> None:
+        pass
+
+    def dump(self) -> dict:
+        return {}
+
+
+class FakeServer:
+    """A server that calls the provider while it stops."""
+
+    def run(self, arguments: list[str], environment: dict[str, str], log) -> int:
+        return 0
+
+    def serve(self, environment: dict[str, str], config: Path, log) -> None:
+        host, _, port = environment["BIND_ADDR"].partition(":")
+        self.provider = re.search(r"http://127\.0\.0\.1:\d+", config.read_text("utf-8")).group()
+        self.http = http.server.ThreadingHTTPServer((host, int(port)), Engine)
+        threading.Thread(target=self.http.serve_forever, daemon=True).start()
+
+    def alive(self) -> bool:
+        return True
+
+    def stop(self) -> None:
+        urllib.request.urlopen(self.provider + "/v1/embeddings", b'{"input":["late"]}')
+        self.http.shutdown()
+        self.http.server_close()
+
+
+class RunServerTest(unittest.TestCase):
+    def run_server(self, *modules) -> dict:
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(driver, "SCENARIOS", modules),
+            mock.patch.object(driver, "Database", FakeDatabase),
+            mock.patch.dict("os.environ", DATABASE_URL="postgres://h/a"),
+        ):
+            driver.run_server(Path(tmp) / "x", FakeServer())
+            return json.loads((Path(tmp) / "x" / "meta.json").read_text("utf-8"))
+
+    def module(self, *steps):
+        return types.SimpleNamespace(__name__="scenarios.sample", ZONE="UTC", STEPS=list(steps))
+
+    def test_a_call_while_the_server_stops(self) -> None:
+        meta = self.run_server(self.module(Sql("rows", "q", want="1")))
+        self.assertEqual([c for c in meta["expectations"] if not c["ok"]], [])
+        self.assertEqual([s["calls"] for s in meta["segments"]], [[0, 1]])
+
+    def test_nothing_to_run(self) -> None:
+        for modules, found in (((), "no scenario"), ((self.module(),), "no steps")):
+            meta = self.run_server(*modules)
+            (failed,) = [c for c in meta["expectations"] if not c["ok"]]
+            self.assertIn(found, failed["actual"])
+
+
+class ImageTest(unittest.TestCase):
+    def test_a_container_that_cannot_be_stopped(self) -> None:
+        image = driver.Image("image")
+        image._process = subprocess.Popen(["sleep", "60"])
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(driver, "STOP_SECONDS", 0.5),
+            mock.patch.dict("os.environ", PATH=f"{tmp}:/usr/bin:/bin"),
+        ):
+            docker = Path(tmp) / "docker"
+            docker.write_text('#!/bin/sh\necho "$1" >> "$0.log"\nexit 1\n')
+            docker.chmod(0o755)
+            with self.assertRaisesRegex(driver.RigError, "could not be stopped"):
+                image.stop()
+            self.assertEqual(Path(f"{docker}.log").read_text(), "kill\nrm\n")
+        self.assertIsNotNone(image._process.returncode)
 
 
 class DriverTest(unittest.TestCase):

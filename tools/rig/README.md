@@ -32,11 +32,11 @@ DIFFERENT: provider (1)
 
 | Category | What is compared |
 |---|---|
-| `expectations` | What each scenario requires of a server by itself: rows written, provider calls made, background work finished. Two servers that both do nothing fail here |
+| `expectations` | What each scenario requires of a server by itself: responses that come to their end, rows written, provider calls made, background work finished. Two servers that both do nothing fail here |
 | `http` | Status, headers as a set, and body of every exchange |
 | `frames` | The server-sent events of every streamed answer, in order |
-| `provider` | Every request to the provider, headers and raw body, as a set per segment: a segment ends when the server has settled |
-| `tables` | Every row of every table, each cell in Postgres's text form |
+| `provider` | Every request to the provider, headers and raw body, as a set per segment: a segment ends when the server has settled, and the last one when it has stopped |
+| `tables` | Every row of every table, each cell in Postgres's text form, and for each column of times the order of the rows by it (`rows by sent_at: 2 < 1`; the numbers count the rows of the table in `normalised/tables.txt`). The order is compared once the rows are alike |
 
 Fix `expectations` first: a step that did not happen shows up in the other categories too.
 
@@ -51,6 +51,8 @@ A scenario is a module in `scenarios/` with two names:
 
 Add the module to `SCENARIOS` in `driver.py`; the driver knows nothing else about it. The scenarios run in that order on one server and one database, so each takes users of its own. In a path, a JSON body or an SQL text, `{name}` is a value an earlier step saved and `{user:<name>}` that user's id.
 
+- An exchange that fails, or whose response has not ended after two minutes, fails the run. If that is what the step is for, name it in `error`.
+- Give a request whose answer the scenario depends on its `status`, and a stream its `frames`. Two servers that both refuse it are alike.
 - End every turn with a `Settle` that names the rows the turn has to write. Background calls to the provider are only complete after it.
 - Follow it with `Calls` and `Sql` checks that the turn did its work.
 - Put a `Within` of 60 seconds around the turns of one session: affinity decays by the whole minute.
@@ -62,8 +64,8 @@ Add the module to `SCENARIOS` in `driver.py`; the driver knows nothing else abou
 
 | What | Becomes | Why |
 |---|---|---|
-| UUIDs, ULIDs, generation ids | Their place of first appearance and a number, such as `<uuid text_reply/recalling_start#1>` | Random, or a hash of a prompt that holds the time. A ULID and the UUID of the same bits get one name, so a frame's message id must be the id of the stored row |
-| Timestamps with a zone, within the run | `<time …>`, keeping the separator and the zone | The clock. A time outside the run, or an RFC 3339 fraction that is not 0, 3, 6 or 9 digits, stays |
+| UUIDs, ULIDs, generation ids, but not the UUIDs in a scenario's steps and its users' ids | Their place of first appearance and a number, such as `<uuid text_reply/recalling_start#1>` | Random, or a hash of a prompt that holds the time. A ULID and the UUID of the same bits get one name, so a frame's message id must be the id of the stored row |
+| Timestamps with a zone, within the run | `<time 2 +00 µs>`: the place among the times of the row or the text, the separator when it is a `T`, the zone, and the unit the fraction goes down to | The clock. A time outside the run, or an RFC 3339 fraction that is not 0, 3, 6 or 9 digits, stays. In a table the unit is that of the column's finest time, because one time in a thousand happens to end in zeros; a column with a single time, or a time in a response, can differ for that reason alone |
 | `date` header | `<date>` | The clock; only when well formed and within the run |
 | `[now]` time | `<now>` | The clock; only a minute of the segment, in the scenario's zone and upstream's format |
 | `[this_turn]` block | `<nudges>` | Dice. Only the eight renderings they allow, no block being one of them |
@@ -72,5 +74,6 @@ Add the module to `SCENARIOS` in `driver.py`; the driver knows nothing else abou
 | `content-length` | `<body length>` | Follows from the body, which is compared. Only when it is right |
 | `execution_time` of `_sqlx_migrations` | `<nanoseconds>` | How long a migration took. Only when it is a count, not the -1 of an unfinished one |
 | Order of provider calls in a segment, and of rows in a table | Sorted | Background work is concurrent, and a table has no order |
+| Order of the rows of `engine.persona_genomes` by time | Nothing | Upstream seeds the files in the order the file system lists them |
 
 The fake provider answers by a hash of the conversation without the system prompt, so the clock and the dice do not change a reply.
