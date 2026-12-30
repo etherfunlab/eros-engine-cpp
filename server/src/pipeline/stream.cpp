@@ -400,7 +400,10 @@ std::optional<ProtocolFrame> body_state_frame(core::Uuid user_message_id,
     return std::nullopt;
   }
   return ProtocolFrame::BodyState{
-      .user_message_id = user_message_id, .effects = effects, .needs = needs};
+      .user_message_id = user_message_id,
+      .effects = effects,
+      .needs = needs,
+  };
 }
 
 std::optional<ProtocolFrame> action_response_frame(core::Uuid user_message_id,
@@ -450,7 +453,7 @@ asio::awaitable<void> run_stream_with(AppState state, TurnInputs in, FrameSink s
       .relationship = session->relationship,
       .on_date = on_date,
       .pair = core::pair_read(message.affinity_scope, affinity->chemistry_score()),
-      .traits = {},
+      .traits = core::PersonaTraits(),
       .effects = {},
       .prior_needs = {},
       .current = events::CurrentEvents::none(core::utc_now()),
@@ -560,8 +563,10 @@ asio::awaitable<void> run_stream_with(AppState state, TurnInputs in, FrameSink s
     direction.reset();
   }
   if (plan.action_response) {
-    sink(ProtocolFrame::ActionResponse{.user_message_id = message.user_message_id,
-                                       .response = *plan.action_response});
+    sink(ProtocolFrame::ActionResponse{
+        .user_message_id = message.user_message_id,
+        .response = *plan.action_response,
+    });
   }
   if (auto frame = body_state_frame(message.user_message_id, turn->effects, decision.needs)) {
     sink(std::move(*frame));

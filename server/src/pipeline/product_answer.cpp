@@ -146,8 +146,10 @@ asio::awaitable<void> ask(const ProductQuestion& in, const FrameSink& sink,
     }
     if (chunk.content) {
       answer.text += *chunk.content;
-      sink(ProtocolFrame::Delta{.message_id = answer.message_id,
-                                .content = std::move(*chunk.content)});
+      sink(ProtocolFrame::Delta{
+          .message_id = answer.message_id,
+          .content = std::move(*chunk.content),
+      });
     }
     if (chunk.finish_reason == "length" || chunk.finish_reason == "content_filter") {
       answer.truncated = true;
@@ -165,8 +167,10 @@ asio::awaitable<void> answer_product_question(ProductQuestion in, FrameSink sink
   const core::Uuid id = new_ulid();
   Answer answer;
   answer.message_id = ulid_string(id);
-  sink(ProtocolFrame::Meta{.message_id = answer.message_id,
-                           .action_type = FrameActionType::ProductQa});
+  sink(ProtocolFrame::Meta{
+      .message_id = answer.message_id,
+      .action_type = FrameActionType::ProductQa,
+  });
 
   const llm::openrouter::ChatRequest request = request_of(in);
   std::vector<std::string> chain{in.config.model};

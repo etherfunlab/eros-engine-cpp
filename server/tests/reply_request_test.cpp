@@ -844,10 +844,12 @@ INSERT INTO engine.chat_messages (id, session_id, role, content, sent_at, metada
   ('00000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-0000000000d1', 'user', '二',
    '2026-12-01T00:30:00Z', NULL);
 )"));
-  const core::Needs rated{.social = core::NeedLevel::High,
-                          .emotional = core::NeedLevel::Low,
-                          .outing = core::NeedLevel::High,
-                          .indulgence = core::NeedLevel::Low};
+  const core::Needs rated{
+      .social = core::NeedLevel::High,
+      .emotional = core::NeedLevel::Low,
+      .outing = core::NeedLevel::High,
+      .indulgence = core::NeedLevel::Low,
+  };
   const auto now = core::parse_rfc3339_strict("2026-12-31T12:00:00Z").value();
   const auto needs = [&](std::optional<Uuid> before) {
     return run_until_done(io, handlers::load_needs(pool, instance_id(), before, now, {})).value();

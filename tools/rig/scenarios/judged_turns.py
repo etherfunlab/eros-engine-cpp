@@ -208,11 +208,12 @@ def decided(user: str, want: str) -> Sql:
 WORDS = ("meta", "delta", "done", "final")
 SCENES = {f'"model":"{DIRECTOR}"': 1, f'"model":"{SECRETARY}"': 1}
 
-# Enough messages for her to be allowed a silence.
+# Enough messages for her to be allowed a silence. They are of the run itself: the judge is told the
+# hours since the last one.
 EARLIER = """
 INSERT INTO engine.chat_messages (session_id, role, content, sent_at)
 SELECT '{session}', CASE n % 2 WHEN 0 THEN 'user' ELSE 'assistant' END, '第' || n || '句',
-       timestamptz '2026-11-03T04:00:00Z' + make_interval(mins => n)
+       now() + n * interval '1 millisecond'
 FROM generate_series(1, 30) n
 """
 

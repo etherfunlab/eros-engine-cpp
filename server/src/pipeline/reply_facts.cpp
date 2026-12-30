@@ -96,7 +96,10 @@ asio::awaitable<EngineDress> engine_dress(Turn turn, DressAsk ask, Rng* rng) {
       clothing = std::move(ask.asked->fallback);
     }
     co_return EngineDress{
-        .clothing = std::move(clothing), .inherited = {}, .undress = ask.act.undress};
+        .clothing = std::move(clothing),
+        .inherited = {},
+        .undress = ask.act.undress,
+    };
   }
 
   // When the foreground began: now, when this turn places it.

@@ -293,12 +293,12 @@ filter_prompt = "DECIDE"
 TEST_CASE("judged_turn::the_judge_meets_the_turn_with_silence", "[db]") {
   JudgedTurn chat({verdict(std::format(R"({{"action":"ghost","inner_state":"烦",{}}})", kNeeds))},
                   std::string(kJudged), kEarlier);
-  CHECK(joined(chat.turn()) ==
-        joined({std::string(kThought),
-                R"({"type":"body_state","user_message_id":"00000000-0000-0000-0000-0000000000e1",)"
-                R"("effects":[],"needs":{"social":"high","emotional":"mid","outing":"low",)"
-                R"("indulgence":"mid"}})",
-                std::string(kGhostMeta), std::string(kEmptyDone), std::string(kFinal)}));
+  const std::string needs =
+      R"({"type":"body_state","user_message_id":"00000000-0000-0000-0000-0000000000e1",)"
+      R"("effects":[],"needs":{"social":"high","emotional":"mid","outing":"low",)"
+      R"("indulgence":"mid"}})";
+  CHECK(joined(chat.turn()) == joined({std::string(kThought), needs, std::string(kGhostMeta),
+                                       std::string(kEmptyDone), std::string(kFinal)}));
   // The give, the period and the taste; the line of her needs; the five tones.
   CHECK(chat.dice.drawn == "fff"
                            "f"
@@ -338,14 +338,16 @@ TEST_CASE("judged_turn::a_failed_judge_leaves_the_rules", "[db]") {
 
 TEST_CASE("judged_turn::an_action_is_answered_before_her_words", "[db]") {
   JudgedTurn chat(
-      {verdict(std::format(
-          R"({{"action":"reply_text","reply_mode":"ask","action_response":"refuse",{}}})",
-          kNeeds))},
+      {
+          verdict(std::format(
+              R"({{"action":"reply_text","reply_mode":"ask","action_response":"refuse",{}}})",
+              kNeeds)),
+      },
       std::string(kJudged), kActed);
   auto in = chat.inputs();
   in.message.action = UserAction{UserAction::Kiss{}};
   const Texts frames = chat.turn(std::move(in));
-  CHECK(types(frames) == "reasoning action_response body_state meta delta delta done final ");
+  CHECK(types(frames) == "reasoning action_response body_state meta delta delta delta done final ");
   CHECK(frames[1] == R"({"type":"action_response","user_message_id":)"
                      R"("00000000-0000-0000-0000-0000000000e1","response":"refuse"})");
   CHECK(frames[3] == kReplyMeta);
@@ -356,7 +358,8 @@ TEST_CASE("judged_turn::an_action_is_answered_before_her_words", "[db]") {
                            "bb"
                            "f");
   CHECK(chat.user_row() == "f|high|t|refuse|-");
-  CHECK(chat.replies() == "echo: hello|f|-|-");
+  // Her model reads the action before the text.
+  CHECK(chat.replies() == "echo: （凑过来想亲你）hello|f|-|-");
 }
 
 // The status of the pair settles a break-up before the judge is asked, whatever it answers.
@@ -376,10 +379,13 @@ TEST_CASE("judged_turn::a_rule_overrules_the_judge", "[db]") {
 }
 
 TEST_CASE("judged_turn::the_filters_draw_around_the_reply", "[db]") {
-  JudgedTurn chat({verdict(R"({"action":"reply_text"})"),
-                   answers("fake/input", R"({"rewrite":true,"content":"hello, you"})"),
-                   answers("fake/vision", R"({"description":"a cat on a roof"})")},
-                  R"(
+  JudgedTurn chat(
+      {
+          verdict(R"({"action":"reply_text"})"),
+          answers("fake/input", R"({"rewrite":true,"content":"hello, you"})"),
+          answers("fake/vision", R"({"description":"a cat on a roof"})"),
+      },
+      R"(
 [tasks.chat_companion]
 model = "fake/primary"
 input_filter = true
@@ -398,18 +404,19 @@ filter_prompt = "REWRITE"
 model = "fake/vision"
 filter_prompt = "DESCRIBE"
 )",
-                  kEarlier);
+      kEarlier);
   auto in = chat.inputs();
   in.message.image_url = "https://example.test/cat.png";
   chat.turn(std::move(in));
   // The nudges of a turn whose cadence the judge left open, the two coins, the two filters.
   CHECK(chat.dice.drawn == "fff"
                            "fffff"
-                           "ff"
+                           "fff"
                            "bb"
                            "f"
                            "f");
-  CHECK(chat.asked() == Texts{"fake/judge", "fake/vision", "fake/input", "fake/primary"});
+  CHECK(chat.asked() ==
+        Texts{"fake/judge", "fake/vision", "fake/input", "fake/embed", "fake/primary"});
   // The filter reads what the judge read.
   CHECK(chat.asked_of("fake/input").second.contains("earlier 1"));
   const std::string sent = chat.requests_to("fake/primary").front().dump();
@@ -425,7 +432,8 @@ TEST_CASE("judged_turn::a_picture_plan_is_answered_in_words", "[db]") {
                       "filter_prompt = \"DRAW\"\n");
   auto in = chat.inputs();
   in.message.image = eros::server::routes::ImageReplyParams{};
-  CHECK(types(chat.turn(std::move(in))) == "reasoning meta delta delta done final ");
+  const Texts frames = chat.turn(std::move(in));
+  CHECK(types(frames) == "reasoning meta delta delta done final ");
   chat.until(std::string(kDecision), "ok|reply_image|reply_image|gen-fake/judge|0");
   CHECK(chat.replies() == "echo: hello|f|-|-");
 }
@@ -445,13 +453,13 @@ TEST_CASE("judged_turn::a_question_about_the_product", "[db]") {
                     "now() - interval '2 minutes', NULL), ('00000000-0000-0000-0000-0000000000f2', "
                     "'00000000-0000-0000-0000-0000000000d1', 'assistant', 'people', 'product_qa', "
                     "now() - interval '1 minute', '00000000-0000-0000-0000-0000000000f1');");
+    const std::string done = R"({"type":"done","message_id":"<ulid>","truncated":false,"usage":)"
+                             R"({"completion_tokens":1,"prompt_tokens":1,"total_tokens":2},)"
+                             R"("generation_id":"gen-fake/product"})";
     CHECK(joined(chat.turn()) ==
           joined({std::string(kThought), std::string(kMeta),
                   R"({"type":"delta","message_id":"<ulid>","content":"It is "})",
-                  R"({"type":"delta","message_id":"<ulid>","content":"free."})",
-                  R"({"type":"done","message_id":"<ulid>","truncated":false,"usage":)"
-                  R"({"completion_tokens":1,"prompt_tokens":1,"total_tokens":2},)"
-                  R"("generation_id":"gen-fake/product"})",
+                  R"({"type":"delta","message_id":"<ulid>","content":"free."})", done,
                   std::string(kFinal)}));
     CHECK(chat.asked() == Texts{"fake/judge", "fake/product"});
     const auto [system, question] = chat.asked_of("fake/product");
@@ -466,9 +474,13 @@ TEST_CASE("judged_turn::a_question_about_the_product", "[db]") {
     chat.until(std::string(kDecision), "ok|product_qa|product_qa|gen-fake/judge|0");
   }
   SECTION("the next model answers for one that says nothing") {
-    JudgedTurn chat({judge, streams("fake/product", {{.text = ""}}),
-                     streams("fake/product2", {{.text = "Free, but", .finish = "length"}})},
-                    config);
+    JudgedTurn chat(
+        {
+            judge,
+            streams("fake/product", {{.text = ""}}),
+            streams("fake/product2", {{.text = "Free, but", .finish = "length"}}),
+        },
+        config);
     const Texts frames = chat.turn();
     CHECK(types(frames) == "reasoning meta delta done final ");
     CHECK(frames[3].contains(R"("truncated":true)"));
@@ -509,7 +521,12 @@ TEST_CASE("judged_turn::the_first_tone_that_wins") {
   const pipeline::ToneRolls high{0.9, 0.9, 0.9, 0.9, 0.9};
   CHECK(decide_tone({}, low) == std::nullopt);
   const ToneChances all{
-      .mean = 0.5, .drowsy = 0.5, .erotic = 0.5, .emotional = 0.5, .focused = 0.5};
+      .mean = 0.5,
+      .drowsy = 0.5,
+      .erotic = 0.5,
+      .emotional = 0.5,
+      .focused = 0.5,
+  };
   CHECK(decide_tone(all, low) == Tone::Mean);
   CHECK(decide_tone(all, {0.9, 0, 0, 0, 0}) == Tone::Drowsy);
   CHECK(decide_tone(all, {0.9, 0.9, 0, 0, 0}) == Tone::Erotic);
@@ -582,7 +599,8 @@ TEST_CASE("judged_turn::a_failed_read_does_not_stop_the_turn", "[db]") {
   chat.run(eros::store::testing::run_script(
       chat.pool(), "ALTER TABLE engine.persona_events RENAME COLUMN kind TO kind_was; DROP TABLE "
                    "engine.chat_scene_state; DROP TABLE engine.companion_decision_events;"));
-  CHECK(types(chat.turn(std::move(in))) == "reasoning meta delta delta done final ");
+  const Texts frames = chat.turn(std::move(in));
+  CHECK(types(frames) == "reasoning meta delta delta done final ");
   const std::string logged = chat.logged();
   CAPTURE(logged);
   for (const std::string_view read :
@@ -615,7 +633,8 @@ TEST_CASE("judged_turn::a_client_that_leaves", "[db]") {
                     std::string(kJudged) + std::string(kDirector), kActed);
     auto in = chat.inputs();
     in.message.action = UserAction{UserAction::Kiss{}};
-    CHECK(types(chat.turn(std::move(in), "action_response")) == "reasoning action_response ");
+    const Texts frames = chat.turn(std::move(in), "action_response");
+    CHECK(types(frames) == "reasoning action_response ");
     // The decision is recorded all the same; the director leaves no row.
     chat.until(std::string(kDecision), "ok|reply_text|reply_text|gen-fake/judge|0");
     CHECK(chat.text("SELECT count(*)::text FROM engine.chat_scene_events") == "0");
@@ -626,7 +645,8 @@ TEST_CASE("judged_turn::a_client_that_leaves", "[db]") {
                     std::string(kJudged) + std::string(kDirector), kActed);
     auto in = chat.inputs();
     in.message.action = UserAction{UserAction::Kiss{}};
-    CHECK(types(chat.turn(std::move(in), "delta")) == "reasoning action_response meta delta ");
+    const Texts frames = chat.turn(std::move(in), "delta");
+    CHECK(types(frames) == "reasoning action_response meta delta ");
     chat.until(std::string(kDecision), "ok|reply_text|reply_text|gen-fake/judge|0");
     chat.until("SELECT COALESCE(max(concat_ws('|', role, status)), '') FROM "
                "engine.chat_scene_events",

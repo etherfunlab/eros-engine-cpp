@@ -609,9 +609,10 @@ build_emotional_reply_request(AppState state, core::DecisionInput input, core::A
     if (message.action) {
       undress = core::fkk_undress(*message.action, message.fkk, compatible);
     }
-    reply.request.messages.push_back({.role = "user",
-                                      .content = prompt::user_text_with_action(
-                                          pointer(message.action), undress, message.content)});
+    reply.request.messages.push_back({
+        .role = "user",
+        .content = prompt::user_text_with_action(pointer(message.action), undress, message.content),
+    });
   }
   co_return reply;
 }

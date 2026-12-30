@@ -220,7 +220,7 @@ public:
         .event = user_event(content),
         .plan = plan_of(ActionType::ReplyText),
         .produced = {},
-        .user_locale = {},
+        .user_locale = eros::server::holiday::UserLocale(),
         .secretary = std::nullopt,
         .reaction = std::nullopt,
     };
