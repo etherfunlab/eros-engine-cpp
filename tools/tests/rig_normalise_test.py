@@ -81,25 +81,27 @@ class IdsTest(unittest.TestCase):
 
 class TimestampsTest(unittest.TestCase):
     WINDOW = (epoch(2026, 12, 25, 5, 10), epoch(2026, 12, 25, 5, 12))
+    WINDOWS = [("a", (epoch(2026, 12, 25, 5, 9), WINDOW[0])), ("b", WINDOW)]
 
     def stamps(self, text: str) -> str:
-        return normalise.timestamps(text, self.WINDOW)
+        return normalise.timestamps(text, self.WINDOWS)
 
     def test_a_time_of_the_run_keeps_only_its_form(self) -> None:
         for text, expected in (
-            ("2026-12-25 05:11:00.12345+00", "<time 1 +00 µs>"),
-            ("2026-12-25 05:11:00.12+00", "<time 1 +00 ms>"),
-            ("2026-12-25 05:11:00+00", "<time 1 +00 s>"),
-            ("2026-12-25T05:11:00.123456789+00:00", "<time 1 T+00:00 ns>"),
-            ("2026-12-25T05:11:00Z", "<time 1 TZ s>"),
-            ("2026-12-25T13:11:00.123456+08:00", "<time 1 T+08:00 µs>"),
+            ("2026-12-25 05:11:00.12345+00", "<time 1 +00 µs b>"),
+            ("2026-12-25 05:11:00.12+00", "<time 1 +00 ms b>"),
+            ("2026-12-25 05:11:00+00", "<time 1 +00 s b>"),
+            ("2026-12-25T05:11:00.123456789+00:00", "<time 1 T+00:00 ns b>"),
+            ("2026-12-25T05:11:00Z", "<time 1 TZ s b>"),
+            ("2026-12-25T05:09:30Z", "<time 1 TZ s a>"),
+            ("2026-12-25T13:11:00.123456+08:00", "<time 1 T+08:00 µs b>"),
         ):
             self.assertEqual(self.stamps(text), expected)
 
     def test_the_times_of_a_text_keep_their_order(self) -> None:
         text = "2026-12-25 05:11:00.5+00 2026-12-25 05:11:00.25+00 2026-12-25T13:11:00.500+08:00"
         self.assertEqual(
-            self.stamps(text), "<time 2 +00 ms> <time 1 +00 ms> <time 2 T+08:00 ms>"
+            self.stamps(text), "<time 2 +00 ms b> <time 1 +00 ms b> <time 2 T+08:00 ms b>"
         )
 
     def test_other_times_stay(self) -> None:
