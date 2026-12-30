@@ -250,8 +250,10 @@ asio::awaitable<http::Response> speech_markup(AppState state, http::Request requ
     co_return http::rejection_response(req.error());
   }
   const bool stream = http::wants_stream(request.head, req->stream);
-  auto turn =
-      co_await checked(std::move(state), *session_id, request.user.value(), std::move(*req));
+  // The authenticated tree has the request's user.
+  // NOLINTNEXTLINE(bugprone-unchecked-optional-access)
+  const core::Uuid user_id = request.user.value();
+  auto turn = co_await checked(std::move(state), *session_id, user_id, std::move(*req));
   throw_if_cancelled(co_await asio::this_coro::cancellation_state);
   if (!turn) {
     co_return into_response(turn.error());

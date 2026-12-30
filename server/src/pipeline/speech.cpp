@@ -137,7 +137,7 @@ asio::awaitable<Hop> run_hop(AppState state, ChatRequest req, std::string model,
     }
     DeltaChunk chunk = std::move(**item);
     if (chunk.usage) {
-      out.usage = std::move(chunk.usage);
+      out.usage = chunk.usage;
     }
     if (chunk.generation_id) {
       out.generation_id = std::move(chunk.generation_id);

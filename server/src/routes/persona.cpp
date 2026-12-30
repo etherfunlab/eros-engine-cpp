@@ -226,6 +226,8 @@ asio::awaitable<std::expected<Compose, AppError>> checked(AppState state,
     co_return std::unexpected(
         pre(429, "rate_limited", "per-user stream cap reached", "请求过多，请稍后再试"));
   }
+  // The task is there.
+  // NOLINTNEXTLINE(bugprone-unchecked-optional-access)
   auto resolved = state.model_config->resolve_image_prompt_compose(req.prompt_variant).value();
   co_return Compose{
       .state = std::move(state),
@@ -319,7 +321,7 @@ struct Evidence {
       generation_id = std::move(chunk.generation_id);
     }
     if (chunk.usage) {
-      usage = std::move(chunk.usage);
+      usage = chunk.usage;
     }
   }
   [[nodiscard]] bool any() const { return served_model || generation_id || usage; }
@@ -483,19 +485,24 @@ asio::awaitable<void> drive(std::shared_ptr<Streaming> streaming, http::SseSink 
   const Compose& compose = self.compose;
   const std::string& attempted = self.candidate.model;
   Evidence evidence = std::move(self.candidate.evidence);
+  // Only a candidate with a first text, and so with a stream, is driven.
+  // NOLINTBEGIN(bugprone-unchecked-optional-access)
   std::string text = std::move(*self.candidate.first);
+  DeltaStream& stream = *self.candidate.stream;
+  // NOLINTEND(bugprone-unchecked-optional-access)
   sink.send(delta_frame(text));
   std::optional<Death> died;
   while (!died) {
     // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
     // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
-    auto polled = co_await timeout<Polled>(self.candidate.deadline - Clock::now(),
-                                           self.candidate.stream->next());
+    auto polled = co_await timeout<Polled>(self.candidate.deadline - Clock::now(), stream.next());
     if (!polled) {
       log::warn(kTarget, "compose endpoint: total timeout while streaming");
-      died = Death{.failure = gateway_failure(attempted, GatewayKind::TotalTimeout,
-                                              "composer stream timed out"),
-                   .message = "composer stream timed out"};
+      died = Death{
+          .failure =
+              gateway_failure(attempted, GatewayKind::TotalTimeout, "composer stream timed out"),
+          .message = "composer stream timed out",
+      };
       break;
     }
     Polled& item = *polled;
@@ -505,9 +512,11 @@ asio::awaitable<void> drive(std::shared_ptr<Streaming> streaming, http::SseSink 
     if (!*item) {
       const std::string error = to_string(item->error());
       log::warn(kTarget, std::format("compose endpoint: stream died mid-flight error={}", error));
-      died = Death{.failure = AttemptFailure::from_llm_error(
-                       TASK, evidence.served_model.value_or(attempted), item->error()),
-                   .message = "composer stream failed: " + error};
+      died = Death{
+          .failure = AttemptFailure::from_llm_error(TASK, evidence.served_model.value_or(attempted),
+                                                    item->error()),
+          .message = "composer stream failed: " + error,
+      };
       break;
     }
     evidence.take(**item);
@@ -642,8 +651,11 @@ asio::awaitable<http::Response> compose_image(AppState state, http::Request requ
     co_return http::rejection_response(req.error());
   }
   const bool stream = req->stream;
-  auto compose = co_await checked(std::move(state), request.head, *instance_id,
-                                  request.user.value(), std::move(*req));
+  // The authenticated tree has the request's user.
+  // NOLINTNEXTLINE(bugprone-unchecked-optional-access)
+  const core::Uuid user_id = request.user.value();
+  auto compose =
+      co_await checked(std::move(state), request.head, *instance_id, user_id, std::move(*req));
   throw_if_cancelled(co_await asio::this_coro::cancellation_state);
   if (!compose) {
     co_return into_response(compose.error());

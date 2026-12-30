@@ -125,8 +125,14 @@ TEST_CASE("speech::the_tone_sentences") {
 TEST_CASE("speech::the_scope_of_a_row") {
   const auto scope = [](std::string_view metadata) { return row_scope(Value::parse(metadata)); };
   CHECK(row_scope(std::nullopt) == core::AffinityScope{});
-  for (const std::string_view bad : {"{}", R"({"affinity_scope":7})", R"({"affinity_scope":null})",
-                                     "[]", "3", R"({"affinity_scope":{"warmth":true}})"}) {
+  for (const std::string_view bad : {
+           "{}",
+           R"({"affinity_scope":7})",
+           R"({"affinity_scope":null})",
+           "[]",
+           "3",
+           R"({"affinity_scope":{"warmth":true}})",
+       }) {
     CHECK(scope(bad) == core::AffinityScope{});
   }
   CHECK(scope(R"({"affinity_scope":{"warmth":true,"trust":true,"intrigue":true,"intimacy":true,)"
@@ -150,9 +156,11 @@ TEST_CASE("speech::the_two_messages") {
   // Rows of white space are left out, and the block with them when there is no other.
   in.earlier = {{.role = "user", .content = " \n　"}};
   CHECK(build_speech_messages(in)[1].content == messages[1].content);
-  in.earlier = {{.role = "user", .content = "在吗"},
-                {.role = "user", .content = "  "},
-                {.role = "assistant", .content = " 在呀 "}};
+  in.earlier = {
+      {.role = "user", .content = "在吗"},
+      {.role = "user", .content = "  "},
+      {.role = "assistant", .content = " 在呀 "},
+  };
   in.rewrite = true;
   in.tone = "erotic";
   in.relationship = "RELATIONSHIP";
@@ -352,10 +360,13 @@ TEST_CASE("speech::a_date_reads_its_parents_affinity", "[db]") {
 
 TEST_CASE("speech::the_stream", "[db]") {
   ProviderServer server(script({
-                            preparing("ONE", streams("say/one", {{.text = " "},
-                                                                 {.text = "[laughs] "},
-                                                                 {.text = ""},
-                                                                 {.text = "ONE "}})),
+                            preparing("ONE", streams("say/one",
+                                                     {
+                                                         {.text = " "},
+                                                         {.text = "[laughs] "},
+                                                         {.text = ""},
+                                                         {.text = "ONE "},
+                                                     })),
                             preparing("TWO", streams("say/one", {{.text = "  "}})),
                             preparing("TWO", streams("say/two", {{.text = "TWO"}})),
                         }),
@@ -371,7 +382,9 @@ TEST_CASE("speech::the_stream", "[db]") {
   };
   // By the body, and by the header against the body.
   for (const auto& [more, headers] : std::map<std::string_view, std::string_view>{
-           {R"(,"stream":true)", ""}, {R"(,"stream":false)", kAcceptsStream}}) {
+           {R"(,"stream":true)", ""},
+           {R"(,"stream":false)", kAcceptsStream},
+       }) {
     const Reply reply = server.post(kPath, turn_user(), naming({1, 9, 2}, more), headers);
     CHECK(reply.status == 200);
     CHECK(reply.head.contains("content-type: text/event-stream\r\n"));

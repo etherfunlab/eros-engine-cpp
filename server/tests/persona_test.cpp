@@ -201,8 +201,10 @@ TEST_CASE("persona::the_order_of_refusals", "[db]") {
 
 TEST_CASE("persona::the_whole_answer", "[db]") {
   ProviderServer server(
-      script({fails("draw/one", 503),
-              answers("draw/two", R"({"prompt":" a windswept portrait ","caption":" 风好大 "})")}),
+      script({
+          fails("draw/one", 503),
+          answers("draw/two", R"({"prompt":" a windswept portrait ","caption":" 风好大 "})"),
+      }),
       kComposer, kLooks);
   const Reply reply = server.post(kPath, turn_user(), kWhole);
   CHECK(reply.status == 200);
@@ -301,13 +303,17 @@ TEST_CASE("persona::an_exhausted_chain", "[db]") {
 }
 
 TEST_CASE("persona::the_stream", "[db]") {
-  ProviderServer server(
-      script({fails("draw/one", 429),
-              streams("draw/two", {{.text = ""},
-                                   {.text = R"({"prompt":"a windswept )"},
-                                   {.text = ""},
-                                   {.text = R"(portrait","caption":"风好大"})"}})}),
-      kComposer, kLooks);
+  ProviderServer server(script({
+                            fails("draw/one", 429),
+                            streams("draw/two",
+                                    {
+                                        {.text = ""},
+                                        {.text = R"({"prompt":"a windswept )"},
+                                        {.text = ""},
+                                        {.text = R"(portrait","caption":"风好大"})"},
+                                    }),
+                        }),
+                        kComposer, kLooks);
   const Reply reply = server.post(kPath, turn_user(), kStreamed);
   CHECK(reply.status == 200);
   CHECK(reply.head.contains("content-type: text/event-stream\r\n"));
@@ -335,8 +341,10 @@ TEST_CASE("persona::the_stream", "[db]") {
 
 // A stream that broke off before its first text was still paid for, and its row says which it was.
 TEST_CASE("persona::a_stream_that_dies_before_its_first_text", "[db]") {
-  ProviderServer server(script({streams("draw/one", {{.text = ""}}, "close"),
-                                streams("draw/two", {{.text = ""}}, "close")}),
+  ProviderServer server(script({
+                            streams("draw/one", {{.text = ""}}, "close"),
+                            streams("draw/two", {{.text = ""}}, "close"),
+                        }),
                         kComposer, kLooks);
   const Reply reply = server.post(kPath, turn_user(), kStreamed);
   CHECK(reply.status == 502);
