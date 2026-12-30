@@ -66,8 +66,7 @@ boost::asio::awaitable<std::expected<void, Error>> execute_script(Connection& co
                                                                   std::string sql);
 
 // sqlx-postgres's `PgTransactionManager` at depth 0, the only depth the port uses. A transaction
-// has no guard: a connection left inside one is not clean, so the pool closes it instead of
-// taking it back, and the server rolls the transaction back.
+// has no guard: the pool rolls back the one a returned connection was left in.
 //
 // `begin`: `BEGIN` over the simple query protocol; `BeginFailed` when the session is not then in
 // a transaction.
