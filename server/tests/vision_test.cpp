@@ -24,6 +24,7 @@ using eros::server::testing::answers_nothing;
 using eros::server::testing::fails;
 using eros::server::testing::FilterTurn;
 using eros::server::testing::script;
+using eros::server::testing::slow_write;
 using eros::server::testing::turn_message;
 using eros::server::testing::turn_session;
 using eros::server::testing::turn_user;
@@ -39,15 +40,18 @@ fallback = ["vision/two"]
 filter_prompt = "DESCRIBE"
 )";
 
-pipeline::turn::UserImage describe(FilterTurn& turn, std::string caption = " look ") {
-  pipeline::PictureMessage message{
+pipeline::PictureMessage picture(std::string caption) {
+  return {
       .user_id = turn_user(),
       .session_id = turn_session(),
       .user_message_id = turn_message(),
       .image_url = "https://example.test/cat.png",
       .caption = std::move(caption),
   };
-  return turn.run(pipeline::describe_picture(turn.state(), std::move(message)));
+}
+
+pipeline::turn::UserImage describe(FilterTurn& turn, std::string caption = " look ") {
+  return turn.run(pipeline::describe_picture(turn.state(), picture(std::move(caption))));
 }
 
 // The one event row.
@@ -185,6 +189,18 @@ TEST_CASE("vision::a_description_that_is_not_stored_is_not_known", "[db]") {
   CHECK_FALSE(describe(turn).described.has_value());
   // The event has it all the same.
   CHECK(event(turn)["status"] == "ok");
+}
+
+TEST_CASE("vision::a_cancelled_description_does_not_return", "[db]") {
+  std::string slow;
+  SECTION("while it is stored") {
+    slow = slow_write("UPDATE", "engine.chat_messages", "NEW.metadata IS NOT NULL");
+  }
+  SECTION("while its event is") {
+    slow = slow_write("INSERT", "engine.chat_vision_events", "true");
+  }
+  FilterTurn turn(script({answers("vision/one", R"({"description":"a cat"})")}), kConfig, slow);
+  turn.check_cancelled_in_write(pipeline::describe_picture(turn.state(), picture("look")));
 }
 
 TEST_CASE("vision::a_model_has_fifteen_seconds", "[db]") {
