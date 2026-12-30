@@ -71,6 +71,9 @@ struct AffinityScopeDto {
 AffinityScopeDto read_affinity_scope(core::json::JsonReader& reader);
 core::Value to_value(const AffinityScopeDto& dto);
 
+// `Option<MemoryScope>`.
+std::optional<core::MemoryScope> read_optional_memory_scope(core::json::JsonReader& reader);
+
 // `ImageReplyParams`.
 struct ImageReplyParams {
   bool force = false;
@@ -267,9 +270,6 @@ std::optional<UserGender> read_user_gender(const std::optional<core::Value>& raw
 std::string_view zh(UserGender gender);
 
 core::Value to_value(UserGender gender);
-
-// `Option<MemoryScope>`.
-std::optional<core::MemoryScope> read_optional_memory_scope(core::json::JsonReader& reader);
 
 // `StreamSendRequest`. Unknown fields are ignored, as upstream does not deny them.
 struct StreamSendRequest {

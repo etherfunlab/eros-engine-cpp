@@ -522,13 +522,15 @@ PromptTraitDto read_prompt_trait_dto(JsonReader& reader) {
   return PromptTraitDto{.tag = std::move(*tag), .text = std::move(*text)};
 }
 
-std::vector<PromptTraitDto> read_prompt_trait_dtos(JsonReader& reader) {
-  reader.begin_array("a sequence");
-  std::vector<PromptTraitDto> traits;
-  while (reader.next_element()) {
-    traits.push_back(read_prompt_trait_dto(reader));
-  }
-  return traits;
+std::optional<std::vector<PromptTraitDto>> read_optional_prompt_traits(JsonReader& reader) {
+  return dto::optional(reader, [](JsonReader& r) {
+    r.begin_array("a sequence");
+    std::vector<PromptTraitDto> traits;
+    while (r.next_element()) {
+      traits.push_back(read_prompt_trait_dto(r));
+    }
+    return traits;
+  });
 }
 
 core::Value to_value(const PromptTraitDto& dto) {

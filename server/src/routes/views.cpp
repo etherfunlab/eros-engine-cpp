@@ -252,6 +252,35 @@ std::optional<GreetingOccasion> GreetingOccasion_from_name(std::string_view name
   return static_cast<GreetingOccasion>(found - OCCASION_NAMES.begin());
 }
 
+GreetingDto GreetingDto::from_message(const store::repo::chat::ChatMessage& message) {
+  GreetingDto out{
+      .message_id = message.id,
+      .content = message.content,
+      .sent_at = message.sent_at,
+  };
+  if (message.metadata && message.metadata->is_object()) {
+    const auto name = message.metadata->find("proactive");
+    if (name != message.metadata->end() && name->is_string()) {
+      out.occasion = GreetingOccasion_from_name(name->get_ref<const std::string&>())
+                         .value_or(GreetingOccasion::Holiday);
+    }
+  }
+  return out;
+}
+
+void write(StructWriter& w, const GreetingDto& greeting) {
+  w.begin_object()
+      .field("message_id")
+      .value(greeting.message_id.to_string())
+      .field("content")
+      .value(greeting.content)
+      .field("sent_at")
+      .value(core::format_rfc3339(greeting.sent_at))
+      .field("occasion")
+      .value(as_str(greeting.occasion))
+      .end_object();
+}
+
 ImageCompanion read_image_companion(JsonReader& reader) {
   static constexpr std::array<std::string_view, 2> kFields{"member_session_id", "instance_id"};
   static constexpr std::array kDefaults{false, false};

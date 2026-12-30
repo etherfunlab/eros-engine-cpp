@@ -74,8 +74,9 @@ struct PromptTraitDto {
 };
 
 PromptTraitDto read_prompt_trait_dto(core::json::JsonReader& reader);
-// `Vec<PromptTraitDto>`.
-std::vector<PromptTraitDto> read_prompt_trait_dtos(core::json::JsonReader& reader);
+// `Option<Vec<PromptTraitDto>>`.
+std::optional<std::vector<PromptTraitDto>>
+read_optional_prompt_traits(core::json::JsonReader& reader);
 core::Value to_value(const PromptTraitDto& dto);
 
 // `LlmAuditDto`: the OpenRouter audit passthrough.

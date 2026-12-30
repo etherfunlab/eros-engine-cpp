@@ -257,7 +257,7 @@ QueuedTurnParams read_queued_turn_params(JsonReader& reader) {
                        out.affinity_scope = dto::optional(reader, read_affinity_scope);
                        break;
                      case 3:
-                       out.prompt_traits = dto::optional(reader, read_prompt_trait_dtos);
+                       out.prompt_traits = read_optional_prompt_traits(reader);
                        break;
                      case 4:
                        out.audit = dto::optional(reader, read_llm_audit_dto);

@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// The wire frames of a streamed turn (upstream's `ProtocolFrame`, `pipeline/stream.rs`), their
-// JSON, and the message ids they carry. The frames of an event, of a life choice's answer and of a
-// proactive message, and the date of a `final`, are not here yet.
+// The wire frames of a streamed turn and of a message she sends on her own (upstream's
+// `ProtocolFrame`, `pipeline/stream.rs`), their JSON, and the message ids they carry. The date of a
+// `final` is not here yet.
 
 #include "routes/views.hpp"
 
+#include "eros/core/affinity.hpp"
 #include "eros/core/effects.hpp"
 #include "eros/core/json.hpp"
 #include "eros/core/needs.hpp"
+#include "eros/core/time.hpp"
 #include "eros/core/types_fwd.hpp"
 #include "eros/core/uuid.hpp"
 #include "eros/llm/failure.hpp"
@@ -40,6 +42,8 @@ enum class StreamErrorCode : std::uint8_t {
   Timeout,
   // The whole generation outlived its limit.
   GenerationTimeout,
+  // A message she sent on her own came after a newer one and was not stored.
+  Superseded,
 };
 
 // The code on the wire.
@@ -50,7 +54,15 @@ StreamErrorCode stream_error_code_for(const llm::failure::AttemptFailure& failur
 
 // `action_type` of a `meta` frame and of a `cast` entry. A plain-text turn is `reply`: the wire has
 // no `reply_text`, though it has `reply_text_image`.
-enum class FrameActionType : std::uint8_t { Reply, Ghost, ReplyImage, ReplyTextImage, ProductQa };
+// `proactive` is a message she sends on her own.
+enum class FrameActionType : std::uint8_t {
+  Reply,
+  Ghost,
+  ReplyImage,
+  ReplyTextImage,
+  ProductQa,
+  Proactive,
+};
 
 // `frame_action_for`: what the wire calls the action a turn was planned with.
 FrameActionType frame_action_for(core::ActionType action);
@@ -184,12 +196,41 @@ struct ProtocolFrame {
   struct SpeechFinal {
     bool operator==(const SpeechFinal&) const = default;
   };
+  // The first frame of an events request: the event drawn, `null` when none was. One with a
+  // `message_id` is not stored yet and stands once that message's `done` arrives.
+  struct Event {
+    std::optional<routes::EventView> event;
+
+    bool operator==(const Event&) const = default;
+  };
+  // The first frame of an answered life choice: the committed answer.
+  struct Resolved {
+    std::string status;
+    // With its decay applied and its endpoints refreshed.
+    core::Affinity affinity;
+    std::optional<routes::EventView> event = std::nullopt;
+
+    bool operator==(const Resolved&) const = default;
+  };
+  // The end of a message she sends on her own, sent as `done`: with when its row was stored and
+  // why she spoke.
+  struct ProactiveDone {
+    std::string message_id;
+    bool truncated = false;
+    std::optional<core::Value> usage = std::nullopt;
+    std::optional<std::string> generation_id = std::nullopt;
+    core::Timestamp sent_at;
+    routes::GreetingOccasion occasion = routes::GreetingOccasion::Holiday;
+
+    bool operator==(const ProactiveDone&) const = default;
+  };
 
   // A frame is any one of them. NOLINTNEXTLINE(google-explicit-constructor)
   template <class Frame> ProtocolFrame(Frame frame) : value(std::move(frame)) {}
 
   std::variant<Meta, Delta, Done, Final, Error, ActionResponse, BodyState, ImageRequest, Cast,
-               Reasoning, SpeakerError, SpeechDone, ItemError, SpeechFinal>
+               Reasoning, SpeakerError, SpeechDone, ItemError, SpeechFinal, Event, Resolved,
+               ProactiveDone>
       value;
 
   bool operator==(const ProtocolFrame&) const = default;

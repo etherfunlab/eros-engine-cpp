@@ -329,25 +329,6 @@ ImageReplyParams read_image_params(JsonReader& r) {
   return out;
 }
 
-AffinityScopeDto read_affinity_scope(JsonReader& r) {
-  const std::string_view content = r.buffer_value();
-  auto scope = dto::first_variant<AffinityScopeDto>(
-      content,
-      [](JsonReader& sub) { return read_enum<AffinityScopeName>(sub, AFFINITY_SCOPE_NAMES); },
-      [](JsonReader& sub) {
-        sub.begin_array("a sequence");
-        std::vector<core::AffinityAxis> axes;
-        while (sub.next_element()) {
-          axes.push_back(read_enum<core::AffinityAxis>(sub, AFFINITY_AXIS_NAMES));
-        }
-        return axes;
-      });
-  if (!scope) {
-    r.fail_unplaced("data did not match any variant of untagged enum AffinityScopeDto");
-  }
-  return std::move(*scope);
-}
-
 namespace {
 
 // ── Validation helpers ───────────────────────────────────────────────────────────────────────
@@ -726,6 +707,29 @@ core::AffinityScope AffinityScopeDto::resolve() const {
   return core::AffinityScope::none();
 }
 
+AffinityScopeDto read_affinity_scope(JsonReader& r) {
+  const std::string_view content = r.buffer_value();
+  auto scope = dto::first_variant<AffinityScopeDto>(
+      content,
+      [](JsonReader& sub) { return read_enum<AffinityScopeName>(sub, AFFINITY_SCOPE_NAMES); },
+      [](JsonReader& sub) {
+        sub.begin_array("a sequence");
+        std::vector<core::AffinityAxis> axes;
+        while (sub.next_element()) {
+          axes.push_back(read_enum<core::AffinityAxis>(sub, AFFINITY_AXIS_NAMES));
+        }
+        return axes;
+      });
+  if (!scope) {
+    r.fail_unplaced("data did not match any variant of untagged enum AffinityScopeDto");
+  }
+  return std::move(*scope);
+}
+
+std::optional<core::MemoryScope> read_optional_memory_scope(JsonReader& reader) {
+  return read_optional_enum<core::MemoryScope>(reader, MEMORY_SCOPE_NAMES);
+}
+
 core::Value to_value(const AffinityScopeDto& dto) {
   if (const auto* axes = std::get_if<std::vector<core::AffinityAxis>>(&dto.value)) {
     core::Value out = core::Value::array();
@@ -920,10 +924,6 @@ core::Value to_value(UserGender gender) {
   return std::string{gender == UserGender::Male ? "male" : "female"};
 }
 
-std::optional<core::MemoryScope> read_optional_memory_scope(JsonReader& reader) {
-  return read_optional_enum<core::MemoryScope>(reader, MEMORY_SCOPE_NAMES);
-}
-
 StreamSendRequest read_stream_send_request(JsonReader& reader) {
   static constexpr std::array<std::string_view, 18> kFields{
       "content",       "client_msg_id",  "prompt_traits", "audit",       "tier",
@@ -948,7 +948,7 @@ StreamSendRequest read_stream_send_request(JsonReader& reader) {
           client_msg_id = reader.read_string();
           break;
         case 2:
-          out.prompt_traits = dto::optional(reader, read_prompt_trait_dtos);
+          out.prompt_traits = read_optional_prompt_traits(reader);
           break;
         case 3:
           out.audit = dto::optional(reader, read_llm_audit_dto);

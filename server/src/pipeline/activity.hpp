@@ -78,6 +78,9 @@ struct TurnSession {
 boost::asio::awaitable<std::expected<TurnSession, store::Error>>
 turn_session(store::Pool pool, core::Uuid session_id);
 
+// `ended`: 409 `activity_ended`, the answer of a date's own session once its clock is out.
+AppError ended();
+
 // Whether a send may go ahead, checked before it writes anything. A retry of a stored send always
 // may; a date's own session takes sends while the date runs, and nothing else is sent while a date
 // of the instance does. An invitation also needs a genome persona and no unanswered life choice. A
