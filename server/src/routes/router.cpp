@@ -2,6 +2,7 @@
 #include "routes/router.hpp"
 
 #include "auth/middleware.hpp"
+#include "routes/bff_companion.hpp"
 #include "routes/companion.hpp"
 #include "routes/companion_stream.hpp"
 #include "routes/health.hpp"
@@ -13,6 +14,7 @@ http::Router router(const AppState& state) {
   health(router);
   companion(router, state);
   companion_stream(router, state);
+  bff_companion(router, state);
   return router;
 }
 
