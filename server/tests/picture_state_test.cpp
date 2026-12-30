@@ -444,23 +444,23 @@ TEST_CASE("picture_state::her_history_ends_the_card_virginity", "[db]") {
 
 TEST_CASE("picture_state::a_later_picture_reads_the_stored_act", "[db]") {
   Room room;
-  CHECK_FALSE(room.passion(std::nullopt, TurnAction{}, std::nullopt, pair(true)));
+  CHECK_FALSE(room.passion(std::nullopt, TurnAction(), std::nullopt, pair(true)));
   room.row("having_sex_together", 10, -50,
            room.asked(11, R"({"type":"sex_together","name":"姿势甲","active":"persona",
                               "remain_clothing":{"active":"half_naked"},"response":"accept"})"));
-  auto scene = unwrap(room.passion(std::nullopt, TurnAction{}, std::nullopt, pair(true)));
+  auto scene = unwrap(room.passion(std::nullopt, TurnAction(), std::nullopt, pair(true)));
   CHECK(scene.name == Text("姿势甲"));
   CHECK(scene.intimacy.her_clothing == "半裸");
   CHECK(scene.intimacy.section.contains("主动的一方：角色"));
 
   // Her own ask's row points at no message: the defaults.
   room.sql("UPDATE engine.persona_events SET message_id = NULL;");
-  scene = unwrap(room.passion(std::nullopt, TurnAction{}, std::nullopt, pair(true)));
+  scene = unwrap(room.passion(std::nullopt, TurnAction(), std::nullopt, pair(true)));
   CHECK_FALSE(scene.name);
   CHECK(scene.intimacy.her_clothing == "什么都没穿");
   CHECK(scene.intimacy.section.contains("主动的一方：对方"));
   // Derived: another foreground placed this turn is no act.
-  CHECK_FALSE(room.passion(EventKind::SaunaTogether, TurnAction{}, std::nullopt, pair(true)));
+  CHECK_FALSE(room.passion(EventKind::SaunaTogether, TurnAction(), std::nullopt, pair(true)));
 }
 
 TEST_CASE("picture_state::an_act_that_remains_clothed_reads_what_she_had_on", "[db]") {
