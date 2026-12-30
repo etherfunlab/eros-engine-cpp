@@ -44,6 +44,7 @@ add_library(eros_server_cli STATIC
   src/pipeline/dreaming/scan.cpp
   src/pipeline/fact_groups.cpp
   src/pipeline/frames.cpp
+  src/pipeline/group_director.cpp
   src/pipeline/handlers.cpp
   src/pipeline/image_compose.cpp
   src/pipeline/insights.cpp
@@ -82,6 +83,7 @@ add_library(eros_server_cli STATIC
   src/routes/companion_stream.cpp
   src/routes/companion_stream_send.cpp
   src/routes/genomes.cpp
+  src/routes/group.cpp
   src/routes/health.cpp
   src/routes/insight.cpp
   src/routes/owned.cpp
@@ -167,6 +169,8 @@ add_executable(eros_server_tests
   tests/fact_groups_test.cpp
   tests/frames_test.cpp
   tests/genomes_test.cpp
+  tests/group_director_test.cpp
+  tests/group_routes_test.cpp
   tests/health_test.cpp
   tests/history_test.cpp
   tests/holiday_test.cpp
