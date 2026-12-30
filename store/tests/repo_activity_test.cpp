@@ -5,14 +5,19 @@
 #include "eros/core/time.hpp"
 #include "eros/core/types_fwd.hpp"
 #include "eros/core/uuid.hpp"
+#include "eros/store/connection.hpp"
 #include "eros/store/error.hpp"
 #include "eros/store/pool.hpp"
+#include "eros/store/query.hpp"
 #include "eros/store/repo/affinity.hpp"
+#include "eros/store/repo/events.hpp"
+#include "support/background.hpp"
 #include "support/repo_test.hpp"
 #include "support/test_database.hpp"
 
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/io_context.hpp>
+#include <boost/asio/this_coro.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdint>
@@ -29,12 +34,14 @@ namespace {
 namespace asio = boost::asio;
 namespace activity = eros::store::repo::activity;
 namespace affinity = eros::store::repo::affinity;
+namespace events = eros::store::repo::events;
 using eros::core::DateDuration;
 using eros::core::Duration;
 using eros::core::Timestamp;
 using eros::core::Uuid;
 using eros::store::Pool;
 using eros::store::testing::at;
+using eros::store::testing::finish;
 using eros::store::testing::id;
 using eros::store::testing::must;
 using eros::store::testing::row;
@@ -42,7 +49,9 @@ using eros::store::testing::run;
 using eros::store::testing::run_script;
 using eros::store::testing::scalar;
 using eros::store::testing::seeded_pool;
+using eros::store::testing::start;
 using eros::store::testing::TestDatabase;
+using eros::store::testing::wait_for_lock_wait;
 
 // Two dates of `...d1`: `...a1` 10:00–12:00, played in `...d5`, invited by `...f1`; `...a2`
 // 13:00–14:00, played in `...d6`, its event row missing. Her line `...f2` at 12:30.
@@ -482,6 +491,75 @@ INSERT INTO engine.chat_messages (id, session_id, role, content, sent_at, user_m
   CHECK(*turns == 1);
 }
 
+// Two drivers of one turn meet at the instance's lock, which a third transaction holds until both
+// have started; the second finds the first's date.
+asio::awaitable<void> concurrent_accepts(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto executor = co_await asio::this_coro::executor;
+  const Pool pool = co_await seeded_pool(std::move(url), std::string(INVITED));
+  auto holder = (co_await pool.acquire()).value();
+  const auto begun = co_await eros::store::begin(*holder);
+  REQUIRE(begun.has_value());
+  const auto held =
+      co_await events::lock_instance(*holder, id("00000000-0000-0000-0000-0000000000b1"));
+  REQUIRE(held.has_value());
+
+  const auto invited = new_date("00000000-0000-0000-0000-0000000000f1", DateDuration::Mid);
+  const Timestamp now = at("2026-12-01T10:00:09Z");
+  const auto first = start(executor, open_date(pool, invited, now));
+  const auto second = start(executor, open_date(pool, invited, now));
+  co_await wait_for_lock_wait(pool);
+  CHECK_FALSE(first->has_value());
+  CHECK_FALSE(second->has_value());
+  // Neither holds the parent's row while it waits: the instance's lock comes first.
+  auto other = (co_await pool.acquire()).value();
+  const auto parent =
+      co_await eros::store::query("SELECT 1 FROM engine.chat_sessions WHERE id = "
+                                  "'00000000-0000-0000-0000-0000000000d1' FOR UPDATE NOWAIT")
+          .execute(*other);
+  CHECK(parent.has_value());
+  const auto released = co_await eros::store::commit(*holder);
+  REQUIRE(released.has_value());
+  const auto x = co_await finish(first);
+  const auto y = co_await finish(second);
+  CHECK(must(x).id == must(y).id);
+  CHECK(must(x).sub_session_id == must(y).sub_session_id);
+
+  const auto counts = co_await row<std::tuple<std::int64_t, std::int64_t>>(
+      pool, "SELECT (SELECT count(*) FROM engine.activities), (SELECT count(*) FROM "
+            "engine.chat_sessions WHERE channel = 'activity')");
+  CHECK(counts == std::tuple<std::int64_t, std::int64_t>{1, 1});
+}
+
+// An archive in flight holds the parent's row: the date waits for it and then opens nothing.
+asio::awaitable<void> accept_waits_for_archive(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto executor = co_await asio::this_coro::executor;
+  const Pool pool = co_await seeded_pool(std::move(url), std::string(INVITED));
+  auto archiving = (co_await pool.acquire()).value();
+  const auto begun = co_await eros::store::begin(*archiving);
+  REQUIRE(begun.has_value());
+  const auto archived =
+      co_await eros::store::query("UPDATE engine.chat_sessions SET archived = true WHERE id = "
+                                  "'00000000-0000-0000-0000-0000000000d1'")
+          .execute(*archiving);
+  REQUIRE(archived.has_value());
+
+  const auto accepting = start(
+      executor, open_date(pool, new_date("00000000-0000-0000-0000-0000000000f1", DateDuration::Mid),
+                          at("2026-12-01T10:00:09Z")));
+  co_await wait_for_lock_wait(pool);
+  CHECK_FALSE(accepting->has_value());
+  const auto committed = co_await eros::store::commit(*archiving);
+  REQUIRE(committed.has_value());
+  const auto opened = co_await finish(accepting);
+  CHECK(opened == std::nullopt);
+  const auto dates = co_await scalar<std::int64_t>(pool, "SELECT count(*) FROM engine.activities");
+  CHECK(dates == 0);
+}
+
 } // namespace
 
 TEST_CASE("repo_activity::date_on_and_reads", "[db]") {
@@ -518,4 +596,16 @@ TEST_CASE("repo_activity::transcript_and_substantive_turns", "[db]") {
   const TestDatabase database;
   asio::io_context io;
   run(io, transcripts(database.url()));
+}
+
+TEST_CASE("repo_activity::concurrent_accepts_of_one_invitation_open_one_date", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, concurrent_accepts(database.url()));
+}
+
+TEST_CASE("repo_activity::accept_waits_for_an_archive_and_then_opens_nothing", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, accept_waits_for_archive(database.url()));
 }

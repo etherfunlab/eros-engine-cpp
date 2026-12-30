@@ -6,6 +6,7 @@ None of them runs a turn. A body that decodes is still refused by what comes aft
 the scenario itself only checks that no row and no provider call came of it.
 """
 
+import itertools
 import json
 
 from steps import JSON, Calls, Http, Settle, Sql
@@ -210,6 +211,29 @@ VALUES = {
     "byok_without_the_secret": send(content="a", byok={"providers": {}, "model": "m@mine"}),
 }
 
+# A refused value of each field that validation looks at. Every two of them go into one body, and
+# the answer says which is looked at first.
+FAULTS = (
+    ("no_content", {"content": ""}),
+    ("long_content", {"content": "长" * 4097}),
+    ("action", {"action": {"type": "tip", "amount_usd": 0}}),
+    ("outfit", {"outfit": "o" * 65}),
+    ("client_msg_id", {"client_msg_id": "i"}),
+    ("tier", {"tier": "Gold"}),
+    ("image_url", {"image_url": "/a.png"}),
+    ("image", {"image": {"aspect_ratio": "2:1"}}),
+    ("image_force", {"image": {"force": True}}),
+    ("traits", {"prompt_traits": [{"tag": "", "text": "b"}]}),
+    ("audit", {"audit": {"metadata": {"": "v"}}}),
+    ("byok", {"byok": {"providers": {}, "model": "m@mine"}}),
+    ("character", {"character": "card"}),
+)
+PAIRS = {
+    f"{first}_and_{second}": send(**{"content": "a", **one, **other})
+    for (first, one), (second, other) in itertools.combinations(FAULTS, 2)
+    if one.keys() != other.keys()
+}
+
 SEND_SHAPES = {
     "no_fields": "{}",
     "without_id": '{"content":""}',
@@ -272,7 +296,7 @@ STEPS = [
     *posts("start", START_PATH, ANY_ROUTE | START),
     *(post("start", START_PATH, name, "{}", type_) for name, type_ in CONTENT_TYPES.items()),
     post("start", START_PATH, "too_large", " " * (LIMIT - 1) + "{}"),
-    *posts("send", SEND_PATH, ANY_ROUTE | SEND_SHAPES | FIELDS | VALUES),
+    *posts("send", SEND_PATH, ANY_ROUTE | SEND_SHAPES | FIELDS | VALUES | PAIRS),
     *(post("send", SEND_PATH, name, send(), type_) for name, type_ in CONTENT_TYPES.items()),
     post("send", SEND_PATH, "as_large_as_allowed", padded(LIMIT)),
     post("send", SEND_PATH, "too_large", padded(LIMIT + 1)),
@@ -282,6 +306,7 @@ STEPS = [
         for name, segment in PATHS.items()
     ),
     post("send", f"/comp/chat/{NOBODY}/message/stream", "session_unknown", send(content="a")),
+    post("send", f"/comp/chat/{NOBODY}/message/stream", "session_unknown_and_content", send()),
     Http(
         "send_session_of_another",
         "POST",

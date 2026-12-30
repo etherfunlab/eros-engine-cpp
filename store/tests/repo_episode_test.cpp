@@ -5,11 +5,14 @@
 #include "eros/core/uuid.hpp"
 #include "eros/store/connection.hpp"
 #include "eros/store/pool.hpp"
+#include "eros/store/query.hpp"
+#include "support/background.hpp"
 #include "support/repo_test.hpp"
 #include "support/test_database.hpp"
 
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/io_context.hpp>
+#include <boost/asio/this_coro.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstddef>
@@ -27,12 +30,16 @@ namespace episode = eros::store::repo::episode;
 using eros::core::Uuid;
 using eros::store::Pool;
 using eros::store::testing::at;
+using eros::store::testing::finish;
 using eros::store::testing::id;
 using eros::store::testing::must;
 using eros::store::testing::run;
 using eros::store::testing::run_script;
+using eros::store::testing::scalar;
 using eros::store::testing::seeded_pool;
+using eros::store::testing::start;
 using eros::store::testing::TestDatabase;
+using eros::store::testing::wait_for_lock_wait;
 
 // Four episodes of `...b1`, two ending at one instant, and one of `...b2`.
 constexpr std::string_view EPISODES = R"(
@@ -233,6 +240,35 @@ asio::awaitable<void> segments(std::string url) {
   CHECK(rows->at(1).metadata == eros::core::Value::object());
 }
 
+// A claim-guarded write waits for the transaction that deletes the claim, and then writes nothing.
+asio::awaitable<void> insert_waits(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto executor = co_await asio::this_coro::executor;
+  const Pool pool = co_await seeded_pool(
+      std::move(url),
+      "INSERT INTO engine.relationship_scan_state (instance_id, scanned_through_at, live_from_at, "
+      "claimed_at) VALUES ('00000000-0000-0000-0000-0000000000b1', now(), now(), now());");
+  auto erasing = (co_await pool.acquire()).value();
+  const auto begun = co_await eros::store::begin(*erasing);
+  REQUIRE(begun.has_value());
+  const auto erased =
+      co_await eros::store::query("DELETE FROM engine.relationship_scan_state").execute(*erasing);
+  REQUIRE(erased.has_value());
+
+  const auto writing = start(executor, episode::insert_if_claimed(pool, insert_of("talked")));
+  co_await wait_for_lock_wait(pool);
+  CHECK_FALSE(writing->has_value());
+  const auto committed = co_await eros::store::commit(*erasing);
+  REQUIRE(committed.has_value());
+  const auto written = co_await finish(writing);
+  REQUIRE(written.has_value());
+  CHECK(*written == std::nullopt);
+  const auto rows =
+      co_await scalar<std::int64_t>(pool, "SELECT count(*) FROM engine.relationship_episodes");
+  CHECK(rows == 0);
+}
+
 } // namespace
 
 TEST_CASE("repo_episode::one_line") { lines(); }
@@ -253,4 +289,10 @@ TEST_CASE("repo_episode::read_segment", "[db]") {
   const TestDatabase database;
   asio::io_context io;
   run(io, segments(database.url()));
+}
+
+TEST_CASE("repo_episode::episode_insert_waits_for_an_uncommitted_state_delete", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, insert_waits(database.url()));
 }

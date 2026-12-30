@@ -213,6 +213,10 @@ std::string_view period_cn(int hour) {
   return "深夜";
 }
 
+NowContext NowContext::for_user(const holiday::UserLocale& locale, core::Timestamp now) {
+  return {.now = now, .user_timezone = locale.timezone, .holidays = holiday::upcoming(locale, now)};
+}
+
 std::optional<std::string> holiday_line(const Holidays& days) {
   if (days.empty()) {
     return std::nullopt;

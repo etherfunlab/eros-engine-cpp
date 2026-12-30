@@ -32,6 +32,7 @@ add_library(eros_store STATIC
   src/repo/arc.cpp
   src/repo/character_insight.cpp
   src/repo/chat.cpp
+  src/repo/chat_action.cpp
   src/repo/chat_history.cpp
   src/repo/chat_marks.cpp
   src/repo/chat_proactive.cpp
@@ -55,12 +56,16 @@ add_library(eros_store STATIC
   src/repo/persona.cpp
   src/repo/profile_state.cpp
   src/repo/row_deletion.cpp
+  src/repo/scan_event.cpp
   src/repo/scan_state.cpp
   src/repo/scene.cpp
   src/repo/scene_state.cpp
   src/repo/session_archive.cpp
   src/repo/video_events.cpp
   src/repo/user_insight.cpp
+  src/repo/story.cpp
+  src/repo/world.cpp
+  src/repo/world_town.cpp
   src/types.cpp
   "${embedded_migrations_cpp}")
 target_include_directories(eros_store PUBLIC include PRIVATE src)
@@ -87,6 +92,7 @@ add_executable(eros_store_tests
   tests/repo_affinity_test.cpp
   tests/repo_arc_test.cpp
   tests/repo_character_insight_test.cpp
+  tests/repo_chat_action_test.cpp
   tests/repo_chat_history_test.cpp
   tests/repo_chat_latest_test.cpp
   tests/repo_chat_marks_test.cpp
@@ -112,12 +118,16 @@ add_executable(eros_store_tests
   tests/repo_persona_test.cpp
   tests/repo_profile_state_test.cpp
   tests/repo_row_deletion_test.cpp
+  tests/repo_scan_event_test.cpp
   tests/repo_scan_state_test.cpp
   tests/repo_scene_state_test.cpp
   tests/repo_scene_test.cpp
   tests/repo_session_archive_test.cpp
+  tests/repo_story_test.cpp
   tests/repo_user_insight_test.cpp
-  tests/repo_video_events_test.cpp)
+  tests/repo_video_events_test.cpp
+  tests/repo_world_test.cpp
+  tests/repo_world_town_test.cpp)
 target_include_directories(eros_store_tests PRIVATE src tests)
 target_compile_definitions(eros_store_tests PRIVATE EROS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_link_libraries(eros_store_tests PRIVATE eros_store eros_warnings PostgreSQL::PostgreSQL

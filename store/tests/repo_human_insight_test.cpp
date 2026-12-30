@@ -3,13 +3,17 @@
 
 #include "eros/core/json.hpp"
 #include "eros/core/uuid.hpp"
+#include "eros/store/connection.hpp"
 #include "eros/store/pool.hpp"
+#include "eros/store/query.hpp"
 #include "eros/store/repo/profile_state.hpp"
+#include "support/background.hpp"
 #include "support/repo_test.hpp"
 #include "support/test_database.hpp"
 
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/io_context.hpp>
+#include <boost/asio/this_coro.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <chrono>
@@ -176,6 +180,47 @@ INSERT INTO engine.human_insights (user_id, updated_at) VALUES
   CHECK(rest->at(1).user_id == id("00000000-0000-0000-0000-000000000001"));
 }
 
+asio::awaitable<bool> replace_if_claimed(Pool pool, Uuid user, ClaimToken token) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto written =
+      co_await human_insight::replace_profile_if_claimed(pool, user, token, jazz());
+  REQUIRE(written.has_value());
+  co_return *written;
+}
+
+// An erasure that has deleted the state row and not yet committed: the write waits for it, then
+// finds its claim gone.
+asio::awaitable<void> waits_for_an_erasure(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url), "");
+  const auto executor = co_await asio::this_coro::executor;
+  const Uuid c1 = id("00000000-0000-0000-0000-0000000000c1");
+  const ClaimToken token = co_await claimed(pool, c1);
+  auto eraser = (co_await pool.acquire()).value();
+  const auto begun = co_await eros::store::begin(*eraser);
+  REQUIRE(begun.has_value());
+  const auto deleted =
+      co_await eros::store::query("DELETE FROM engine.human_profile_state WHERE user_id = $1")
+          .bind(c1)
+          .execute(*eraser);
+  REQUIRE(deleted.has_value());
+  CHECK(*deleted == 1);
+
+  const auto writing = eros::store::testing::start(executor, replace_if_claimed(pool, c1, token));
+  co_await eros::store::testing::wait_for_lock_wait(pool);
+  CHECK_FALSE(writing->has_value());
+  const auto committed = co_await eros::store::commit(*eraser);
+  REQUIRE(committed.has_value());
+
+  const bool written = co_await eros::store::testing::finish(writing);
+  CHECK_FALSE(written);
+  const auto profile = co_await human_insight::load(pool, c1);
+  REQUIRE(profile.has_value());
+  CHECK_FALSE(*profile);
+}
+
 } // namespace
 
 TEST_CASE("repo_human_insight::is_placeholder") {
@@ -248,4 +293,10 @@ TEST_CASE("repo_human_insight::load", "[db]") {
   const TestDatabase database;
   asio::io_context io;
   run(io, loads(database.url()));
+}
+
+TEST_CASE("repo_human_insight::replace_waits_for_an_erasure", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, waits_for_an_erasure(database.url()));
 }

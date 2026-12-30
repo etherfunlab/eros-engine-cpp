@@ -14,9 +14,10 @@ Third-party code
 
 Parts of core/, llm/, store/ and server/ translate into C++ the code of Rust
 crates that eros-engine depends on, so that the port behaves as those crates
-do. Each crate below is used under the MIT licence, and matchit also under the
-BSD 3-Clause licence its entry gives; a crate offered under "MIT OR Apache-2.0"
-may be used under either. The MIT licence's terms are those in
+do. Each crate below is used under the MIT licence, matchit also under the
+BSD 3-Clause licence its entry gives, and py-holidays-rs under the Apache
+License 2.0, in LICENSES/Apache-2.0.txt; a crate offered under "MIT OR
+Apache-2.0" may be used under either. The MIT licence's terms are those in
 LICENSE; the copyright holders of the translated code are the ones named below.
 
 toml_edit 0.22.27. Copyright (c) Individual contributors. MIT OR Apache-2.0.
@@ -75,7 +76,8 @@ chrono 0.4.45. Copyright (c) 2014--2026, Kang Seonghoon and contributors. MIT
 OR Apache-2.0. `NaiveDate`, its range, its day arithmetic and its Display, and
 the relaxed and strict RFC 3339 parsers with their order of checks and error
 texts, in core/include/eros/core/time.hpp and core/src/time.cpp; the local
-reading of an instant and the panic message of `date_naive` in core/src/tz.cpp;
+reading of an instant, the instants of a local one and the panic message of
+`date_naive` in core/include/eros/core/tz.hpp and core/src/tz.cpp;
 `checked_add_months`, a day past a month's end clamped to its last day, in
 server/src/prompt/anniversary.cpp.
 
@@ -84,6 +86,23 @@ maintainers. MIT OR Apache-2.0. The span lookup and the
 `ParseError` text in core/src/tz.cpp. The table in core/src/tz_table.inc is
 generated through the crate by tools/tz-golden from the IANA time zone
 database 2025b, which is in the public domain.
+
+tyme4rs 1.5.0. Copyright (c) 2024 6tail. MIT. The names and dates of the
+traditional festivals in server/src/prompt/holiday_table.inc, generated through
+the crate by tools/holiday-golden.
+
+py-holidays-rs 0.1.3. Its package holds no licence file and names no copyright
+holder; its author is Billy Sheppard. Apache-2.0. The public holidays, countries
+and regions in server/src/prompt/holiday_table.inc, generated through the crate
+by tools/holiday-golden and changed from the crate's data: political and in-lieu
+days are left out, and dates are kept once per distinct set. The crate's data is
+the output of the Python package holidays, which is under the MIT licence.
+Copyright (c) Vacanza Team and individual contributors; Copyright (c)
+dr-prodigy, 2017-2023; Copyright (c) ryanss, 2014-2017.
+
+iso-rs 0.2.0. Copyright (c) 2021 DashX. MIT. The countries of the time zones in
+server/src/prompt/holiday_table.inc, generated through the crate by
+tools/holiday-golden.
 
 axum 0.8.9. Copyright (c) 2019 axum Contributors. MIT. The statuses and texts
 of the rejections of its `Json` and `Path` extractors and of its body limit in
@@ -121,12 +140,18 @@ goes past the limit, in server/src/http/server.cpp, and the text of its
 hyper 1.11.1. Copyright (c) 2014-2026 Sean McArthur. MIT. The HTTP/1 server's
 response head, chunked framing, keep-alive, the reading and draining of request
 bodies, `Expect: 100-continue`, the Display of its body read error and answers
-to requests it cannot parse, in server/src/http/server.hpp and
-server/src/http/server.cpp.
+to requests it cannot parse, its watch for a client that leaves and what it
+then drops, in server/src/http/server.hpp and server/src/http/server.cpp.
 
 tokio 1.53.1 / mio 1.2.3. Copyright (c) Tokio Contributors; Copyright (c) 2014
 Carl Lerche and other MIO contributors. MIT. `TcpListener::bind` over each
-address and the socket options of its listener, in server/src/http/server.cpp.
+address and the socket options of its listener, in server/src/http/server.cpp;
+when an `Interval` that delays missed ticks is next due, in
+server/src/pipeline/interval.hpp.
+
+cron 0.12.1. Copyright (c) 2015 Zack Slayton. MIT OR Apache-2.0. The grammar of
+an expression, its names and ranges, its error text and the search for the next
+matching time in server/src/cron.hpp and server/src/cron.cpp.
 
 eventsource-stream 0.2.3. Its package holds no licence file; its author is
 Julian Popescu. MIT OR Apache-2.0. The server-sent events parser in

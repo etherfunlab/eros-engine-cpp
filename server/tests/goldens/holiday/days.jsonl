@@ -1,0 +1,1018 @@
+{"country":"AU","date":"2026-01-01","names":["New Year's Day"],"region":"NT"}
+{"country":"AU","date":"2026-01-26","names":["腊八节"],"region":"NT"}
+{"country":"AU","date":"2026-02-14","names":["情人节"],"region":"NT"}
+{"country":"AU","date":"2026-02-16","names":["除夕"],"region":"NT"}
+{"country":"AU","date":"2026-02-17","names":["春节"],"region":"NT"}
+{"country":"AU","date":"2026-03-03","names":["元宵节"],"region":"NT"}
+{"country":"AU","date":"2026-03-20","names":["龙头节"],"region":"NT"}
+{"country":"AU","date":"2026-04-03","names":["Good Friday"],"region":"NT"}
+{"country":"AU","date":"2026-04-04","names":["Easter Saturday"],"region":"NT"}
+{"country":"AU","date":"2026-04-05","names":["清明节","Easter Sunday"],"region":"NT"}
+{"country":"AU","date":"2026-04-06","names":["Easter Monday"],"region":"NT"}
+{"country":"AU","date":"2026-04-19","names":["上巳节"],"region":"NT"}
+{"country":"AU","date":"2026-04-25","names":["ANZAC Day"],"region":"NT"}
+{"country":"AU","date":"2026-05-04","names":["May Day"],"region":"NT"}
+{"country":"AU","date":"2026-06-08","names":["King's Birthday"],"region":"NT"}
+{"country":"AU","date":"2026-06-19","names":["端午节"],"region":"NT"}
+{"country":"AU","date":"2026-08-03","names":["Picnic Day"],"region":"NT"}
+{"country":"AU","date":"2026-08-19","names":["七夕节"],"region":"NT"}
+{"country":"AU","date":"2026-08-27","names":["中元节"],"region":"NT"}
+{"country":"AU","date":"2026-09-25","names":["中秋节"],"region":"NT"}
+{"country":"AU","date":"2026-10-18","names":["重阳节"],"region":"NT"}
+{"country":"AU","date":"2026-12-22","names":["冬至节"],"region":"NT"}
+{"country":"AU","date":"2026-12-24","names":["平安夜"],"region":"NT"}
+{"country":"AU","date":"2026-12-25","names":["Christmas Day"],"region":"NT"}
+{"country":"AU","date":"2026-12-26","names":["Boxing Day"],"region":"NT"}
+{"country":"AU","date":"2027-01-01","names":["New Year's Day"],"region":"NT"}
+{"country":"AU","date":"2027-01-15","names":["腊八节"],"region":"NT"}
+{"country":"AU","date":"2027-02-05","names":["除夕"],"region":"NT"}
+{"country":"AU","date":"2027-02-06","names":["春节"],"region":"NT"}
+{"country":"AU","date":"2027-02-14","names":["情人节"],"region":"NT"}
+{"country":"AU","date":"2027-02-20","names":["元宵节"],"region":"NT"}
+{"country":"AU","date":"2027-03-09","names":["龙头节"],"region":"NT"}
+{"country":"AU","date":"2027-03-26","names":["Good Friday"],"region":"NT"}
+{"country":"AU","date":"2027-03-27","names":["Easter Saturday"],"region":"NT"}
+{"country":"AU","date":"2027-03-28","names":["Easter Sunday"],"region":"NT"}
+{"country":"AU","date":"2027-03-29","names":["Easter Monday"],"region":"NT"}
+{"country":"AU","date":"2027-04-05","names":["清明节"],"region":"NT"}
+{"country":"AU","date":"2027-04-09","names":["上巳节"],"region":"NT"}
+{"country":"AU","date":"2027-04-26","names":["ANZAC Day"],"region":"NT"}
+{"country":"AU","date":"2027-05-03","names":["May Day"],"region":"NT"}
+{"country":"AU","date":"2027-06-09","names":["端午节"],"region":"NT"}
+{"country":"AU","date":"2027-06-14","names":["King's Birthday"],"region":"NT"}
+{"country":"AU","date":"2027-08-02","names":["Picnic Day"],"region":"NT"}
+{"country":"AU","date":"2027-08-08","names":["七夕节"],"region":"NT"}
+{"country":"AU","date":"2027-08-16","names":["中元节"],"region":"NT"}
+{"country":"AU","date":"2027-09-15","names":["中秋节"],"region":"NT"}
+{"country":"AU","date":"2027-10-08","names":["重阳节"],"region":"NT"}
+{"country":"AU","date":"2027-12-22","names":["冬至节"],"region":"NT"}
+{"country":"AU","date":"2027-12-24","names":["平安夜"],"region":"NT"}
+{"country":"AU","date":"2027-12-25","names":["Christmas Day"],"region":"NT"}
+{"country":"AU","date":"2027-12-26","names":["Boxing Day"],"region":"NT"}
+{"country":"CA","date":"2026-01-01","names":["New Year's Day"],"region":null}
+{"country":"CA","date":"2026-01-26","names":["腊八节"],"region":null}
+{"country":"CA","date":"2026-02-14","names":["情人节"],"region":null}
+{"country":"CA","date":"2026-02-16","names":["除夕"],"region":null}
+{"country":"CA","date":"2026-02-17","names":["春节"],"region":null}
+{"country":"CA","date":"2026-03-03","names":["元宵节"],"region":null}
+{"country":"CA","date":"2026-03-20","names":["龙头节"],"region":null}
+{"country":"CA","date":"2026-04-03","names":["Good Friday"],"region":null}
+{"country":"CA","date":"2026-04-05","names":["清明节"],"region":null}
+{"country":"CA","date":"2026-04-19","names":["上巳节"],"region":null}
+{"country":"CA","date":"2026-06-19","names":["端午节"],"region":null}
+{"country":"CA","date":"2026-08-19","names":["七夕节"],"region":null}
+{"country":"CA","date":"2026-08-27","names":["中元节"],"region":null}
+{"country":"CA","date":"2026-09-07","names":["Labor Day"],"region":null}
+{"country":"CA","date":"2026-09-25","names":["中秋节"],"region":null}
+{"country":"CA","date":"2026-10-18","names":["重阳节"],"region":null}
+{"country":"CA","date":"2026-12-22","names":["冬至节"],"region":null}
+{"country":"CA","date":"2026-12-24","names":["平安夜"],"region":null}
+{"country":"CA","date":"2026-12-25","names":["Christmas Day"],"region":null}
+{"country":"CA","date":"2027-01-01","names":["New Year's Day"],"region":null}
+{"country":"CA","date":"2027-01-15","names":["腊八节"],"region":null}
+{"country":"CA","date":"2027-02-05","names":["除夕"],"region":null}
+{"country":"CA","date":"2027-02-06","names":["春节"],"region":null}
+{"country":"CA","date":"2027-02-14","names":["情人节"],"region":null}
+{"country":"CA","date":"2027-02-20","names":["元宵节"],"region":null}
+{"country":"CA","date":"2027-03-09","names":["龙头节"],"region":null}
+{"country":"CA","date":"2027-03-26","names":["Good Friday"],"region":null}
+{"country":"CA","date":"2027-04-05","names":["清明节"],"region":null}
+{"country":"CA","date":"2027-04-09","names":["上巳节"],"region":null}
+{"country":"CA","date":"2027-06-09","names":["端午节"],"region":null}
+{"country":"CA","date":"2027-08-08","names":["七夕节"],"region":null}
+{"country":"CA","date":"2027-08-16","names":["中元节"],"region":null}
+{"country":"CA","date":"2027-09-06","names":["Labor Day"],"region":null}
+{"country":"CA","date":"2027-09-15","names":["中秋节"],"region":null}
+{"country":"CA","date":"2027-10-08","names":["重阳节"],"region":null}
+{"country":"CA","date":"2027-12-22","names":["冬至节"],"region":null}
+{"country":"CA","date":"2027-12-24","names":["平安夜"],"region":null}
+{"country":"CA","date":"2027-12-25","names":["Christmas Day"],"region":null}
+{"country":"CL","date":"2026-01-01","names":["New Year's Day"],"region":null}
+{"country":"CL","date":"2026-01-26","names":["腊八节"],"region":null}
+{"country":"CL","date":"2026-02-14","names":["情人节"],"region":null}
+{"country":"CL","date":"2026-02-16","names":["除夕"],"region":null}
+{"country":"CL","date":"2026-02-17","names":["春节"],"region":null}
+{"country":"CL","date":"2026-03-03","names":["元宵节"],"region":null}
+{"country":"CL","date":"2026-03-20","names":["龙头节"],"region":null}
+{"country":"CL","date":"2026-04-03","names":["Good Friday"],"region":null}
+{"country":"CL","date":"2026-04-04","names":["Holy Saturday"],"region":null}
+{"country":"CL","date":"2026-04-05","names":["清明节"],"region":null}
+{"country":"CL","date":"2026-04-19","names":["上巳节"],"region":null}
+{"country":"CL","date":"2026-05-01","names":["Labor Day"],"region":null}
+{"country":"CL","date":"2026-05-21","names":["Navy Day"],"region":null}
+{"country":"CL","date":"2026-06-19","names":["端午节"],"region":null}
+{"country":"CL","date":"2026-06-29","names":["Saint Peter and Saint Paul's Day"],"region":null}
+{"country":"CL","date":"2026-07-16","names":["Our Lady of Mount Carmel"],"region":null}
+{"country":"CL","date":"2026-08-15","names":["Assumption Day"],"region":null}
+{"country":"CL","date":"2026-08-19","names":["七夕节"],"region":null}
+{"country":"CL","date":"2026-08-27","names":["中元节"],"region":null}
+{"country":"CL","date":"2026-09-19","names":["Army Day"],"region":null}
+{"country":"CL","date":"2026-09-25","names":["中秋节"],"region":null}
+{"country":"CL","date":"2026-10-12","names":["Meeting of Two Worlds' Day"],"region":null}
+{"country":"CL","date":"2026-10-18","names":["重阳节"],"region":null}
+{"country":"CL","date":"2026-10-31","names":["Reformation Day"],"region":null}
+{"country":"CL","date":"2026-11-01","names":["All Saints' Day"],"region":null}
+{"country":"CL","date":"2026-12-08","names":["Immaculate Conception"],"region":null}
+{"country":"CL","date":"2026-12-22","names":["冬至节"],"region":null}
+{"country":"CL","date":"2026-12-24","names":["平安夜"],"region":null}
+{"country":"CL","date":"2026-12-25","names":["Christmas Day"],"region":null}
+{"country":"CL","date":"2027-01-01","names":["New Year's Day"],"region":null}
+{"country":"CL","date":"2027-01-15","names":["腊八节"],"region":null}
+{"country":"CL","date":"2027-02-05","names":["除夕"],"region":null}
+{"country":"CL","date":"2027-02-06","names":["春节"],"region":null}
+{"country":"CL","date":"2027-02-14","names":["情人节"],"region":null}
+{"country":"CL","date":"2027-02-20","names":["元宵节"],"region":null}
+{"country":"CL","date":"2027-03-09","names":["龙头节"],"region":null}
+{"country":"CL","date":"2027-03-26","names":["Good Friday"],"region":null}
+{"country":"CL","date":"2027-03-27","names":["Holy Saturday"],"region":null}
+{"country":"CL","date":"2027-04-05","names":["清明节"],"region":null}
+{"country":"CL","date":"2027-04-09","names":["上巳节"],"region":null}
+{"country":"CL","date":"2027-05-01","names":["Labor Day"],"region":null}
+{"country":"CL","date":"2027-05-21","names":["Navy Day"],"region":null}
+{"country":"CL","date":"2027-06-09","names":["端午节"],"region":null}
+{"country":"CL","date":"2027-06-28","names":["Saint Peter and Saint Paul's Day"],"region":null}
+{"country":"CL","date":"2027-07-16","names":["Our Lady of Mount Carmel"],"region":null}
+{"country":"CL","date":"2027-08-08","names":["七夕节"],"region":null}
+{"country":"CL","date":"2027-08-15","names":["Assumption Day"],"region":null}
+{"country":"CL","date":"2027-08-16","names":["中元节"],"region":null}
+{"country":"CL","date":"2027-09-15","names":["中秋节"],"region":null}
+{"country":"CL","date":"2027-09-19","names":["Army Day"],"region":null}
+{"country":"CL","date":"2027-10-08","names":["重阳节"],"region":null}
+{"country":"CL","date":"2027-10-11","names":["Meeting of Two Worlds' Day"],"region":null}
+{"country":"CL","date":"2027-10-31","names":["Reformation Day"],"region":null}
+{"country":"CL","date":"2027-11-01","names":["All Saints' Day"],"region":null}
+{"country":"CL","date":"2027-12-08","names":["Immaculate Conception"],"region":null}
+{"country":"CL","date":"2027-12-22","names":["冬至节"],"region":null}
+{"country":"CL","date":"2027-12-24","names":["平安夜"],"region":null}
+{"country":"CL","date":"2027-12-25","names":["Christmas Day"],"region":null}
+{"country":"CN","date":"2026-01-01","names":["New Year's Day"],"region":null}
+{"country":"CN","date":"2026-01-26","names":["腊八节"],"region":null}
+{"country":"CN","date":"2026-02-14","names":["情人节"],"region":null}
+{"country":"CN","date":"2026-02-16","names":["除夕","Chinese New Year's Eve"],"region":null}
+{"country":"CN","date":"2026-02-17","names":["春节","Chinese New Year (Spring Festival)"],"region":null}
+{"country":"CN","date":"2026-02-18","names":["Chinese New Year (Spring Festival)"],"region":null}
+{"country":"CN","date":"2026-02-19","names":["Chinese New Year (Spring Festival)"],"region":null}
+{"country":"CN","date":"2026-03-03","names":["元宵节"],"region":null}
+{"country":"CN","date":"2026-03-20","names":["龙头节"],"region":null}
+{"country":"CN","date":"2026-04-05","names":["清明节","Tomb-Sweeping Day"],"region":null}
+{"country":"CN","date":"2026-04-19","names":["上巳节"],"region":null}
+{"country":"CN","date":"2026-05-01","names":["Labor Day"],"region":null}
+{"country":"CN","date":"2026-05-02","names":["Labor Day"],"region":null}
+{"country":"CN","date":"2026-06-19","names":["端午节","Dragon Boat Festival"],"region":null}
+{"country":"CN","date":"2026-08-19","names":["七夕节"],"region":null}
+{"country":"CN","date":"2026-08-27","names":["中元节"],"region":null}
+{"country":"CN","date":"2026-09-25","names":["中秋节","Mid-Autumn Festival"],"region":null}
+{"country":"CN","date":"2026-10-18","names":["重阳节"],"region":null}
+{"country":"CN","date":"2026-12-22","names":["冬至节"],"region":null}
+{"country":"CN","date":"2026-12-24","names":["平安夜"],"region":null}
+{"country":"CN","date":"2026-12-25","names":["Season's Greetings"],"region":null}
+{"country":"CN","date":"2027-01-01","names":["New Year's Day"],"region":null}
+{"country":"CN","date":"2027-01-15","names":["腊八节"],"region":null}
+{"country":"CN","date":"2027-02-05","names":["除夕","Chinese New Year's Eve"],"region":null}
+{"country":"CN","date":"2027-02-06","names":["春节","Chinese New Year (Spring Festival)"],"region":null}
+{"country":"CN","date":"2027-02-07","names":["Chinese New Year (Spring Festival)"],"region":null}
+{"country":"CN","date":"2027-02-08","names":["Chinese New Year (Spring Festival)"],"region":null}
+{"country":"CN","date":"2027-02-14","names":["情人节"],"region":null}
+{"country":"CN","date":"2027-02-20","names":["元宵节"],"region":null}
+{"country":"CN","date":"2027-03-09","names":["龙头节"],"region":null}
+{"country":"CN","date":"2027-04-05","names":["清明节","Tomb-Sweeping Day"],"region":null}
+{"country":"CN","date":"2027-04-09","names":["上巳节"],"region":null}
+{"country":"CN","date":"2027-05-01","names":["Labor Day"],"region":null}
+{"country":"CN","date":"2027-05-02","names":["Labor Day"],"region":null}
+{"country":"CN","date":"2027-06-09","names":["端午节","Dragon Boat Festival"],"region":null}
+{"country":"CN","date":"2027-08-08","names":["七夕节"],"region":null}
+{"country":"CN","date":"2027-08-16","names":["中元节"],"region":null}
+{"country":"CN","date":"2027-09-15","names":["中秋节","Mid-Autumn Festival"],"region":null}
+{"country":"CN","date":"2027-10-08","names":["重阳节"],"region":null}
+{"country":"CN","date":"2027-12-22","names":["冬至节"],"region":null}
+{"country":"CN","date":"2027-12-24","names":["平安夜"],"region":null}
+{"country":"CN","date":"2027-12-25","names":["Season's Greetings"],"region":null}
+{"country":"DE","date":"2026-01-01","names":["New Year's Day"],"region":"BY"}
+{"country":"DE","date":"2026-01-06","names":["Epiphany"],"region":"BY"}
+{"country":"DE","date":"2026-01-26","names":["腊八节"],"region":"BY"}
+{"country":"DE","date":"2026-02-14","names":["情人节"],"region":"BY"}
+{"country":"DE","date":"2026-02-16","names":["除夕"],"region":"BY"}
+{"country":"DE","date":"2026-02-17","names":["春节"],"region":"BY"}
+{"country":"DE","date":"2026-03-03","names":["元宵节"],"region":"BY"}
+{"country":"DE","date":"2026-03-20","names":["龙头节"],"region":"BY"}
+{"country":"DE","date":"2026-04-03","names":["Good Friday"],"region":"BY"}
+{"country":"DE","date":"2026-04-05","names":["清明节"],"region":"BY"}
+{"country":"DE","date":"2026-04-06","names":["Easter Monday"],"region":"BY"}
+{"country":"DE","date":"2026-04-19","names":["上巳节"],"region":"BY"}
+{"country":"DE","date":"2026-05-01","names":["Labor Day"],"region":"BY"}
+{"country":"DE","date":"2026-05-14","names":["Ascension Day"],"region":"BY"}
+{"country":"DE","date":"2026-05-25","names":["Whit Monday"],"region":"BY"}
+{"country":"DE","date":"2026-06-04","names":["Corpus Christi"],"region":"BY"}
+{"country":"DE","date":"2026-06-19","names":["端午节"],"region":"BY"}
+{"country":"DE","date":"2026-08-19","names":["七夕节"],"region":"BY"}
+{"country":"DE","date":"2026-08-27","names":["中元节"],"region":"BY"}
+{"country":"DE","date":"2026-09-25","names":["中秋节"],"region":"BY"}
+{"country":"DE","date":"2026-10-18","names":["重阳节"],"region":"BY"}
+{"country":"DE","date":"2026-11-01","names":["All Saints' Day"],"region":"BY"}
+{"country":"DE","date":"2026-12-22","names":["冬至节"],"region":"BY"}
+{"country":"DE","date":"2026-12-24","names":["平安夜"],"region":"BY"}
+{"country":"DE","date":"2026-12-25","names":["Christmas Day"],"region":"BY"}
+{"country":"DE","date":"2026-12-26","names":["Second Day of Christmas"],"region":"BY"}
+{"country":"DE","date":"2027-01-01","names":["New Year's Day"],"region":"BY"}
+{"country":"DE","date":"2027-01-06","names":["Epiphany"],"region":"BY"}
+{"country":"DE","date":"2027-01-15","names":["腊八节"],"region":"BY"}
+{"country":"DE","date":"2027-02-05","names":["除夕"],"region":"BY"}
+{"country":"DE","date":"2027-02-06","names":["春节"],"region":"BY"}
+{"country":"DE","date":"2027-02-14","names":["情人节"],"region":"BY"}
+{"country":"DE","date":"2027-02-20","names":["元宵节"],"region":"BY"}
+{"country":"DE","date":"2027-03-09","names":["龙头节"],"region":"BY"}
+{"country":"DE","date":"2027-03-26","names":["Good Friday"],"region":"BY"}
+{"country":"DE","date":"2027-03-29","names":["Easter Monday"],"region":"BY"}
+{"country":"DE","date":"2027-04-05","names":["清明节"],"region":"BY"}
+{"country":"DE","date":"2027-04-09","names":["上巳节"],"region":"BY"}
+{"country":"DE","date":"2027-05-01","names":["Labor Day"],"region":"BY"}
+{"country":"DE","date":"2027-05-06","names":["Ascension Day"],"region":"BY"}
+{"country":"DE","date":"2027-05-17","names":["Whit Monday"],"region":"BY"}
+{"country":"DE","date":"2027-05-27","names":["Corpus Christi"],"region":"BY"}
+{"country":"DE","date":"2027-06-09","names":["端午节"],"region":"BY"}
+{"country":"DE","date":"2027-08-08","names":["七夕节"],"region":"BY"}
+{"country":"DE","date":"2027-08-16","names":["中元节"],"region":"BY"}
+{"country":"DE","date":"2027-09-15","names":["中秋节"],"region":"BY"}
+{"country":"DE","date":"2027-10-08","names":["重阳节"],"region":"BY"}
+{"country":"DE","date":"2027-11-01","names":["All Saints' Day"],"region":"BY"}
+{"country":"DE","date":"2027-12-22","names":["冬至节"],"region":"BY"}
+{"country":"DE","date":"2027-12-24","names":["平安夜"],"region":"BY"}
+{"country":"DE","date":"2027-12-25","names":["Christmas Day"],"region":"BY"}
+{"country":"DE","date":"2027-12-26","names":["Second Day of Christmas"],"region":"BY"}
+{"country":"ES","date":"2026-01-01","names":["New Year's Day"],"region":"CT"}
+{"country":"ES","date":"2026-01-06","names":["Epiphany"],"region":"CT"}
+{"country":"ES","date":"2026-01-26","names":["腊八节"],"region":"CT"}
+{"country":"ES","date":"2026-02-14","names":["情人节"],"region":"CT"}
+{"country":"ES","date":"2026-02-16","names":["除夕"],"region":"CT"}
+{"country":"ES","date":"2026-02-17","names":["春节"],"region":"CT"}
+{"country":"ES","date":"2026-03-03","names":["元宵节"],"region":"CT"}
+{"country":"ES","date":"2026-03-20","names":["龙头节"],"region":"CT"}
+{"country":"ES","date":"2026-04-03","names":["Good Friday"],"region":"CT"}
+{"country":"ES","date":"2026-04-05","names":["清明节"],"region":"CT"}
+{"country":"ES","date":"2026-04-06","names":["Easter Monday"],"region":"CT"}
+{"country":"ES","date":"2026-04-19","names":["上巳节"],"region":"CT"}
+{"country":"ES","date":"2026-05-01","names":["Labor Day"],"region":"CT"}
+{"country":"ES","date":"2026-06-19","names":["端午节"],"region":"CT"}
+{"country":"ES","date":"2026-06-24","names":["Saint John the Baptist"],"region":"CT"}
+{"country":"ES","date":"2026-08-15","names":["Assumption Day"],"region":"CT"}
+{"country":"ES","date":"2026-08-19","names":["七夕节"],"region":"CT"}
+{"country":"ES","date":"2026-08-27","names":["中元节"],"region":"CT"}
+{"country":"ES","date":"2026-09-25","names":["中秋节"],"region":"CT"}
+{"country":"ES","date":"2026-10-18","names":["重阳节"],"region":"CT"}
+{"country":"ES","date":"2026-11-01","names":["All Saints' Day"],"region":"CT"}
+{"country":"ES","date":"2026-12-08","names":["Immaculate Conception"],"region":"CT"}
+{"country":"ES","date":"2026-12-22","names":["冬至节"],"region":"CT"}
+{"country":"ES","date":"2026-12-24","names":["平安夜"],"region":"CT"}
+{"country":"ES","date":"2026-12-25","names":["Christmas Day"],"region":"CT"}
+{"country":"ES","date":"2026-12-26","names":["Saint Stephen's Day"],"region":"CT"}
+{"country":"ES","date":"2027-01-01","names":["New Year's Day"],"region":"CT"}
+{"country":"ES","date":"2027-01-06","names":["Epiphany"],"region":"CT"}
+{"country":"ES","date":"2027-01-15","names":["腊八节"],"region":"CT"}
+{"country":"ES","date":"2027-02-05","names":["除夕"],"region":"CT"}
+{"country":"ES","date":"2027-02-06","names":["春节"],"region":"CT"}
+{"country":"ES","date":"2027-02-14","names":["情人节"],"region":"CT"}
+{"country":"ES","date":"2027-02-20","names":["元宵节"],"region":"CT"}
+{"country":"ES","date":"2027-03-09","names":["龙头节"],"region":"CT"}
+{"country":"ES","date":"2027-03-26","names":["Good Friday"],"region":"CT"}
+{"country":"ES","date":"2027-03-29","names":["Easter Monday"],"region":"CT"}
+{"country":"ES","date":"2027-04-05","names":["清明节"],"region":"CT"}
+{"country":"ES","date":"2027-04-09","names":["上巳节"],"region":"CT"}
+{"country":"ES","date":"2027-05-01","names":["Labor Day"],"region":"CT"}
+{"country":"ES","date":"2027-06-09","names":["端午节"],"region":"CT"}
+{"country":"ES","date":"2027-06-24","names":["Saint John the Baptist"],"region":"CT"}
+{"country":"ES","date":"2027-08-08","names":["七夕节"],"region":"CT"}
+{"country":"ES","date":"2027-08-15","names":["Assumption Day"],"region":"CT"}
+{"country":"ES","date":"2027-08-16","names":["中元节"],"region":"CT"}
+{"country":"ES","date":"2027-09-15","names":["中秋节"],"region":"CT"}
+{"country":"ES","date":"2027-10-08","names":["重阳节"],"region":"CT"}
+{"country":"ES","date":"2027-11-01","names":["All Saints' Day"],"region":"CT"}
+{"country":"ES","date":"2027-12-08","names":["Immaculate Conception"],"region":"CT"}
+{"country":"ES","date":"2027-12-22","names":["冬至节"],"region":"CT"}
+{"country":"ES","date":"2027-12-24","names":["平安夜"],"region":"CT"}
+{"country":"ES","date":"2027-12-25","names":["Christmas Day"],"region":"CT"}
+{"country":"ES","date":"2027-12-26","names":["Saint Stephen's Day"],"region":"CT"}
+{"country":"GB","date":"2026-01-01","names":["New Year's Day"],"region":"ENG"}
+{"country":"GB","date":"2026-01-26","names":["腊八节"],"region":"ENG"}
+{"country":"GB","date":"2026-02-14","names":["情人节"],"region":"ENG"}
+{"country":"GB","date":"2026-02-16","names":["除夕"],"region":"ENG"}
+{"country":"GB","date":"2026-02-17","names":["春节"],"region":"ENG"}
+{"country":"GB","date":"2026-03-03","names":["元宵节"],"region":"ENG"}
+{"country":"GB","date":"2026-03-20","names":["龙头节"],"region":"ENG"}
+{"country":"GB","date":"2026-04-03","names":["Good Friday"],"region":"ENG"}
+{"country":"GB","date":"2026-04-05","names":["清明节"],"region":"ENG"}
+{"country":"GB","date":"2026-04-06","names":["Easter Monday"],"region":"ENG"}
+{"country":"GB","date":"2026-04-19","names":["上巳节"],"region":"ENG"}
+{"country":"GB","date":"2026-05-04","names":["May Day"],"region":"ENG"}
+{"country":"GB","date":"2026-05-25","names":["Spring Bank Holiday"],"region":"ENG"}
+{"country":"GB","date":"2026-06-19","names":["端午节"],"region":"ENG"}
+{"country":"GB","date":"2026-08-19","names":["七夕节"],"region":"ENG"}
+{"country":"GB","date":"2026-08-27","names":["中元节"],"region":"ENG"}
+{"country":"GB","date":"2026-08-31","names":["Late Summer Bank Holiday"],"region":"ENG"}
+{"country":"GB","date":"2026-09-25","names":["中秋节"],"region":"ENG"}
+{"country":"GB","date":"2026-10-18","names":["重阳节"],"region":"ENG"}
+{"country":"GB","date":"2026-12-22","names":["冬至节"],"region":"ENG"}
+{"country":"GB","date":"2026-12-24","names":["平安夜"],"region":"ENG"}
+{"country":"GB","date":"2026-12-25","names":["Christmas Day"],"region":"ENG"}
+{"country":"GB","date":"2026-12-26","names":["Boxing Day"],"region":"ENG"}
+{"country":"GB","date":"2027-01-01","names":["New Year's Day"],"region":"ENG"}
+{"country":"GB","date":"2027-01-15","names":["腊八节"],"region":"ENG"}
+{"country":"GB","date":"2027-02-05","names":["除夕"],"region":"ENG"}
+{"country":"GB","date":"2027-02-06","names":["春节"],"region":"ENG"}
+{"country":"GB","date":"2027-02-14","names":["情人节"],"region":"ENG"}
+{"country":"GB","date":"2027-02-20","names":["元宵节"],"region":"ENG"}
+{"country":"GB","date":"2027-03-09","names":["龙头节"],"region":"ENG"}
+{"country":"GB","date":"2027-03-26","names":["Good Friday"],"region":"ENG"}
+{"country":"GB","date":"2027-03-29","names":["Easter Monday"],"region":"ENG"}
+{"country":"GB","date":"2027-04-05","names":["清明节"],"region":"ENG"}
+{"country":"GB","date":"2027-04-09","names":["上巳节"],"region":"ENG"}
+{"country":"GB","date":"2027-05-03","names":["May Day"],"region":"ENG"}
+{"country":"GB","date":"2027-05-31","names":["Spring Bank Holiday"],"region":"ENG"}
+{"country":"GB","date":"2027-06-09","names":["端午节"],"region":"ENG"}
+{"country":"GB","date":"2027-08-08","names":["七夕节"],"region":"ENG"}
+{"country":"GB","date":"2027-08-16","names":["中元节"],"region":"ENG"}
+{"country":"GB","date":"2027-08-30","names":["Late Summer Bank Holiday"],"region":"ENG"}
+{"country":"GB","date":"2027-09-15","names":["中秋节"],"region":"ENG"}
+{"country":"GB","date":"2027-10-08","names":["重阳节"],"region":"ENG"}
+{"country":"GB","date":"2027-12-22","names":["冬至节"],"region":"ENG"}
+{"country":"GB","date":"2027-12-24","names":["平安夜"],"region":"ENG"}
+{"country":"GB","date":"2027-12-25","names":["Christmas Day"],"region":"ENG"}
+{"country":"GB","date":"2027-12-26","names":["Boxing Day"],"region":"ENG"}
+{"country":"GR","date":"2026-01-01","names":["New Year's Day"],"region":null}
+{"country":"GR","date":"2026-01-06","names":["Epiphany"],"region":null}
+{"country":"GR","date":"2026-01-26","names":["腊八节"],"region":null}
+{"country":"GR","date":"2026-02-14","names":["情人节"],"region":null}
+{"country":"GR","date":"2026-02-16","names":["除夕"],"region":null}
+{"country":"GR","date":"2026-02-17","names":["春节"],"region":null}
+{"country":"GR","date":"2026-02-23","names":["Green Monday"],"region":null}
+{"country":"GR","date":"2026-03-03","names":["元宵节"],"region":null}
+{"country":"GR","date":"2026-03-20","names":["龙头节"],"region":null}
+{"country":"GR","date":"2026-04-05","names":["清明节"],"region":null}
+{"country":"GR","date":"2026-04-10","names":["Good Friday"],"region":null}
+{"country":"GR","date":"2026-04-13","names":["Easter Monday"],"region":null}
+{"country":"GR","date":"2026-04-19","names":["上巳节"],"region":null}
+{"country":"GR","date":"2026-05-01","names":["Labor Day"],"region":null}
+{"country":"GR","date":"2026-06-01","names":["Whit Monday"],"region":null}
+{"country":"GR","date":"2026-06-19","names":["端午节"],"region":null}
+{"country":"GR","date":"2026-08-15","names":["Dormition of the Mother of God"],"region":null}
+{"country":"GR","date":"2026-08-19","names":["七夕节"],"region":null}
+{"country":"GR","date":"2026-08-27","names":["中元节"],"region":null}
+{"country":"GR","date":"2026-09-25","names":["中秋节"],"region":null}
+{"country":"GR","date":"2026-10-18","names":["重阳节"],"region":null}
+{"country":"GR","date":"2026-10-28","names":["Ochi Day"],"region":null}
+{"country":"GR","date":"2026-12-22","names":["冬至节"],"region":null}
+{"country":"GR","date":"2026-12-24","names":["平安夜"],"region":null}
+{"country":"GR","date":"2026-12-25","names":["Christmas Day"],"region":null}
+{"country":"GR","date":"2026-12-26","names":["Glorifying Mother of God"],"region":null}
+{"country":"GR","date":"2027-01-01","names":["New Year's Day"],"region":null}
+{"country":"GR","date":"2027-01-06","names":["Epiphany"],"region":null}
+{"country":"GR","date":"2027-01-15","names":["腊八节"],"region":null}
+{"country":"GR","date":"2027-02-05","names":["除夕"],"region":null}
+{"country":"GR","date":"2027-02-06","names":["春节"],"region":null}
+{"country":"GR","date":"2027-02-14","names":["情人节"],"region":null}
+{"country":"GR","date":"2027-02-20","names":["元宵节"],"region":null}
+{"country":"GR","date":"2027-03-09","names":["龙头节"],"region":null}
+{"country":"GR","date":"2027-03-15","names":["Green Monday"],"region":null}
+{"country":"GR","date":"2027-04-05","names":["清明节"],"region":null}
+{"country":"GR","date":"2027-04-09","names":["上巳节"],"region":null}
+{"country":"GR","date":"2027-04-30","names":["Good Friday"],"region":null}
+{"country":"GR","date":"2027-05-01","names":["Labor Day"],"region":null}
+{"country":"GR","date":"2027-05-03","names":["Easter Monday"],"region":null}
+{"country":"GR","date":"2027-06-09","names":["端午节"],"region":null}
+{"country":"GR","date":"2027-06-21","names":["Whit Monday"],"region":null}
+{"country":"GR","date":"2027-08-08","names":["七夕节"],"region":null}
+{"country":"GR","date":"2027-08-15","names":["Dormition of the Mother of God"],"region":null}
+{"country":"GR","date":"2027-08-16","names":["中元节"],"region":null}
+{"country":"GR","date":"2027-09-15","names":["中秋节"],"region":null}
+{"country":"GR","date":"2027-10-08","names":["重阳节"],"region":null}
+{"country":"GR","date":"2027-10-28","names":["Ochi Day"],"region":null}
+{"country":"GR","date":"2027-12-22","names":["冬至节"],"region":null}
+{"country":"GR","date":"2027-12-24","names":["平安夜"],"region":null}
+{"country":"GR","date":"2027-12-25","names":["Christmas Day"],"region":null}
+{"country":"GR","date":"2027-12-26","names":["Glorifying Mother of God"],"region":null}
+{"country":"HK","date":"2026-01-01","names":["New Year's Day"],"region":null}
+{"country":"HK","date":"2026-01-26","names":["腊八节"],"region":null}
+{"country":"HK","date":"2026-02-14","names":["情人节"],"region":null}
+{"country":"HK","date":"2026-02-16","names":["除夕"],"region":null}
+{"country":"HK","date":"2026-02-17","names":["春节","Chinese New Year"],"region":null}
+{"country":"HK","date":"2026-02-18","names":["The second day of Chinese New Year"],"region":null}
+{"country":"HK","date":"2026-02-19","names":["The third day of Chinese New Year"],"region":null}
+{"country":"HK","date":"2026-03-03","names":["元宵节"],"region":null}
+{"country":"HK","date":"2026-03-20","names":["龙头节"],"region":null}
+{"country":"HK","date":"2026-04-05","names":["清明节","Tomb-Sweeping Day"],"region":null}
+{"country":"HK","date":"2026-04-06","names":["Easter Monday"],"region":null}
+{"country":"HK","date":"2026-04-19","names":["上巳节"],"region":null}
+{"country":"HK","date":"2026-05-01","names":["Labor Day"],"region":null}
+{"country":"HK","date":"2026-05-24","names":["The Buddha's Birthday"],"region":null}
+{"country":"HK","date":"2026-06-19","names":["端午节","Dragon Boat Festival"],"region":null}
+{"country":"HK","date":"2026-08-19","names":["七夕节"],"region":null}
+{"country":"HK","date":"2026-08-27","names":["中元节"],"region":null}
+{"country":"HK","date":"2026-09-25","names":["中秋节"],"region":null}
+{"country":"HK","date":"2026-09-26","names":["The Day following Mid-Autumn Festival"],"region":null}
+{"country":"HK","date":"2026-10-18","names":["重阳节","Double Ninth Festival"],"region":null}
+{"country":"HK","date":"2026-12-22","names":["冬至节"],"region":null}
+{"country":"HK","date":"2026-12-24","names":["平安夜"],"region":null}
+{"country":"HK","date":"2026-12-25","names":["Christmas Day"],"region":null}
+{"country":"HK","date":"2026-12-26","names":["The first weekday after Christmas Day"],"region":null}
+{"country":"HK","date":"2027-01-01","names":["New Year's Day"],"region":null}
+{"country":"HK","date":"2027-01-15","names":["腊八节"],"region":null}
+{"country":"HK","date":"2027-02-05","names":["除夕"],"region":null}
+{"country":"HK","date":"2027-02-06","names":["春节","Chinese New Year"],"region":null}
+{"country":"HK","date":"2027-02-08","names":["The third day of Chinese New Year"],"region":null}
+{"country":"HK","date":"2027-02-09","names":["The fourth day of Chinese New Year"],"region":null}
+{"country":"HK","date":"2027-02-14","names":["情人节"],"region":null}
+{"country":"HK","date":"2027-02-20","names":["元宵节"],"region":null}
+{"country":"HK","date":"2027-03-09","names":["龙头节"],"region":null}
+{"country":"HK","date":"2027-03-29","names":["Easter Monday"],"region":null}
+{"country":"HK","date":"2027-04-05","names":["清明节","Tomb-Sweeping Day"],"region":null}
+{"country":"HK","date":"2027-04-09","names":["上巳节"],"region":null}
+{"country":"HK","date":"2027-05-01","names":["Labor Day"],"region":null}
+{"country":"HK","date":"2027-05-13","names":["The Buddha's Birthday"],"region":null}
+{"country":"HK","date":"2027-06-09","names":["端午节","Dragon Boat Festival"],"region":null}
+{"country":"HK","date":"2027-08-08","names":["七夕节"],"region":null}
+{"country":"HK","date":"2027-08-16","names":["中元节"],"region":null}
+{"country":"HK","date":"2027-09-15","names":["中秋节"],"region":null}
+{"country":"HK","date":"2027-09-16","names":["The Day following Mid-Autumn Festival"],"region":null}
+{"country":"HK","date":"2027-10-08","names":["重阳节","Double Ninth Festival"],"region":null}
+{"country":"HK","date":"2027-12-22","names":["冬至节"],"region":null}
+{"country":"HK","date":"2027-12-24","names":["平安夜"],"region":null}
+{"country":"HK","date":"2027-12-25","names":["Christmas Day"],"region":null}
+{"country":"HK","date":"2027-12-26","names":["The first weekday after Christmas Day"],"region":null}
+{"country":"IN","date":"2026-01-01","names":["新年快乐"],"region":"MH"}
+{"country":"IN","date":"2026-01-26","names":["腊八节"],"region":"MH"}
+{"country":"IN","date":"2026-02-14","names":["情人节"],"region":"MH"}
+{"country":"IN","date":"2026-02-15","names":["Maha Shivaratri"],"region":"MH"}
+{"country":"IN","date":"2026-02-16","names":["除夕"],"region":"MH"}
+{"country":"IN","date":"2026-02-17","names":["春节"],"region":"MH"}
+{"country":"IN","date":"2026-02-19","names":["Chhatrapati Shivaji Maharaj Jayanti"],"region":"MH"}
+{"country":"IN","date":"2026-03-03","names":["元宵节"],"region":"MH"}
+{"country":"IN","date":"2026-03-19","names":["Gudi Padwa"],"region":"MH"}
+{"country":"IN","date":"2026-03-20","names":["龙头节","Eid al-Fitr (estimated)"],"region":"MH"}
+{"country":"IN","date":"2026-03-31","names":["Mahavir Jayanti"],"region":"MH"}
+{"country":"IN","date":"2026-04-03","names":["Good Friday"],"region":"MH"}
+{"country":"IN","date":"2026-04-05","names":["清明节"],"region":"MH"}
+{"country":"IN","date":"2026-04-14","names":["Dr. B. R. Ambedkar's Jayanti"],"region":"MH"}
+{"country":"IN","date":"2026-04-19","names":["上巳节"],"region":"MH"}
+{"country":"IN","date":"2026-05-01","names":["Buddha Purnima","Maharashtra Day"],"region":"MH"}
+{"country":"IN","date":"2026-05-27","names":["Eid al-Adha (estimated)"],"region":"MH"}
+{"country":"IN","date":"2026-06-19","names":["端午节"],"region":"MH"}
+{"country":"IN","date":"2026-06-25","names":["Ashura (estimated)"],"region":"MH"}
+{"country":"IN","date":"2026-08-19","names":["七夕节"],"region":"MH"}
+{"country":"IN","date":"2026-08-25","names":["Prophet's Birthday (estimated)"],"region":"MH"}
+{"country":"IN","date":"2026-08-27","names":["中元节"],"region":"MH"}
+{"country":"IN","date":"2026-09-04","names":["Janmashtami"],"region":"MH"}
+{"country":"IN","date":"2026-09-25","names":["中秋节"],"region":"MH"}
+{"country":"IN","date":"2026-10-02","names":["Gandhi Jayanti"],"region":"MH"}
+{"country":"IN","date":"2026-10-18","names":["重阳节"],"region":"MH"}
+{"country":"IN","date":"2026-10-20","names":["Dussehra"],"region":"MH"}
+{"country":"IN","date":"2026-11-08","names":["Diwali"],"region":"MH"}
+{"country":"IN","date":"2026-11-24","names":["Guru Nanak Jayanti"],"region":"MH"}
+{"country":"IN","date":"2026-12-22","names":["冬至节"],"region":"MH"}
+{"country":"IN","date":"2026-12-24","names":["平安夜"],"region":"MH"}
+{"country":"IN","date":"2026-12-25","names":["Christmas"],"region":"MH"}
+{"country":"IN","date":"2027-01-01","names":["新年快乐"],"region":"MH"}
+{"country":"IN","date":"2027-01-15","names":["腊八节"],"region":"MH"}
+{"country":"IN","date":"2027-02-05","names":["除夕"],"region":"MH"}
+{"country":"IN","date":"2027-02-06","names":["春节"],"region":"MH"}
+{"country":"IN","date":"2027-02-14","names":["情人节"],"region":"MH"}
+{"country":"IN","date":"2027-02-19","names":["Chhatrapati Shivaji Maharaj Jayanti"],"region":"MH"}
+{"country":"IN","date":"2027-02-20","names":["元宵节"],"region":"MH"}
+{"country":"IN","date":"2027-03-06","names":["Maha Shivaratri"],"region":"MH"}
+{"country":"IN","date":"2027-03-09","names":["龙头节","Eid al-Fitr (estimated)"],"region":"MH"}
+{"country":"IN","date":"2027-03-26","names":["Good Friday"],"region":"MH"}
+{"country":"IN","date":"2027-04-05","names":["清明节"],"region":"MH"}
+{"country":"IN","date":"2027-04-07","names":["Gudi Padwa"],"region":"MH"}
+{"country":"IN","date":"2027-04-09","names":["上巳节"],"region":"MH"}
+{"country":"IN","date":"2027-04-14","names":["Dr. B. R. Ambedkar's Jayanti"],"region":"MH"}
+{"country":"IN","date":"2027-04-18","names":["Mahavir Jayanti"],"region":"MH"}
+{"country":"IN","date":"2027-05-01","names":["Maharashtra Day"],"region":"MH"}
+{"country":"IN","date":"2027-05-16","names":["Eid al-Adha (estimated)"],"region":"MH"}
+{"country":"IN","date":"2027-05-20","names":["Buddha Purnima"],"region":"MH"}
+{"country":"IN","date":"2027-06-09","names":["端午节"],"region":"MH"}
+{"country":"IN","date":"2027-06-15","names":["Ashura (estimated)"],"region":"MH"}
+{"country":"IN","date":"2027-08-08","names":["七夕节"],"region":"MH"}
+{"country":"IN","date":"2027-08-14","names":["Prophet's Birthday (estimated)"],"region":"MH"}
+{"country":"IN","date":"2027-08-16","names":["中元节"],"region":"MH"}
+{"country":"IN","date":"2027-08-25","names":["Janmashtami"],"region":"MH"}
+{"country":"IN","date":"2027-09-15","names":["中秋节"],"region":"MH"}
+{"country":"IN","date":"2027-10-02","names":["Gandhi Jayanti"],"region":"MH"}
+{"country":"IN","date":"2027-10-08","names":["重阳节"],"region":"MH"}
+{"country":"IN","date":"2027-10-09","names":["Dussehra"],"region":"MH"}
+{"country":"IN","date":"2027-10-29","names":["Diwali"],"region":"MH"}
+{"country":"IN","date":"2027-11-14","names":["Guru Nanak Jayanti"],"region":"MH"}
+{"country":"IN","date":"2027-12-22","names":["冬至节"],"region":"MH"}
+{"country":"IN","date":"2027-12-24","names":["平安夜"],"region":"MH"}
+{"country":"IN","date":"2027-12-25","names":["Christmas"],"region":"MH"}
+{"country":"JP","date":"2026-01-01","names":["New Year's Day"],"region":null}
+{"country":"JP","date":"2026-01-12","names":["Coming of Age Day"],"region":null}
+{"country":"JP","date":"2026-01-26","names":["腊八节"],"region":null}
+{"country":"JP","date":"2026-02-14","names":["情人节"],"region":null}
+{"country":"JP","date":"2026-02-16","names":["除夕"],"region":null}
+{"country":"JP","date":"2026-02-17","names":["春节"],"region":null}
+{"country":"JP","date":"2026-02-23","names":["Emperor's Birthday"],"region":null}
+{"country":"JP","date":"2026-03-03","names":["元宵节"],"region":null}
+{"country":"JP","date":"2026-03-20","names":["龙头节","Vernal Equinox Day"],"region":null}
+{"country":"JP","date":"2026-04-05","names":["清明节"],"region":null}
+{"country":"JP","date":"2026-04-19","names":["上巳节"],"region":null}
+{"country":"JP","date":"2026-04-29","names":["Showa Day"],"region":null}
+{"country":"JP","date":"2026-05-04","names":["Greenery Day"],"region":null}
+{"country":"JP","date":"2026-05-05","names":["Children's Day"],"region":null}
+{"country":"JP","date":"2026-06-19","names":["端午节"],"region":null}
+{"country":"JP","date":"2026-07-20","names":["Marine Day"],"region":null}
+{"country":"JP","date":"2026-08-11","names":["Mountain Day"],"region":null}
+{"country":"JP","date":"2026-08-19","names":["七夕节"],"region":null}
+{"country":"JP","date":"2026-08-27","names":["中元节"],"region":null}
+{"country":"JP","date":"2026-09-21","names":["Respect for the Aged Day"],"region":null}
+{"country":"JP","date":"2026-09-23","names":["Autumnal Equinox"],"region":null}
+{"country":"JP","date":"2026-09-25","names":["中秋节"],"region":null}
+{"country":"JP","date":"2026-10-12","names":["Sports Day"],"region":null}
+{"country":"JP","date":"2026-10-18","names":["重阳节"],"region":null}
+{"country":"JP","date":"2026-11-03","names":["Culture Day"],"region":null}
+{"country":"JP","date":"2026-11-23","names":["Labor Thanksgiving Day"],"region":null}
+{"country":"JP","date":"2026-12-22","names":["冬至节"],"region":null}
+{"country":"JP","date":"2026-12-24","names":["平安夜"],"region":null}
+{"country":"JP","date":"2026-12-25","names":["Season's Greetings"],"region":null}
+{"country":"JP","date":"2027-01-01","names":["New Year's Day"],"region":null}
+{"country":"JP","date":"2027-01-11","names":["Coming of Age Day"],"region":null}
+{"country":"JP","date":"2027-01-15","names":["腊八节"],"region":null}
+{"country":"JP","date":"2027-02-05","names":["除夕"],"region":null}
+{"country":"JP","date":"2027-02-06","names":["春节"],"region":null}
+{"country":"JP","date":"2027-02-14","names":["情人节"],"region":null}
+{"country":"JP","date":"2027-02-20","names":["元宵节"],"region":null}
+{"country":"JP","date":"2027-02-23","names":["Emperor's Birthday"],"region":null}
+{"country":"JP","date":"2027-03-09","names":["龙头节"],"region":null}
+{"country":"JP","date":"2027-03-21","names":["Vernal Equinox Day"],"region":null}
+{"country":"JP","date":"2027-04-05","names":["清明节"],"region":null}
+{"country":"JP","date":"2027-04-09","names":["上巳节"],"region":null}
+{"country":"JP","date":"2027-04-29","names":["Showa Day"],"region":null}
+{"country":"JP","date":"2027-05-04","names":["Greenery Day"],"region":null}
+{"country":"JP","date":"2027-05-05","names":["Children's Day"],"region":null}
+{"country":"JP","date":"2027-06-09","names":["端午节"],"region":null}
+{"country":"JP","date":"2027-07-19","names":["Marine Day"],"region":null}
+{"country":"JP","date":"2027-08-08","names":["七夕节"],"region":null}
+{"country":"JP","date":"2027-08-11","names":["Mountain Day"],"region":null}
+{"country":"JP","date":"2027-08-16","names":["中元节"],"region":null}
+{"country":"JP","date":"2027-09-15","names":["中秋节"],"region":null}
+{"country":"JP","date":"2027-09-20","names":["Respect for the Aged Day"],"region":null}
+{"country":"JP","date":"2027-09-23","names":["Autumnal Equinox"],"region":null}
+{"country":"JP","date":"2027-10-08","names":["重阳节"],"region":null}
+{"country":"JP","date":"2027-10-11","names":["Sports Day"],"region":null}
+{"country":"JP","date":"2027-11-03","names":["Culture Day"],"region":null}
+{"country":"JP","date":"2027-11-23","names":["Labor Thanksgiving Day"],"region":null}
+{"country":"JP","date":"2027-12-22","names":["冬至节"],"region":null}
+{"country":"JP","date":"2027-12-24","names":["平安夜"],"region":null}
+{"country":"JP","date":"2027-12-25","names":["Season's Greetings"],"region":null}
+{"country":"KR","date":"2026-01-01","names":["New Year's Day"],"region":null}
+{"country":"KR","date":"2026-01-26","names":["腊八节"],"region":null}
+{"country":"KR","date":"2026-02-14","names":["情人节"],"region":null}
+{"country":"KR","date":"2026-02-16","names":["除夕","The day preceding Korean New Year"],"region":null}
+{"country":"KR","date":"2026-02-17","names":["春节","Korean New Year"],"region":null}
+{"country":"KR","date":"2026-02-18","names":["The second day of Korean New Year"],"region":null}
+{"country":"KR","date":"2026-03-03","names":["元宵节"],"region":null}
+{"country":"KR","date":"2026-03-20","names":["龙头节"],"region":null}
+{"country":"KR","date":"2026-04-05","names":["清明节"],"region":null}
+{"country":"KR","date":"2026-04-19","names":["上巳节"],"region":null}
+{"country":"KR","date":"2026-05-05","names":["Children's Day"],"region":null}
+{"country":"KR","date":"2026-05-24","names":["Buddha's Birthday"],"region":null}
+{"country":"KR","date":"2026-06-19","names":["端午节"],"region":null}
+{"country":"KR","date":"2026-08-19","names":["七夕节"],"region":null}
+{"country":"KR","date":"2026-08-27","names":["中元节"],"region":null}
+{"country":"KR","date":"2026-09-24","names":["The day preceding Chuseok"],"region":null}
+{"country":"KR","date":"2026-09-25","names":["中秋节","Chuseok"],"region":null}
+{"country":"KR","date":"2026-09-26","names":["The second day of Chuseok"],"region":null}
+{"country":"KR","date":"2026-10-09","names":["Hangul Day"],"region":null}
+{"country":"KR","date":"2026-10-18","names":["重阳节"],"region":null}
+{"country":"KR","date":"2026-12-22","names":["冬至节"],"region":null}
+{"country":"KR","date":"2026-12-24","names":["平安夜"],"region":null}
+{"country":"KR","date":"2026-12-25","names":["Christmas Day"],"region":null}
+{"country":"KR","date":"2027-01-01","names":["New Year's Day"],"region":null}
+{"country":"KR","date":"2027-01-15","names":["腊八节"],"region":null}
+{"country":"KR","date":"2027-02-05","names":["除夕"],"region":null}
+{"country":"KR","date":"2027-02-06","names":["春节","The day preceding Korean New Year"],"region":null}
+{"country":"KR","date":"2027-02-07","names":["Korean New Year"],"region":null}
+{"country":"KR","date":"2027-02-08","names":["The second day of Korean New Year"],"region":null}
+{"country":"KR","date":"2027-02-14","names":["情人节"],"region":null}
+{"country":"KR","date":"2027-02-20","names":["元宵节"],"region":null}
+{"country":"KR","date":"2027-03-09","names":["龙头节"],"region":null}
+{"country":"KR","date":"2027-04-05","names":["清明节"],"region":null}
+{"country":"KR","date":"2027-04-09","names":["上巳节"],"region":null}
+{"country":"KR","date":"2027-05-05","names":["Children's Day"],"region":null}
+{"country":"KR","date":"2027-05-13","names":["Buddha's Birthday"],"region":null}
+{"country":"KR","date":"2027-06-09","names":["端午节"],"region":null}
+{"country":"KR","date":"2027-08-08","names":["七夕节"],"region":null}
+{"country":"KR","date":"2027-08-16","names":["中元节"],"region":null}
+{"country":"KR","date":"2027-09-14","names":["The day preceding Chuseok"],"region":null}
+{"country":"KR","date":"2027-09-15","names":["中秋节","Chuseok"],"region":null}
+{"country":"KR","date":"2027-09-16","names":["The second day of Chuseok"],"region":null}
+{"country":"KR","date":"2027-10-08","names":["重阳节"],"region":null}
+{"country":"KR","date":"2027-10-09","names":["Hangul Day"],"region":null}
+{"country":"KR","date":"2027-12-22","names":["冬至节"],"region":null}
+{"country":"KR","date":"2027-12-24","names":["平安夜"],"region":null}
+{"country":"KR","date":"2027-12-25","names":["Christmas Day"],"region":null}
+{"country":"MY","date":"2026-01-01","names":["新年快乐"],"region":null}
+{"country":"MY","date":"2026-01-26","names":["腊八节"],"region":null}
+{"country":"MY","date":"2026-02-14","names":["情人节"],"region":null}
+{"country":"MY","date":"2026-02-16","names":["除夕"],"region":null}
+{"country":"MY","date":"2026-02-17","names":["春节","Chinese New Year (estimated)"],"region":null}
+{"country":"MY","date":"2026-02-18","names":["Chinese New Year (Second Day) (estimated)"],"region":null}
+{"country":"MY","date":"2026-03-03","names":["元宵节"],"region":null}
+{"country":"MY","date":"2026-03-20","names":["龙头节","Eid al-Fitr (estimated)"],"region":null}
+{"country":"MY","date":"2026-03-21","names":["Eid al-Fitr (Second Day) (estimated)"],"region":null}
+{"country":"MY","date":"2026-04-05","names":["清明节"],"region":null}
+{"country":"MY","date":"2026-04-19","names":["上巳节"],"region":null}
+{"country":"MY","date":"2026-05-01","names":["Labor Day","Vesak Day (estimated)"],"region":null}
+{"country":"MY","date":"2026-05-27","names":["Eid al-Adha (estimated)"],"region":null}
+{"country":"MY","date":"2026-06-01","names":["Birthday of HM Yang di-Pertuan Agong"],"region":null}
+{"country":"MY","date":"2026-06-16","names":["Islamic New Year (estimated)"],"region":null}
+{"country":"MY","date":"2026-06-19","names":["端午节"],"region":null}
+{"country":"MY","date":"2026-08-19","names":["七夕节"],"region":null}
+{"country":"MY","date":"2026-08-25","names":["Prophet Muhammad's Birthday (estimated)"],"region":null}
+{"country":"MY","date":"2026-08-27","names":["中元节"],"region":null}
+{"country":"MY","date":"2026-09-25","names":["中秋节"],"region":null}
+{"country":"MY","date":"2026-10-18","names":["重阳节"],"region":null}
+{"country":"MY","date":"2026-12-22","names":["冬至节"],"region":null}
+{"country":"MY","date":"2026-12-24","names":["平安夜"],"region":null}
+{"country":"MY","date":"2026-12-25","names":["Christmas Day"],"region":null}
+{"country":"MY","date":"2027-01-01","names":["新年快乐"],"region":null}
+{"country":"MY","date":"2027-01-15","names":["腊八节"],"region":null}
+{"country":"MY","date":"2027-02-05","names":["除夕"],"region":null}
+{"country":"MY","date":"2027-02-06","names":["春节","Chinese New Year (estimated)"],"region":null}
+{"country":"MY","date":"2027-02-07","names":["Chinese New Year (Second Day) (estimated)"],"region":null}
+{"country":"MY","date":"2027-02-14","names":["情人节"],"region":null}
+{"country":"MY","date":"2027-02-20","names":["元宵节"],"region":null}
+{"country":"MY","date":"2027-03-09","names":["龙头节","Eid al-Fitr (estimated)"],"region":null}
+{"country":"MY","date":"2027-03-10","names":["Eid al-Fitr (Second Day) (estimated)"],"region":null}
+{"country":"MY","date":"2027-04-05","names":["清明节"],"region":null}
+{"country":"MY","date":"2027-04-09","names":["上巳节"],"region":null}
+{"country":"MY","date":"2027-05-01","names":["Labor Day"],"region":null}
+{"country":"MY","date":"2027-05-16","names":["Eid al-Adha (estimated)"],"region":null}
+{"country":"MY","date":"2027-05-20","names":["Vesak Day (estimated)"],"region":null}
+{"country":"MY","date":"2027-06-06","names":["Islamic New Year (estimated)"],"region":null}
+{"country":"MY","date":"2027-06-07","names":["Birthday of HM Yang di-Pertuan Agong"],"region":null}
+{"country":"MY","date":"2027-06-09","names":["端午节"],"region":null}
+{"country":"MY","date":"2027-08-08","names":["七夕节"],"region":null}
+{"country":"MY","date":"2027-08-14","names":["Prophet Muhammad's Birthday (estimated)"],"region":null}
+{"country":"MY","date":"2027-08-16","names":["中元节"],"region":null}
+{"country":"MY","date":"2027-09-15","names":["中秋节"],"region":null}
+{"country":"MY","date":"2027-10-08","names":["重阳节"],"region":null}
+{"country":"MY","date":"2027-12-22","names":["冬至节"],"region":null}
+{"country":"MY","date":"2027-12-24","names":["平安夜"],"region":null}
+{"country":"MY","date":"2027-12-25","names":["Christmas Day"],"region":null}
+{"country":"SG","date":"2026-01-01","names":["New Year's Day"],"region":null}
+{"country":"SG","date":"2026-01-26","names":["腊八节"],"region":null}
+{"country":"SG","date":"2026-02-14","names":["情人节"],"region":null}
+{"country":"SG","date":"2026-02-16","names":["除夕"],"region":null}
+{"country":"SG","date":"2026-02-17","names":["春节","Chinese New Year"],"region":null}
+{"country":"SG","date":"2026-02-18","names":["Chinese New Year"],"region":null}
+{"country":"SG","date":"2026-03-03","names":["元宵节"],"region":null}
+{"country":"SG","date":"2026-03-20","names":["龙头节"],"region":null}
+{"country":"SG","date":"2026-03-21","names":["Eid al-Fitr"],"region":null}
+{"country":"SG","date":"2026-04-03","names":["Good Friday"],"region":null}
+{"country":"SG","date":"2026-04-05","names":["清明节"],"region":null}
+{"country":"SG","date":"2026-04-19","names":["上巳节"],"region":null}
+{"country":"SG","date":"2026-05-01","names":["Labor Day"],"region":null}
+{"country":"SG","date":"2026-05-27","names":["Eid al-Adha"],"region":null}
+{"country":"SG","date":"2026-05-31","names":["Vesak Day"],"region":null}
+{"country":"SG","date":"2026-06-19","names":["端午节"],"region":null}
+{"country":"SG","date":"2026-08-19","names":["七夕节"],"region":null}
+{"country":"SG","date":"2026-08-27","names":["中元节"],"region":null}
+{"country":"SG","date":"2026-09-25","names":["中秋节"],"region":null}
+{"country":"SG","date":"2026-10-18","names":["重阳节"],"region":null}
+{"country":"SG","date":"2026-11-08","names":["Deepavali"],"region":null}
+{"country":"SG","date":"2026-12-22","names":["冬至节"],"region":null}
+{"country":"SG","date":"2026-12-24","names":["平安夜"],"region":null}
+{"country":"SG","date":"2026-12-25","names":["Christmas Day"],"region":null}
+{"country":"SG","date":"2027-01-01","names":["New Year's Day"],"region":null}
+{"country":"SG","date":"2027-01-15","names":["腊八节"],"region":null}
+{"country":"SG","date":"2027-02-05","names":["除夕"],"region":null}
+{"country":"SG","date":"2027-02-06","names":["春节","Chinese New Year (estimated)"],"region":null}
+{"country":"SG","date":"2027-02-07","names":["Chinese New Year (estimated)"],"region":null}
+{"country":"SG","date":"2027-02-14","names":["情人节"],"region":null}
+{"country":"SG","date":"2027-02-20","names":["元宵节"],"region":null}
+{"country":"SG","date":"2027-03-09","names":["龙头节","Eid al-Fitr (estimated)"],"region":null}
+{"country":"SG","date":"2027-03-26","names":["Good Friday"],"region":null}
+{"country":"SG","date":"2027-04-05","names":["清明节"],"region":null}
+{"country":"SG","date":"2027-04-09","names":["上巳节"],"region":null}
+{"country":"SG","date":"2027-05-01","names":["Labor Day"],"region":null}
+{"country":"SG","date":"2027-05-16","names":["Eid al-Adha (estimated)"],"region":null}
+{"country":"SG","date":"2027-05-20","names":["Vesak Day (estimated)"],"region":null}
+{"country":"SG","date":"2027-06-09","names":["端午节"],"region":null}
+{"country":"SG","date":"2027-08-08","names":["七夕节"],"region":null}
+{"country":"SG","date":"2027-08-16","names":["中元节"],"region":null}
+{"country":"SG","date":"2027-09-15","names":["中秋节"],"region":null}
+{"country":"SG","date":"2027-10-08","names":["重阳节"],"region":null}
+{"country":"SG","date":"2027-10-27","names":["Deepavali"],"region":null}
+{"country":"SG","date":"2027-12-22","names":["冬至节"],"region":null}
+{"country":"SG","date":"2027-12-24","names":["平安夜"],"region":null}
+{"country":"SG","date":"2027-12-25","names":["Christmas Day"],"region":null}
+{"country":"TH","date":"2026-01-01","names":["New Year's Day"],"region":null}
+{"country":"TH","date":"2026-01-10","names":["National Children's Day"],"region":null}
+{"country":"TH","date":"2026-01-26","names":["腊八节"],"region":null}
+{"country":"TH","date":"2026-02-14","names":["情人节"],"region":null}
+{"country":"TH","date":"2026-02-16","names":["除夕"],"region":null}
+{"country":"TH","date":"2026-02-17","names":["春节"],"region":null}
+{"country":"TH","date":"2026-03-03","names":["元宵节","Makha Bucha"],"region":null}
+{"country":"TH","date":"2026-03-20","names":["龙头节"],"region":null}
+{"country":"TH","date":"2026-04-05","names":["清明节"],"region":null}
+{"country":"TH","date":"2026-04-13","names":["Songkran Festival"],"region":null}
+{"country":"TH","date":"2026-04-14","names":["Songkran Festival"],"region":null}
+{"country":"TH","date":"2026-04-15","names":["Songkran Festival"],"region":null}
+{"country":"TH","date":"2026-04-19","names":["上巳节"],"region":null}
+{"country":"TH","date":"2026-05-01","names":["National Labor Day"],"region":null}
+{"country":"TH","date":"2026-05-04","names":["Coronation Day"],"region":null}
+{"country":"TH","date":"2026-05-31","names":["Visakha Bucha"],"region":null}
+{"country":"TH","date":"2026-06-03","names":["HM Queen Suthida's Birthday"],"region":null}
+{"country":"TH","date":"2026-06-19","names":["端午节"],"region":null}
+{"country":"TH","date":"2026-07-28","names":["HM King Maha Vajiralongkorn's Birthday"],"region":null}
+{"country":"TH","date":"2026-07-29","names":["Asarnha Bucha"],"region":null}
+{"country":"TH","date":"2026-07-30","names":["Buddhist Lent Day"],"region":null}
+{"country":"TH","date":"2026-08-12","names":["HM Queen Sirikit The Queen Mother's Birthday","National Mother's Day"],"region":null}
+{"country":"TH","date":"2026-08-19","names":["七夕节"],"region":null}
+{"country":"TH","date":"2026-08-27","names":["中元节"],"region":null}
+{"country":"TH","date":"2026-09-25","names":["中秋节"],"region":null}
+{"country":"TH","date":"2026-10-18","names":["重阳节"],"region":null}
+{"country":"TH","date":"2026-12-05","names":["HM King Bhumibol Adulyadej the Great's Birthday","National Father's Day"],"region":null}
+{"country":"TH","date":"2026-12-22","names":["冬至节"],"region":null}
+{"country":"TH","date":"2026-12-24","names":["平安夜"],"region":null}
+{"country":"TH","date":"2026-12-25","names":["Season's Greetings"],"region":null}
+{"country":"TH","date":"2026-12-31","names":["New Year's Eve"],"region":null}
+{"country":"TH","date":"2027-01-01","names":["New Year's Day"],"region":null}
+{"country":"TH","date":"2027-01-09","names":["National Children's Day"],"region":null}
+{"country":"TH","date":"2027-01-15","names":["腊八节"],"region":null}
+{"country":"TH","date":"2027-02-05","names":["除夕"],"region":null}
+{"country":"TH","date":"2027-02-06","names":["春节"],"region":null}
+{"country":"TH","date":"2027-02-14","names":["情人节"],"region":null}
+{"country":"TH","date":"2027-02-20","names":["元宵节"],"region":null}
+{"country":"TH","date":"2027-02-21","names":["Makha Bucha"],"region":null}
+{"country":"TH","date":"2027-03-09","names":["龙头节"],"region":null}
+{"country":"TH","date":"2027-04-05","names":["清明节"],"region":null}
+{"country":"TH","date":"2027-04-09","names":["上巳节"],"region":null}
+{"country":"TH","date":"2027-04-13","names":["Songkran Festival"],"region":null}
+{"country":"TH","date":"2027-04-14","names":["Songkran Festival"],"region":null}
+{"country":"TH","date":"2027-04-15","names":["Songkran Festival"],"region":null}
+{"country":"TH","date":"2027-05-01","names":["National Labor Day"],"region":null}
+{"country":"TH","date":"2027-05-04","names":["Coronation Day"],"region":null}
+{"country":"TH","date":"2027-05-20","names":["Visakha Bucha"],"region":null}
+{"country":"TH","date":"2027-06-03","names":["HM Queen Suthida's Birthday"],"region":null}
+{"country":"TH","date":"2027-06-09","names":["端午节"],"region":null}
+{"country":"TH","date":"2027-07-18","names":["Asarnha Bucha"],"region":null}
+{"country":"TH","date":"2027-07-19","names":["Buddhist Lent Day"],"region":null}
+{"country":"TH","date":"2027-07-28","names":["HM King Maha Vajiralongkorn's Birthday"],"region":null}
+{"country":"TH","date":"2027-08-08","names":["七夕节"],"region":null}
+{"country":"TH","date":"2027-08-12","names":["HM Queen Sirikit The Queen Mother's Birthday","National Mother's Day"],"region":null}
+{"country":"TH","date":"2027-08-16","names":["中元节"],"region":null}
+{"country":"TH","date":"2027-09-15","names":["中秋节"],"region":null}
+{"country":"TH","date":"2027-10-08","names":["重阳节"],"region":null}
+{"country":"TH","date":"2027-12-05","names":["HM King Bhumibol Adulyadej the Great's Birthday","National Father's Day"],"region":null}
+{"country":"TH","date":"2027-12-22","names":["冬至节"],"region":null}
+{"country":"TH","date":"2027-12-24","names":["平安夜"],"region":null}
+{"country":"TH","date":"2027-12-25","names":["Season's Greetings"],"region":null}
+{"country":"TH","date":"2027-12-31","names":["New Year's Eve"],"region":null}
+{"country":"TR","date":"2026-01-01","names":["New Year's Day"],"region":null}
+{"country":"TR","date":"2026-01-26","names":["腊八节"],"region":null}
+{"country":"TR","date":"2026-02-14","names":["情人节"],"region":null}
+{"country":"TR","date":"2026-02-16","names":["除夕"],"region":null}
+{"country":"TR","date":"2026-02-17","names":["春节"],"region":null}
+{"country":"TR","date":"2026-03-03","names":["元宵节"],"region":null}
+{"country":"TR","date":"2026-03-20","names":["龙头节","Eid al-Fitr"],"region":null}
+{"country":"TR","date":"2026-03-21","names":["Eid al-Fitr"],"region":null}
+{"country":"TR","date":"2026-03-22","names":["Eid al-Fitr"],"region":null}
+{"country":"TR","date":"2026-04-05","names":["清明节"],"region":null}
+{"country":"TR","date":"2026-04-19","names":["上巳节"],"region":null}
+{"country":"TR","date":"2026-05-01","names":["Labour and Solidarity Day"],"region":null}
+{"country":"TR","date":"2026-05-19","names":["Commemoration of Atatürk, Youth and Sports Day"],"region":null}
+{"country":"TR","date":"2026-05-27","names":["Eid al-Adha"],"region":null}
+{"country":"TR","date":"2026-05-28","names":["Eid al-Adha"],"region":null}
+{"country":"TR","date":"2026-05-29","names":["Eid al-Adha"],"region":null}
+{"country":"TR","date":"2026-05-30","names":["Eid al-Adha"],"region":null}
+{"country":"TR","date":"2026-06-19","names":["端午节"],"region":null}
+{"country":"TR","date":"2026-08-19","names":["七夕节"],"region":null}
+{"country":"TR","date":"2026-08-27","names":["中元节"],"region":null}
+{"country":"TR","date":"2026-09-25","names":["中秋节"],"region":null}
+{"country":"TR","date":"2026-10-18","names":["重阳节"],"region":null}
+{"country":"TR","date":"2026-12-22","names":["冬至节"],"region":null}
+{"country":"TR","date":"2026-12-24","names":["平安夜"],"region":null}
+{"country":"TR","date":"2026-12-25","names":["Season's Greetings"],"region":null}
+{"country":"TR","date":"2027-01-01","names":["New Year's Day"],"region":null}
+{"country":"TR","date":"2027-01-15","names":["腊八节"],"region":null}
+{"country":"TR","date":"2027-02-05","names":["除夕"],"region":null}
+{"country":"TR","date":"2027-02-06","names":["春节"],"region":null}
+{"country":"TR","date":"2027-02-14","names":["情人节"],"region":null}
+{"country":"TR","date":"2027-02-20","names":["元宵节"],"region":null}
+{"country":"TR","date":"2027-03-09","names":["龙头节","Eid al-Fitr"],"region":null}
+{"country":"TR","date":"2027-03-10","names":["Eid al-Fitr"],"region":null}
+{"country":"TR","date":"2027-03-11","names":["Eid al-Fitr"],"region":null}
+{"country":"TR","date":"2027-04-05","names":["清明节"],"region":null}
+{"country":"TR","date":"2027-04-09","names":["上巳节"],"region":null}
+{"country":"TR","date":"2027-05-01","names":["Labour and Solidarity Day"],"region":null}
+{"country":"TR","date":"2027-05-16","names":["Eid al-Adha"],"region":null}
+{"country":"TR","date":"2027-05-17","names":["Eid al-Adha"],"region":null}
+{"country":"TR","date":"2027-05-18","names":["Eid al-Adha"],"region":null}
+{"country":"TR","date":"2027-05-19","names":["Commemoration of Atatürk, Youth and Sports Day","Eid al-Adha"],"region":null}
+{"country":"TR","date":"2027-06-09","names":["端午节"],"region":null}
+{"country":"TR","date":"2027-08-08","names":["七夕节"],"region":null}
+{"country":"TR","date":"2027-08-16","names":["中元节"],"region":null}
+{"country":"TR","date":"2027-09-15","names":["中秋节"],"region":null}
+{"country":"TR","date":"2027-10-08","names":["重阳节"],"region":null}
+{"country":"TR","date":"2027-12-22","names":["冬至节"],"region":null}
+{"country":"TR","date":"2027-12-24","names":["平安夜"],"region":null}
+{"country":"TR","date":"2027-12-25","names":["Season's Greetings"],"region":null}
+{"country":"TW","date":"2026-01-01","names":["新年快乐"],"region":null}
+{"country":"TW","date":"2026-01-26","names":["腊八节"],"region":null}
+{"country":"TW","date":"2026-02-14","names":["情人节"],"region":null}
+{"country":"TW","date":"2026-02-15","names":["Chinese New Year's Eve"],"region":null}
+{"country":"TW","date":"2026-02-16","names":["除夕","Chinese New Year's Eve"],"region":null}
+{"country":"TW","date":"2026-02-17","names":["春节","Chinese New Year"],"region":null}
+{"country":"TW","date":"2026-02-18","names":["Chinese New Year"],"region":null}
+{"country":"TW","date":"2026-02-19","names":["Chinese New Year"],"region":null}
+{"country":"TW","date":"2026-03-03","names":["元宵节"],"region":null}
+{"country":"TW","date":"2026-03-20","names":["龙头节"],"region":null}
+{"country":"TW","date":"2026-04-04","names":["Children's Day"],"region":null}
+{"country":"TW","date":"2026-04-05","names":["清明节","Tomb-Sweeping Day"],"region":null}
+{"country":"TW","date":"2026-04-19","names":["上巳节"],"region":null}
+{"country":"TW","date":"2026-05-01","names":["Labor Day"],"region":null}
+{"country":"TW","date":"2026-06-19","names":["端午节","Dragon Boat Festival"],"region":null}
+{"country":"TW","date":"2026-08-19","names":["七夕节"],"region":null}
+{"country":"TW","date":"2026-08-27","names":["中元节"],"region":null}
+{"country":"TW","date":"2026-09-25","names":["中秋节","Mid-Autumn Festival"],"region":null}
+{"country":"TW","date":"2026-09-28","names":["Confucius' Birthday"],"region":null}
+{"country":"TW","date":"2026-10-18","names":["重阳节"],"region":null}
+{"country":"TW","date":"2026-12-22","names":["冬至节"],"region":null}
+{"country":"TW","date":"2026-12-24","names":["平安夜"],"region":null}
+{"country":"TW","date":"2026-12-25","names":["Season's Greetings"],"region":null}
+{"country":"TW","date":"2027-01-01","names":["新年快乐"],"region":null}
+{"country":"TW","date":"2027-01-15","names":["腊八节"],"region":null}
+{"country":"TW","date":"2027-02-04","names":["Chinese New Year's Eve"],"region":null}
+{"country":"TW","date":"2027-02-05","names":["除夕","Chinese New Year's Eve"],"region":null}
+{"country":"TW","date":"2027-02-06","names":["春节","Chinese New Year"],"region":null}
+{"country":"TW","date":"2027-02-07","names":["Chinese New Year"],"region":null}
+{"country":"TW","date":"2027-02-08","names":["Chinese New Year"],"region":null}
+{"country":"TW","date":"2027-02-14","names":["情人节"],"region":null}
+{"country":"TW","date":"2027-02-20","names":["元宵节"],"region":null}
+{"country":"TW","date":"2027-03-09","names":["龙头节"],"region":null}
+{"country":"TW","date":"2027-04-04","names":["Children's Day"],"region":null}
+{"country":"TW","date":"2027-04-05","names":["清明节","Tomb-Sweeping Day"],"region":null}
+{"country":"TW","date":"2027-04-09","names":["上巳节"],"region":null}
+{"country":"TW","date":"2027-05-01","names":["Labor Day"],"region":null}
+{"country":"TW","date":"2027-06-09","names":["端午节","Dragon Boat Festival"],"region":null}
+{"country":"TW","date":"2027-08-08","names":["七夕节"],"region":null}
+{"country":"TW","date":"2027-08-16","names":["中元节"],"region":null}
+{"country":"TW","date":"2027-09-15","names":["中秋节","Mid-Autumn Festival"],"region":null}
+{"country":"TW","date":"2027-09-28","names":["Confucius' Birthday"],"region":null}
+{"country":"TW","date":"2027-10-08","names":["重阳节"],"region":null}
+{"country":"TW","date":"2027-12-22","names":["冬至节"],"region":null}
+{"country":"TW","date":"2027-12-24","names":["平安夜"],"region":null}
+{"country":"TW","date":"2027-12-25","names":["Season's Greetings"],"region":null}
+{"country":"US","date":"2026-01-01","names":["New Year's Day"],"region":null}
+{"country":"US","date":"2026-01-19","names":["Martin Luther King Jr. Day"],"region":null}
+{"country":"US","date":"2026-01-26","names":["腊八节"],"region":null}
+{"country":"US","date":"2026-02-14","names":["情人节"],"region":null}
+{"country":"US","date":"2026-02-16","names":["除夕","Washington's Birthday"],"region":null}
+{"country":"US","date":"2026-02-17","names":["春节"],"region":null}
+{"country":"US","date":"2026-03-03","names":["元宵节"],"region":null}
+{"country":"US","date":"2026-03-20","names":["龙头节"],"region":null}
+{"country":"US","date":"2026-04-05","names":["清明节"],"region":null}
+{"country":"US","date":"2026-04-19","names":["上巳节"],"region":null}
+{"country":"US","date":"2026-06-19","names":["端午节"],"region":null}
+{"country":"US","date":"2026-08-19","names":["七夕节"],"region":null}
+{"country":"US","date":"2026-08-27","names":["中元节"],"region":null}
+{"country":"US","date":"2026-09-07","names":["Labor Day"],"region":null}
+{"country":"US","date":"2026-09-25","names":["中秋节"],"region":null}
+{"country":"US","date":"2026-10-12","names":["Columbus Day"],"region":null}
+{"country":"US","date":"2026-10-18","names":["重阳节"],"region":null}
+{"country":"US","date":"2026-11-11","names":["Veterans Day"],"region":null}
+{"country":"US","date":"2026-11-26","names":["Thanksgiving Day"],"region":null}
+{"country":"US","date":"2026-12-22","names":["冬至节"],"region":null}
+{"country":"US","date":"2026-12-24","names":["平安夜"],"region":null}
+{"country":"US","date":"2026-12-25","names":["Christmas Day"],"region":null}
+{"country":"US","date":"2027-01-01","names":["New Year's Day"],"region":null}
+{"country":"US","date":"2027-01-15","names":["腊八节"],"region":null}
+{"country":"US","date":"2027-01-18","names":["Martin Luther King Jr. Day"],"region":null}
+{"country":"US","date":"2027-02-05","names":["除夕"],"region":null}
+{"country":"US","date":"2027-02-06","names":["春节"],"region":null}
+{"country":"US","date":"2027-02-14","names":["情人节"],"region":null}
+{"country":"US","date":"2027-02-15","names":["Washington's Birthday"],"region":null}
+{"country":"US","date":"2027-02-20","names":["元宵节"],"region":null}
+{"country":"US","date":"2027-03-09","names":["龙头节"],"region":null}
+{"country":"US","date":"2027-04-05","names":["清明节"],"region":null}
+{"country":"US","date":"2027-04-09","names":["上巳节"],"region":null}
+{"country":"US","date":"2027-06-09","names":["端午节"],"region":null}
+{"country":"US","date":"2027-08-08","names":["七夕节"],"region":null}
+{"country":"US","date":"2027-08-16","names":["中元节"],"region":null}
+{"country":"US","date":"2027-09-06","names":["Labor Day"],"region":null}
+{"country":"US","date":"2027-09-15","names":["中秋节"],"region":null}
+{"country":"US","date":"2027-10-08","names":["重阳节"],"region":null}
+{"country":"US","date":"2027-10-11","names":["Columbus Day"],"region":null}
+{"country":"US","date":"2027-11-11","names":["Veterans Day"],"region":null}
+{"country":"US","date":"2027-11-25","names":["Thanksgiving Day"],"region":null}
+{"country":"US","date":"2027-12-22","names":["冬至节"],"region":null}
+{"country":"US","date":"2027-12-24","names":["平安夜"],"region":null}
+{"country":"US","date":"2027-12-25","names":["Christmas Day"],"region":null}
+{"country":"US","date":"2026-01-01","names":["New Year's Day"],"region":"ENG"}
+{"country":"US","date":"2026-01-19","names":["Martin Luther King Jr. Day"],"region":"ENG"}
+{"country":"US","date":"2026-01-26","names":["腊八节"],"region":"ENG"}
+{"country":"US","date":"2026-02-14","names":["情人节"],"region":"ENG"}
+{"country":"US","date":"2026-02-16","names":["除夕","Washington's Birthday"],"region":"ENG"}
+{"country":"US","date":"2026-02-17","names":["春节"],"region":"ENG"}
+{"country":"US","date":"2026-03-03","names":["元宵节"],"region":"ENG"}
+{"country":"US","date":"2026-03-20","names":["龙头节"],"region":"ENG"}
+{"country":"US","date":"2026-04-05","names":["清明节"],"region":"ENG"}
+{"country":"US","date":"2026-04-19","names":["上巳节"],"region":"ENG"}
+{"country":"US","date":"2026-06-19","names":["端午节"],"region":"ENG"}
+{"country":"US","date":"2026-08-19","names":["七夕节"],"region":"ENG"}
+{"country":"US","date":"2026-08-27","names":["中元节"],"region":"ENG"}
+{"country":"US","date":"2026-09-07","names":["Labor Day"],"region":"ENG"}
+{"country":"US","date":"2026-09-25","names":["中秋节"],"region":"ENG"}
+{"country":"US","date":"2026-10-12","names":["Columbus Day"],"region":"ENG"}
+{"country":"US","date":"2026-10-18","names":["重阳节"],"region":"ENG"}
+{"country":"US","date":"2026-11-11","names":["Veterans Day"],"region":"ENG"}
+{"country":"US","date":"2026-11-26","names":["Thanksgiving Day"],"region":"ENG"}
+{"country":"US","date":"2026-12-22","names":["冬至节"],"region":"ENG"}
+{"country":"US","date":"2026-12-24","names":["平安夜"],"region":"ENG"}
+{"country":"US","date":"2026-12-25","names":["Christmas Day"],"region":"ENG"}
+{"country":"US","date":"2027-01-01","names":["New Year's Day"],"region":"ENG"}
+{"country":"US","date":"2027-01-15","names":["腊八节"],"region":"ENG"}
+{"country":"US","date":"2027-01-18","names":["Martin Luther King Jr. Day"],"region":"ENG"}
+{"country":"US","date":"2027-02-05","names":["除夕"],"region":"ENG"}
+{"country":"US","date":"2027-02-06","names":["春节"],"region":"ENG"}
+{"country":"US","date":"2027-02-14","names":["情人节"],"region":"ENG"}
+{"country":"US","date":"2027-02-15","names":["Washington's Birthday"],"region":"ENG"}
+{"country":"US","date":"2027-02-20","names":["元宵节"],"region":"ENG"}
+{"country":"US","date":"2027-03-09","names":["龙头节"],"region":"ENG"}
+{"country":"US","date":"2027-04-05","names":["清明节"],"region":"ENG"}
+{"country":"US","date":"2027-04-09","names":["上巳节"],"region":"ENG"}
+{"country":"US","date":"2027-06-09","names":["端午节"],"region":"ENG"}
+{"country":"US","date":"2027-08-08","names":["七夕节"],"region":"ENG"}
+{"country":"US","date":"2027-08-16","names":["中元节"],"region":"ENG"}
+{"country":"US","date":"2027-09-06","names":["Labor Day"],"region":"ENG"}
+{"country":"US","date":"2027-09-15","names":["中秋节"],"region":"ENG"}
+{"country":"US","date":"2027-10-08","names":["重阳节"],"region":"ENG"}
+{"country":"US","date":"2027-10-11","names":["Columbus Day"],"region":"ENG"}
+{"country":"US","date":"2027-11-11","names":["Veterans Day"],"region":"ENG"}
+{"country":"US","date":"2027-11-25","names":["Thanksgiving Day"],"region":"ENG"}
+{"country":"US","date":"2027-12-22","names":["冬至节"],"region":"ENG"}
+{"country":"US","date":"2027-12-24","names":["平安夜"],"region":"ENG"}
+{"country":"US","date":"2027-12-25","names":["Christmas Day"],"region":"ENG"}
+{"country":"US","date":"2026-01-01","names":["New Year's Day"],"region":"CA"}
+{"country":"US","date":"2026-01-19","names":["Martin Luther King Jr. Day"],"region":"CA"}
+{"country":"US","date":"2026-01-26","names":["腊八节"],"region":"CA"}
+{"country":"US","date":"2026-02-14","names":["情人节"],"region":"CA"}
+{"country":"US","date":"2026-02-15","names":["Susan B. Anthony Day"],"region":"CA"}
+{"country":"US","date":"2026-02-16","names":["除夕","Presidents' Day"],"region":"CA"}
+{"country":"US","date":"2026-02-17","names":["春节"],"region":"CA"}
+{"country":"US","date":"2026-03-03","names":["元宵节"],"region":"CA"}
+{"country":"US","date":"2026-03-20","names":["龙头节"],"region":"CA"}
+{"country":"US","date":"2026-03-31","names":["Cesar Chavez Day"],"region":"CA"}
+{"country":"US","date":"2026-04-05","names":["清明节"],"region":"CA"}
+{"country":"US","date":"2026-04-19","names":["上巳节"],"region":"CA"}
+{"country":"US","date":"2026-06-19","names":["端午节"],"region":"CA"}
+{"country":"US","date":"2026-08-19","names":["七夕节"],"region":"CA"}
+{"country":"US","date":"2026-08-27","names":["中元节"],"region":"CA"}
+{"country":"US","date":"2026-09-07","names":["Labor Day"],"region":"CA"}
+{"country":"US","date":"2026-09-25","names":["中秋节"],"region":"CA"}
+{"country":"US","date":"2026-10-18","names":["重阳节"],"region":"CA"}
+{"country":"US","date":"2026-11-11","names":["Veterans Day"],"region":"CA"}
+{"country":"US","date":"2026-11-26","names":["Thanksgiving Day"],"region":"CA"}
+{"country":"US","date":"2026-11-27","names":["Day After Thanksgiving"],"region":"CA"}
+{"country":"US","date":"2026-12-22","names":["冬至节"],"region":"CA"}
+{"country":"US","date":"2026-12-24","names":["平安夜"],"region":"CA"}
+{"country":"US","date":"2026-12-25","names":["Christmas Day"],"region":"CA"}
+{"country":"US","date":"2027-01-01","names":["New Year's Day"],"region":"CA"}
+{"country":"US","date":"2027-01-15","names":["腊八节"],"region":"CA"}
+{"country":"US","date":"2027-01-18","names":["Martin Luther King Jr. Day"],"region":"CA"}
+{"country":"US","date":"2027-02-05","names":["除夕"],"region":"CA"}
+{"country":"US","date":"2027-02-06","names":["春节"],"region":"CA"}
+{"country":"US","date":"2027-02-14","names":["情人节"],"region":"CA"}
+{"country":"US","date":"2027-02-15","names":["Presidents' Day","Susan B. Anthony Day"],"region":"CA"}
+{"country":"US","date":"2027-02-20","names":["元宵节"],"region":"CA"}
+{"country":"US","date":"2027-03-09","names":["龙头节"],"region":"CA"}
+{"country":"US","date":"2027-03-31","names":["Cesar Chavez Day"],"region":"CA"}
+{"country":"US","date":"2027-04-05","names":["清明节"],"region":"CA"}
+{"country":"US","date":"2027-04-09","names":["上巳节"],"region":"CA"}
+{"country":"US","date":"2027-06-09","names":["端午节"],"region":"CA"}
+{"country":"US","date":"2027-08-08","names":["七夕节"],"region":"CA"}
+{"country":"US","date":"2027-08-16","names":["中元节"],"region":"CA"}
+{"country":"US","date":"2027-09-06","names":["Labor Day"],"region":"CA"}
+{"country":"US","date":"2027-09-15","names":["中秋节"],"region":"CA"}
+{"country":"US","date":"2027-10-08","names":["重阳节"],"region":"CA"}
+{"country":"US","date":"2027-11-11","names":["Veterans Day"],"region":"CA"}
+{"country":"US","date":"2027-11-25","names":["Thanksgiving Day"],"region":"CA"}
+{"country":"US","date":"2027-11-26","names":["Day After Thanksgiving"],"region":"CA"}
+{"country":"US","date":"2027-12-22","names":["冬至节"],"region":"CA"}
+{"country":"US","date":"2027-12-24","names":["平安夜"],"region":"CA"}
+{"country":"US","date":"2027-12-25","names":["Christmas Day"],"region":"CA"}
+{"country":"US","date":"1999-12-25","names":["Season's Greetings"],"region":null}
+{"country":"US","date":"1999-12-31","names":[],"region":null}
+{"country":"US","date":"2000-01-01","names":["New Year's Day"],"region":null}
+{"country":"US","date":"2050-12-25","names":["Christmas Day"],"region":null}
+{"country":"US","date":"2050-12-31","names":[],"region":null}
+{"country":"US","date":"2051-01-01","names":["新年快乐"],"region":null}
+{"country":"US","date":"2051-12-25","names":["Season's Greetings"],"region":null}
+{"country":null,"date":"1970-01-01","names":["新年快乐"],"region":null}
+{"country":null,"date":"2100-12-25","names":["Season's Greetings"],"region":null}
+{"country":"AU","date":"2033-12-26","names":["Boxing Day"],"region":"NT"}
+{"country":"JP","date":"2026-09-22","names":[],"region":null}
+{"country":"CL","date":"2024-09-20","names":[],"region":null}
+{"country":"KR","date":"2025-01-27","names":[],"region":null}
+{"country":"MH","date":"2022-12-26","names":[],"region":null}
+{"country":"MH","date":"2024-11-18","names":[],"region":null}
+{"country":"CN","date":"2015-09-03","names":[],"region":null}
