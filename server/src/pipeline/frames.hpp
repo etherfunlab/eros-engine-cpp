@@ -46,6 +46,12 @@ enum class StreamErrorCode : std::uint8_t {
   Superseded,
 };
 
+// The code on the wire.
+std::string_view as_str(StreamErrorCode code);
+
+// `stream_error_code_for`: the code of an `error` frame that a failed call ends in.
+StreamErrorCode stream_error_code_for(const llm::failure::AttemptFailure& failure);
+
 // `action_type` of a `meta` frame and of a `cast` entry. A plain-text turn is `reply`: the wire has
 // no `reply_text`, though it has `reply_text_image`.
 // `proactive` is a message she sends on her own.
