@@ -673,10 +673,11 @@ asio::awaitable<void> recalls(std::string url) {
   co_await ok(story::ensure_insight_rows(pool, 8));
   const auto due = co_await claim(pool);
   REQUIRE(due.size() == 2);
+  const StoryInsight blank_life;
   for (const auto& [instance, owner, token] : due) {
     const std::string name = instance == id(B1) ? "a" : "b";
     const story::StoryRound round{
-        .insight = StoryInsight{},
+        .insight = blank_life,
         .digest = "近况 " + name,
         .events =
             {
