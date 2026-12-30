@@ -7,6 +7,7 @@
 #include "app_state.hpp"
 #include "pipeline/turn.hpp"
 
+#include "eros/core/affinity_fwd.hpp"
 #include "eros/core/persona.hpp"
 #include "eros/core/types.hpp"
 #include "eros/core/types_fwd.hpp"
@@ -14,8 +15,10 @@
 #include "eros/store/repo/scene_state.hpp"
 
 #include <boost/asio/any_io_executor.hpp>
+#include <boost/asio/awaitable.hpp>
 
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -59,6 +62,16 @@ struct PostProcessInputs {
   std::optional<SecretaryTurn> secretary;
   std::optional<ReactionTurn> reaction;
 };
+
+// The lines a refused action drops by one tier; none on any other turn, for an action her world
+// rules out, and for a refusal the plan marks free.
+std::span<const core::AffinityLine>
+tier_drop_for(const core::Event& event, const core::ActionPlan& plan, const core::Worlds& setting);
+
+// The turn's post-processing: her relationship counts the turn, then the memory rows and the
+// affinity pass run side by side, then her relationship's scan. Nothing when the session is
+// archived or its owner erased. Runs on a strand.
+boost::asio::awaitable<void> run_with(PostProcessInputs inputs);
 
 // Starts the turn's post-processing on the context of `executor` and returns at once.
 void spawn_post_process(const boost::asio::any_io_executor& executor, PostProcessInputs inputs);

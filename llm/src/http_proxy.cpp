@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "http_proxy.hpp"
 
+#include "eros/core/base64.hpp"
 #include "eros/core/text.hpp"
 #include "http_client_internal.hpp"
 #include "http_uri.hpp"
@@ -293,7 +294,7 @@ std::optional<Intercept> parse_env_uri(std::string_view value) {
       credentials += core::from_utf8_lossy(percent_decode(userinfo.substr(colon + 1)));
     }
     if (httpish) {
-      intercept.basic_auth = "Basic " + base64(credentials);
+      intercept.basic_auth = "Basic " + core::base64::encode(credentials, core::base64::STANDARD);
     }
     if (!authority_accepted(host_port)) {
       return std::nullopt;

@@ -3,6 +3,7 @@
 
 #include "eros/core/affinity.hpp"
 #include "eros/core/affinity_fwd.hpp"
+#include "eros/core/json.hpp"
 #include "eros/core/time.hpp"
 #include "eros/core/tz.hpp"
 #include "eros/core/uuid.hpp"
@@ -18,6 +19,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -30,6 +32,7 @@ using eros::core::Affinity;
 using eros::core::AffinityLine;
 using eros::core::NaiveDate;
 using eros::core::Uuid;
+using eros::core::Value;
 using eros::store::Pool;
 using eros::store::testing::at;
 using eros::store::testing::id;
@@ -261,9 +264,131 @@ asio::awaitable<void> label_moves(std::string url) {
   CHECK(count_after_down == 1);
 }
 
+void moments() {
+  const Uuid b1 = id("00000000-0000-0000-0000-0000000000b1");
+  const Uuid message = id("00000000-0000-0000-0000-0000000000f1");
+  const NaiveDate on = date(2026, 12, 1);
+  const journal::JournalInsert named{
+      .instance_id = b1,
+      .occurred_on = on,
+      .kind = "gift",
+      .realm = "real",
+      .summary = "用户送了你玫瑰",
+      .source = "engine",
+      .message_id = message,
+      .affinity_event_id = std::nullopt,
+      .dedup_key = "gift:00000000-0000-0000-0000-0000000000f1",
+      .due_on = std::nullopt,
+      .recurrence = "none",
+      .embedding = std::nullopt,
+  };
+  CHECK(journal::gift(b1, message, on, "玫瑰", false) == named);
+  CHECK(journal::gift(b1, message, on, std::nullopt, false).summary == "用户送了你一份礼物");
+  // A tip, whatever it is called.
+  CHECK(journal::gift(b1, message, on, "玫瑰", true).summary == "用户给了你打赏");
+
+  const auto kiss = journal::first_kiss(b1, message, on);
+  CHECK(kiss.kind == "first_intimacy");
+  CHECK(kiss.dedup_key == std::optional<std::string>("first_intimacy:real"));
+  CHECK(kiss.message_id == std::optional(message));
+
+  const Uuid activity = id("00000000-0000-0000-0000-0000000000a1");
+  const auto went = journal::date(b1, activity, std::nullopt, on, "公园", "散步");
+  CHECK(went.kind == "date");
+  CHECK(went.summary == "约会：在公园，散步");
+  CHECK(went.dedup_key == std::optional<std::string>("date:" + activity.to_string()));
+  CHECK(went.message_id == std::nullopt);
+
+  std::string long_text;
+  for (int i = 0; i < 250; ++i) {
+    long_text += "天";
+  }
+  const auto due = journal::date_moment(b1, on, "promise", "好\n" + long_text, date(2027, 1, 1));
+  CHECK(due.summary == "好 " + long_text.substr(0, std::string("天").size() *
+                                                       (journal::JOURNAL_SUMMARY_MAX_CHARS - 2)));
+  CHECK(due.source == "llm");
+  CHECK(due.dedup_key == std::nullopt);
+  CHECK(due.recurrence == "on_due");
+  CHECK(due.due_on == std::optional(date(2027, 1, 1)));
+  const auto intimate = journal::date_moment(b1, on, "first_intimacy", "x", std::nullopt);
+  CHECK(intimate.dedup_key == std::optional<std::string>("first_intimacy:real"));
+  CHECK(intimate.recurrence == "none");
+
+  // What a stored, answered action leaves.
+  const auto left = [&](const Value& action) {
+    return journal::accepted_moment(action, b1, message, on);
+  };
+  CHECK(left(Value{{"type", "kiss"}, {"response", "accept"}}) == std::optional(kiss));
+  CHECK(left(Value{{"type", "french_kiss"}, {"response", "accept"}}) == std::optional(kiss));
+  CHECK(left(Value{{"type", "gift"}, {"kind", "item"}, {"name", "玫瑰"}, {"response", "accept"}}) ==
+        std::optional(named));
+  const Value nameless{{"type", "give"}, {"item", "cigarette"}, {"quantity", 1}};
+  CHECK(left(nameless) == std::optional(journal::gift(b1, message, on, std::nullopt, false)));
+  const Value empty_name{{"type", "gift"}, {"kind", "item"}, {"name", ""}};
+  CHECK(left(empty_name) == std::optional(journal::gift(b1, message, on, std::nullopt, false)));
+  const Value tip{{"type", "tip"}, {"amount_usd", 5.0}};
+  CHECK(left(tip) == std::optional(journal::gift(b1, message, on, std::nullopt, true)));
+  CHECK(left(Value{{"type", "hug"}, {"response", "accept"}}) == std::nullopt);
+  CHECK(left(Value{{"type", "unheard_of"}}) == std::nullopt);
+  CHECK(left(Value(nullptr)) == std::nullopt);
+}
+
+asio::awaitable<void> claims_and_embeddings(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url),
+                                         "INSERT INTO engine.relationship_scan_state (instance_id, "
+                                         "scanned_through_at, live_from_at) VALUES "
+                                         "('00000000-0000-0000-0000-0000000000b1', now(), now());");
+  const Uuid b1 = id("00000000-0000-0000-0000-0000000000b1");
+  const auto unclaimed =
+      co_await journal::insert_if_claimed(pool, journal::first_meet(b1, date(2026, 12, 1)));
+  REQUIRE(unclaimed.has_value());
+  CHECK(*unclaimed == std::nullopt);
+  co_await run_script(pool, "UPDATE engine.relationship_scan_state SET claimed_at = now()");
+  const auto claimed =
+      co_await journal::insert_if_claimed(pool, journal::first_meet(b1, date(2026, 12, 1)));
+  REQUIRE(claimed.has_value());
+  REQUIRE(claimed->has_value());
+  const auto second = co_await store_row(
+      pool, journal::first_meet(id("00000000-0000-0000-0000-0000000000b2"), date(2026, 12, 2)));
+  co_await run_script(pool, "UPDATE engine.relationship_journal SET created_at = "
+                            "'2026-12-01T00:00:00Z' WHERE id = '" +
+                                must(second).to_string() + "'");
+
+  // Oldest first, across relationships.
+  const auto waiting = co_await journal::pending_embeddings(pool, 10);
+  REQUIRE(waiting.has_value());
+  using Waiting = std::vector<std::pair<Uuid, std::string>>;
+  CHECK(*waiting == Waiting{{must(second), "你们第一次聊天"}, {must(*claimed), "你们第一次聊天"}});
+  const auto one = co_await journal::pending_embeddings(pool, 1);
+  REQUIRE(one.has_value());
+  CHECK(one->size() == 1);
+
+  // All or none: a vector of the wrong width fails the good one with it.
+  std::vector<std::pair<Uuid, std::vector<float>>> bad;
+  bad.emplace_back(must(second), axis(1));
+  bad.emplace_back(must(*claimed), std::vector<float>{1.0F});
+  const auto failed = co_await journal::set_embeddings(pool, bad);
+  CHECK_FALSE(failed.has_value());
+  const auto still = co_await journal::pending_embeddings(pool, 10);
+  REQUIRE(still.has_value());
+  CHECK(still->size() == 2);
+  std::vector<std::pair<Uuid, std::vector<float>>> good;
+  good.emplace_back(must(second), axis(1));
+  good.emplace_back(must(*claimed), axis(2));
+  const auto set = co_await journal::set_embeddings(pool, good);
+  REQUIRE(set.has_value());
+  const auto done = co_await journal::pending_embeddings(pool, 10);
+  REQUIRE(done.has_value());
+  CHECK(done->empty());
+}
+
 } // namespace
 
 TEST_CASE("repo_journal::local_date_and_engine_rows") { dates_and_rows(); }
+
+TEST_CASE("repo_journal::accepted_moments_and_date_rows") { moments(); }
 
 TEST_CASE("repo_journal::insert_recurring_search_and_first_meet_date", "[db]") {
   const TestDatabase database;
@@ -275,4 +400,10 @@ TEST_CASE("repo_journal::record_label_moves", "[db]") {
   const TestDatabase database;
   asio::io_context io;
   run(io, label_moves(database.url()));
+}
+
+TEST_CASE("repo_journal::insert_if_claimed_and_embeddings", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, claims_and_embeddings(database.url()));
 }

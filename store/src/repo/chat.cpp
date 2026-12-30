@@ -449,8 +449,8 @@ insert_assistant_batch(Pool pool, core::Uuid session_id, core::Uuid user_message
   if (!connection) {
     co_return std::unexpected(std::move(connection.error()));
   }
-  // An error past `begin` returns the connection inside the transaction: the pool closes it and
-  // the server rolls the transaction back.
+  // An error past `begin` returns the connection inside the transaction, and the pool rolls it
+  // back, as dropping sqlx's `Transaction` does.
   auto begun = co_await begin(**connection);
   if (!begun) {
     co_return begun;
@@ -596,8 +596,8 @@ insert_instruction_turn(Pool pool, core::Uuid session_id, std::string instructio
   if (!connection) {
     co_return std::unexpected(std::move(connection.error()));
   }
-  // An error past `begin` returns the connection inside the transaction: the pool closes it and
-  // the server rolls the transaction back.
+  // An error past `begin` returns the connection inside the transaction, and the pool rolls it
+  // back, as dropping sqlx's `Transaction` does.
   auto begun = co_await begin(**connection);
   if (!begun) {
     co_return std::unexpected(std::move(begun.error()));

@@ -19,6 +19,7 @@
 #include <boost/asio/awaitable.hpp>
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <format>
@@ -144,6 +145,38 @@ asio::awaitable<std::optional<std::string>> record_generation(store::Pool pool,
     co_return std::nullopt;
   }
   co_return id;
+}
+
+std::optional<std::string_view> find_json_block(std::string_view raw) {
+  const std::size_t start = raw.find('{');
+  if (start == std::string_view::npos) {
+    return std::nullopt;
+  }
+  int depth = 0;
+  bool in_string = false;
+  bool escape = false;
+  for (std::size_t i = start; i < raw.size(); ++i) {
+    const char c = raw[i];
+    if (in_string) {
+      if (escape) {
+        escape = false;
+      } else if (c == '\\') {
+        escape = true;
+      } else if (c == '"') {
+        in_string = false;
+      }
+    } else if (c == '"') {
+      in_string = true;
+    } else if (c == '{') {
+      ++depth;
+    } else if (c == '}') {
+      --depth;
+      if (depth == 0) {
+        return raw.substr(start, i - start + 1);
+      }
+    }
+  }
+  return std::nullopt;
 }
 
 } // namespace eros::server::pipeline

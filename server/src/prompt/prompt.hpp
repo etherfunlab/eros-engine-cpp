@@ -9,6 +9,7 @@
 // action.hpp, her clothing when it comes off in clothing.hpp, and the prompts of the side calls in
 // judge.hpp, insight.hpp and arc.hpp.
 
+#include "prompt/holiday.hpp"
 #include "rng.hpp"
 
 #include "eros/core/affinity.hpp"
@@ -52,8 +53,7 @@ inline constexpr double NUDGE_AFFIRM_P = 0.33;
 inline constexpr double NUDGE_SHARE_P = 0.13;
 inline constexpr double NUDGE_QUESTION_P = 0.05;
 
-// Holidays in the user's local window, as `(days ahead, names)`.
-using Holidays = std::vector<std::pair<std::uint8_t, std::vector<std::string>>>;
+using holiday::Holidays;
 
 // Everything `[now]` renders: the instant, the user's time zone (the persona clock's fallback), and
 // the holidays in the user's local window. A value-initialised one is upstream's `Default`: the
@@ -64,6 +64,9 @@ struct NowContext {
   // GCC and Clang warn when a designated initialiser skips a member with no initialiser.
   // NOLINTNEXTLINE(readability-redundant-member-init)
   Holidays holidays{};
+
+  // What a turn of a user with `locale` renders at `now`.
+  static NowContext for_user(const holiday::UserLocale& locale, core::Timestamp now);
 };
 
 // What the reply hears of the persona's events, each line under `[now]` when set.
