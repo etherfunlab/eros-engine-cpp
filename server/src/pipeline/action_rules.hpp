@@ -4,9 +4,15 @@
 // Upstream's rules of a user action's turn (`pipeline/stream.rs`): which answers are settled
 // whatever the judge says, which turns show her picture, and what an accept leaves behind.
 
+#include "eros/core/affinity.hpp"
 #include "eros/core/events_fwd.hpp"
 #include "eros/core/types.hpp"
 #include "eros/core/types_fwd.hpp"
+#include "eros/core/tz.hpp"
+#include "eros/core/uuid.hpp"
+#include "eros/store/pool.hpp"
+
+#include <boost/asio/awaitable.hpp>
 
 #include <optional>
 #include <string>
@@ -41,5 +47,29 @@ std::optional<core::EventKind> accepted_together(const std::optional<core::UserA
 // it means, and its outcome when a rule `decided` it before the judge; none on a turn without one.
 std::optional<std::string> action_text(const core::DecisionInput& input,
                                        std::optional<core::ActionResponse> decided);
+
+// What `store_action_response` reads of the turn.
+struct ActionAnswer {
+  core::Uuid user_message_id;
+  core::Uuid session_id;
+  core::Uuid instance_id;
+  std::optional<core::UserAction> action;
+  // The user's time zone, which dates what the journal keeps.
+  std::optional<core::tz::Zone> timezone;
+  core::ActionResponse response{};
+  bool on_date = false;
+  // The affinity session whose status an ask settles, the inviting one on a date; none moves no
+  // status.
+  std::optional<core::Uuid> relationship;
+  core::AffinityTuning tuning;
+  // Uniform in [0, 1): how long a together action's event lasts. Drawn whatever the action.
+  double roll = 0.0;
+};
+
+// `store_action_response`: writes the answer on its user row, and in the same transaction the event
+// of an accepted together action outside a date and the status a proposal or a break-up settles. A
+// break-up that carried the felt chemistry tier down then ends her intimate events under way since
+// before the message. A failed write is logged and loses all of it, never the reply already sent.
+boost::asio::awaitable<void> store_action_response(store::Pool pool, ActionAnswer answer);
 
 } // namespace eros::server::pipeline

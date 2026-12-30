@@ -1,26 +1,39 @@
 // SPDX-License-Identifier: MIT
 #include "pipeline/action_rules.hpp"
 
+#include "log.hpp"
 #include "prompt/action.hpp"
 #include "prompt/clothing.hpp"
 #include "prompt/prompt.hpp"
 
 #include "eros/core/affinity.hpp"
+#include "eros/core/events.hpp"
 #include "eros/core/events_fwd.hpp"
 #include "eros/core/scope.hpp"
+#include "eros/core/time.hpp"
 #include "eros/core/types.hpp"
 #include "eros/core/types_fwd.hpp"
+#include "eros/store/error.hpp"
+#include "eros/store/pool.hpp"
+#include "eros/store/repo/chat_action.hpp"
+#include "eros/store/repo/events.hpp"
+
+#include <boost/asio/awaitable.hpp>
 
 #include <format>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 
 namespace eros::server::pipeline {
 
 namespace {
 
+namespace asio = boost::asio;
+namespace chat = store::repo::chat;
+namespace events = store::repo::events;
 using core::ActionResponse;
 using core::ActionType;
 using core::UserAction;
@@ -137,6 +150,47 @@ std::optional<std::string> action_text(const core::DecisionInput& input,
     out += settled_text(action, *decided);
   }
   return out;
+}
+
+asio::awaitable<void> store_action_response(store::Pool pool, ActionAnswer answer) {
+  const core::Timestamp now = core::utc_now();
+  std::optional<events::NewEvent> place;
+  if (const auto kind = accepted_together(answer.action, answer.response);
+      kind && !answer.on_date) {
+    place = events::NewEvent{
+        .instance_id = answer.instance_id,
+        .session_id = answer.session_id,
+        .event_key =
+            std::format("action:{}:{}", answer.user_message_id.to_string(), core::as_str(*kind)),
+        .kind = *kind,
+        .started_at = now,
+        .ends_at = now + core::lasts(*kind, answer.roll),
+    };
+  }
+  std::optional<chat::ActionStatusAsk> status;
+  if (answer.relationship && answer.action) {
+    if (const auto ask = core::status_ask(*answer.action)) {
+      status = chat::ActionStatusAsk{
+          .session_id = *answer.relationship, .ask = *ask, .tuning = answer.tuning};
+    }
+  }
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto stored = co_await chat::set_action_response(pool, answer.user_message_id,
+                                                         answer.response, answer.instance_id,
+                                                         answer.timezone, std::move(place), status);
+  if (!stored) {
+    log::warn(log::kTarget, "stream: action response write failed: " + to_string(stored.error()));
+    co_return;
+  }
+  if (!*stored) {
+    co_return;
+  }
+  const auto ended = co_await events::end_intimate_after_message(
+      pool, answer.instance_id, answer.user_message_id, core::utc_now());
+  if (!ended) {
+    log::warn(log::kTarget, "stream: ending an intimate event failed: " + to_string(ended.error()));
+  }
 }
 
 } // namespace eros::server::pipeline
