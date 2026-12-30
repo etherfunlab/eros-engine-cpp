@@ -5,7 +5,7 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT"
 publish = false
-description = "Runs serde_json, serde_path_to_error, axum, uuid, chrono and base64 at the versions upstream locks over the JSON cases and writes the goldens the C++ core and the server's extractors are compared against."
+description = "Runs serde_json, serde_path_to_error, axum, uuid, chrono, base64 and aes-gcm at the versions upstream locks over the JSON cases and writes the goldens the C++ core and the server's extractors are compared against."
 
 # `plain` is serde_json as upstream's library crates build alone, without `raw_value`. Cargo
 # unifies a dependency's features over the packages one build selects, so it is built and run on
@@ -22,6 +22,7 @@ serde = { version = "=1.0.229", features = ["derive"] }
 zmij = "=1.0.23"
 serde_path_to_error = "=0.1.20"
 axum = "=0.8.9"
+aes-gcm = { version = "=0.10.3", default-features = false, features = ["aes", "alloc"] }
 base64 = "=0.22.1"
 chrono = { version = "=0.4.45", default-features = false, features = ["std", "serde"] }
 uuid = { version = "=1.26.1", features = ["serde"] }
