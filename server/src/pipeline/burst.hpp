@@ -32,9 +32,9 @@
 
 namespace eros::server::pipeline {
 
-// The time a streamed call has from the request to the response's head.
+// A provider that accepts the connection and never sends headers gives the attempt up.
 inline constexpr std::chrono::seconds STREAM_OPEN_TIMEOUT{20};
-// The time one model's whole generation has from then on.
+// The cap on one model's whole generation.
 inline constexpr std::chrono::seconds STREAM_TOTAL_TIMEOUT{120};
 
 // What a burst that answered the user leaves for the end of its turn.

@@ -276,8 +276,8 @@ TEST_CASE("world::a_round_is_stored", "[db]") {
   });
   REQUIRE(round(w) == 1);
   CHECK(state_text(w) == "第一幕|W 在筹备开店|2|t|t");
-  CHECK(w.one<std::string>("SELECT string_agg(content, ',' ORDER BY content) FROM "
-                           "engine.world_memories") == "2,3,4,5,6,下雨了");
+  CHECK(w.one<std::string>("SELECT string_agg(content, ',' ORDER BY content COLLATE \"C\") "
+                           "FROM engine.world_memories") == "2,3,4,5,6,下雨了");
   CHECK(w.one<std::string>("SELECT content FROM engine.world_posts WHERE scheduled_at > now() - "
                            "interval '1 minute'") == "开业啦");
   CHECK(w.one<std::string>("SELECT concat_ws('|', task, generation_id, model, session_id IS NULL) "
