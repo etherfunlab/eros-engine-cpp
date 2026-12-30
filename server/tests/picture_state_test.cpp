@@ -308,6 +308,43 @@ TEST_CASE("picture_state::a_cycle_kind_takes_the_cycles_place") {
   CHECK(must(kinds.foreground).kind == EventKind::OnATrain);
 }
 
+TEST_CASE("picture_state::the_picture_state_carries_her_cycle") {
+  const auto starting = [](EventKind kind) { return Doing{.kind = kind}; };
+  CurrentEvents on_period = during(live(EventKind::OnATrain), live(EventKind::ShortTrip));
+  on_period.cycle = CycleEvent{
+      .kind = EventKind::Period,
+      .started_at = {},
+      .ends_at = {},
+      .message_id = std::nullopt,
+  };
+  CHECK(pipeline::picture_state_of(on_period, std::nullopt, false) ==
+        Text("短途旅游；月经中；在坐火车"));
+  CHECK(pipeline::picture_state_of(on_period, starting(EventKind::TakingSelfie), false) ==
+        Text("短途旅游；月经中；刚拍了张自拍"));
+  const CurrentEvents background_only = during(std::nullopt, live(EventKind::ShortTrip));
+  CHECK(pipeline::picture_state_of(background_only, starting(EventKind::Period), false) ==
+        Text("短途旅游；月经中"));
+  CHECK(pipeline::picture_state_of(on_period, starting(EventKind::PeriodScare), false) ==
+        Text("短途旅游；月经没来；在坐火车"));
+}
+
+TEST_CASE("picture_state::a_stored_custom_together_prints_its_text_in_the_picture_state") {
+  EventRecord custom = live(EventKind::CustomTogether);
+  CHECK(pipeline::picture_state_of(during(custom), std::nullopt, false) ==
+        Text("和对方一起做一件事"));
+  custom.text = "去海边放烟花";
+  CHECK(pipeline::picture_state_of(during(custom), std::nullopt, false) ==
+        Text("和对方一起：「去海边放烟花」"));
+}
+
+// Derived: a stored `fkk` is said when it leaves both naked; a half undress is not.
+TEST_CASE("picture_state::a_stored_fkk_is_said_when_it_leaves_them_naked") {
+  CHECK(pipeline::picture_state_of(during(live(EventKind::WalkingTogether, true)), std::nullopt,
+                                   true) == Text("和对方一起散步（天体，两人都不穿衣服）"));
+  CHECK(pipeline::picture_state_of(during(live(EventKind::JoggingTogether, true)), std::nullopt,
+                                   true) == Text("和对方一起慢跑"));
+}
+
 TEST_CASE("picture_state::the_partner_gender_needs_a_gender_and_a_shared_kind") {
   using enum EventKind;
   const auto gender = [](std::optional<EventKind> foreground, std::optional<EventKind> background,
@@ -562,6 +599,26 @@ TEST_CASE("picture_state::acts_in_a_row_carry_the_coat_she_was_shown_in", "[db]"
     }
     room.row("having_sex_together", 20, -40, room.asked(21, kRemain));
     CHECK(room.sides(std::nullopt, std::nullopt, wear) == Sides(line, "什么都没穿"));
+  }
+}
+
+// Derived: the act before did not remain clothed, and she was shown in a coat over nothing.
+TEST_CASE("picture_state::an_act_carries_the_coat_of_an_act_with_the_defaults", "[db]") {
+  Room room;
+  for (const auto& [wear, strip, line] : std::vector<std::tuple<WaterWear, bool, std::string_view>>{
+           {cold_pair(), false, COAT_LINE},
+           {cold_pair(), true, NOTHING_ON},
+           {pair(true), false, NOTHING_ON},
+       }) {
+    CAPTURE(wear.cold, strip);
+    room.clear();
+    room.row("having_sex_together", 20, -40,
+             room.asked(21, R"({"type":"sex_together","response":"accept"})"));
+    if (strip) {
+      room.asked(10, kStrip);
+    }
+    CHECK(room.sides(accepted(remain_act(), false), std::nullopt, wear) ==
+          Sides(line, "什么都没穿"));
   }
 }
 

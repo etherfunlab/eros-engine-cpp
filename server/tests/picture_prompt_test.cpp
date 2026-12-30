@@ -22,7 +22,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include <format>
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -228,6 +228,89 @@ TEST_CASE("picture_prompt::the_composer_hears_the_turns_facts", "[db]") {
                         {"compose_model", "composer"},
                         {"compose_generation_id", "gen-composer"},
                         {"compose_event_id", row["id"]}});
+}
+
+// Derived: each fact has a slot of its own, in the payload and in the row.
+TEST_CASE("picture_prompt::every_fact_lands_in_its_own_slot", "[db]") {
+  Studio studio({answers("composer", "SUBJECT")}, R"(
+[tasks.chat_companion]
+model = "primary"
+[tasks.chat_image_prompt_compose]
+model = "composer"
+filter_prompt = ["prompt zero", "prompt one"]
+)");
+  TurnFacts facts;
+  facts.user_text = "拍张照";
+  facts.doing = "和对方一起慢跑";
+  facts.body_state = "有点累";
+  facts.event_lines.scene = "海边";
+  facts.event_lines.last_scene = "咖啡馆";
+  facts.partner_gender = "男性";
+  facts.intimacy = "[亲密]\n主动的一方：角色";
+  facts.torn = true;
+  std::string last_section = "[刚才所在]\n咖啡馆\n\n";
+  std::string last_place = "咖啡馆";
+  SECTION("on any turn") {}
+  // The place carried is from before the event.
+  SECTION("on a turn that starts an event") {
+    facts.starts_event = true;
+    last_section.clear();
+    last_place.clear();
+  }
+  PictureAsk ask = studio.ask(std::move(facts));
+  ask.plan.clothing = "运动背心";
+  ImageReplyParams image = params(StyleKey::Anime, "16:9");
+  image.prompt_variant = "1";
+  ask.image = std::move(image);
+  const DelegatedImagePrompt img = studio.build(std::move(ask));
+
+  const auto sent = studio.payloads_to("composer");
+  REQUIRE(sent.size() == 1);
+  CHECK(sent.front() == "[人物外观]\nfreckled\n\n[此刻穿着]\n运动背心，在战斗中被撕破了大半\n\n"
+                        "[身体状态]\n有点累\n\n[此刻状态]\n和对方一起慢跑\n\n[此刻所在]\n海边\n\n" +
+                            last_section +
+                            "[对方]\n男性\n\n[亲密]\n主动的一方：角色\n\n[最近场景]\n在公园\n\n"
+                            "[对方最新消息]\n拍张照\n\n[风格]\nanime\n\n[画幅]\n16:9");
+  CHECK(studio.requests().front()["body"]["messages"][0]["content"] == "prompt one");
+  CHECK(img.compose_variant == Text("1"));
+
+  const Value row = studio.row();
+  CHECK(row["variant"] == "1");
+  Value inputs = Value::parse(R"({
+      "appearance":"freckled","clothing":"运动背心","clothing_source":"plan",
+      "body_state":"有点累","current_state":"和对方一起慢跑","place":"海边",
+      "partner_gender":"男性","intimacy":"[亲密]\n主动的一方：角色","recent_scene":"在公园",
+      "latest_user_msg":"拍张照","style":"anime","aspect_ratio":"16:9"})");
+  inputs["last_place"] = last_place;
+  CHECK(row["inputs"] == inputs);
+}
+
+// Derived: a picture that asks no steward leaves the cursor of its models where it is.
+TEST_CASE("picture_prompt::a_skipped_steward_does_not_advance_its_cursor", "[db]") {
+  Studio studio({answers("steward-a", "米色开衫"), answers("steward-b", "白T恤"),
+                 answers("composer", "SUBJECT")},
+                R"(
+[tasks.chat_companion]
+model = "primary"
+[tasks.chat_image_prompt_compose]
+model = "composer"
+[tasks.pde_wardrobe]
+model = ["steward-a", "steward-b"]
+filter_prompt = "dress her"
+)");
+  const auto asked = [&] {
+    return std::pair(studio.payloads_to("steward-a").size(),
+                     studio.payloads_to("steward-b").size());
+  };
+  using Calls = std::pair<std::size_t, std::size_t>;
+  PictureAsk dressed = studio.ask({});
+  dressed.plan.clothing = "运动背心";
+  studio.build(std::move(dressed));
+  CHECK(asked() == Calls(0, 0));
+  studio.build(studio.ask({}));
+  CHECK(asked() == Calls(1, 0));
+  studio.build(studio.ask({}));
+  CHECK(asked() == Calls(1, 1));
 }
 
 // Neither the steward nor the composer reads the scene from before the change, and both read that
