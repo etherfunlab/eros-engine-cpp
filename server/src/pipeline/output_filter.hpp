@@ -93,9 +93,10 @@ struct FilterRun {
 
 // Rewrites `original` with each model of `filter`'s chain in turn, until one gives a usable text.
 // Nothing goes out before 120 characters have passed the refusal scan; a shorter rewrite is judged
-// whole. Runs on a strand.
-boost::asio::awaitable<FilterRun> run_output_filter(AppState state, core::Uuid session_id,
-                                                    llm::model_config::ResolvedOutputFilter filter,
-                                                    std::string original, FilterEvents events);
+// whole. Each model has `limit`, from the request to the end of its answer. Runs on a strand.
+boost::asio::awaitable<FilterRun>
+run_output_filter(AppState state, core::Uuid session_id,
+                  llm::model_config::ResolvedOutputFilter filter, std::string original,
+                  FilterEvents events, std::chrono::steady_clock::duration limit = FILTER_TIMEOUT);
 
 } // namespace eros::server::pipeline
