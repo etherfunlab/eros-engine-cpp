@@ -5,6 +5,7 @@
 // marked "Derived".
 #include "pipeline/scene.hpp"
 #include "prompt/prompt.hpp"
+#include "support/filter_turn.hpp"
 #include "support/prompt_fixtures.hpp"
 #include "support/repo_test.hpp"
 #include "support/side_call.hpp"
@@ -42,11 +43,11 @@ using core::ActionResponse;
 using core::Value;
 using eros::server::prompt::NowContext;
 using eros::server::testing::answers;
+using eros::server::testing::answers_nothing;
 using eros::server::testing::fails;
 using eros::server::testing::kSideInstance;
 using eros::server::testing::kSideSession;
 using eros::server::testing::SideCall;
-using eros::server::testing::stalls;
 using eros::server::testing::with_art;
 using eros::store::repo::scene_state::OutfitWrite;
 using eros::store::repo::scene_state::StoredPlace;
@@ -428,10 +429,10 @@ TEST_CASE("scene::placeless_blanks_the_two_place_fields_only") {
 }
 
 TEST_CASE("scene::direct_falls_back_down_the_chain", "[db]") {
-  Scene turn({fails("d"), answers("d2", "gen_d2", R"({"now":"在公司加班"})")});
+  Scene turn({fails("d", 500), answers("d2", R"({"now":"在公司加班"})")});
   const auto d = turn.direct(seconds(15), StoredPlace{.place = "在公司加班", .seconds_ago = 720});
   CHECK(d.answer == Direction{.now = "在公司加班", .after = std::nullopt});
-  CHECK(d.generation_id == Text("gen_d2"));
+  CHECK(d.generation_id == Text("gen-d2"));
   REQUIRE(d.failures.size() == 1);
   const auto* const attempt = std::get_if<failure::UpstreamAttempt>(&d.failures.front().value);
   REQUIRE(attempt != nullptr);
@@ -448,21 +449,21 @@ TEST_CASE("scene::direct_falls_back_down_the_chain", "[db]") {
   CHECK(turn.requests().back()["body"]["messages"][0]["content"] == "PLACE");
   CHECK(turn.text("SELECT string_agg(concat_ws('|', task, generation_id, model, session_id = "
                   "'00000000-0000-0000-0000-0000000000d1'), ' ') FROM engine.llm_generations") ==
-        "pde_scene|gen_d2|served/model|t");
+        "pde_scene|gen-d2|d2|t");
 }
 
 TEST_CASE("scene::direct_moves_on_from_prose", "[db]") {
-  Scene turn({answers("d", "gen_d", "她在公司"), answers("d2", "gen_d2", "还是在公司")});
+  Scene turn({answers("d", "她在公司"), answers("d2", "还是在公司")});
   const auto d = turn.direct(seconds(15));
   // No answer and no failure; the last attempt that answered is the row's generation.
   CHECK_FALSE(d.answer);
   CHECK(d.failures.empty());
-  CHECK(d.generation_id == Text("gen_d2"));
+  CHECK(d.generation_id == Text("gen-d2"));
   CHECK(turn.text("SELECT count(*)::text FROM engine.llm_generations") == "2");
 }
 
 TEST_CASE("scene::direct_stops_at_the_deadline", "[db]") {
-  Scene turn({stalls("d"), answers("d2", "gen_d2", R"({"now":"在公司"})")});
+  Scene turn({answers_nothing("d", "stall"), answers("d2", R"({"now":"在公司"})")});
   const auto d = turn.direct(milliseconds(300));
   CHECK_FALSE(d.answer);
   CHECK_FALSE(d.generation_id);
@@ -518,7 +519,7 @@ TEST_CASE("scene::settle_records_the_turn", "[db]") {
 }
 
 TEST_CASE("scene::note_writes_her_place_as_a_row", "[db]") {
-  Scene turn({answers("s", "gen_s", " 在山顶看风景 ")});
+  Scene turn({answers("s", " 在山顶看风景 ")});
   turn.sql(std::format("INSERT INTO engine.persona_events (instance_id, session_id, event_key, "
                        "kind, started_at, ends_at, message_id) VALUES ('{}', '{}', 'swim', "
                        "'swimming_together', '2026-12-03T11:50:00Z', '2026-12-03T12:50:00Z', "
@@ -531,14 +532,14 @@ TEST_CASE("scene::note_writes_her_place_as_a_row", "[db]") {
         "[角色]\nAria，女\n\n[上次所在]\n在公司（30 分钟前）\n\n[本轮场景]\n和对方在爬山\n\n"
         "[此刻状态]\n和对方一起游泳\n\n[此刻时间]\n2026-12-03（周四）20:00，傍晚\n\n"
         "[用户消息]\n我们去爬山吧\n\n[她的回复]\n我刚到山顶，风好大");
-  CHECK(turn.rows("secretary") == "ok|<在山顶看风景>|t|0|0|gen_s");
+  CHECK(turn.rows("secretary") == "ok|<在山顶看风景>|t|0|0|gen-s");
   CHECK(turn.payload()["scene"] == "和对方在爬山");
   CHECK(turn.payload()["reply"] == "我刚到山顶，风好大");
   CHECK(turn.place() == Text("在山顶看风景"));
 }
 
 TEST_CASE("scene::the_secretarys_place_replaces_the_turns_own", "[db]") {
-  Scene turn({answers("s", "gen_s", "在山顶看风景")});
+  Scene turn({answers("s", "在山顶看风景")});
   turn.run(scene::keep_place(turn.state(), id(kSideSession), id(kSideInstance), id(kMessage),
                              "和对方在爬山"));
   CHECK(turn.place() == Text("和对方在爬山"));
@@ -547,7 +548,7 @@ TEST_CASE("scene::the_secretarys_place_replaces_the_turns_own", "[db]") {
 }
 
 TEST_CASE("scene::the_secretary_writes_nothing_after_an_erasure", "[db]") {
-  Scene turn({answers("s", "gen_s", "在山顶看风景")});
+  Scene turn({answers("s", "在山顶看风景")});
   turn.sql("INSERT INTO engine.user_erasures (user_id, erased_at) VALUES "
            "('00000000-0000-0000-0000-0000000000c1', now());");
   turn.note();
@@ -557,19 +558,19 @@ TEST_CASE("scene::the_secretary_writes_nothing_after_an_erasure", "[db]") {
 }
 
 TEST_CASE("scene::note_without_an_answer_leaves_the_earlier_place", "[db]") {
-  Scene turn({fails("s"), answers("s2", "gen_s2", "[只有方括号]")});
+  Scene turn({fails("s", 500), answers("s2", "[只有方括号]")});
   turn.seed_place("在公司", "2026-12-03T11:30:00Z");
   turn.note();
-  CHECK(turn.rows("secretary") == "exhausted|-|t|1|0|gen_s2");
+  CHECK(turn.rows("secretary") == "exhausted|-|t|1|0|gen-s2");
   const auto before =
       turn.run(scene::before(turn.state(), id(kSideInstance), id(kMessage), at(kNoon)));
   CHECK(before.place == StoredPlace{.place = "在公司", .seconds_ago = 1800});
 }
 
 TEST_CASE("scene::a_no_note_answer_is_one_call_and_writes_no_place", "[db]") {
-  Scene turn({answers("s", "gen_s", "（无）"), answers("s2", "gen_s2", "在家")});
+  Scene turn({answers("s", "（无）"), answers("s2", "在家")});
   turn.note();
-  CHECK(turn.rows("secretary") == "ok|<>|t|0|0|gen_s");
+  CHECK(turn.rows("secretary") == "ok|<>|t|0|0|gen-s");
   CHECK(turn.payloads_to("s2").empty());
   CHECK_FALSE(turn.place());
   turn.seed_place("在公司", "2026-12-03T11:30:00Z");
