@@ -78,6 +78,8 @@ def load(root: Path) -> Run:
         text = exchange["body"]
         if exchange["request"].endswith(" /healthz"):
             text = normalise.identity(text)
+        if exchange["request"].endswith(" /v2/comp/byoc/init"):
+            text = normalise.byoc_issued(text)
         if ["content-type", "text/event-stream"] in exchange["headers"]:
             frames[step] = [clean(frame) for frame in normalise.sse_frames(body)]
             text = "<frames>"
@@ -137,6 +139,8 @@ def clean_table(
         for column, cell, most in zip(columns, row, digits):
             if cell is not None and column == "execution_time" and cell.isdigit():
                 cell = "<nanoseconds>"  # What a migration took; -1 while it has not finished.
+            if cell is not None and column == "byoc_key":
+                cell = normalise.byoc_key(cell)
             cleaned.append(cell and normalise.timestamps(cell, windows, places, most))
         table.rows.append(cleaned)
         table.times.append(

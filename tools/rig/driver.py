@@ -36,10 +36,28 @@ from pathlib import Path
 
 import normalise
 import steps
-from scenarios import broken_streams, malformed_bodies, refusals, text_reply
-from tokens import JWT_SECRET, bearer, user_id
+from scenarios import (
+    broken_streams,
+    byoc_keys,
+    genome_writes,
+    malformed_bodies,
+    refusals,
+    service_feeds,
+    text_reply,
+    user_erasure,
+)
+from tokens import JWT_SECRET, bearer, byoc_ticket, user_id
 
-SCENARIOS = (text_reply, broken_streams, malformed_bodies, refusals)
+SCENARIOS = (
+    text_reply,
+    broken_streams,
+    malformed_bodies,
+    refusals,
+    service_feeds,
+    user_erasure,
+    genome_writes,
+    byoc_keys,
+)
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -66,7 +84,7 @@ ENVIRONMENT = {
     "SUPABASE_JWT_SECRET": JWT_SECRET,
     "RUST_LOG": "info",
     "NO_COLOR": "1",
-}
+} | steps.SECRETS
 
 
 class RigError(Exception):
@@ -458,7 +476,7 @@ class Run:
             body = body.encode()
         elif body is not None and not isinstance(body, bytes):
             body = json.dumps(self.fill(body), ensure_ascii=False).encode()
-        headers = {}
+        headers = dict(step.headers)
         if step.user is not None:
             headers["Authorization"] = bearer(step.user)
         elif step.authorization is not None:
@@ -536,6 +554,11 @@ class Run:
         taken = time.monotonic() - self._began[step.since]
         expected = f"under {step.seconds} s since {step.since}"
         self.expect(where, expected, f"{taken:.1f} s", taken < step.seconds)
+
+    def ticket(self, where: str, step: steps.Ticket) -> None:
+        want = byoc_ticket(step.secret, step.user, self._variables[step.key])
+        found = self._variables[step.ticket]
+        self.expect(where, want, found, found == want)
 
 
 def run_server(results: Path, server) -> None:
