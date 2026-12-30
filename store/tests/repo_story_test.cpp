@@ -10,6 +10,7 @@
 #include "eros/store/error.hpp"
 #include "eros/store/pool.hpp"
 #include "eros/store/query.hpp"
+#include "eros/store/repo/erasure.hpp"
 #include "support/await.hpp"
 #include "support/repo_test.hpp"
 #include "support/test_database.hpp"
@@ -34,6 +35,7 @@
 namespace {
 
 namespace asio = boost::asio;
+namespace erasure = eros::store::repo::erasure;
 namespace story = eros::store::repo::story;
 using eros::core::EventKind;
 using eros::core::NaiveDate;
@@ -43,6 +45,8 @@ using eros::store::ErrorKind;
 using eros::store::JsonCodec;
 using eros::store::Pool;
 using eros::store::testing::at;
+using eros::store::testing::commit_once_waited_on;
+using eros::store::testing::hold;
 using eros::store::testing::id;
 using eros::store::testing::must;
 using eros::store::testing::ok;
@@ -52,6 +56,7 @@ using eros::store::testing::run_script;
 using eros::store::testing::scalar;
 using eros::store::testing::seeded_pool;
 using eros::store::testing::TestDatabase;
+using eros::store::testing::wait_for_lock_wait;
 using story::StoryInsight;
 
 constexpr std::chrono::seconds EIGHT_HOURS{8 * 3600};
@@ -233,6 +238,32 @@ asio::awaitable<void> claims(std::string url) {
                       "hours' WHERE instance_id = '00000000-0000-0000-0000-0000000000b1'");
   const auto due_again = co_await claim(pool);
   CHECK(instances(due_again) == std::vector<Uuid>{id(B1)});
+}
+
+// More personas due than the batch: those never run go first, then the longest since.
+asio::awaitable<void> batches(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool =
+      co_await seeded_pool(std::move(url), std::string(SECOND) + std::string(ENROLLED) + R"(
+INSERT INTO engine.persona_genomes (id, name, system_prompt) VALUES
+  ('00000000-0000-0000-0000-0000000000a4', 'Lyra', 'p'), ('00000000-0000-0000-0000-0000000000a5', 'Mira', 'p');
+INSERT INTO engine.persona_instances (id, genome_id, owner_uid) VALUES
+  ('00000000-0000-0000-0000-0000000000b4', '00000000-0000-0000-0000-0000000000a4', '00000000-0000-0000-0000-0000000000c1'),
+  ('00000000-0000-0000-0000-0000000000b5', '00000000-0000-0000-0000-0000000000a5', '00000000-0000-0000-0000-0000000000c1');
+INSERT INTO engine.chat_sessions (user_id, instance_id) VALUES
+  ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000b4'),
+  ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000b5');
+INSERT INTO engine.persona_story_insights (instance_id, owner_uid, last_run_at) VALUES
+  ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000c1', now() - interval '2 days'),
+  ('00000000-0000-0000-0000-0000000000b3', '00000000-0000-0000-0000-0000000000c1', NULL),
+  ('00000000-0000-0000-0000-0000000000b4', '00000000-0000-0000-0000-0000000000c1', now() - interval '4 days'),
+  ('00000000-0000-0000-0000-0000000000b5', '00000000-0000-0000-0000-0000000000c1', now() - interval '3 days');
+)");
+  const auto first = co_await ok(story::claim_due(pool, EIGHT_HOURS, STALE, WINDOW, 2));
+  CHECK(instances(first) == std::vector<Uuid>{id(B3), id("00000000-0000-0000-0000-0000000000b4")});
+  const auto second = co_await ok(story::claim_due(pool, EIGHT_HOURS, STALE, WINDOW, 2));
+  CHECK(instances(second) == std::vector<Uuid>{id(B1), id("00000000-0000-0000-0000-0000000000b5")});
 }
 
 asio::awaitable<void> dueness(std::string url) {
@@ -665,6 +696,98 @@ SELECT owner_uid, instance_id, id, content, ('[1' || repeat(',0', 511) || ']')::
   CHECK(unchanged == stored);
 }
 
+// A round of `...b1` with one event, on the claim `claimed_at`.
+story::StoryRound a_round(Timestamp claimed_at) {
+  const StoryInsight blank_life;
+  return story::StoryRound{
+      .insight = blank_life,
+      .digest = "近况",
+      .events = {{.category = "life", .content = "e1", .embedding = unit(7)}},
+      .story_date = NaiveDate::from_ymd_opt(2026, 12, 20).value_or(NaiveDate{}),
+      .retention_days = 30,
+      .claimed_at = claimed_at,
+  };
+}
+
+// The start of the statement of the one session that waits for a lock.
+constexpr std::string_view WAITING = "SELECT left(query, 40) FROM pg_stat_activity WHERE datname = "
+                                     "current_database() AND wait_event_type = 'Lock'";
+// The rows left of the story of `...c1`.
+constexpr std::string_view LEFT =
+    "SELECT (SELECT count(*) FROM engine.persona_story_insights) + (SELECT count(*) FROM "
+    "engine.persona_story_events) + (SELECT count(*) FROM engine.persona_story_memories)";
+
+// Erases `...c1` once a session waits for a lock with the statement that starts with `at`.
+asio::awaitable<erasure::EraseReport> erase_once_waiting(Pool pool, std::string_view at) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  co_await wait_for_lock_wait(pool);
+  const auto waiting = co_await scalar<std::string>(pool, std::string(WAITING));
+  CHECK(waiting.starts_with(at));
+  co_return co_await ok(erasure::erase_user(pool, id(C1)));
+}
+
+// The same, then the locks of `holder` are let go.
+asio::awaitable<erasure::EraseReport> erase_then_commit(Pool pool, std::string_view at,
+                                                        eros::store::Connection* holder) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto report = co_await erase_once_waiting(pool, at);
+  co_await ok(eros::store::commit(*holder));
+  co_return report;
+}
+
+// An erasure that runs from start to end while a round has written its event and not committed: the
+// round finds its row gone, and is rolled back.
+asio::awaitable<void> erased_before_the_update(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url), std::string(ENROLLED));
+  co_await ok(story::ensure_insight_rows(pool, 8));
+  const auto due = co_await claim(pool);
+  REQUIRE(due.size() == 1);
+  const auto round = a_round(std::get<2>(due.front()));
+
+  // The event's foreign key waits for the persona's row, with the event itself written.
+  auto holder = co_await hold(pool, "SELECT 1 FROM engine.persona_instances FOR UPDATE");
+  using asio::experimental::awaitable_operators::operator&&;
+  const auto [persisted, report] =
+      co_await (story::persist_round(pool, id(B1), id(C1), round) &&
+                erase_then_commit(pool, "INSERT INTO engine.persona_story_events", &*holder));
+  REQUIRE_FALSE(persisted.has_value());
+  CHECK(persisted.error().kind == ErrorKind::RowNotFound);
+  CHECK(report.deleted.at("persona_story_insights") == 1);
+  CHECK(report.deleted.at("persona_story_events") == 0);
+  const auto left = co_await scalar<std::int64_t>(pool, std::string(LEFT));
+  CHECK(left == 0);
+}
+
+// An erasure that reaches the story row after the round: it waits for the round to commit, and then
+// deletes what the round wrote.
+asio::awaitable<void> erased_after_the_update(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url), std::string(ENROLLED));
+  co_await ok(story::ensure_insight_rows(pool, 8));
+  const auto due = co_await claim(pool);
+  REQUIRE(due.size() == 1);
+  const auto round = a_round(std::get<2>(due.front()));
+
+  // The round queues for its story row first, and the erasure behind it.
+  auto holder = co_await hold(pool, "SELECT 1 FROM engine.persona_story_insights FOR UPDATE");
+  using asio::experimental::awaitable_operators::operator&&;
+  const auto [persisted, report] =
+      co_await (story::persist_round(pool, id(B1), id(C1), round) &&
+                (erase_once_waiting(pool, "UPDATE engine.persona_story_insights") &&
+                 commit_once_waited_on(pool, &*holder, 2)));
+  CHECK(persisted.has_value());
+  CHECK(report.deleted.at("persona_story_insights") == 1);
+  CHECK(report.deleted.at("persona_story_memories") == 1);
+  CHECK(report.deleted.at("persona_story_events") == 1);
+  const auto left = co_await scalar<std::int64_t>(pool, std::string(LEFT));
+  CHECK(left == 0);
+}
+
 asio::awaitable<void> recalls(std::string url) {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
@@ -822,4 +945,22 @@ TEST_CASE("repo_story::digest_and_memories", "[db]") {
   const TestDatabase database;
   asio::io_context io;
   run(io, recalls(database.url()));
+}
+
+TEST_CASE("repo_story::claim_due_batches", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, batches(database.url()));
+}
+
+TEST_CASE("repo_story::erasure_before_a_rounds_update", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, erased_before_the_update(database.url()));
+}
+
+TEST_CASE("repo_story::erasure_after_a_rounds_update", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, erased_after_the_update(database.url()));
 }

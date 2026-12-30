@@ -30,7 +30,6 @@
 
 #include <chrono>
 #include <cstddef>
-#include <format>
 #include <future>
 #include <optional>
 #include <string>
@@ -53,7 +52,9 @@ using eros::llm::model_config::FilterTiming;
 using eros::llm::model_config::ResolvedOutputFilter;
 using eros::server::testing::fails;
 using eros::server::testing::FilterTurn;
+using eros::server::testing::Piece;
 using eros::server::testing::script;
+using eros::server::testing::slow_write;
 using eros::server::testing::streams;
 using eros::server::testing::turn_message;
 using eros::server::testing::turn_session;
@@ -229,15 +230,6 @@ std::vector<ProtocolFrame> cancelled(FilterTurn& turn) {
   }
   CHECK_THROWS_AS(burst.get(), boost::system::system_error);
   return frames;
-}
-
-// A trigger that makes the inserts `when` picks out take five seconds.
-std::string slow_insert(std::string_view table, std::string_view when) {
-  return std::format(
-      "CREATE FUNCTION engine.wait_a_while() RETURNS trigger LANGUAGE plpgsql AS "
-      "$$ BEGIN PERFORM pg_sleep(5); RETURN NEW; END $$; CREATE TRIGGER wait_a_while "
-      "BEFORE INSERT ON {} FOR EACH ROW WHEN ({}) EXECUTE FUNCTION engine.wait_a_while();",
-      table, when);
 }
 
 } // namespace
@@ -455,24 +447,46 @@ TEST_CASE("output_filter::a_chain_that_is_down_lets_the_reply_through", "[db]") 
   CHECK(rows[0]["llm_attempts"][1]["http_status"] == 429);
 }
 
-// The deadline is one of the clock.
-TEST_CASE("output_filter::a_model_has_fifteen_seconds", "[db]") {
-  FilterTurn turn(script({
-                      whole("chat/m", "ORIGINAL"),
-                      streams("filter/one", {{.text = std::string(kRewrite)}}, "stall"),
-                      whole("filter/two", kSecondRewrite),
-                  }),
-                  kChain);
-  const Burst burst = drive(turn, inputs(turn));
-  const auto bubbles = burst.bubbles();
-  REQUIRE(bubbles.size() == 2);
-  CHECK(is_superseded(bubbles[0].done));
-  CHECK(bubbles[1].text == kSecondRewrite);
-  const Value rows = stored(turn);
-  REQUIRE(rows.size() == 1);
-  CHECK(rows[0]["gateway_errors"] ==
-        Value::parse(R"([{"task":"chat_output_filter","model":"filter/one",
-                          "kind":"total_timeout","message":"filter timeout after 15s"}])"));
+// One limit covers the request and the whole answer.
+TEST_CASE("output_filter::a_model_out_of_time_is_given_up_on", "[db]") {
+  Value late;
+  bool emitted = true;
+  SECTION("it stops in the middle") {
+    late = streams("filter/one", {{.text = std::string(kRewrite)}}, "stall");
+  }
+  SECTION("it never stops for long") {
+    const std::vector<Piece> drops(8, {.text = " and on"});
+    std::vector<Piece> pieces{{.text = std::string(kRewrite)}};
+    pieces.insert(pieces.end(), drops.begin(), drops.end());
+    late = streams("filter/one", pieces);
+    for (Value& chunk : late["respond"]["chunks"]) {
+      chunk["delay_ms"] = 500;
+    }
+  }
+  SECTION("it never begins") {
+    late = whole("filter/one", kRewrite);
+    late["respond"]["delay_ms"] = 4000;
+    emitted = false;
+  }
+  FilterTurn turn(script({late, whole("filter/two", kSecondRewrite)}), kChain);
+  std::string shown;
+  int superseded = 0;
+  pipeline::FilterEvents events;
+  events.delta = [&](const std::string& text) { shown += text; };
+  events.superseded = [&] {
+    ++superseded;
+    shown.clear();
+  };
+  const pipeline::FilterRun run = turn.run(pipeline::run_output_filter(
+      turn.state(), turn_session(), filter_of(turn), "ORIGINAL", events, std::chrono::seconds(2)));
+  CHECK(shown == kSecondRewrite);
+  CHECK(superseded == (emitted ? 1 : 0));
+  CHECK(must(run.served).retries == 1);
+  CHECK(run.attempts ==
+        std::vector<pipeline::FilterAttemptFailure>{
+            {.model = "filter/one", .reason = "gateway_error", .emitted = emitted}});
+  CHECK(run.failures ==
+        std::vector{pipeline::filter_timeout_failure("chat_output_filter", "filter/one")});
 }
 
 TEST_CASE("output_filter::the_trigger_decides", "[db]") {
@@ -545,6 +559,34 @@ replacement = ""
     CHECK(rows[0]["pre_filter_content"] == "good night[photo]");
     CHECK(rows[0]["filter_model"] == "filter/one");
     CHECK(rows[0]["filter_triggers"] == Value::parse(R"({"regex":[0]})"));
+  }
+  SECTION("what they did stands without a rewrite") {
+    FilterTurn turn(script({whole("chat/m", "good night[photo]"), fails("filter/one", 503)}),
+                    config);
+    ResolvedOutputFilter filter = filter_of(turn);
+    Texts asked{"chat/m"};
+    std::string outcome;
+    SECTION("when the filter fails") {
+      asked.emplace_back("filter/one");
+      outcome = "fail_open";
+    }
+    SECTION("when the trigger leaves the model out") {
+      filter.trigger.models = Texts{"chat/other"};
+    }
+    const Burst burst = drive(turn, inputs(turn, filter));
+    const auto bubbles = burst.bubbles();
+    REQUIRE(bubbles.size() == 1);
+    CHECK(bubbles[0].text == "good night");
+    CHECK(must(burst.outcome).filtered);
+    CHECK(turn.asked() == asked);
+    const Value rows = stored(turn);
+    REQUIRE(rows.size() == 1);
+    CHECK(rows[0]["content"] == "good night");
+    CHECK(rows[0]["pre_filter_content"] == "good night[photo]");
+    CHECK(rows[0]["filter_model"] == "<regex>");
+    CHECK(rows[0]["filter_triggers"] == Value::parse(R"({"regex":[0]})"));
+    CHECK(rows[0]["f_generation_id"].is_null());
+    CHECK(rows[0]["metadata"].value("filter_outcome", "") == outcome);
   }
   SECTION("a reply they leave nothing of is not rewritten") {
     FilterTurn turn(script({whole("chat/m", "[photo]"), whole("filter/one", kRewrite)}), config);
@@ -637,6 +679,42 @@ TEST_CASE("output_filter::a_reply_model_given_up_on_is_not_seen", "[db]") {
   }
 }
 
+TEST_CASE("output_filter::a_garbled_reply_is_repaired_and_served", "[db]") {
+  FilterTurn turn(script({
+                      whole("chat/m", "HelloĠthere,ĠmyĠoldĠfriend"),
+                      whole("chat/next", "ORIGINAL"),
+                      whole("filter/one", kRewrite),
+                  }),
+                  kOneFilter);
+  ResolvedOutputFilter filter = filter_of(turn);
+  constexpr std::string_view kRepaired = "Hello there, my old friend";
+  bool rewritten = true;
+  SECTION("to the filter") {}
+  SECTION("to the user when the filter leaves the model out") {
+    filter.trigger.models = Texts{"chat/other"};
+    rewritten = false;
+  }
+  BurstInputs in = inputs(turn, filter);
+  in.req.fallback_model = {"chat/next"};
+  const Burst burst = drive(turn, std::move(in));
+  const auto bubbles = burst.bubbles();
+  REQUIRE(bubbles.size() == 1);
+  CHECK(bubbles[0].text == (rewritten ? kRewrite : kRepaired));
+  CHECK_FALSE(bubbles[0].done.truncated);
+  CHECK(must(burst.outcome).retries_chat == 0);
+  CHECK(must(burst.outcome).produced.at(0).full_text == kRepaired);
+  const Value rows = stored(turn);
+  REQUIRE(rows.size() == 1);
+  if (rewritten) {
+    CHECK(turn.provider().requests().at(1)["body"]["messages"][1]["content"] == kRepaired);
+    CHECK(rows[0]["pre_filter_content"] == kRepaired);
+  } else {
+    CHECK(turn.asked() == Texts{"chat/m"});
+    CHECK(rows[0]["content"] == kRepaired);
+  }
+  CHECK_FALSE(rows[0]["metadata"].contains("fallback_reason"));
+}
+
 TEST_CASE("output_filter::a_cancelled_burst_sends_nothing_more", "[db]") {
   const Value original = whole("chat/m", "ORIGINAL");
   const Value second = whole("filter/two", kSecondRewrite);
@@ -650,14 +728,15 @@ TEST_CASE("output_filter::a_cancelled_burst_sends_nothing_more", "[db]") {
     CHECK(turn.asked() == Texts{"chat/m", "filter/one"});
   }
   SECTION("while the generation of a rewrite that broke off is stored") {
-    FilterTurn turn(script({original, breaks_off("filter/one"), second}), kChain,
-                    slow_insert("engine.llm_generations", "NEW.task = 'chat_output_filter'"));
+    FilterTurn turn(
+        script({original, breaks_off("filter/one"), second}), kChain,
+        slow_write("INSERT", "engine.llm_generations", "NEW.task = 'chat_output_filter'"));
     frames = cancelled(turn);
     CHECK(turn.asked() == Texts{"chat/m", "filter/one"});
   }
   SECTION("while the message is stored") {
     FilterTurn turn(script({original, whole("filter/one", kRewrite)}), kChain,
-                    slow_insert("engine.chat_messages", "NEW.role = 'assistant'"));
+                    slow_write("INSERT", "engine.chat_messages", "NEW.role = 'assistant'"));
     frames = cancelled(turn);
   }
   REQUIRE(frames.size() == 2);

@@ -3,6 +3,7 @@
 
 #include "needs_internal.hpp"
 
+#include "eros/core/json_read.hpp"
 #include "eros/core/numeric.hpp"
 #include "eros/core/types_fwd.hpp"
 
@@ -103,6 +104,9 @@ NeedLevel step(NeedLevel base, NeedLevel rest, std::int8_t by) {
 
 void to_json(Json& j, NeedLevel value) { enum_to_json(j, value, NEED_LEVEL_WIRE); }
 void from_json(const Json& j, NeedLevel& value) { enum_from_json(j, value, NEED_LEVEL_WIRE); }
+NeedLevel read_need_level(json::JsonReader& reader) {
+  return json::read_unit_enum(reader, NEED_LEVEL_WIRE);
+}
 
 void to_json(Json& j, const Needs& value) {
   j = Json::object();
