@@ -18,14 +18,14 @@ PROFILE = "rig/profile-inline"
 MODELS = (FACTS, CHARACTER_FACTS, CHARACTER_FIELDS, USER_FACTS, USER_FIELDS, PROFILE)
 
 SECTIONS = "".join(
-    f'\n[tasks.{task}]\nmodel = "{model}"\ntemperature = 0.2\nmax_tokens = {limit}\n'
-    for task, model, limit in (
-        ("insight_extraction", FACTS, 1200),
-        ("character_insight_extraction", CHARACTER_FACTS, 800),
-        ("character_insight_structuring", CHARACTER_FIELDS, 600),
-        ("user_insight_extraction", USER_FACTS, 800),
-        ("user_insight_structuring", USER_FIELDS, 600),
-        ("profile_rebuild", PROFILE, 1200),
+    f'\n[tasks.{task}]\nmodel = "{model}"\ntemperature = 0.2\nmax_tokens = {limit}\n{prompt}'
+    for task, model, limit, prompt in (
+        ("insight_extraction", FACTS, 1200, 'filter_prompt = "提取【真人用户】的事实。"\n'),
+        ("character_insight_extraction", CHARACTER_FACTS, 800, 'filter_prompt = "她的事实。"\n'),
+        ("character_insight_structuring", CHARACTER_FIELDS, 600, ""),
+        ("user_insight_extraction", USER_FACTS, 800, 'filter_prompt = "他这一轮说的事实。"\n'),
+        ("user_insight_structuring", USER_FIELDS, 600, ""),
+        ("profile_rebuild", PROFILE, 1200, ""),
     )
 )
 
@@ -213,7 +213,7 @@ STEPS = [
         "confiding_character",
         "SELECT concat_ws('|', location, habits, likes, relationships) FROM "
         "engine.character_insights WHERE instance_id = '{instance}'",
-        want="旧书店|{雨天的味道}|{妹妹在读高三}",
+        want="旧书店||{雨天的味道}|{妹妹在读高三}",
     ),
     Sql(
         "confiding_user",
