@@ -461,6 +461,14 @@ TEST_CASE("http::accept_error_is_logged_and_retried") {
   router.add(verb::get, "/a", says("a"));
   const TestServer server(std::move(router));
 
+  {
+    // The undefined-behaviour sanitiser needs descriptors when it first meets an object's type, so
+    // the server has run before they are gone.
+    Client first(server.port());
+    first.send(get("/a"));
+    first.read_head();
+  }
+
   // A socket made before the descriptors run out, connected after: the server's accept finds none.
   const int peer = socket(AF_INET, SOCK_STREAM, 0);
   REQUIRE(peer >= 0);
