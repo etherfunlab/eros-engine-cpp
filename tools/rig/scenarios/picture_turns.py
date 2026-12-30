@@ -216,8 +216,9 @@ STEPS = [
     pictures(
         "viewer",
         "chat_reply_image:ok:米色开衫配长裙:在书店的窗边::在窗边看书:t "
-        f"chat_reply_text_image:ok:{MAID}:在试衣镜前:在窗边翻书:转了一圈:f "
-        "chat_reply_text_image:ok:黑白女仆装外面披着风衣:在河边的步道上:在卧室里:风有点大:f "
+        f"chat_reply_text_image:ok:{MAID}:在试衣镜前::转了一圈:f "
+        "chat_reply_text_image:ok:黑白女仆装外面披着风衣:在河边的步道上::风有点大:f "
+        # Without a place of the director's, the picture has the one from before the turn.
         "chat_reply_image:ok:黑白女仆装::沿着河走:别拍啦:t",
     ),
     start("forcer"),
