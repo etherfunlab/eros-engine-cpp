@@ -323,7 +323,9 @@ insert(Pool pool, NewEvent e, std::optional<chat::ProactiveInsert> message) {
   std::vector<std::string> blocking;
   blocking.reserve(core::EventKind_ALL.size() + core::EventKind_SPECIAL.size());
   for (const core::EventKind k : core::EventKind_ALL) {
-    blocking.emplace_back(core::as_str(k));
+    if (k != core::EventKind::PeriodScare) {
+      blocking.emplace_back(core::as_str(k));
+    }
   }
   for (const core::EventKind k : core::EventKind_SPECIAL) {
     if (k != core::EventKind::PeriodScare) {
