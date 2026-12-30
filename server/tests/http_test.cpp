@@ -519,6 +519,11 @@ TEST_CASE("http::a_5xx_is_logged") {
 // second later. The connection whose accept failed is the system's to keep or drop: Linux keeps it
 // queued, macOS drops it.
 TEST_CASE("http::accept_error_is_logged_and_retried") {
+#ifdef __SANITIZE_ADDRESS__
+  // The undefined-behaviour sanitiser, which the address one comes with here, opens a pipe when it
+  // first meets an object's type, and without descriptors reports a sound object.
+  SKIP("the sanitisers need the descriptors this test uses up");
+#endif
   // The log keeps a pointer to its stream until the next `init`.
   static std::ostringstream lines;
   static std::ostringstream after;
