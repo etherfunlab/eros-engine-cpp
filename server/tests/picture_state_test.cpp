@@ -120,8 +120,8 @@ constexpr std::string_view kStrip = R"({"type":"strip","response":"accept"})";
 
 // Her clothing, and the user's side.
 using Sides = std::pair<std::string, std::string>;
-const Sides kNakedPair{"什么都没穿", "什么都没穿"};
-const Sides kNothingKnown{"衣服，解开了一半", "衣服，解开了一半"};
+Sides naked_pair() { return {"什么都没穿", "什么都没穿"}; }
+Sides nothing_known() { return {"衣服，解开了一半", "衣服，解开了一半"}; }
 
 // The moment the pictures of the water are read at.
 constexpr std::string_view kNoon = "2026-12-01T12:00:00Z";
@@ -180,13 +180,14 @@ public:
 
   // The act's picture: `placed` is the act accepted this turn, none on a later turn of the event;
   // `stored` her stored outfit and how many minutes ago it was written.
-  Sides sides(std::optional<TurnAction> placed, std::optional<std::pair<std::string, int>> stored,
-              const WaterWear& wear) {
+  Sides sides(const std::optional<TurnAction>& placed,
+              std::optional<std::pair<std::string, int>> stored, const WaterWear& wear) {
     const auto kind = placed ? std::optional(EventKind::HavingSexTogether) : std::nullopt;
-    const auto scene = passion(kind, placed.value_or(TurnAction{}), std::move(stored), wear);
-    const std::string& section = must(scene).intimacy.section;
+    const auto scene =
+        unwrap(passion(kind, placed.value_or(TurnAction{}), std::move(stored), wear));
+    const std::string& section = scene.intimacy.section;
     constexpr std::string_view label = "对方穿着：";
-    return {scene->intimacy.her_clothing, section.substr(section.find(label) + label.size())};
+    return {scene.intimacy.her_clothing, section.substr(section.find(label) + label.size())};
   }
 
   // `state_for_picture` at this moment.
@@ -443,23 +444,23 @@ TEST_CASE("picture_state::her_history_ends_the_card_virginity", "[db]") {
 
 TEST_CASE("picture_state::a_later_picture_reads_the_stored_act", "[db]") {
   Room room;
-  CHECK_FALSE(room.passion(std::nullopt, {}, std::nullopt, pair(true)));
+  CHECK_FALSE(room.passion(std::nullopt, TurnAction{}, std::nullopt, pair(true)));
   room.row("having_sex_together", 10, -50,
            room.asked(11, R"({"type":"sex_together","name":"姿势甲","active":"persona",
                               "remain_clothing":{"active":"half_naked"},"response":"accept"})"));
-  auto scene = unwrap(room.passion(std::nullopt, {}, std::nullopt, pair(true)));
+  auto scene = unwrap(room.passion(std::nullopt, TurnAction{}, std::nullopt, pair(true)));
   CHECK(scene.name == Text("姿势甲"));
   CHECK(scene.intimacy.her_clothing == "半裸");
   CHECK(scene.intimacy.section.contains("主动的一方：角色"));
 
   // Her own ask's row points at no message: the defaults.
   room.sql("UPDATE engine.persona_events SET message_id = NULL;");
-  scene = unwrap(room.passion(std::nullopt, {}, std::nullopt, pair(true)));
+  scene = unwrap(room.passion(std::nullopt, TurnAction{}, std::nullopt, pair(true)));
   CHECK_FALSE(scene.name);
   CHECK(scene.intimacy.her_clothing == "什么都没穿");
   CHECK(scene.intimacy.section.contains("主动的一方：对方"));
   // Derived: another foreground placed this turn is no act.
-  CHECK_FALSE(room.passion(EventKind::SaunaTogether, {}, std::nullopt, pair(true)));
+  CHECK_FALSE(room.passion(EventKind::SaunaTogether, TurnAction{}, std::nullopt, pair(true)));
 }
 
 TEST_CASE("picture_state::an_act_that_remains_clothed_reads_what_she_had_on", "[db]") {
@@ -474,7 +475,7 @@ TEST_CASE("picture_state::an_act_that_remains_clothed_reads_what_she_had_on", "[
   const std::pair<std::string, int> cardigan{"米色开衫", 0};
 
   SECTION("nothing known") {
-    CHECK(now(true, std::nullopt) == kNothingKnown);
+    CHECK(now(true, std::nullopt) == nothing_known());
     CHECK(now(false, std::nullopt) == Sides("穿着衣服", "穿着衣服"));
   }
   SECTION("her stored outfit, inside the window") {
@@ -485,23 +486,23 @@ TEST_CASE("picture_state::an_act_that_remains_clothed_reads_what_she_had_on", "[
   }
   SECTION("a naturism event") {
     room.row("streaking_together", 20, -40);
-    CHECK(now(true, cardigan) == kNakedPair);
-    CHECK(now(false, cardigan) == kNakedPair);
+    CHECK(now(true, cardigan) == naked_pair());
+    CHECK(now(false, cardigan) == naked_pair());
   }
   SECTION("an act with the defaults") {
     room.row("having_sex_together", 20, -40,
              room.asked(21, R"({"type":"sex_together","response":"accept"})"));
-    CHECK(now(true, cardigan) == kNakedPair);
+    CHECK(now(true, cardigan) == naked_pair());
   }
   SECTION("an act whose message is gone") {
     room.row("having_sex_together", 20, -40);
-    CHECK(now(true, cardigan) == kNakedPair);
+    CHECK(now(true, cardigan) == naked_pair());
   }
   SECTION("a later turn, and the same act sent again") {
     room.row("streaking_together", 40, 10);
     room.row("having_sex_together", 10, -50, room.asked(11, kRemainFkk));
-    CHECK(later(cardigan) == kNakedPair);
-    CHECK(now(true, cardigan) == kNakedPair);
+    CHECK(later(cardigan) == naked_pair());
+    CHECK(now(true, cardigan) == naked_pair());
   }
   SECTION("acts in a row keep her line") {
     room.row("having_sex_together", 30, 20, room.asked(31, kRemainFkk));
@@ -511,12 +512,12 @@ TEST_CASE("picture_state::an_act_that_remains_clothed_reads_what_she_had_on", "[
   SECTION("nothing known stays so through an act") {
     room.row("having_sex_together", 30, 20, room.asked(31, kRemain));
     room.row("having_sex_together", 20, -40, room.asked(21, kRemainFkk));
-    CHECK(later(std::nullopt) == kNothingKnown);
+    CHECK(later(std::nullopt) == nothing_known());
   }
   SECTION("the window counts from the message that asked") {
     room.row("having_sex_together", 30, -30, room.asked(31, kRemainFkk));
     CHECK(later(std::pair("米色开衫", 51)) == Sides("米色开衫，解开了一半", "衣服，解开了一半"));
-    CHECK(later(std::pair("米色开衫", 81)) == kNothingKnown);
+    CHECK(later(std::pair("米色开衫", 81)) == nothing_known());
   }
   SECTION("an fkk jog half undresses a compatible pair only") {
     room.row("jogging_together", 20, -40,
@@ -541,7 +542,7 @@ TEST_CASE("picture_state::the_walk_goes_three_acts_back", "[db]") {
                room.asked(from + 1, kRemainFkk));
     }
     CHECK(room.sides(accepted(remain_act(), true), std::nullopt, pair(true)) ==
-          (acts == 3 ? kNakedPair : kNothingKnown));
+          (acts == 3 ? naked_pair() : nothing_known()));
   }
 }
 
@@ -620,14 +621,10 @@ TEST_CASE("picture_state::the_engine_dresses_the_event_under_way", "[db]") {
 
 TEST_CASE("picture_state::a_cold_persona_keeps_a_coat_on", "[db]") {
   Room room;
-  struct Case {
-    std::string_view kind;
-    bool cold;
-    // Minutes after the event began, and the user's action then.
-    std::optional<std::pair<int, std::string_view>> answered;
-    std::optional<EventKind> starting;
-    std::string_view line;
-  };
+  // The kind, `fear_cold`, the user's action and how many minutes after the event began, a starting
+  // foreground, the line.
+  using Case = std::tuple<std::string_view, bool, std::optional<std::pair<int, std::string_view>>,
+                          std::optional<EventKind>, std::string_view>;
   constexpr auto none = std::nullopt;
   constexpr std::string_view ski = "naked_skiing_together";
   constexpr std::string_view ask_strip = R"({"type":"ask_strip","response":"accept"})";
@@ -644,18 +641,18 @@ TEST_CASE("picture_state::a_cold_persona_keeps_a_coat_on", "[db]") {
       {ski, false, none, none, NOTHING_ON},
       {"walking_together", true, std::pair(10, kStrip), EventKind::NakedSkiingTogether, COAT_LINE},
   };
-  for (const Case& c : cases) {
-    CAPTURE(c.kind, c.cold, c.line);
+  for (const auto& [kind, cold, answered, starting, line] : cases) {
+    CAPTURE(kind, cold, line);
     room.clear();
-    room.row(c.kind, 30, -30, "", Room::noon());
-    if (c.answered) {
-      room.asked(30 - c.answered->first, c.answered->second, Room::noon());
+    room.row(kind, 30, -30, "", Room::noon());
+    if (answered) {
+      room.asked(30 - answered->first, answered->second, Room::noon());
     }
     WaterWear wear = pair(true);
-    wear.cold = c.cold;
-    const PictureState picture = room.at_noon(wear, c.starting);
-    CHECK(picture.clothing_override == Text(c.line));
-    if (c.kind == ski) {
+    wear.cold = cold;
+    const PictureState picture = room.at_noon(wear, starting);
+    CHECK(picture.clothing_override == Text(line));
+    if (kind == ski) {
       CHECK(picture.state == Text("和对方一起裸体滑雪"));
     }
   }
@@ -681,12 +678,8 @@ TEST_CASE("picture_state::the_coat_comes_off_on_the_strips_own_turn", "[db]") {
 TEST_CASE("picture_state::a_wet_event_keeps_what_she_changed_into", "[db]") {
   Room room;
   const auto picture = [&] { return room.at_noon(plain_pair(false)); };
-  struct Case {
-    std::string_view wear;
-    bool in_swims;
-    bool in_heat;
-  };
-  for (const Case& c : std::vector<Case>{
+  for (const auto& [wear, in_swims, in_heat] :
+       std::vector<std::tuple<std::string_view, bool, bool>>{
            {"swimsuit", true, true},
            {"towel", true, true},
            {"bathrobe", false, true},
@@ -703,14 +696,14 @@ TEST_CASE("picture_state::a_wet_event_keeps_what_she_changed_into", "[db]") {
              {"hot_spring_together", true},
              {"sauna_together", true},
          }) {
-      CAPTURE(c.wear, kind);
+      CAPTURE(wear, kind);
       room.clear();
       room.placed_at_noon(kind, 5);
-      room.pictured(15, changed_into(c.wear));
+      room.pictured(15, changed_into(wear));
       const PictureState shown = picture();
-      if (heat ? c.in_heat : c.in_swims) {
+      if (heat ? in_heat : in_swims) {
         CHECK(shown.clothing_override == Text("红色连体泳衣"));
-        CHECK(shown.wear == Text(c.wear));
+        CHECK(shown.wear == Text(wear));
       } else {
         CHECK(shown.clothing_override == (heat ? Text("身上只裹着一条浴巾") : std::nullopt));
         CHECK(shown.wear == std::nullopt);
@@ -788,8 +781,8 @@ TEST_CASE("picture_state::a_failed_read_is_warned", "[db]") {
     const CurrentEvents current = room.current();
     room.sql("ALTER TABLE engine.chat_messages RENAME TO gone;");
     const auto scene =
-        room.run(pipeline::passion_scene(room.pool(), id(kSideInstance), current, std::nullopt, {},
-                                         std::nullopt, std::nullopt, pair(true)));
+        room.run(pipeline::passion_scene(room.pool(), id(kSideInstance), current, std::nullopt,
+                                         TurnAction{}, std::nullopt, std::nullopt, pair(true)));
     CHECK(must(scene).intimacy.her_clothing == "什么都没穿");
     CHECK(said("image-compose: passion act read failed: "));
   }

@@ -50,18 +50,21 @@ using log::kTarget;
 // How many acts that remain clothed `worn_before` reads back through.
 constexpr std::size_t ACTS_BACK = 3;
 
-using SexTogether = UserAction::SexTogether;
-
-// The act of a stored or placed action; null for any other action.
-const SexTogether* act_of(const std::optional<UserAction>& action) {
-  return action ? std::get_if<SexTogether>(&action->value) : nullptr;
+// `action` when it is a passion act; null for any other.
+const UserAction* act_of(const std::optional<UserAction>& action) {
+  if (!action || !std::holds_alternative<UserAction::SexTogether>(action->value)) {
+    return nullptr;
+  }
+  return &*action;
 }
 
 bool keeps_clothes_on(const std::optional<UserAction>& action) {
-  const SexTogether* const act = act_of(action);
-  const auto* const flag =
-      act == nullptr ? nullptr
-                     : std::get_if<core::RemainClothing::Flag>(&act->remain_clothing.value);
+  const UserAction* const act = act_of(action);
+  if (act == nullptr) {
+    return false;
+  }
+  const auto& remain = std::get<UserAction::SexTogether>(act->value).remain_clothing;
+  const auto* const flag = std::get_if<core::RemainClothing::Flag>(&remain.value);
   return flag != nullptr && flag->_0;
 }
 
@@ -69,8 +72,13 @@ bool keeps_clothes_on(const std::optional<UserAction>& action) {
 prompt::Intimacy intimacy_of(const TurnAction& turn, std::optional<std::string_view> had_on,
                              std::optional<routes::UserGender> user_gender,
                              prompt::Wearer persona) {
-  const UserAction* const act = act_of(turn.action) == nullptr ? nullptr : &*turn.action;
-  return prompt::intimacy(act, turn.fkk, had_on, user_gender, persona);
+  return prompt::intimacy(act_of(turn.action), turn.fkk, had_on, user_gender, persona);
+}
+
+// The name of the act; none for an action that is none.
+std::optional<std::string> name_of(const TurnAction& turn) {
+  const UserAction* const act = act_of(turn.action);
+  return act == nullptr ? std::nullopt : core::together_text(*act);
 }
 
 // The action on the user's message `message_id`, the one a together row points at, and its `fkk`.
@@ -114,7 +122,7 @@ asio::awaitable<std::optional<CurrentEvents>> events_at(store::Pool pool, core::
   }
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
-  auto read = co_await events::current(pool, instance_id, *asked, core::utc_now(), std::nullopt);
+  auto read = co_await events::current(pool, instance_id, asked, core::utc_now(), std::nullopt);
   throw_if_cancelled(co_await asio::this_coro::cancellation_state);
   if (!read) {
     log::warn(kTarget,
@@ -323,10 +331,7 @@ asio::awaitable<std::optional<NamedEvent>> under_way(store::Pool pool, CurrentEv
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   const TurnAction asked = co_await asked_action(pool, held->message_id);
-  co_return NamedEvent{
-      .kind = held->kind,
-      .words = act_of(asked.action) == nullptr ? std::nullopt : core::together_text(*asked.action),
-  };
+  co_return NamedEvent{.kind = held->kind, .words = name_of(asked)};
 }
 
 std::optional<std::string_view> partner_gender_of(const CurrentEvents& current,
@@ -419,7 +424,7 @@ passion_scene(store::Pool pool, core::Uuid instance_id, CurrentEvents current,
   }
   const bool placing = placed == EventKind::HavingSexTogether;
   std::optional<core::Uuid> asked;
-  if (!placing) {
+  if (!placing && current.foreground) {
     asked = current.foreground->message_id;
     // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
     // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
@@ -438,13 +443,9 @@ passion_scene(store::Pool pool, core::Uuid instance_id, CurrentEvents current,
                                     user_gender, wear);
     }
   }
-  std::optional<std::string> name;
-  if (act_of(act.action) != nullptr) {
-    name = core::together_text(*act.action);
-  }
   co_return PassionScene{
       .intimacy = intimacy_of(act, had_on, user_gender, wear.wearer),
-      .name = std::move(name),
+      .name = name_of(act),
   };
 }
 
@@ -476,15 +477,16 @@ state_for_picture(store::Pool pool, core::Uuid instance_id, std::optional<core::
   PictureState out;
   out.state = prompt::current_state(kinds.background, kinds.cycle, kinds.foreground);
   out.undress = shown_undress(kinds.foreground, wear.decorum);
-  std::optional<core::Uuid> placing;
-  std::optional<Began> began;
   if (kinds.foreground) {
     out.foreground = kinds.foreground->kind;
-    const bool starts = starting && core::slot(*starting) == core::Slot::Foreground;
-    if (!starts) {
-      placing = current.foreground->message_id;
-    }
-    began = Began{.kind = *out.foreground, .at = starts ? now : current.foreground->started_at};
+  }
+  std::optional<core::Uuid> placing;
+  std::optional<Began> began;
+  if (starting && core::slot(*starting) == core::Slot::Foreground) {
+    began = Began{.kind = *starting, .at = now};
+  } else if (current.foreground) {
+    placing = current.foreground->message_id;
+    began = Began{.kind = current.foreground->kind, .at = current.foreground->started_at};
   }
   auto dress =
       co_await water_clothing_for(pool, instance_id, out.foreground, placing, out.undress, wear);

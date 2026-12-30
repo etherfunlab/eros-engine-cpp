@@ -114,7 +114,7 @@ DelegatedImagePrompt::marker(core::ImageRef image_ref,
       .compose_model = compose_model,
       .compose_generation_id = compose_generation_id,
       .compose_event_id = compose_event_id,
-      .companion = std::move(companion),
+      .companion = companion,
   };
 }
 
