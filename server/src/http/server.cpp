@@ -3,6 +3,7 @@
 
 #include "cancelled.hpp"
 #include "http/body.hpp"
+#include "http/head.hpp"
 #include "http/rejection.hpp"
 #include "http/sse.hpp"
 #include "log.hpp"
@@ -29,10 +30,8 @@
 #include <boost/beast/http/field.hpp>
 #include <boost/beast/http/message.hpp>
 #include <boost/beast/http/parser.hpp>
-#include <boost/beast/http/read.hpp>
 #include <boost/beast/http/status.hpp>
 #include <boost/beast/http/verb.hpp>
-#include <boost/none.hpp>
 #include <boost/system/error_code.hpp>
 
 #include <netdb.h>
@@ -48,7 +47,6 @@
 #include <expected>
 #include <format>
 #include <iostream>
-#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -70,8 +68,8 @@ using boost::system::error_code;
 
 auto token() { return asio::as_tuple(asio::use_awaitable); }
 
-// hyper's `DEFAULT_MAX_HEADERS`.
-constexpr std::ptrdiff_t kMaxHeaders = 100;
+// The most one read of a head takes.
+constexpr std::size_t kHeadRead = 65536;
 
 // mio's backlog.
 constexpr int kBacklog = 1024;
@@ -196,18 +194,6 @@ std::string_view path_of(std::string_view target) {
   return target.substr(0, target.find('?'));
 }
 
-// The automatic response hyper writes for a request it cannot parse, if any.
-std::optional<unsigned> parse_error_status(const error_code& error) {
-  if (error == bhttp::error::header_limit) {
-    return 431;
-  }
-  if (error.category() != bhttp::make_error_code(bhttp::error::bad_method).category() ||
-      error == bhttp::error::end_of_stream || error == bhttp::error::partial_message) {
-    return std::nullopt;
-  }
-  return 400;
-}
-
 // One chunk, as hyper frames a body of unknown length; the data alone when the body is delimited by
 // the connection's end.
 std::string framed(std::string_view data, bool chunked) {
@@ -289,14 +275,18 @@ void watch(const std::shared_ptr<Connection>& connection) {
                                      });
 }
 
+// What has been read and not yet parsed.
+std::string_view unparsed(const Connection& connection) {
+  const auto read = connection.buffer.data();
+  return {static_cast<const char*>(read.data()), read.size()};
+}
+
 // Decodes what has been read of the body; marks the read failed on one that is not well framed.
 void decode_buffered(Connection& connection) {
   if (connection.read_failed) {
     return;
   }
-  const auto read = connection.buffer.data();
-  const auto used = connection.decoder.decode({static_cast<const char*>(read.data()), read.size()},
-                                              connection.body);
+  const auto used = connection.decoder.decode(unparsed(connection), connection.body);
   connection.read_failed = !used;
   connection.buffer.consume(used.value_or(0));
 }
@@ -493,6 +483,52 @@ asio::awaitable<bool> answer(std::shared_ptr<Connection> connection, Router::Mat
   co_return co_await write_response(connection, std::move(response));
 }
 
+// Reads the head of the next request. The error is the status hyper refuses it with, none when the
+// connection has ended.
+asio::awaitable<std::expected<void, std::optional<unsigned>>>
+next_head(std::shared_ptr<Connection> connection) {
+  // The bytes that were not the whole of the head.
+  std::size_t seen = 0;
+  for (;;) {
+    const std::string_view text = unparsed(*connection);
+    const auto end = end_of_head(text, seen);
+    if (end ? *end > kHeadLimit : text.size() >= kHeadLimit) {
+      co_return std::unexpected{431U};
+    }
+    // Like hyper, what has come first is parsed at once, to refuse what is no request, and after
+    // that nothing until the head has ended.
+    if (end || (seen == 0 && !text.empty())) {
+      const Head head = read_head(text.substr(0, end.value_or(text.size())));
+      connection->parser = std::make_unique<Parser>();
+      // The size of the head has been checked.
+      connection->parser->header_limit(UINT32_MAX);
+      error_code error;
+      connection->parser->put(asio::buffer(head.text), error);
+      if (error && (end || error != bhttp::error::need_more)) {
+        co_return std::unexpected{400U};
+      }
+      if (end) {
+        if (head.refusal) {
+          co_return std::unexpected{head.refusal};
+        }
+        if (head.ambiguous) {
+          connection->parser->get().keep_alive(false);
+        }
+        connection->decoder = head.chunked ? BodyDecoder::chunked() : BodyDecoder(head.length);
+        connection->buffer.consume(*end);
+        co_return std::expected<void, std::optional<unsigned>>{};
+      }
+    }
+    seen = text.size();
+    const auto [error, read] =
+        co_await connection->socket.async_read_some(connection->buffer.prepare(kHeadRead), token());
+    if (error) {
+      co_return std::unexpected{std::nullopt};
+    }
+    connection->buffer.commit(read);
+  }
+}
+
 // Reads and answers requests on one connection until it ends.
 asio::awaitable<void> serve_connection(std::shared_ptr<Connection> connection,
                                        std::shared_ptr<const Router> router) {
@@ -508,16 +544,9 @@ asio::awaitable<void> serve_connection(std::shared_ptr<Connection> connection,
     if (connection->gone) {
       co_return;
     }
-    connection->parser = std::make_unique<Parser>();
-    Parser& parser = *connection->parser;
     connection->body_taken = false;
-    parser.header_limit(kHeadLimit);
-    parser.body_limit(boost::none);
-    const auto [head_error, head_bytes] =
-        co_await bhttp::async_read_header(stream, connection->buffer, parser, token());
-    const bool too_many = std::distance(parser.get().begin(), parser.get().end()) > kMaxHeaders;
-    if (head_error || too_many) {
-      if (const auto status = too_many ? std::optional{431U} : parse_error_status(head_error)) {
+    if (const auto head = co_await next_head(connection); !head) {
+      if (const auto status = head.error()) {
         const std::string answer =
             status_line(11, *status) +
             "connection: close\r\ncontent-length: 0\r\ndate: " + http_date() + "\r\n\r\n";
@@ -526,8 +555,7 @@ asio::awaitable<void> serve_connection(std::shared_ptr<Connection> connection,
       }
       co_return;
     }
-    connection->decoder = parser.chunked() ? BodyDecoder::chunked()
-                                           : BodyDecoder(parser.content_length().value_or(0));
+    const Parser& parser = *connection->parser;
     connection->body.clear();
     // Unless the client waits for `100 Continue`, hyper takes a frame of the body before the
     // handler runs.

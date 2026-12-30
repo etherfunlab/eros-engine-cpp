@@ -98,6 +98,7 @@ target_link_libraries(eros_server_log PUBLIC eros_store PRIVATE eros_core eros_l
 add_library(eros_server_http STATIC
   src/http/body.cpp
   src/http/extract.cpp
+  src/http/head.cpp
   src/http/query.cpp
   src/http/rejection.cpp
   src/http/response.cpp
