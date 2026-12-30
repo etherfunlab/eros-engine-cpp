@@ -66,6 +66,7 @@ add_library(eros_server_cli STATIC
   src/pipeline/scene.cpp
   src/pipeline/signals.cpp
   src/pipeline/snapshot.cpp
+  src/pipeline/speech.cpp
   src/pipeline/story.cpp
   src/pipeline/stream.cpp
   src/pipeline/transcript.cpp
@@ -90,12 +91,14 @@ add_library(eros_server_cli STATIC
   src/routes/genomes.cpp
   src/routes/group.cpp
   src/routes/health.cpp
+  src/routes/persona.cpp
   src/routes/insight.cpp
   src/routes/owned.cpp
   src/routes/persona_items.cpp
   src/routes/reaction.cpp
   src/routes/receipts.cpp
   src/routes/router.cpp
+  src/routes/speech.cpp
   src/routes/world_town.cpp
   src/routes/svc.cpp
   src/routes/user_rows.cpp
@@ -191,6 +194,7 @@ add_executable(eros_server_tests
   tests/life_choice_test.cpp
   tests/log_test.cpp
   tests/output_filter_test.cpp
+  tests/persona_test.cpp
   tests/persona_items_test.cpp
   tests/personas_test.cpp
   tests/picture_prompt_test.cpp
@@ -216,6 +220,7 @@ add_executable(eros_server_tests
   tests/reply_request_test.cpp
   tests/scene_test.cpp
   tests/snapshot_test.cpp
+  tests/speech_test.cpp
   tests/sse_test.cpp
   tests/story_test.cpp
   tests/stream_request_test.cpp

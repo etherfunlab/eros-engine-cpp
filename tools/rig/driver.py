@@ -55,12 +55,14 @@ from scenarios import (
     malformed_bodies,
     malformed_queries,
     picture_turns,
+    picture_prompt,
     profile_rebuild,
     reactions,
     refusals,
     service_feeds,
     sessions,
     snapshot,
+    speech_markup,
     text_reply,
     town_routes,
     user_erasure,
@@ -102,6 +104,8 @@ SCENARIOS = (
     byok_turns,
     judged_turns,
     picture_turns,
+    speech_markup,
+    picture_prompt,
 )
 
 HERE = Path(__file__).resolve().parent
@@ -114,7 +118,7 @@ STUCK_SECONDS = 10.0  # Without a change, before what is still awaited counts as
 ANSWER_SECONDS = 120  # For one response, from the request to its end.
 DURING_SECONDS = 0.5  # From a request to the rows a step seeds while it is held.
 STOP_SECONDS = 10  # For a server to end once it is told to.
-RUN_SECONDS = 600  # More than two runs take.
+RUN_SECONDS = 1200  # More than two runs take.
 LOOPBACK = "127.0.0.1"
 
 # The settings both servers share. A scenario that is about a sweeper turns it on with a Restart.

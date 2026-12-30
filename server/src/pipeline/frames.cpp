@@ -57,22 +57,6 @@ template <class T> void write_list(StructWriter& out, const std::vector<T>& item
   out.end_array();
 }
 
-std::string_view as_str(StreamErrorCode code) {
-  switch (code) {
-  case StreamErrorCode::UpstreamUnavailable:
-    return "upstream_unavailable";
-  case StreamErrorCode::RateLimited:
-    return "rate_limited";
-  case StreamErrorCode::Internal:
-    return "internal";
-  case StreamErrorCode::Timeout:
-    return "timeout";
-  case StreamErrorCode::GenerationTimeout:
-    return "generation_timeout";
-  }
-  return "";
-}
-
 std::string_view as_str(FrameActionType action) {
   switch (action) {
   case FrameActionType::Reply:
@@ -261,6 +245,43 @@ template <class T> std::optional<core::Value> column(const std::vector<T>& failu
 }
 
 } // namespace
+
+std::string_view as_str(StreamErrorCode code) {
+  switch (code) {
+  case StreamErrorCode::UpstreamUnavailable:
+    return "upstream_unavailable";
+  case StreamErrorCode::RateLimited:
+    return "rate_limited";
+  case StreamErrorCode::Internal:
+    return "internal";
+  case StreamErrorCode::Timeout:
+    return "timeout";
+  case StreamErrorCode::GenerationTimeout:
+    return "generation_timeout";
+  }
+  return "";
+}
+
+StreamErrorCode stream_error_code_for(const llm::failure::AttemptFailure& failure) {
+  if (const auto* upstream = std::get_if<llm::failure::UpstreamAttempt>(&failure.value)) {
+    return upstream->http_status == 429 ? StreamErrorCode::RateLimited
+                                        : StreamErrorCode::UpstreamUnavailable;
+  }
+  using llm::failure::GatewayKind;
+  switch (std::get<llm::failure::GatewayError>(failure.value).kind) {
+  case GatewayKind::OpenTimeout:
+  case GatewayKind::TotalTimeout:
+  case GatewayKind::IdleTimeout:
+    return StreamErrorCode::Timeout;
+  case GatewayKind::Config:
+    return StreamErrorCode::Internal;
+  case GatewayKind::Transport:
+  case GatewayKind::Decode:
+  case GatewayKind::ChainExhausted:
+    break;
+  }
+  return StreamErrorCode::UpstreamUnavailable;
+}
 
 core::Uuid new_ulid() {
   // The crate draws from its own source, not from the one the turn's dice are drawn from.
