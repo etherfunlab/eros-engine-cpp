@@ -56,4 +56,13 @@ private:
   std::vector<std::string_view> bases_;
 };
 
+enum class ReactionError : std::uint8_t { NotAnEmoji, NotAllowed };
+
+std::string_view to_string(ReactionError error);
+
+// The emoji `raw` is, as it is stored and returned: fully qualified, and within `allow` when a
+// deployment narrows the range. The view is of a static string.
+std::expected<std::string_view, ReactionError>
+validate(std::string_view raw, const std::optional<ReactionAllowlist>& allow);
+
 } // namespace eros::server::reaction

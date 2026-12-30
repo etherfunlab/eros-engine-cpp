@@ -50,6 +50,7 @@ add_library(eros_server_cli STATIC
   src/pipeline/output_filter.cpp
   src/pipeline/picture_state.cpp
   src/pipeline/post_process.cpp
+  src/pipeline/reaction.cpp
   src/pipeline/profile_rebuild.cpp
   src/pipeline/reasoning_call.cpp
   src/pipeline/relationship_line.cpp
@@ -76,6 +77,7 @@ add_library(eros_server_cli STATIC
   src/routes/companion_stream_send.cpp
   src/routes/genomes.cpp
   src/routes/health.cpp
+  src/routes/reaction.cpp
   src/routes/receipts.cpp
   src/routes/router.cpp
   src/routes/world_town.cpp
@@ -175,6 +177,8 @@ add_executable(eros_server_tests
   tests/prompt_test.cpp
   tests/prompt_tone_test.cpp
   tests/query_test.cpp
+  tests/pipeline_reaction_test.cpp
+  tests/reaction_routes_test.cpp
   tests/reaction_test.cpp
   tests/reasoning_call_test.cpp
   tests/relationship_line_test.cpp

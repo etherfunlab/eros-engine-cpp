@@ -8,6 +8,7 @@
 #include "routes/companion_stream.hpp"
 #include "routes/genomes.hpp"
 #include "routes/health.hpp"
+#include "routes/reaction.hpp"
 #include "routes/svc.hpp"
 #include "routes/world_town.hpp"
 
@@ -23,6 +24,7 @@ http::Router router(const AppState& state) {
   svc(router, state);
   genomes(router, state);
   bff_companion(router, state);
+  reaction(router, state);
   return router;
 }
 
