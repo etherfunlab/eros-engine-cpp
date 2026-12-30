@@ -19,6 +19,7 @@
 #include "eros/core/types_fwd.hpp"
 #include "eros/core/uuid.hpp"
 #include "eros/llm/error.hpp"
+#include "eros/llm/model_config.hpp"
 #include "eros/store/error.hpp"
 #include "eros/store/repo/memory.hpp"
 #include "eros/store/repo/scan_state.hpp"
@@ -26,7 +27,6 @@
 
 #include <boost/asio/any_io_executor.hpp>
 #include <boost/asio/awaitable.hpp>
-#include <boost/asio/experimental/awaitable_operators.hpp>
 
 #include <algorithm>
 #include <expected>
@@ -95,24 +95,24 @@ void warn_unported(const PostProcessInputs& in, std::string_view user_msg, bool 
   }
   if (in.secretary && user_turn && !on_date && !in.produced.empty() &&
       config.resolve_scene_secretary()) {
-    warn("scene_secretary");
+    warn(llm::model_config::SCENE_SECRETARY_TASK);
   }
   if (in.reaction && user_turn && !blank(secretary_reply(in.produced, in.plan.image_caption)) &&
       !blank(turn::with_image(in.reaction->user_image ? &*in.reaction->user_image : nullptr,
                               user_msg)) &&
       config.resolve_reaction()) {
-    warn("reaction");
+    warn(llm::model_config::REACTION_TASK);
   }
 }
 
+// The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+// uninitialised to it. NOLINTBEGIN(clang-analyzer-core.CallAndMessage)
 asio::awaitable<std::expected<void, std::string>>
 embed_and_upsert(AppState state, memory::MemoryLayer layer, core::Uuid session_id,
                  core::Uuid user_id, std::optional<core::Uuid> instance_id, std::string content) {
   if (blank(content)) {
     co_return std::expected<void, std::string>{};
   }
-  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
-  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   auto embedding = co_await state.embed->embed_document(content);
   if (!embedding) {
     co_return std::unexpected("embed failed: " + to_string(embedding.error()));
@@ -125,6 +125,7 @@ embed_and_upsert(AppState state, memory::MemoryLayer layer, core::Uuid session_i
   }
   co_return std::expected<void, std::string>{};
 }
+// NOLINTEND(clang-analyzer-core.CallAndMessage)
 
 // `write_turn`: the user's line on both layers. Her own words are left out, which recall would feed
 // back to the model as hers to repeat.
@@ -163,7 +164,6 @@ tier_drop_for(const core::Event& event, const core::ActionPlan& plan, const core
 }
 
 asio::awaitable<void> run_with(PostProcessInputs inputs) {
-  using namespace asio::experimental::awaitable_operators;
   const AppState& state = inputs.state;
   const core::ActionPlan& plan = inputs.plan;
   // An archive or an erasure can land before the task starts. The writes check for themselves.
@@ -234,7 +234,7 @@ asio::awaitable<void> run_with(PostProcessInputs inputs) {
       .journal_tz = std::nullopt,
       .activity_turn = activity_turn,
   });
-  co_await (std::move(memories) && std::move(affinity));
+  co_await join(std::move(memories), std::move(affinity));
 
   if (bumped) {
     dreaming::scan_if_due(state, inputs.instance_id, *bumped);

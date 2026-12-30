@@ -12,9 +12,14 @@
 //! - `zones.jsonl`: first `{"instants": [t...]}`, the instants sampled in every zone (fixed ones,
 //!   chrono's range ends among them, then seeded random ones within the scanned years); then one
 //!   line per zone chrono-tz knows, in byte order of the name, `{"zone", "transitions",
-//!   "transitions_digest", "instants_digest"}`: how many transitions the zone has, the digest of
-//!   the samples one second before, at and one second after each transition in ascending order,
-//!   and the digest of the samples at the instants.
+//!   "transitions_digest", "instants_digest", "locals_digest"}`: how many transitions the zone
+//!   has, the digest of the samples one second before, at and one second after each transition in
+//!   ascending order, the digest of the samples at the instants, and the digest of the local
+//!   samples around each transition.
+//!   A local sample is what `tz.from_local_datetime` gives for the local time `l` seconds after
+//!   1970-01-01T00:00:00, `[l, earliest, latest]` with the instants in Unix seconds, or null for
+//!   none. Around a transition they are taken at the first and the last second it skips or repeats,
+//!   one second outside of each, and half-way.
 //! - `samples.jsonl`: `{"zone", "sample"}`, the samples behind the digests written out for a few
 //!   zones with unusual rules, at the instants and around their transitions from 2025 to 2027.
 //! - `names.jsonl`: `{"name", "parsed"}` with the parsed zone's name, or `{"name", "error"}` with
@@ -23,7 +28,7 @@
 use std::fmt::Write as _;
 use std::panic;
 
-use chrono::{DateTime, Datelike, NaiveDate, Offset, Timelike, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Offset, TimeZone, Timelike, Utc};
 use chrono_tz::Tz;
 
 use crate::digest::{Fnv1a, SplitMix64};
@@ -169,6 +174,43 @@ fn digest(tz: Tz, instants: impl Iterator<Item = i64>) -> String {
     digest.hex()
 }
 
+fn local_sample(tz: Tz, l: i64) -> String {
+    let local = DateTime::from_timestamp(l, 0)
+        .expect("the local time is within chrono's range")
+        .naive_utc();
+    let result = tz.from_local_datetime(&local);
+    let secs = |t: Option<DateTime<Tz>>| {
+        t.map_or_else(|| "null".to_owned(), |t| t.timestamp().to_string())
+    };
+    format!(
+        "[{l},{},{}]",
+        secs(result.earliest()),
+        secs(result.latest())
+    )
+}
+
+/// The local times around each transition, those it skips or repeats among them.
+fn locals_around(tz: Tz, zone: &Zone) -> impl Iterator<Item = i64> + '_ {
+    let offset = move |t: i64| {
+        let utc = DateTime::from_timestamp(t, 0).expect("the instant is within chrono's range");
+        i64::from(utc.with_timezone(&tz).offset().fix().local_minus_utc())
+    };
+    zone.transitions.iter().flat_map(move |(t, _)| {
+        let (before, after) = (t + offset(t - 1), t + offset(*t));
+        let (first, end) = (before.min(after), before.max(after));
+        [first - 1, first, first + (end - first) / 2, end - 1, end]
+    })
+}
+
+fn locals_digest(tz: Tz, zone: &Zone) -> String {
+    let mut digest = Fnv1a::new();
+    for l in locals_around(tz, zone) {
+        digest.feed(local_sample(tz, l).as_bytes());
+        digest.feed(b"\n");
+    }
+    digest.hex()
+}
+
 /// A JSON string: `"` and `\` escaped, control characters as `\u00XX`.
 pub fn json_string(text: &str) -> String {
     let mut out = String::from("\"");
@@ -196,11 +238,12 @@ pub fn zones_golden(zones: &[(Tz, &Zone)]) -> String {
     for (tz, zone) in zones {
         writeln!(
             out,
-            "{{\"zone\":{},\"transitions\":{},\"transitions_digest\":\"{}\",\"instants_digest\":\"{}\"}}",
+            "{{\"zone\":{},\"transitions\":{},\"transitions_digest\":\"{}\",\"instants_digest\":\"{}\",\"locals_digest\":\"{}\"}}",
             json_string(tz.name()),
             zone.transitions.len(),
             digest(*tz, around(zone)),
             digest(*tz, instants.iter().copied()),
+            locals_digest(*tz, zone),
         )
         .unwrap();
     }
@@ -274,6 +317,20 @@ mod tests {
         let min = DateTime::<Utc>::MIN_UTC.timestamp();
         assert!(sample(chrono_tz::America::Chicago, min).ends_with(",null]"));
         assert!(sample(chrono_tz::UTC, min).ends_with(",\"-262143-01-01\"]"));
+    }
+
+    #[test]
+    fn a_local_sample_is_what_the_local_time_names() {
+        // Chicago, 2026: 02:30 on 8 March is skipped, 01:30 on 1 November comes twice.
+        let chicago = chrono_tz::America::Chicago;
+        assert_eq!(
+            local_sample(chicago, 1_772_937_000),
+            "[1772937000,null,null]"
+        );
+        assert_eq!(
+            local_sample(chicago, 1_793_496_600),
+            "[1793496600,1793514600,1793518200]"
+        );
     }
 
     #[test]

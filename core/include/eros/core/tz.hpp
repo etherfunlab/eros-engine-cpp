@@ -4,7 +4,9 @@
 #include "eros/core/time.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <expected>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -28,6 +30,26 @@ struct LocalTime {
   bool operator==(const LocalTime&) const = default;
 };
 
+// A local date and time of day, to the second: chrono's `NaiveDateTime`. The time is a valid one.
+struct LocalDateTime {
+  NaiveDate date;
+  std::uint32_t hour = 0;
+  std::uint32_t minute = 0;
+  std::uint32_t second = 0;
+};
+
+// chrono's `LocalResult<DateTime<Tz>>`: the instants a local time names. None when a change of the
+// offset skips it, two when one repeats it, else one, which is then both.
+struct LocalResult {
+  std::optional<Timestamp> earliest;
+  std::optional<Timestamp> latest;
+
+  // The instant of a local time that names just one.
+  [[nodiscard]] std::optional<Timestamp> single() const {
+    return earliest == latest ? earliest : std::nullopt;
+  }
+};
+
 // chrono-tz 0.10.4's `Tz`: one of the zones it knows (default features, as upstream builds it),
 // read from the table `tools/tz-golden` writes from that crate. After its last transition (2099
 // at the latest) a zone keeps its last offset for ever, as chrono-tz's does.
@@ -47,11 +69,15 @@ public:
   [[nodiscard]] NaiveDate local_date(Timestamp instant) const;
 
   friend bool operator==(const Zone&, const Zone&) = default;
+  friend LocalResult local_to_utc(const Zone& zone, const LocalDateTime& local);
 
 private:
   explicit Zone(std::size_t index) : index_(index) {}
 
   std::size_t index_; // into the table's zones
 };
+
+// `zone.from_local_datetime(&local)`.
+LocalResult local_to_utc(const Zone& zone, const LocalDateTime& local);
 
 } // namespace eros::core::tz

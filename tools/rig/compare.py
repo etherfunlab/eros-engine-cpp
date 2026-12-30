@@ -13,6 +13,7 @@ everything at once.
 import collections
 import dataclasses
 import json
+import re
 import sys
 from collections.abc import Iterable
 from pathlib import Path
@@ -22,11 +23,20 @@ import normalise
 SHOWN = 20  # Differences printed per category; the rest are counted.
 BEFORE, AFTER = 80, 240  # Characters of a text shown around its first difference.
 
+# Tables whose rows upstream itself writes in no fixed order, so that their times are not compared
+# across rows.
+UNORDERED = {
+    "engine.persona_genomes",  # `seed-personas` takes the files as the file system lists them.
+}
+
 
 @dataclasses.dataclass
 class Table:
     columns: list[str]
     rows: list[list[str | None]]
+    times: list[list[int | None]]  # The instant of each cell that is a time of the run.
+    # For each column of times, the numbers of the rows in the order of those times.
+    order: dict[str, str] = dataclasses.field(default_factory=dict)
 
 
 @dataclasses.dataclass
@@ -51,8 +61,10 @@ def header_line(name: str, value: str, body_length: int, window: normalise.Windo
 
 def load(root: Path) -> Run:
     meta = json.loads((root / "meta.json").read_text("utf-8"))
-    window = tuple(meta["window"])
-    names = normalise.Names()
+    # Before the first segment the server migrated and seeded its database.
+    windows = [("setup", (meta["began"], meta["segments"][0]["window"][0]))]
+    windows += [(segment["name"], tuple(segment["window"])) for segment in meta["segments"]]
+    names = normalise.Names(meta["fixed_ids"])
 
     http: dict[str, str] = {}
     frames: dict[str, list[str]] = {}
@@ -61,7 +73,7 @@ def load(root: Path) -> Run:
         body = exchange["body"].encode("utf-8", "surrogateescape")
 
         def clean(text: str) -> str:
-            return names.apply(normalise.timestamps(text, window), step)
+            return names.apply(normalise.timestamps(text, windows), step)
 
         text = exchange["body"]
         if exchange["request"].endswith(" /healthz"):
@@ -69,7 +81,8 @@ def load(root: Path) -> Run:
         if ["content-type", "text/event-stream"] in exchange["headers"]:
             frames[step] = [clean(frame) for frame in normalise.sse_frames(body)]
             text = "<frames>"
-        headers = sorted(header_line(*h, len(body), window) for h in exchange["headers"])
+        during = tuple(exchange["window"])
+        headers = sorted(header_line(*h, len(body), during) for h in exchange["headers"])
         answer = [f"status {exchange['status']}", *headers, "", f"body: {clean(text)}"]
         if exchange["error"]:
             answer.insert(0, f"the exchange failed: {exchange['error']}")
@@ -78,10 +91,13 @@ def load(root: Path) -> Run:
     provider: dict[str, list[str]] = {}
     calls = list(lines(root / "provider.jsonl"))
     for segment in meta["segments"]:
+        first, last = segment["calls"]
+        if segment is meta["segments"][-1]:
+            last = len(calls)  # The provider may have logged one after they were counted.
         texts = []
-        for call in calls[slice(*segment["calls"])]:
+        for call in calls[first:last]:
             raw = normalise.now_line(call["raw"], segment["zone"], tuple(segment["window"]))
-            raw = normalise.timestamps(normalise.nudges(raw), window)
+            raw = normalise.timestamps(normalise.nudges(raw), windows)
             headers = sorted(f"{name}: {value}" for name, value in call["headers"].items())
             texts.append("\n".join([f"{call['method']} {call['path']}", *headers, "", raw]))
         # Concurrent calls arrive in no fixed order, so the order is that of their text.
@@ -91,13 +107,7 @@ def load(root: Path) -> Run:
         ]
 
     tables = {
-        name: Table(
-            table["columns"],
-            [
-                [clean_cell(column, cell, window) for column, cell in zip(table["columns"], row)]
-                for row in table["rows"]
-            ],
-        )
+        name: clean_table(table["columns"], table["rows"], windows)
         for name, table in json.loads((root / "tables.json").read_text("utf-8")).items()
     }
     name_rows(tables, names)
@@ -110,12 +120,41 @@ def lines(path: Path):
             yield json.loads(line)
 
 
-def clean_cell(column: str, cell: str | None, window: normalise.Window) -> str | None:
-    if cell is None:
-        return None
-    if column == "execution_time" and cell.isdigit():
-        return "<nanoseconds>"  # What a migration took; -1 while it has not finished.
-    return normalise.timestamps(cell, window)
+def clean_table(
+    columns: list[str], rows: list[list[str | None]], windows: normalise.Windows
+) -> Table:
+    """The times of a row keep their order among each other. The unit of a time is that of its
+    column: Postgres writes no trailing zeros, so one time in a thousand looks like whole
+    milliseconds."""
+    found = [[normalise.instants(cell or "", windows) for cell in row] for row in rows]
+    digits = [
+        max((digits for cell in cells for _, digits in cell), default=0) for cells in zip(*found)
+    ]
+    table = Table(columns, [], [])
+    for row, stamps in zip(rows, found):
+        places = normalise.ranks(instant for cell in stamps for instant, _ in cell)
+        cleaned: list[str | None] = []
+        for column, cell, most in zip(columns, row, digits):
+            if cell is not None and column == "execution_time" and cell.isdigit():
+                cell = "<nanoseconds>"  # What a migration took; -1 while it has not finished.
+            cleaned.append(cell and normalise.timestamps(cell, windows, places, most))
+        table.rows.append(cleaned)
+        table.times.append(
+            [
+                cell[0][0] if cell and re.fullmatch("<time [^>]*>", text) else None
+                for cell, text in zip(stamps, cleaned)
+            ]
+        )
+    return table
+
+
+def row_order(times: Iterable[int | None], numbers: list[int]) -> str:
+    """The numbers of the rows that have a time, earliest first, such as `1 < 3 = 4 < 2`."""
+    rows: dict[int, list[int]] = {}
+    for instant, number in zip(times, numbers):
+        if instant is not None:
+            rows.setdefault(instant, []).append(number)
+    return " < ".join(" = ".join(map(str, sorted(rows[instant]))) for instant in sorted(rows))
 
 
 def name_rows(tables: dict[str, Table], names: normalise.Names) -> None:
@@ -134,6 +173,12 @@ def name_rows(tables: dict[str, Table], names: normalise.Names) -> None:
         name = next((name for name in waiting if not tied(name)), waiting[0])
         waiting.remove(name)
         table = tables[name]
+        # Rows that read alike get one number: nothing says which of them is which.
+        keys = [key(row) for row in table.rows]
+        numbers = [sorted(keys).index(text) + 1 for text in keys]
+        if name not in UNORDERED:
+            orders = (row_order(times, numbers) for times in zip(*table.times))
+            table.order = {c: order for c, order in zip(table.columns, orders) if " " in order}
         table.rows = [
             [
                 cell if cell is None else names.apply(cell, f"{name}.{column}")
@@ -152,7 +197,9 @@ def write_normalised(run: Run, root: Path) -> None:
             f"### {segment}\n{text}\n" for segment, texts in run.provider.items() for text in texts
         ],
         "tables": [
-            f"### {name}\n" + "".join(f"{row_text(table, row)}\n" for row in table.rows)
+            f"### {name}\n"
+            + "".join(f"{row_text(table, row)}\n" for row in table.rows)
+            + "".join(f"  rows by {column}: {order}\n" for column, order in table.order.items())
             for name, table in sorted(run.tables.items())
         ],
     }
@@ -281,6 +328,12 @@ class Report:
 
         def alike(a: tuple, b: tuple) -> int:
             return sum(x == y for x, y in zip(a, b))
+
+        # The numbers name the same rows only when the rows are alike.
+        if left.rows == right.rows:
+            for column in left.columns:
+                orders = left.order.get(column, ""), right.order.get(column, "")
+                self.texts("tables", f"{name}: rows by {column}", *orders)
 
         rows = [tuple(row) for row in left.rows], [tuple(row) for row in right.rows]
         for a, b in unmatched(*rows, alike):

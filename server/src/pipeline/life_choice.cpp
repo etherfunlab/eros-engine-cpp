@@ -727,13 +727,17 @@ Checked<Due> try_meal(Turn turn, core::Affinity affinity, LifeChoiceKind kind) {
 }
 
 // Runs one check and speaks the ask it finds due. `failed` and `asked` are its two log lines.
-asio::awaitable<void> put(Turn turn, Checked<Due> check, std::string failed, std::string asked) {
+// A failure names the `kind` where one check serves two.
+asio::awaitable<void> put(Turn turn, Checked<Due> check, std::string failed, std::string asked,
+                          std::optional<LifeChoiceKind> kind = std::nullopt) {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   const auto due = co_await std::move(check);
   if (!due) {
-    log::warn(kTarget, std::format("{}: {} session_id={}", failed, to_string(due.error()),
-                                   turn->session_id.to_string()));
+    const std::string of =
+        kind ? " kind=" + core::json::debug_str(life_choices::as_str(*kind)) : std::string{};
+    log::warn(kTarget, std::format("{}: {} session_id={}{}", failed, to_string(due.error()),
+                                   turn->session_id.to_string(), of));
     co_return;
   }
   if (*due && speak(*turn, life_choices::as_str((*due)->kind))) {
@@ -854,11 +858,11 @@ asio::awaitable<void> maybe_ask(AppState state, core::Uuid session_id, core::Uui
   // The formal dinner before the trip, whose bar every pair at its own meets; the everyday meal
   // last, so that it starves neither.
   co_await put(turn, try_meal(turn, a, LifeChoiceKind::FormalDinner), "meal choice failed",
-               "she asked the user to a meal");
+               "she asked the user to a meal", LifeChoiceKind::FormalDinner);
   co_await put(turn, try_travel(turn, a), "travel choice failed",
                "she suggested going away together");
   co_await put(turn, try_meal(turn, a, LifeChoiceKind::EatTogether), "meal choice failed",
-               "she asked the user to a meal");
+               "she asked the user to a meal", LifeChoiceKind::EatTogether);
 }
 
 bool arrested(const core::Uuid& police_event) {

@@ -6,6 +6,7 @@
 #include "eros/store/connection.hpp"
 #include "eros/store/pool.hpp"
 #include "eros/store/query.hpp"
+#include "eros/store/repo/profile_state.hpp"
 #include "eros/store/repo/session_archive.hpp"
 #include "support/background.hpp"
 #include "support/repo_test.hpp"
@@ -18,6 +19,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -32,6 +34,7 @@ namespace {
 
 namespace asio = boost::asio;
 namespace erasure = eros::store::repo::erasure;
+namespace profile_state = eros::store::repo::profile_state;
 using eros::core::Timestamp;
 using eros::core::Uuid;
 using eros::store::Pool;
@@ -415,6 +418,94 @@ INSERT INTO engine.user_erasures (user_id, erased_at) VALUES
   CHECK(*rest == remaining);
 }
 
+// What stands before `erase_user` starts: a transaction open on `writer` that has run `writes`.
+asio::awaitable<void> write_uncommitted(eros::store::Connection* writer, std::string writes) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto begun = co_await eros::store::begin(*writer);
+  REQUIRE(begun.has_value());
+  const auto written = co_await eros::store::execute_script(*writer, std::move(writes));
+  INFO((written ? std::string() : to_string(written.error())));
+  REQUIRE(written.has_value());
+}
+
+// A rebuild that holds its claim's row and has written the profile, not yet committed, when the
+// erasure starts: the erasure waits on the state row before it looks for a profile.
+asio::awaitable<void> waits_for_a_profile_write(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url), "");
+  const auto executor = co_await asio::this_coro::executor;
+  const auto bumped = co_await profile_state::bump(pool, c1(), 1);
+  REQUIRE(bumped.has_value());
+  const auto claimed = co_await profile_state::claim(pool, c1(), std::chrono::seconds{600});
+  REQUIRE(claimed.has_value());
+  REQUIRE(claimed->has_value());
+  auto writer = (co_await pool.acquire()).value();
+  co_await write_uncommitted(&*writer, R"(
+SELECT user_id FROM engine.human_profile_state
+WHERE user_id = '00000000-0000-0000-0000-0000000000c1' FOR UPDATE;
+INSERT INTO engine.human_insights (user_id, interests)
+VALUES ('00000000-0000-0000-0000-0000000000c1', '{jazz}');
+)");
+
+  const auto erasing = eros::store::testing::start(executor, erase(pool));
+  co_await eros::store::testing::wait_for_lock_wait(pool);
+  CHECK_FALSE(erasing->has_value());
+  const auto committed = co_await eros::store::commit(*writer);
+  REQUIRE(committed.has_value());
+
+  const auto report = co_await eros::store::testing::finish(erasing);
+  CHECK(report.deleted.at("human_profile_state") == 1);
+  CHECK(report.deleted.at("human_insights") == 1);
+  const auto profiles =
+      co_await scalar<std::int64_t>(pool, "SELECT count(*) FROM engine.human_insights");
+  CHECK(profiles == 0);
+}
+
+// The same of the relationship scanner, whose writes read the scan state `FOR KEY SHARE`: the
+// erasure waits on that row before it looks at the tables the scanner writes.
+asio::awaitable<void> waits_for_a_scanner_write(std::string url) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const Pool pool = co_await seeded_pool(std::move(url), R"(
+INSERT INTO engine.relationship_scan_state (instance_id, scanned_through_at, live_from_at)
+VALUES ('00000000-0000-0000-0000-0000000000b1', now(), now());
+)");
+  const auto executor = co_await asio::this_coro::executor;
+  auto writer = (co_await pool.acquire()).value();
+  co_await write_uncommitted(&*writer, R"(
+SELECT 1 FROM engine.relationship_scan_state
+WHERE instance_id = '00000000-0000-0000-0000-0000000000b1' FOR KEY SHARE;
+INSERT INTO engine.relationship_episodes (instance_id, summary, started_at, ended_at)
+VALUES ('00000000-0000-0000-0000-0000000000b1', 'a week', '2026-12-01T00:00:00Z',
+        '2026-12-02T00:00:00Z');
+INSERT INTO engine.relationship_arcs (instance_id, opening, arc, folded_through)
+VALUES ('00000000-0000-0000-0000-0000000000b1', 'met', 'grew', '2026-12-02T00:00:00Z');
+INSERT INTO engine.relationship_journal
+  (instance_id, occurred_on, kind, realm, summary, source, recurrence)
+VALUES ('00000000-0000-0000-0000-0000000000b1', '2026-12-01', 'first_date', 'real', 'dinner',
+        'llm', 'none');
+)");
+
+  const auto erasing = eros::store::testing::start(executor, erase(pool));
+  co_await eros::store::testing::wait_for_lock_wait(pool);
+  CHECK_FALSE(erasing->has_value());
+  const auto committed = co_await eros::store::commit(*writer);
+  REQUIRE(committed.has_value());
+
+  const auto report = co_await eros::store::testing::finish(erasing);
+  for (const std::string_view table : {
+           "relationship_scan_state",
+           "relationship_episodes",
+           "relationship_arcs",
+           "relationship_journal",
+       }) {
+    INFO(table);
+    CHECK(report.deleted.at(table) == 1);
+  }
+}
+
 } // namespace
 
 TEST_CASE("repo_erasure::erase_user", "[db]") {
@@ -439,4 +530,16 @@ TEST_CASE("repo_erasure::list_changes", "[db]") {
   const TestDatabase database;
   asio::io_context io;
   run(io, lists_changes(database.url()));
+}
+
+TEST_CASE("repo_erasure::erase_user_waits_for_a_profile_write", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, waits_for_a_profile_write(database.url()));
+}
+
+TEST_CASE("repo_erasure::erase_user_waits_for_a_scanner_write", "[db]") {
+  const TestDatabase database;
+  asio::io_context io;
+  run(io, waits_for_a_scanner_write(database.url()));
 }

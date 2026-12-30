@@ -18,14 +18,20 @@
 
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/io_context.hpp>
+#include <boost/asio/post.hpp>
+#include <boost/asio/steady_timer.hpp>
+#include <boost/asio/this_coro.hpp>
+#include <boost/asio/use_awaitable.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <iostream>
 #include <optional>
 #include <set>
 #include <span>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -257,4 +263,35 @@ TEST_CASE("task::a_task_that_throws_ends_alone") {
   eros::server::spawn(io.get_executor(), task(false));
   io.run();
   CHECK(ran == 2);
+}
+
+// Whichever half throws, what is reported is its exception and not that of the half it cancelled.
+TEST_CASE("task::a_half_that_throws_ends_both_and_names_the_cause") {
+  const auto waits = [](bool* finished) -> asio::awaitable<void> {
+    // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+    // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+    const auto executor = co_await asio::this_coro::executor;
+    asio::steady_timer timer(executor, std::chrono::hours(1));
+    co_await timer.async_wait(asio::use_awaitable);
+    *finished = true;
+  };
+  const auto throws = [] -> asio::awaitable<void> {
+    // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+    // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+    const auto executor = co_await asio::this_coro::executor;
+    co_await asio::post(executor, asio::use_awaitable);
+    throw std::runtime_error("boom");
+  };
+  for (const bool first : {true, false}) {
+    asio::io_context io;
+    bool finished = false;
+    std::ostringstream panics;
+    std::streambuf* const before = std::cerr.rdbuf(panics.rdbuf());
+    eros::server::spawn(io.get_executor(), first ? eros::server::join(throws(), waits(&finished))
+                                                 : eros::server::join(waits(&finished), throws()));
+    io.run();
+    std::cerr.rdbuf(before);
+    CHECK(panics.str() == "a spawned task panicked:\nboom\n");
+    CHECK_FALSE(finished);
+  }
 }

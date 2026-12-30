@@ -9,6 +9,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -78,6 +79,30 @@ struct Fnv1a {
   [[nodiscard]] std::string hex() const { return std::format("{:016x}", state); }
 };
 
+// The local time that lies `secs` after 1970-01-01T00:00:00.
+LocalDateTime local_time(std::int64_t secs) {
+  constexpr std::int64_t kDay = 86'400;
+  const std::int64_t of_day = ((secs % kDay) + kDay) % kDay;
+  const auto date = NaiveDate::from_epoch_days(static_cast<std::int32_t>((secs - of_day) / kDay));
+  if (!date) {
+    throw std::logic_error("test date out of range");
+  }
+  return {
+      .date = *date,
+      .hour = static_cast<std::uint32_t>(of_day / 3600),
+      .minute = static_cast<std::uint32_t>((of_day / 60) % 60),
+      .second = static_cast<std::uint32_t>(of_day % 60),
+  };
+}
+
+std::string local_sample(const Zone& zone, std::int64_t secs) {
+  const auto text = [](std::optional<Timestamp> value) {
+    return value ? std::to_string(value->timestamp()) : std::string{"null"};
+  };
+  const LocalResult result = local_to_utc(zone, local_time(secs));
+  return std::format("[{},{},{}]", secs, text(result.earliest), text(result.latest));
+}
+
 Zone zone_named(std::string_view name) {
   const auto zone = Zone::from_name(name);
   if (!zone) {
@@ -118,6 +143,20 @@ TEST_CASE("tz::every golden instant matches") {
       }
     }
     CHECK(around.hex() == line.at("transitions_digest").get<std::string>());
+
+    Fnv1a locals;
+    for (const std::int64_t t : at) {
+      const std::int64_t before = t + zone.at(instant(t - 1)).offset_seconds;
+      const std::int64_t after = t + zone.at(instant(t)).offset_seconds;
+      const std::int64_t first = std::min(before, after);
+      const std::int64_t end = std::max(before, after);
+      for (const std::int64_t secs :
+           {first - 1, first, first + ((end - first) / 2), end - 1, end}) {
+        locals.feed(local_sample(zone, secs));
+        locals.feed("\n");
+      }
+    }
+    CHECK(locals.hex() == line.at("locals_digest").get<std::string>());
 
     Fnv1a fixed;
     for (const std::int64_t secs : instants) {
@@ -180,6 +219,20 @@ TEST_CASE("tz::america chicago dst edges") {
   CHECK(chicago.at(utc(2026, 11, 1, 6, 59, 59)).abbreviation == "CDT");
   CHECK(chicago.at(utc(2026, 11, 1, 7, 0, 0)).hour == 1);
   CHECK(chicago.at(utc(2026, 11, 1, 7, 0, 0)).abbreviation == "CST");
+}
+
+TEST_CASE("tz::a local time names none, one or two instants") {
+  const Zone chicago = zone_named("America/Chicago");
+  // 02:00 to 03:00 on 8 March does not come, 01:00 to 02:00 on 1 November comes twice.
+  CHECK(local_sample(chicago, 1'772'935'199) == "[1772935199,1772956799,1772956799]");
+  CHECK(local_sample(chicago, 1'772'937'000) == "[1772937000,null,null]");
+  CHECK(local_sample(chicago, 1'793'496'600) == "[1793496600,1793514600,1793518200]");
+
+  const Timestamp once = utc(2026, 3, 8, 7, 59, 59);
+  const Timestamp again = utc(2026, 11, 1, 7, 30, 0);
+  CHECK(LocalResult{.earliest = once, .latest = once}.single() == once);
+  CHECK_FALSE(LocalResult{.earliest = once, .latest = again}.single());
+  CHECK_FALSE(LocalResult{}.single());
 }
 
 TEST_CASE("tz::asia singapore fallback offset") {
