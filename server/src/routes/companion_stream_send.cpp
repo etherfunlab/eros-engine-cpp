@@ -204,14 +204,7 @@ build_user_row_metadata(const StreamSendRequest& req,
     }
     out["prompt_traits_raw"] = std::move(traits);
   }
-  const auto record_raw = [&out](const char* key, const std::optional<std::string>& value) {
-    if (auto kept = holiday::bounded_raw(value)) {
-      out[key] = std::move(*kept);
-    }
-  };
-  record_raw("user_timezone", req.user_timezone);
-  record_raw("user_country", req.user_country);
-  record_raw("user_region", req.user_region);
+  holiday::record_raw(out, req.user_timezone, req.user_country, req.user_region);
   if (quote) {
     out["reply_to_message_id"] = quote->message_id.to_string();
   } else if (req.reply_to_message_id) {

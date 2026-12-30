@@ -89,7 +89,8 @@ add_library(eros_server_prompt STATIC
   src/prompt/repetition.cpp
   src/prompt/state.cpp)
 target_include_directories(eros_server_prompt PUBLIC src)
-target_link_libraries(eros_server_prompt PUBLIC eros_core eros_store PRIVATE eros_warnings)
+target_link_libraries(eros_server_prompt PUBLIC eros_core eros_store
+  PRIVATE eros_server_log eros_warnings)
 
 add_executable(eros-engine-cpp src/main.cpp)
 target_link_libraries(eros-engine-cpp PRIVATE eros_server_cli eros_server_http eros_warnings)
