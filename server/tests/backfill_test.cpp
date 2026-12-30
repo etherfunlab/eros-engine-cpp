@@ -70,6 +70,7 @@ Timestamp minute(std::int64_t i) { return at("2026-09-01T00:00:00Z") + Duration:
 
 std::vector<BackfillRow> window(std::size_t n, const std::function<bool(std::size_t)>& assistant) {
   std::vector<BackfillRow> out;
+  out.reserve(n);
   for (std::size_t i = 0; i < n; ++i) {
     out.push_back({
         .sent_at = minute(static_cast<std::int64_t>(i)),
@@ -362,12 +363,16 @@ TEST_CASE("backfill::a_live_scan_waits_for_the_segment", "[db]") {
   using namespace boost::asio::experimental::awaitable_operators;
   Env env;
   env.dreaming_idle_threshold = std::chrono::seconds(0);
-  Bench bench(script({says_late(kScan, kAnswer, "gen-1", std::chrono::milliseconds(700)),
-                      says(kScan, kAnswer, "gen-2")}),
+  Bench bench(script({
+                  says_late(kScan, kAnswer, "gen-1", std::chrono::milliseconds(700)),
+                  says(kScan, kAnswer, "gen-2"),
+              }),
               kModels, history(kText, 0, 34) + opened(29, 3), env);
   dreaming::SweepTally during;
   const auto sweep = [](const Bench* of,
                         dreaming::SweepTally* tally) -> boost::asio::awaitable<void> {
+    // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+    // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
     co_await of->when_asked(std::string(kScan));
     *tally = co_await dreaming::sweep_once(of->state());
   };

@@ -315,6 +315,7 @@ TEST_CASE("dreaming::near_right_answers", "[db]") {
       },
   };
   std::vector<Value> rules;
+  rules.reserve(cases.size());
   for (const Case& one : cases) {
     rules.push_back(says(kScan, one.answer, std::format("gen-{}", rules.size())));
   }
@@ -497,6 +498,8 @@ TEST_CASE("dreaming::no_connection_is_held_during_a_call", "[db]") {
   Bench bench(script({says_late(kScan, kAnswer, "gen-scan", kDelay)}), kModels, chat() + claimed());
   bool all_idle = false;
   const auto look = [](const Bench* of, bool* idle) -> asio::awaitable<void> {
+    // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+    // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
     co_await of->when_asked(std::string(kScan));
     *idle = of->pool().size() > 0 && of->pool().num_idle() == of->pool().size();
   };
@@ -765,6 +768,8 @@ TEST_CASE("dreaming::two_workers_scan_once", "[db]") {
   bench.run(dreaming::scan_if_due(bench.state(), id(kInstance), {.pending_turns = 20},
                                   message_id(39), {message_id(40)}) &&
                 [](const Bench* of) -> asio::awaitable<void> {
+    // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+    // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
     co_await of->when_asked(std::string(kScan));
     const SweepTally tally = co_await dreaming::sweep_once(of->state());
     if (tally != SweepTally{}) {

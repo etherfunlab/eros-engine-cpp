@@ -277,6 +277,7 @@ asio::awaitable<void> run_with(PostProcessInputs inputs) {
 
   if (bumped) {
     std::vector<core::Uuid> produced;
+    produced.reserve(inputs.produced.size());
     for (const ProducedMessage& one : inputs.produced) {
       produced.push_back(one.message_id);
     }

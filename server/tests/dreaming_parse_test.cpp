@@ -18,6 +18,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -105,7 +106,9 @@ std::vector<JournalInsert> validate(const std::vector<JournalCandidate>& candida
 
 ScanOutput scanned(std::string_view raw) {
   auto out = parse_scan_output(raw);
-  REQUIRE(out.has_value());
+  if (!out) {
+    throw std::runtime_error("no JSON object");
+  }
   return std::move(*out);
 }
 
@@ -192,9 +195,20 @@ TEST_CASE("dreaming_parse::dates") {
   CHECK(shown("2026-1-2") == "2026-01-02");
   CHECK(shown("2026- 1- 2") == "2026-01-02");
   CHECK(shown("+2026-10-02") == "2026-10-02");
-  for (const std::string_view bad :
-       {"", "昨天", "2026-10", "2026-10-02T00:00:00Z", "2026/10/02", "2026-13-01", "2026-02-30",
-        "20261-10-02", "2026-010-02", "99999999999-01-01", "+99999999999-01-01", "2026 -10-02"}) {
+  for (const std::string_view bad : {
+           "",
+           "昨天",
+           "2026-10",
+           "2026-10-02T00:00:00Z",
+           "2026/10/02",
+           "2026-13-01",
+           "2026-02-30",
+           "20261-10-02",
+           "2026-010-02",
+           "99999999999-01-01",
+           "+99999999999-01-01",
+           "2026 -10-02",
+       }) {
     INFO(bad);
     CHECK(shown(bad) == "none");
   }
@@ -325,9 +339,16 @@ TEST_CASE("dreaming_parse::an_arc_answer") {
   CHECK(parse_arc_reply(R"({"opening":null,"arc":"弧","more":[1]})") == bare);
   CHECK(parse_arc_reply(R"({"opening":"  ","arc":"弧"})") == bare);
   CHECK(parse_arc_reply(R"(["开场","弧"])") == ArcReply{.opening = "开场", .arc = "弧"});
-  for (const std::string_view bad :
-       {"抱歉", "{}", R"({"arc":" "})", R"({"arc":null})", R"({"arc":5})",
-        R"({"opening":7,"arc":"弧"})", R"({"arc":"弧","arc":"弧"})", R"(["开场"])"}) {
+  for (const std::string_view bad : {
+           "抱歉",
+           "{}",
+           R"({"arc":" "})",
+           R"({"arc":null})",
+           R"({"arc":5})",
+           R"({"opening":7,"arc":"弧"})",
+           R"({"arc":"弧","arc":"弧"})",
+           R"(["开场"])",
+       }) {
     INFO(bad);
     CHECK_FALSE(parse_arc_reply(bad).has_value());
   }
@@ -402,8 +423,10 @@ TEST_CASE("dreaming_parse::audio_tags") {
   for (const auto& [text, stripped] : std::vector<std::pair<std::string, std::string>>{
            {"[laughs] 你好啊", "你好啊"},
            {"你好啊 [laughs]", "你好啊"},
-           {"今天全搞砸了 [sighs] 不想说了…… [giggles] 骗你的啦",
-            "今天全搞砸了 不想说了…… 骗你的啦"},
+           {
+               "今天全搞砸了 [sighs] 不想说了…… [giggles] 骗你的啦",
+               "今天全搞砸了 不想说了…… 骗你的啦",
+           },
            {"好啦 [laughs softly] 别闹", "好啦 别闹"},
            {"[laughs]", ""},
            {" [sighs] [giggles] ", ""},
@@ -415,8 +438,14 @@ TEST_CASE("dreaming_parse::audio_tags") {
     CHECK(strip_audio_tags(text) == stripped);
   }
   // No tag: every byte stays, doubled spaces and all.
-  for (const std::string_view text : {"[Laughs] 嗨", "[标签] 嗨", "第 [3] 章", "空 [] 括号",
-                                      "[laughs 没关", "我  住在   上海\n真的"}) {
+  for (const std::string_view text : {
+           "[Laughs] 嗨",
+           "[标签] 嗨",
+           "第 [3] 章",
+           "空 [] 括号",
+           "[laughs 没关",
+           "我  住在   上海\n真的",
+       }) {
     CHECK(strip_audio_tags(text) == text);
   }
 }
@@ -424,6 +453,7 @@ TEST_CASE("dreaming_parse::audio_tags") {
 TEST_CASE("dreaming_parse::a_capped_read_drops_its_trailing_tie") {
   const auto cut = [](const std::vector<std::string_view>& minutes) {
     std::vector<ScanRow> read;
+    read.reserve(minutes.size());
     for (const std::string_view minute : minutes) {
       read.push_back(row("user", minute, "2026-10-01T10:0" + std::string(minute) + ":00Z"));
     }

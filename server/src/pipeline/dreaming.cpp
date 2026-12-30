@@ -130,6 +130,7 @@ asio::awaitable<std::size_t> embed_pending_journal(AppState state) {
     co_return 0;
   }
   std::vector<std::pair<core::Uuid, std::vector<float>>> rows;
+  rows.reserve(count);
   for (std::size_t i = 0; i < count; ++i) {
     rows.emplace_back((*pending)[i].first, std::move((*vectors)[i]));
   }

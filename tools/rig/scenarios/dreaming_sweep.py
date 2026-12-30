@@ -31,7 +31,7 @@ def relationship(name: str) -> str:
     return f"0dea0000-0000-4000-8000-00000000000{NAMES.index(name) + 1}"
 
 
-NAMES = ("remembered", "garbled", "silent", "refused", "quiet")
+NAMES = ("remembered", "unreadable", "silent", "rejected", "quiet")
 
 # Nobody is due: a relationship whose last turn is unknown never is.
 RELATIONSHIPS = f"""
@@ -71,14 +71,14 @@ FROM (VALUES
   (5, 11, 'assistant', '积分可以在设置里查看。', 'product_qa', '{{}}'),
   (6, 11, 'user', '', NULL, '{{"action":{{"type":"kiss","response":"accept"}}}}'),
   (7, 11, 'user', E'下个月我要搬去大阪，\\n圣诞一起去看海', NULL, '{{}}'),
-  (21, 21, 'user', 'garbled one', NULL, '{{}}'),
-  (22, 21, 'user', 'garbled two', NULL, '{{}}'),
-  (23, 21, 'user', 'garbled three', NULL, '{{}}'),
+  (21, 21, 'user', 'unreadable one', NULL, '{{}}'),
+  (22, 21, 'user', 'unreadable two', NULL, '{{}}'),
+  (23, 21, 'user', 'unreadable three', NULL, '{{}}'),
   (31, 32, 'assistant', '[laughs]', 'voice', '{{}}'),
   (32, 32, 'assistant', '[sighs] [giggles]', 'voice', '{{}}'),
-  (41, 41, 'user', 'refused one', NULL, '{{}}'),
-  (42, 41, 'user', 'refused two', NULL, '{{}}'),
-  (43, 41, 'user', 'refused three', NULL, '{{}}'),
+  (41, 41, 'user', 'rejected one', NULL, '{{}}'),
+  (42, 41, 'user', 'rejected two', NULL, '{{}}'),
+  (43, 41, 'user', 'rejected three', NULL, '{{}}'),
   (51, 51, 'user', 'quiet one', NULL, '{{}}'),
   (52, 51, 'user', 'quiet two', NULL, '{{}}'),
   (53, 51, 'user', 'quiet three', NULL, '{{}}')
@@ -93,7 +93,7 @@ FROM pairs, (VALUES (1, '第一次聊天，聊了电影。'), (2, '用户说工�
 WHERE pairs.n IN (1, 4);
 
 INSERT INTO engine.relationship_arcs (instance_id, opening, arc, folded_through, updated_at)
-VALUES ('{relationship("refused")}', '用户问路时认识了 Aria。', repeat('旧', 400),
+VALUES ('{relationship("rejected")}', '用户问路时认识了 Aria。', repeat('旧', 400),
         '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z');
 
 INSERT INTO engine.relationship_journal
@@ -124,10 +124,10 @@ RULES = [
         "其实我一直喜欢你",
     ),
     says(ARC, '{"opening":" 聊电影时认识。 ","arc":"从电影聊到海边，\\n后来在一起了。","n":1}', "用户表白"),
-    says(SCAN, "抱歉，我不能读这段对话。", "garbled"),
-    says(SCAN, '{"episode":"聊', "garbled"),
-    says(SCAN, "[1, 2]", "garbled"),
-    says(SCAN, '{"episode":"又聊了一次。","memories":null,"journal":{}}', "refused one"),
+    says(SCAN, "抱歉，我不能读这段对话。", "unreadable"),
+    says(SCAN, '{"episode":"聊', "unreadable"),
+    says(SCAN, "[1, 2]", "unreadable"),
+    says(SCAN, '{"episode":"又聊了一次。","memories":null,"journal":{}}', "rejected one"),
     says(ARC, {"arc": "太短的一版。"}, "又聊了一次"),
     says(SCAN, "{}", "quiet one"),
 ]
@@ -167,9 +167,9 @@ def swept(name: str, until: str, **calls: int) -> list:
 
 EVENTS = {
     "remembered": "scan:ok:2:t:4 arc:ok:0:f:0",
-    "garbled": " ".join(["scan:parse_error:0:f:0"] * 3),
+    "unreadable": " ".join(["scan:parse_error:0:f:0"] * 3),
     "silent": "",
-    "refused": "scan:ok:0:t:0 arc:rejected:0:f:0",
+    "rejected": "scan:ok:0:t:0 arc:rejected:0:f:0",
     "quiet": "scan:empty:0:f:0",
 }
 
@@ -182,9 +182,9 @@ STEPS = [
     ),
     # The first meeting, and what the scan yields.
     *swept("remembered", "pending_turns = 0", scans=1, arcs=1, embeds=2),
-    *swept("garbled", "pending_turns = 0 AND scan_failures = 0", scans=3),
+    *swept("unreadable", "pending_turns = 0 AND scan_failures = 0", scans=3),
     *swept("silent", "pending_turns = 0"),
-    *swept("refused", "pending_turns = 0", scans=1, arcs=1),
+    *swept("rejected", "pending_turns = 0", scans=1, arcs=1),
     *swept("quiet", "pending_turns = 0", scans=1),
     Sql(
         "unfolded",

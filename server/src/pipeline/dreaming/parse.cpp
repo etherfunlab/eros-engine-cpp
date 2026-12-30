@@ -34,8 +34,9 @@ using core::json::JsonReader;
 using store::repo::episode::ScanRow;
 using store::repo::journal::JournalInsert;
 
-constexpr std::array<std::string_view, 5> CATEGORIES = {"fact", "preference", "event", "emotion",
-                                                        "relation"};
+constexpr std::array<std::string_view, 5> CATEGORIES = {
+    "fact", "preference", "event", "emotion", "relation",
+};
 
 // `from_value::<MemoryCandidate>`: an object with both texts.
 std::optional<MemoryCandidate> memory_from(const Value& item) {
@@ -62,8 +63,9 @@ std::optional<MemoryCandidate> memory_from(const Value& item) {
 // `from_value::<JournalCandidate>`: serde reads a struct from an object, or from an array of its
 // fields in their order.
 std::optional<JournalCandidate> journal_from(const Value& item) {
-  constexpr std::array<std::string_view, 6> FIELDS = {"kind",    "realm",  "occurred_at",
-                                                      "summary", "source", "due"};
+  constexpr std::array<std::string_view, 6> FIELDS = {
+      "kind", "realm", "occurred_at", "summary", "source", "due",
+  };
   if (!item.is_object() && (!item.is_array() || item.size() > FIELDS.size())) {
     return std::nullopt;
   }
@@ -213,7 +215,7 @@ struct WireArcReply {
 };
 
 WireArcReply read_arc_reply(JsonReader& in) {
-  const auto text = [&in]() -> std::optional<std::string> {
+  const auto text = [&in] -> std::optional<std::string> {
     if (in.read_null()) {
       return std::nullopt;
     }
@@ -301,7 +303,7 @@ std::optional<core::NaiveDate> parse_date(std::string_view text) {
     rest.remove_prefix(digits);
     return static_cast<std::int32_t>(value);
   };
-  const auto after_dash = [&rest, &number]() -> std::optional<std::int32_t> {
+  const auto after_dash = [&rest, &number] -> std::optional<std::int32_t> {
     if (!rest.starts_with('-')) {
       return std::nullopt;
     }
