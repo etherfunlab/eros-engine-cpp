@@ -17,9 +17,21 @@
 #include <expected>
 #include <memory>
 #include <optional>
+#include <string>
 #include <utility>
 
 namespace eros::server {
+
+// What `AbortOnDrop::join` says of a task that threw, for the log.
+inline std::string message_of(const std::exception_ptr& thrown) {
+  try {
+    std::rethrow_exception(thrown);
+  } catch (const std::exception& error) {
+    return error.what();
+  } catch (...) {
+    return "unknown exception";
+  }
+}
 
 // Runs a task beside its owner, on the owner's own strand, and cancels it when dropped: by an early
 // return, an exception, or a cancellation of the owner, also one that comes inside `join`. A task

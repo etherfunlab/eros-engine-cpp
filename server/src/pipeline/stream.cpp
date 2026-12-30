@@ -13,10 +13,12 @@
 #include "pipeline/fail_open.hpp"
 #include "pipeline/frames.hpp"
 #include "pipeline/handlers.hpp"
+#include "pipeline/image_compose.hpp"
 #include "pipeline/input_filter.hpp"
 #include "pipeline/judge.hpp"
 #include "pipeline/life_choice.hpp"
 #include "pipeline/output_filter.hpp"
+#include "pipeline/picture_prompt.hpp"
 #include "pipeline/picture_state.hpp"
 #include "pipeline/post_process.hpp"
 #include "pipeline/product_answer.hpp"
@@ -33,6 +35,7 @@
 #include "prompt/prompt.hpp"
 #include "prompt_log.hpp"
 #include "rng.hpp"
+#include "routes/views.hpp"
 
 #include "eros/core/affinity.hpp"
 #include "eros/core/effects.hpp"
@@ -65,7 +68,6 @@
 #include <boost/asio/this_coro.hpp>
 
 #include <algorithm>
-#include <exception>
 #include <expected>
 #include <format>
 #include <iterator>
@@ -91,16 +93,6 @@ using log::kTarget;
 
 template <class T> const T* pointer(const std::optional<T>& value) {
   return value ? &*value : nullptr;
-}
-
-std::string message_of(const std::exception_ptr& thrown) {
-  try {
-    std::rethrow_exception(thrown);
-  } catch (const std::exception& error) {
-    return error.what();
-  } catch (...) {
-    return "unknown exception";
-  }
 }
 
 // A turn met with silence: a message with nothing in it.
@@ -245,13 +237,196 @@ struct ReplyInputs {
   TurnRules rules;
   turn::TurnFacts facts;
   // The judge's; empty when none was read.
-  std::string transcript;
+  JudgeTranscript transcript;
   std::shared_ptr<const byok::ByokTurn> byok;
   // The judge's failures, then the scene director's.
   std::vector<AttemptFailure> failures;
 };
 
-// The reply: her words streamed, then what the turn leaves behind.
+// The picture of the turn, as its facts stand. `scene` is the judge's transcript for a picture.
+PictureAsk ask_for_picture(const TurnContext& turn, core::ActionPlan plan, std::string scene,
+                           turn::TurnFacts facts) {
+  const std::string_view source = compose_source(plan.action_type);
+  return {
+      .persona = turn.input.persona,
+      .plan = std::move(plan),
+      .image = turn.message.image,
+      .scene = std::move(scene),
+      .user_id = turn.message.user_id,
+      .session_id = turn.message.session_id,
+      .source = source,
+      .facts = std::move(facts),
+  };
+}
+
+// A turn that has answered, with a message or without one.
+struct Answered {
+  // With the caption of the picture that was sent.
+  core::ActionPlan plan;
+  TurnRules rules;
+  turn::TurnFacts facts;
+  std::vector<ProducedMessage> produced;
+  ProtocolFrame::Final last;
+  // Her answer to the action is stored already, with the date it opened.
+  bool answer_stored = false;
+};
+
+// Her place, the `final` frame, her answer to the action, and the post-processing.
+asio::awaitable<void> close_turn(Turn turn, Answered in, FrameSink sink, Rng* rng) {
+  const AppState& state = turn->state;
+  const PersistedUserMessage& message = turn->message;
+  if (!in.produced.empty() && in.facts.event_lines.scene) {
+    // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+    // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+    co_await scene::keep_place(state, message.session_id, message.instance_id,
+                               message.user_message_id, *in.facts.event_lines.scene);
+  }
+  sink(std::move(in.last));
+
+  // Her answer is stored right before the post-processing that reads it, and not at all by a turn
+  // that ended in an `error`.
+  if (in.plan.action_response && !in.answer_stored) {
+    co_await store_action_response(state.pool, ActionAnswer{
+                                                   .user_message_id = message.user_message_id,
+                                                   .session_id = message.session_id,
+                                                   .instance_id = message.instance_id,
+                                                   .action = message.action,
+                                                   .timezone = message.user_locale.timezone,
+                                                   .response = *in.plan.action_response,
+                                                   .on_date = turn->on_date,
+                                                   .relationship = in.rules.status_session,
+                                                   .tuning = state.config->affinity_tuning,
+                                                   .roll = gen_f64(*rng),
+                                               });
+  }
+  std::optional<SecretaryTurn> secretary;
+  if (!turn->on_date) {
+    secretary = SecretaryTurn{
+        .scene = std::move(in.facts.event_lines.scene),
+        .user_image = in.facts.user_image,
+        .stored_place = std::move(in.facts.before.place),
+        .romance_compatible = turn->pair.compatible,
+    };
+  }
+  const asio::any_io_executor executor = co_await asio::this_coro::executor;
+  spawn_post_process(executor,
+                     PostProcessInputs{
+                         .state = state,
+                         .session_id = message.session_id,
+                         .user_id = message.user_id,
+                         .instance_id = message.instance_id,
+                         .persona = turn->input.persona,
+                         .event = message.to_event(),
+                         .plan = std::move(in.plan),
+                         .produced = std::move(in.produced),
+                         .user_locale = message.user_locale,
+                         .secretary = std::move(secretary),
+                         .reaction = ReactionTurn{.user_image = std::move(in.facts.user_image)},
+                     });
+}
+
+// The `reply_image` turn: a picture and no words. What the user sent is neither described nor
+// filtered.
+asio::awaitable<void> reply_with_picture(Turn turn, ReplyInputs in, FrameSink sink, Rng* rng) {
+  const store::Pool& pool = turn->state.pool;
+  const PersistedUserMessage& message = turn->message;
+  const core::Uuid id = new_ulid();
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  DelegatedImagePrompt picture = co_await build_delegated_image_prompt(
+      turn->state, ask_for_picture(*turn, in.plan, std::move(in.transcript.scene), in.facts));
+  core::Value metadata = core::Value::object();
+  metadata["image"] = build_delegated_image_marker(picture.marker(in.plan.image_ref));
+  std::vector<repo::chat::AssistantInsert> rows;
+  rows.push_back({
+      .id = id,
+      .content = "",
+      .assistant_action_type = "reply",
+      .continues_from_message_id = std::nullopt,
+      .truncated = false,
+      .generation_id = std::nullopt,
+      .filter_audit = std::nullopt,
+      .metadata = std::move(metadata),
+      .llm_attempts = std::nullopt,
+      .gateway_errors = std::nullopt,
+      .speaker_session_id = std::nullopt,
+  });
+  const auto stored = co_await repo::chat::insert_assistant_batch(
+      pool, message.session_id, message.user_message_id, std::move(rows));
+  throw_if_cancelled(co_await asio::this_coro::cancellation_state);
+  if (!stored) {
+    log::warn(kTarget,
+              std::format("stream(image): persist failed: {}", store::to_string(stored.error())));
+  }
+  for (ProtocolFrame& frame : delegated_image_only_frames(
+           ulid_string(id), picture.composed_prompt, in.plan.image_ref, picture.aspect_ratio)) {
+    sink(std::move(frame));
+  }
+  co_await write_or_warn(reset_ghost_streak(pool, turn->relationship), "ghost streak reset");
+
+  std::vector<AttemptFailure> failures = std::move(in.failures);
+  std::ranges::move(picture.failures, std::back_inserter(failures));
+  in.plan.image_caption = std::move(picture.caption);
+  // Without a text, the caption stands for her words in what reads the turn afterwards.
+  std::vector<ProducedMessage> produced;
+  produced.push_back({.message_id = id, .full_text = "", .action = ActionType::ReplyImage});
+  co_await close_turn(turn,
+                      Answered{
+                          .plan = std::move(in.plan),
+                          .rules = in.rules,
+                          .facts = std::move(in.facts),
+                          .produced = std::move(produced),
+                          .last = final_frame(message, failures),
+                      },
+                      sink, rng);
+}
+
+// What became of an accepted invitation.
+struct OpenedDate {
+  // Her answer is stored, whether or not the date could be opened.
+  bool answer_stored = false;
+  std::optional<routes::ActivityView> activity;
+};
+
+// The date an accepted invitation opens, once her reply is stored. None on any other turn, when a
+// date of hers is still to end, and when it failed.
+asio::awaitable<OpenedDate> open_date(Turn turn, std::optional<core::ActionResponse> response) {
+  const PersistedUserMessage& message = turn->message;
+  const auto* date =
+      message.action ? std::get_if<core::UserAction::Date>(&message.action->value) : nullptr;
+  OpenedDate out;
+  if (date == nullptr || response != core::ActionResponse::Accept) {
+    co_return out;
+  }
+  const core::Timestamp now = core::utc_now();
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto opened = co_await repo::activity::accept(turn->state.pool,
+                                                      {
+                                                          .session_id = message.session_id,
+                                                          .user_id = message.user_id,
+                                                          .instance_id = message.instance_id,
+                                                          .message_id = message.user_message_id,
+                                                          .duration = date->duration,
+                                                          .place = date->place,
+                                                          .content = date->content,
+                                                      },
+                                                      now);
+  throw_if_cancelled(co_await asio::this_coro::cancellation_state);
+  if (!opened) {
+    log::warn(kTarget,
+              std::format("stream: date open failed: {}", store::to_string(opened.error())));
+    co_return out;
+  }
+  out.answer_stored = true;
+  if (*opened) {
+    out.activity = routes::ActivityView::from_record(**opened, now);
+  }
+  co_return out;
+}
+
+// The reply: her words streamed, then the picture of a `reply_text_image` turn, then what the turn
+// leaves behind.
 asio::awaitable<void> reply(Turn turn, ReplyInputs in, FrameSink sink, Rng* rng) {
   const AppState& state = turn->state;
   const PersistedUserMessage& message = turn->message;
@@ -268,9 +443,19 @@ asio::awaitable<void> reply(Turn turn, ReplyInputs in, FrameSink sink, Rng* rng)
                                              .caption = message.content,
                                          });
   }
-  FilteredInput filtered = co_await filter_input(turn, std::move(in.transcript), rng);
+  FilteredInput filtered = co_await filter_input(turn, std::move(in.transcript.transcript), rng);
   if (filtered.user_text) {
     facts.user_text = std::move(*filtered.user_text);
+  }
+
+  // Composed while she writes, from the text and the picture as her model reads them. A turn that
+  // ends before it sends the picture gives it up.
+  std::optional<PictureAsk> picture_ask;
+  std::optional<AbortOnDrop<DelegatedImagePrompt>> early;
+  if (in.plan.action_type == ActionType::ReplyTextImage) {
+    picture_ask = ask_for_picture(*turn, in.plan, std::move(in.transcript.scene), facts);
+    early.emplace(co_await asio::this_coro::executor,
+                  build_delegated_image_prompt(state, *picture_ask));
   }
 
   auto built = co_await reply_request(turn, in.plan, facts, in.tone.value_or(core::Tone::Default));
@@ -313,10 +498,27 @@ asio::awaitable<void> reply(Turn turn, ReplyInputs in, FrameSink sink, Rng* rng)
                            "ghost streak reset");
   }
 
-  // In the order the calls were made.
+  // In the order the calls were made, the picture's last.
   std::vector<AttemptFailure> failures = std::move(in.failures);
   std::ranges::move(filtered.failures, std::back_inserter(failures));
   std::ranges::move(outcome->failures, std::back_inserter(failures));
+  if (early && picture_ask && !outcome->produced.empty()) {
+    const core::Uuid id = outcome->produced.back().message_id;
+    DelegatedImagePrompt picture = co_await join_picture(&*early, state, std::move(*picture_ask));
+    const auto merged = co_await repo::chat::merge_assistant_image_meta(
+        state.pool, message.session_id, id,
+        build_delegated_image_marker(picture.marker(in.plan.image_ref)));
+    throw_if_cancelled(co_await asio::this_coro::cancellation_state);
+    if (!merged) {
+      log::warn(kTarget, std::format("stream(text_image): merge marker failed: {}",
+                                     store::to_string(merged.error())));
+    }
+    sink(build_image_request_frame(ulid_string(id), picture.composed_prompt, in.plan.image_ref,
+                                   std::move(picture.aspect_ratio)));
+    std::ranges::move(picture.failures, std::back_inserter(failures));
+    in.plan.image_caption = std::move(picture.caption);
+  }
+
   ProtocolFrame::Final last = final_frame(message, failures);
   last.filtered = outcome->filtered;
   if (!built->injected_tags.empty()) {
@@ -324,52 +526,18 @@ asio::awaitable<void> reply(Turn turn, ReplyInputs in, FrameSink sink, Rng* rng)
   }
   last.retries_chat = outcome->retries_chat;
   last.retries_filter = outcome->retries_filter;
-
-  if (!outcome->produced.empty() && facts.event_lines.scene) {
-    co_await scene::keep_place(state, message.session_id, message.instance_id,
-                               message.user_message_id, *facts.event_lines.scene);
-  }
-  sink(std::move(last));
-
-  // Her answer is stored right before the post-processing that reads it, and not at all by a turn
-  // that ended in an `error`.
-  if (in.plan.action_response) {
-    co_await store_action_response(state.pool, ActionAnswer{
-                                                   .user_message_id = message.user_message_id,
-                                                   .session_id = message.session_id,
-                                                   .instance_id = message.instance_id,
-                                                   .action = message.action,
-                                                   .timezone = message.user_locale.timezone,
-                                                   .response = *in.plan.action_response,
-                                                   .on_date = turn->on_date,
-                                                   .relationship = in.rules.status_session,
-                                                   .tuning = state.config->affinity_tuning,
-                                                   .roll = gen_f64(*rng),
-                                               });
-  }
-  std::optional<SecretaryTurn> secretary;
-  if (!turn->on_date) {
-    secretary = SecretaryTurn{
-        .scene = facts.event_lines.scene,
-        .user_image = facts.user_image,
-        .stored_place = facts.before.place,
-        .romance_compatible = turn->pair.compatible,
-    };
-  }
-  const asio::any_io_executor executor = co_await asio::this_coro::executor;
-  spawn_post_process(executor, PostProcessInputs{
-                                   .state = state,
-                                   .session_id = message.session_id,
-                                   .user_id = message.user_id,
-                                   .instance_id = message.instance_id,
-                                   .persona = turn->input.persona,
-                                   .event = message.to_event(),
-                                   .plan = std::move(in.plan),
-                                   .produced = std::move(outcome->produced),
-                                   .user_locale = message.user_locale,
-                                   .secretary = std::move(secretary),
-                                   .reaction = ReactionTurn{.user_image = facts.user_image},
-                               });
+  OpenedDate date = co_await open_date(turn, in.plan.action_response);
+  last.activity = std::move(date.activity);
+  co_await close_turn(turn,
+                      Answered{
+                          .plan = std::move(in.plan),
+                          .rules = in.rules,
+                          .facts = std::move(facts),
+                          .produced = std::move(outcome->produced),
+                          .last = std::move(last),
+                          .answer_stored = date.answer_stored,
+                      },
+                      sink, rng);
 }
 
 } // namespace
@@ -554,7 +722,7 @@ asio::awaitable<void> run_stream_with(AppState state, TurnInputs in, FrameSink s
                       FILTER_TIMEOUT));
   }
 
-  std::string transcript = ask.transcript.transcript;
+  JudgeTranscript transcript = ask.transcript;
   const std::optional<std::string> body_state = ask.body_state;
   std::string product_qa_recent = ask.product_qa_recent.value_or("");
   TurnDecision decision = co_await decide_turn(turn, rules, std::move(ask), sink, rng);
@@ -634,19 +802,18 @@ asio::awaitable<void> run_stream_with(AppState state, TurnInputs in, FrameSink s
     }
   }
   turn::TurnFacts facts = co_await settle_facts(turn, std::move(facts_ask), rng);
-  // A picture is asked for and not sent: her words stand alone.
-  plan.action_type = ActionType::ReplyText;
-  co_await reply(turn,
-                 ReplyInputs{
-                     .plan = std::move(plan),
-                     .tone = decision.tone,
-                     .rules = rules,
-                     .facts = std::move(facts),
-                     .transcript = std::move(transcript),
-                     .byok = std::move(in.byok),
-                     .failures = std::move(decision.failures),
-                 },
-                 sink, rng);
+  const auto answer = plan.action_type == ActionType::ReplyImage ? &reply_with_picture : &reply;
+  co_await answer(turn,
+                  ReplyInputs{
+                      .plan = std::move(plan),
+                      .tone = decision.tone,
+                      .rules = rules,
+                      .facts = std::move(facts),
+                      .transcript = std::move(transcript),
+                      .byok = std::move(in.byok),
+                      .failures = std::move(decision.failures),
+                  },
+                  sink, rng);
 }
 
 void replay_stream(const AppState& state, bool ghost,

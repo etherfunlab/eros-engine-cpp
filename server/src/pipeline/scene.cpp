@@ -2,6 +2,7 @@
 #include "pipeline/scene.hpp"
 
 #include "app_state.hpp"
+#include "cancelled.hpp"
 #include "dto.hpp"
 #include "log.hpp"
 #include "pipeline/frames.hpp"
@@ -35,6 +36,7 @@
 
 #include <boost/asio/any_io_executor.hpp>
 #include <boost/asio/awaitable.hpp>
+#include <boost/asio/this_coro.hpp>
 
 #include <algorithm>
 #include <array>
@@ -703,6 +705,7 @@ asio::awaitable<scene_state::SceneBefore> before(AppState state, core::Uuid inst
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   auto read = co_await scene_state::before(state.pool, instance_id, driving_message, now);
+  throw_if_cancelled(co_await asio::this_coro::cancellation_state);
   if (!read) {
     log::warn(kTarget, std::format("scene: state read failed instance={} error={}",
                                    instance_id.to_string(), store::to_string(read.error())));

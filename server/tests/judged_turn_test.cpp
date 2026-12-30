@@ -10,7 +10,9 @@
 #include "support/filter_turn.hpp"
 #include "support/provider_app.hpp"
 #include "support/repo_test.hpp"
+#include "support/side_call.hpp"
 
+#include "eros/core/base64.hpp"
 #include "eros/core/json.hpp"
 #include "eros/core/json_write.hpp"
 #include "eros/core/tone.hpp"
@@ -27,7 +29,9 @@
 #include <boost/asio/use_future.hpp>
 #include <boost/system/system_error.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <format>
@@ -52,7 +56,9 @@ using eros::server::testing::answers;
 using eros::server::testing::answers_nothing;
 using eros::server::testing::fails;
 using eros::server::testing::FilterTurn;
+using eros::server::testing::on_own_strand;
 using eros::server::testing::script;
+using eros::server::testing::slow_write;
 using eros::server::testing::streams;
 using eros::server::testing::turn_message;
 using eros::server::testing::turn_session;
@@ -82,6 +88,12 @@ constexpr std::string_view kDirector = R"(
 [tasks.pde_scene]
 model = "fake/director"
 filter_prompt = "PLACE"
+)";
+
+constexpr std::string_view kComposer = R"(
+[tasks.chat_image_prompt_compose]
+model = "fake/draw"
+filter_prompt = "DRAW"
 )";
 
 // The judge's answer, after a thought.
@@ -189,12 +201,13 @@ public:
   Texts turn() { return turn(inputs()); }
 
   // Cancels a turn once `model` has been asked.
-  void cancelled_while_asking(std::string_view model) {
+  void cancelled_while_asking(std::string_view model) { cancelled_while_asking(model, inputs()); }
+  void cancelled_while_asking(std::string_view model, pipeline::TurnInputs in) {
     Texts frames;
     asio::cancellation_signal cancel;
     auto done =
         asio::co_spawn(asio::make_strand(io()),
-                       pipeline::run_stream_with(state(), inputs(), sink(frames, ""), &dice),
+                       pipeline::run_stream_with(state(), std::move(in), sink(frames, ""), &dice),
                        asio::bind_cancellation_slot(cancel.slot(), asio::use_future));
     io().restart();
     while (requests_to(model).empty()) {
@@ -424,18 +437,209 @@ filter_prompt = "DESCRIBE"
   CHECK(sent.contains("a cat on a roof"));
 }
 
-// Derived: this build asks for no picture, so her words stand alone; the audit keeps the plan.
-TEST_CASE("judged_turn::a_picture_plan_is_answered_in_words", "[db]") {
-  JudgedTurn chat({verdict(R"({"action":"reply_image","aspect_ratio":"3:4"})")},
-                  std::string(kJudged) +
-                      "[tasks.chat_image_prompt_compose]\nmodel = \"fake/draw\"\n"
-                      "filter_prompt = \"DRAW\"\n");
+// The picture is all her answer: what the user sent is not described, and nothing is filtered.
+TEST_CASE("judged_turn::a_picture_and_no_words", "[db]") {
+  JudgedTurn chat(
+      {
+          verdict(R"({"action":"reply_image","aspect_ratio":"3:4","clothing":"运动背心"})"),
+          answers("fake/draw", R"({"prompt":"on a rooftop","caption":"在天台"})"),
+          answers("fake/director", R"({"now":"在天台吹风"})"),
+      },
+      std::string(kJudged) + std::string(kDirector) + std::string(kComposer) +
+          "[tasks.chat_vision]\nmodel = \"fake/vision\"\nfilter_prompt = \"DESCRIBE\"\n");
   auto in = chat.inputs();
   in.message.image = eros::server::routes::ImageReplyParams{};
+  in.message.image_url = "https://example.test/cat.png";
+  chat.run(eros::store::testing::run_script(
+      chat.pool(), "INSERT INTO engine.companion_affinity (session_id, user_id, instance_id, "
+                   "ghost_streak) VALUES ('00000000-0000-0000-0000-0000000000d1', "
+                   "'00000000-0000-0000-0000-0000000000c1', "
+                   "'00000000-0000-0000-0000-0000000000b1', 2);"));
   const Texts frames = chat.turn(std::move(in));
-  CHECK(types(frames) == "reasoning meta delta delta done final ");
+  CHECK(types(frames) == "reasoning meta done image_request final ");
+  CHECK(frames[1] == R"({"type":"meta","message_id":"<ulid>","action_type":"reply_image"})");
+  CHECK(frames[2] == kEmptyDone);
+  const Value request = Value::parse(frames[3]);
+  CHECK(request["image_ref"] == "face");
+  CHECK(request["aspect_ratio"] == "3:4");
+  CHECK(frames[4] == kFinal);
+
+  const Value image = chat.json("SELECT (metadata->'image')::text FROM engine.chat_messages WHERE "
+                                "role = 'assistant'");
+  CHECK(image["prompt"] == "on a rooftop");
+  CHECK(image["caption"] == "在天台");
+  CHECK(image["compose_model"] == "fake/draw");
+  const Value row = chat.json("SELECT to_jsonb(e)::text FROM engine.chat_images_events e");
+  CHECK(image["compose_event_id"] == row["id"]);
+  CHECK(row["source"] == "chat_reply_image");
+  CHECK(row["inputs"]["place"] == "在天台吹风");
+  CHECK(request["composed_prompt"] ==
+        core::base64::encode(row["composed_prompt"].get<std::string>(), core::base64::STANDARD));
+  CHECK(chat.replies() == "|f|-|-");
+  CHECK(chat.text("SELECT ghost_streak::text FROM engine.companion_affinity") == "0");
+  // Her place and her outfit are kept.
+  CHECK(chat.text("SELECT concat_ws('|', place, outfit) FROM engine.chat_scene_state") ==
+        "在天台吹风|运动背心");
+  // The director works beside the judge.
+  Texts asked = chat.asked();
+  std::ranges::sort(asked);
+  CHECK(asked == Texts{"fake/director", "fake/draw", "fake/judge"});
   chat.until(std::string(kDecision), "ok|reply_image|reply_image|gen-fake/judge|0");
-  CHECK(chat.replies() == "echo: hello|f|-|-");
+}
+
+TEST_CASE("judged_turn::a_picture_after_her_words", "[db]") {
+  const Value judge = verdict(R"({"action":"reply_text_image","clothing":"运动背心"})");
+  const std::string config = std::string(kJudged) + std::string(kComposer);
+  SECTION("sent") {
+    JudgedTurn chat({judge, answers("fake/draw", R"({"prompt":"on a rooftop"})")}, config);
+    auto in = chat.inputs();
+    in.message.image = eros::server::routes::ImageReplyParams{};
+    const Texts frames = chat.turn(std::move(in));
+    CHECK(types(frames) == "reasoning meta delta delta done image_request final ");
+    CHECK(frames[1] == R"({"type":"meta","message_id":"<ulid>","action_type":"reply_text_image"})");
+    CHECK(chat.replies() == "echo: hello|f|-|-");
+    CHECK(chat.text("SELECT metadata->'image'->>'prompt' FROM engine.chat_messages WHERE role = "
+                    "'assistant'") == "on a rooftop");
+    CHECK(chat.text("SELECT source FROM engine.chat_images_events") == "chat_reply_text_image");
+    CHECK(chat.text("SELECT outfit FROM engine.chat_scene_state") == "运动背心");
+  }
+  // The composer's failure comes last, though it was asked before her model.
+  SECTION("without the composer's help") {
+    JudgedTurn chat(
+        {
+            fails("fake/draw", 503),
+            judge,
+            fails("fake/primary", 503),
+            streams("fake/second", {{.text = "好呀"}}),
+        },
+        std::format(
+            "\n[tasks.chat_companion]\nmodel = \"fake/primary\"\nfallback = "
+            "\"fake/second\"\n[tasks.pde_decision]\nmodel = \"fake/judge\"\nfilter_prompt = "
+            "\"DECIDE\"\n{}",
+            kComposer));
+    auto in = chat.inputs();
+    in.message.image = eros::server::routes::ImageReplyParams{};
+    const Texts frames = chat.turn(std::move(in));
+    CHECK(types(frames) == "reasoning meta delta done image_request final ");
+    const Value last = Value::parse(frames.back());
+    REQUIRE(last["llm_attempts"].size() == 2);
+    CHECK(last["llm_attempts"][0]["task"] == "chat_companion");
+    CHECK(last["llm_attempts"][1]["task"] == "chat_image_prompt_compose");
+    CHECK(chat.text("SELECT status FROM engine.chat_images_events") == "exhausted");
+  }
+  // What the filter made of her text is what the composer reads too.
+  SECTION("from the text her model reads") {
+    JudgedTurn chat(
+        {
+            judge,
+            answers("fake/draw", "SUBJECT"),
+            answers("fake/input", R"({"rewrite":true,"content":"hello, you"})"),
+        },
+        std::string("\n[tasks.chat_companion]\nmodel = \"fake/primary\"\ninput_filter = true\n"
+                    "[tasks.pde_decision]\nmodel = \"fake/judge\"\nfilter_prompt = \"DECIDE\"\n"
+                    "[tasks.chat_input_filter]\nmodel = \"fake/input\"\nfilter_prompt = "
+                    "\"REWRITE\"\n") +
+            std::string(kComposer));
+    auto in = chat.inputs();
+    in.message.image = eros::server::routes::ImageReplyParams{};
+    chat.turn(std::move(in));
+    CHECK(chat.asked_of("fake/draw").second.contains("[对方最新消息]\nhello, you"));
+  }
+}
+
+// Neither the picture's row nor her outfit is written by a turn that ends before them.
+TEST_CASE("judged_turn::a_picture_given_up", "[db]") {
+  constexpr std::string_view kNothingKept =
+      "SELECT concat_ws('|', (SELECT count(*) FROM engine.chat_images_events), (SELECT count(*) "
+      "FROM engine.chat_scene_state), (SELECT count(*) FROM engine.chat_messages WHERE metadata ? "
+      "'image'))";
+  const std::string config = std::string(kJudged) + std::string(kComposer);
+  const auto judge = [](std::string_view action) {
+    return verdict(std::format(R"({{"action":"{}","clothing":"运动背心"}})", action));
+  };
+  SECTION("while its row is written") {
+    JudgedTurn chat({judge("reply_image"), answers("fake/draw", "SUBJECT")}, config,
+                    slow_write("INSERT", "engine.chat_images_events", "true"));
+    auto in = chat.inputs();
+    in.message.image = eros::server::routes::ImageReplyParams{};
+    Texts frames;
+    chat.check_cancelled_in_write(on_own_strand(pipeline::run_stream_with(
+        chat.state(), std::move(in),
+        [&frames](const pipeline::ProtocolFrame& frame) {
+          frames.push_back(pipeline::to_json_text(frame));
+        },
+        &chat.dice)));
+    CHECK(types(frames) == "reasoning ");
+    CHECK(chat.text(std::string(kNothingKept)) == "0|0|0");
+  }
+  SECTION("while the composer is asked") {
+    const std::string_view action = GENERATE("reply_image", "reply_text_image");
+    CAPTURE(action);
+    JudgedTurn chat({judge(action), answers_nothing("fake/draw", "stall")}, config);
+    auto in = chat.inputs();
+    in.message.image = eros::server::routes::ImageReplyParams{};
+    chat.cancelled_while_asking("fake/draw", std::move(in));
+    CHECK(chat.text(std::string(kNothingKept)) == "0|0|0");
+  }
+  SECTION("with the client, in the middle of her words") {
+    JudgedTurn chat({judge("reply_text_image"), answers_nothing("fake/draw", "stall")}, config);
+    auto in = chat.inputs();
+    in.message.image = eros::server::routes::ImageReplyParams{};
+    CHECK(types(chat.turn(std::move(in), "delta")) == "reasoning meta delta ");
+    CHECK(chat.text(std::string(kNothingKept)) == "0|0|0");
+  }
+}
+
+TEST_CASE("judged_turn::an_accepted_date_opens", "[db]") {
+  constexpr std::string_view kInvited =
+      "UPDATE engine.chat_messages SET metadata = '{\"action\":{\"type\":\"date\","
+      "\"duration\":\"short\",\"place\":\"海边\",\"content\":\"看海\"}}' WHERE id = "
+      "'00000000-0000-0000-0000-0000000000e1';";
+  const auto invited = [](JudgedTurn& chat) {
+    auto in = chat.inputs();
+    in.message.action = UserAction{UserAction::Date{
+        .duration = core::DateDuration::Short,
+        .place = "海边",
+        .content = "看海",
+    }};
+    return in;
+  };
+  const Value yes = verdict(R"({"action":"reply_text","action_response":"accept"})");
+  SECTION("on the final frame") {
+    JudgedTurn chat({yes}, std::string(kJudged), kInvited);
+    const Value last = Value::parse(chat.turn(invited(chat)).back());
+    CHECK(last["type"] == "final");
+    const Value activity = last["activity"];
+    CHECK(activity["id"] == chat.text("SELECT id::text FROM engine.activities"));
+    CHECK(activity["sub_session_id"] ==
+          chat.text("SELECT sub_session_id::text FROM engine.activities"));
+    CHECK(activity["status"] == "ongoing");
+    CHECK(activity["duration"] == "short");
+    CHECK(activity["place"] == "海边");
+    CHECK(activity["content"] == "看海");
+    CHECK_FALSE(activity.contains("effective_deltas_computed"));
+    CHECK(chat.text("SELECT (ends_at - started_at)::text FROM engine.persona_events") ==
+          "01:00:00");
+    CHECK(chat.user_row() == "f|-|t|accept|-");
+  }
+  SECTION("not when she refuses") {
+    JudgedTurn chat({verdict(R"({"action":"reply_text","action_response":"refuse"})")},
+                    std::string(kJudged), kInvited);
+    CHECK_FALSE(Value::parse(chat.turn(invited(chat)).back()).contains("activity"));
+    CHECK(chat.text("SELECT count(*)::text FROM engine.activities") == "0");
+    CHECK(chat.user_row() == "f|-|t|refuse|-");
+  }
+  // Derived: her answer is then stored as that of any other action.
+  SECTION("not when it cannot be stored") {
+    JudgedTurn chat({yes}, std::string(kJudged),
+                    std::string(kInvited) +
+                        "CREATE FUNCTION engine.no() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN "
+                        "RAISE EXCEPTION 'no'; END $$; CREATE TRIGGER no BEFORE INSERT ON "
+                        "engine.activities FOR EACH ROW EXECUTE FUNCTION engine.no();");
+    CHECK_FALSE(Value::parse(chat.turn(invited(chat)).back()).contains("activity"));
+    CHECK(chat.logged().contains("WARN eros_engine_cpp: stream: date open failed: "));
+    CHECK(chat.user_row() == "f|-|t|accept|-");
+  }
 }
 
 TEST_CASE("judged_turn::a_question_about_the_product", "[db]") {

@@ -27,6 +27,7 @@
 #include "eros/store/repo/human_insight.hpp"
 #include "eros/store/repo/journal.hpp"
 #include "eros/store/repo/memory.hpp"
+#include "eros/store/repo/persona.hpp"
 
 #include <boost/asio/awaitable.hpp>
 
@@ -533,6 +534,17 @@ load_needs(store::Pool pool, core::Uuid instance_id, std::optional<core::Uuid> b
   const std::int64_t millis = since.num_microseconds().value_or(0) / 1000;
   co_return std::optional{
       core::carried(rating.needs, static_cast<double>(millis) / 3'600'000.0, habits)};
+}
+
+asio::awaitable<std::expected<core::Habits, store::Error>> load_habits(store::Pool pool,
+                                                                       core::Uuid instance_id) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto persona = co_await store::repo::persona::load_companion(pool, instance_id);
+  if (!persona) {
+    co_return std::unexpected(persona.error());
+  }
+  co_return *persona ? prompt::persona_habits(**persona) : core::Habits();
 }
 
 asio::awaitable<std::optional<relationship_context::RelationshipContext>>

@@ -30,6 +30,7 @@
 
 #include "eros/core/effects.hpp"
 #include "eros/core/json.hpp"
+#include "eros/core/needs.hpp"
 #include "eros/core/persona.hpp"
 #include "eros/core/scope.hpp"
 #include "eros/core/time.hpp"
@@ -308,22 +309,55 @@ replayed_effects(store::Pool pool, core::Uuid session_id, core::Uuid user_messag
   co_return std::move(*effects);
 }
 
+// The needs the turn's reply was written with: what `metadata` of the user's row says, else the
+// levels carried to it. None without the judge, and none when they cannot be read.
+asio::awaitable<std::optional<core::Needs>> replayed_needs(AppState state, core::Uuid instance_id,
+                                                           core::Uuid user_message_id,
+                                                           std::optional<core::Value> metadata) {
+  if (!state.model_config->pde_enabled()) {
+    co_return std::nullopt;
+  }
+  if (metadata && metadata->contains("needs")) {
+    try {
+      co_return core::Json((*metadata)["needs"]).get<core::Needs>();
+      // Malformed needs are none. NOLINTNEXTLINE(bugprone-empty-catch)
+    } catch (const core::Json::exception&) {
+    }
+  }
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto habits = co_await pipeline::handlers::load_habits(state.pool, instance_id);
+  if (!habits) {
+    co_return std::nullopt;
+  }
+  const auto needs = co_await pipeline::handlers::load_needs(
+      state.pool, instance_id, user_message_id, core::utc_now(), *habits);
+  co_return needs.value_or(std::nullopt);
+}
+
 // The stream of a turn already answered. The slot is the body's: it is free once the stream has
 // been written, or its client is seen to be gone.
 asio::awaitable<http::Response> replay(AppState state, StreamSlotGuard slot, core::Uuid session_id,
+                                       core::Uuid instance_id,
                                        ClaimedEnqueueOutcome::Replay settled) {
   std::vector<ProtocolFrame> frames;
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   const auto row =
       co_await chat::message_by_id_in_session(state.pool, session_id, settled.user_message_id);
-  if (row && *row && (*row)->metadata) {
-    if (auto frame = pipeline::action_response_frame(settled.user_message_id, &*(*row)->metadata)) {
+  std::optional<core::Value> metadata;
+  if (row && *row) {
+    metadata = (*row)->metadata;
+  }
+  if (metadata) {
+    if (auto frame = pipeline::action_response_frame(settled.user_message_id, &*metadata)) {
       frames.push_back(std::move(*frame));
     }
   }
+  const auto needs =
+      co_await replayed_needs(state, instance_id, settled.user_message_id, std::move(metadata));
   const auto effects = co_await replayed_effects(state.pool, session_id, settled.user_message_id);
-  if (auto frame = pipeline::body_state_frame(settled.user_message_id, effects, std::nullopt)) {
+  if (auto frame = pipeline::body_state_frame(settled.user_message_id, effects, needs)) {
     frames.push_back(std::move(*frame));
   }
   const auto executor = co_await asio::this_coro::executor;
@@ -391,7 +425,8 @@ asio::awaitable<std::expected<http::Response, AppError>> send(AppState state, co
         "这条消息发送失败，请重新发送", failed->user_message_id));
   }
   if (auto* settled = std::get_if<ClaimedEnqueueOutcome::Replay>(&outcome->value)) {
-    co_return co_await replay(state, std::move(*slot), session_id, std::move(*settled));
+    co_return co_await replay(state, std::move(*slot), session_id, instance_id,
+                              std::move(*settled));
   }
 
   const auto& claimed = std::get<ClaimedEnqueueOutcome::Claimed>(outcome->value);

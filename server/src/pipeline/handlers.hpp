@@ -138,6 +138,11 @@ boost::asio::awaitable<std::expected<std::optional<core::Needs>, store::Error>>
 load_needs(store::Pool pool, core::Uuid instance_id, std::optional<core::Uuid> before,
            core::Timestamp now, core::Habits habits);
 
+// `load_habits`: the habits of the instance's persona, for a reader that has not loaded her; the
+// default ones when it has none.
+boost::asio::awaitable<std::expected<core::Habits, store::Error>>
+load_habits(store::Pool pool, core::Uuid instance_id);
+
 // The relationship context of `instance_id`; none when the relationship layer is off. Each read
 // degrades on its own. The journal search is skipped without a query embedding.
 boost::asio::awaitable<std::optional<relationship_context::RelationshipContext>>

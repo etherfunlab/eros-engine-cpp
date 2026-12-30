@@ -541,6 +541,53 @@ TEST_CASE("stream::replay_returns_settled_turn", "[db]") {
   CHECK(chat.affinity_events() == 1);
 }
 
+// The needs come back as the reply was written with them: the row's own rating, else the levels
+// carried to it, and none without the judge.
+TEST_CASE("stream::a_replay_brings_the_needs", "[db]") {
+  constexpr std::string_view kJudge =
+      "[tasks.pde_decision]\nmodel = \"fake/judge\"\nfilter_prompt = \"DECIDE\"\n";
+  std::string config(kOneModel);
+  std::string needs = "null";
+  std::string rated = "{}";
+  SECTION("rated on the row") {
+    config += kJudge;
+    rated = R"({"needs":{"social":"high","emotional":"mid"}})";
+    needs = R"({"social":"high","emotional":"mid","outing":"mid","indulgence":"mid"})";
+  }
+  SECTION("carried to it") {
+    config += kJudge;
+    needs = R"({"social":"low","emotional":"mid","outing":"mid","indulgence":"mid"})";
+  }
+  SECTION("malformed on the row") {
+    config += kJudge;
+    rated = R"({"needs":{"social":"huge"}})";
+    needs = R"({"social":"low","emotional":"mid","outing":"mid","indulgence":"mid"})";
+  }
+  SECTION("without the judge") { rated = R"({"needs":{"social":"high","emotional":"mid"}})"; }
+  ChatServer chat(
+      no_rules(), config, std::make_shared<Env>(),
+      std::format(
+          "INSERT INTO engine.chat_messages (session_id, role, content, metadata, sent_at) VALUES "
+          "('00000000-0000-0000-0000-0000000000d1', 'user', 'earlier', "
+          "'{{\"needs\":{{\"social\":\"low\",\"emotional\":\"mid\"}}}}', now() - interval '1 "
+          "minute'); INSERT INTO engine.chat_messages (id, session_id, role, content, metadata, "
+          "client_msg_id) VALUES ('00000000-0000-0000-0000-0000000000e1', "
+          "'00000000-0000-0000-0000-0000000000d1', 'user', 'hi', '{}', '{}'); INSERT INTO "
+          "engine.chat_messages (session_id, role, content, user_message_id) VALUES "
+          "('00000000-0000-0000-0000-0000000000d1', 'assistant', 'yes', "
+          "'00000000-0000-0000-0000-0000000000e1');",
+          rated, client_msg_id(1)));
+  const Texts frames = chat.turn(body_of("hi", 1));
+  if (needs == "null") {
+    CHECK(frames.front().contains(R"("type":"meta")"));
+  } else {
+    CHECK(frames.front() ==
+          R"({"type":"body_state","user_message_id":"00000000-0000-0000-0000-0000000000e1",)"
+          R"("effects":[],"needs":)" +
+              needs + "}");
+  }
+}
+
 TEST_CASE("stream::duplicate_in_progress_is_409", "[db]") {
   const std::shared_ptr<Env> env = std::make_shared<Env>();
   ChatServer chat(slow_rule("late", 1500, 1), kOneModel, env);

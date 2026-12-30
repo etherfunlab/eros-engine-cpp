@@ -152,6 +152,9 @@ struct WriteFrame {
     if (!f.gateway_errors.empty()) {
       write_list(out.field("gateway_errors"), f.gateway_errors);
     }
+    if (f.activity) {
+      routes::write(out.field("activity"), *f.activity);
+    }
   }
   void operator()(const ProtocolFrame::Error& f) const {
     begin("error")

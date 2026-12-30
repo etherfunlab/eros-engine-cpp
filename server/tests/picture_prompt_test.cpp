@@ -2,6 +2,8 @@
 // The prompt of a picture: what the steward and the composer are told, what the audit row and the
 // scene state keep, and what the caller gets. The expectations are those of the picture tests of
 // upstream's `pipeline/stream.rs`; what comes from the code alone is marked "Derived".
+#include "abort_on_drop.hpp"
+#include "app_state.hpp"
 #include "pipeline/image_compose.hpp"
 #include "pipeline/picture_prompt.hpp"
 #include "pipeline/turn.hpp"
@@ -20,10 +22,13 @@
 #include "eros/llm/model_config.hpp"
 #include "eros/store/repo/scene_state.hpp"
 
+#include <boost/asio/awaitable.hpp>
+#include <boost/asio/this_coro.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstddef>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -32,11 +37,13 @@
 
 namespace {
 
+namespace asio = boost::asio;
 namespace core = eros::core;
 namespace pipeline = eros::server::pipeline;
 using core::ActionType;
 using core::Value;
 using eros::llm::model_config::StyleKey;
+using eros::server::AbortOnDrop;
 using eros::server::routes::ImageReplyParams;
 using eros::server::testing::answers;
 using eros::server::testing::fails;
@@ -546,4 +553,28 @@ TEST_CASE("picture_prompt::a_groups_picture", "[db]") {
   CHECK(row["inputs"]["companion"] ==
         Value{{"name", "Bea"}, {"appearance", "tall"}, {"personality", ""}});
   CHECK(studio.outfit() == (live ? "运动背心|plan|-" : ""));
+}
+
+// The picture started beside her words. One whose task threw is built again.
+TEST_CASE("picture_prompt::the_early_picture_is_joined", "[db]") {
+  Studio studio({answers("composer", "SUBJECT")}, kComposer);
+  bool thrown = false;
+  SECTION("done") {}
+  SECTION("lost") { thrown = true; }
+  const auto joined = [](eros::server::AppState state, PictureAsk ask,
+                         bool lost) -> asio::awaitable<DelegatedImagePrompt> {
+    const auto broken = []() -> asio::awaitable<DelegatedImagePrompt> {
+      throw std::runtime_error("broken");
+      co_return DelegatedImagePrompt{};
+    };
+    AbortOnDrop<DelegatedImagePrompt> early(
+        co_await asio::this_coro::executor,
+        lost ? broken() : pipeline::build_delegated_image_prompt(state, ask));
+    co_return co_await pipeline::join_picture(&early, state, ask);
+  };
+  const DelegatedImagePrompt img = studio.run(joined(studio.state(), studio.ask({}), thrown));
+  CHECK(img.subject == "SUBJECT");
+  CHECK(studio.row()["status"] == "ok");
+  CHECK(studio.logged().contains("WARN eros_engine_cpp: image-compose task failed: broken") ==
+        thrown);
 }
