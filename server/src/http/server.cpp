@@ -243,14 +243,13 @@ struct Connection {
   asio::steady_timer watch_ended;
   // The client has gone.
   bool gone = false;
-  // Emitted then: cancels what the connection runs or waits for with `until_gone`.
+  // Emitted then: cancels `answer`. Nothing else may be bound to it: the slot keeps what it was
+  // last bound to after that has completed, while a coroutine clears its own slot after each
+  // operation.
   asio::cancellation_signal on_gone;
+  // The stream of the response at hand.
+  std::shared_ptr<detail::SseChannel> stream;
 };
-
-// Completes with the operation, or as aborted when the client goes first.
-auto until_gone(Connection& connection) {
-  return asio::bind_cancellation_slot(connection.on_gone.slot(), token());
-}
 
 void client_gone(Connection& connection) {
   connection.gone = true;
@@ -402,14 +401,14 @@ asio::awaitable<bool> write_stream(std::shared_ptr<Connection> connection,
       break;
     } else {
       channel->wake.expires_at(deadline);
-      const auto [woken] = co_await channel->wake.async_wait(until_gone(*connection));
+      const auto [woken] = co_await channel->wake.async_wait(token());
       if (woken || !channel->events.empty() || channel->closed) {
         continue;
       }
       out = framed(": ping\n\n", chunked);
     }
     const auto [error, sent] =
-        co_await asio::async_write(connection->socket, asio::buffer(out), until_gone(*connection));
+        co_await asio::async_write(connection->socket, asio::buffer(out), token());
     if (error) {
       co_return false;
     }
@@ -420,7 +419,7 @@ asio::awaitable<bool> write_stream(std::shared_ptr<Connection> connection,
   }
   if (chunked) {
     const auto [error, sent] = co_await asio::async_write(
-        connection->socket, asio::buffer(std::string_view{"0\r\n\r\n"}), until_gone(*connection));
+        connection->socket, asio::buffer(std::string_view{"0\r\n\r\n"}), token());
     if (error) {
       co_return false;
     }
@@ -464,7 +463,7 @@ asio::awaitable<bool> write_response(std::shared_ptr<Connection> connection, Res
     head += response.body;
   }
   const auto [error, written] =
-      co_await asio::async_write(connection->socket, asio::buffer(head), until_gone(*connection));
+      co_await asio::async_write(connection->socket, asio::buffer(head), token());
   if (error) {
     co_return false;
   }
@@ -474,6 +473,24 @@ asio::awaitable<bool> write_response(std::shared_ptr<Connection> connection, Res
     reusable = reusable && ended;
   }
   co_return reusable;
+}
+
+// Runs the handler and writes its response: whether the connection can go on to another request.
+// Cancelled when the client goes.
+asio::awaitable<bool> answer(std::shared_ptr<Connection> connection, Router::Match match,
+                             Request request) {
+  const auto start = std::chrono::steady_clock::now();
+  Response response = co_await (*match.handler)(std::move(request));
+  connection->stream = response.stream;
+  throw_if_cancelled(co_await asio::this_coro::cancellation_state);
+  if (response.status >= 500 && response.status < 600) {
+    log_failure(response.status, std::chrono::steady_clock::now() - start);
+  }
+  // axum's `RouteFuture`: `allow` on the fallback's answer, then the length of a whole body.
+  if (match.allow && response.find("allow") == nullptr) {
+    response.headers.push_back({.name = "allow", .value = std::move(*match.allow)});
+  }
+  co_return co_await write_response(connection, std::move(response));
 }
 
 // Reads and answers requests on one connection until it ends.
@@ -530,29 +547,17 @@ asio::awaitable<void> serve_connection(std::shared_ptr<Connection> connection,
     };
     Router::Match match = router->find(request.head.method(), path_of(request.head.target()));
     request.params = std::move(match.params);
-    const auto start = std::chrono::steady_clock::now();
     // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
     // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
     const auto strand = co_await asio::this_coro::executor;
-    auto [thrown, response] = co_await asio::co_spawn(strand, (*match.handler)(std::move(request)),
-                                                      until_gone(*connection));
-    const std::shared_ptr<detail::SseChannel> channel = response.stream;
-    bool reusable = false;
-    if (!connection->gone) {
-      if (thrown) {
-        std::rethrow_exception(thrown);
-      }
-      if (response.status >= 500 && response.status < 600) {
-        log_failure(response.status, std::chrono::steady_clock::now() - start);
-      }
-      // axum's `RouteFuture`: `allow` on the fallback's answer, then the length of a whole body.
-      if (match.allow && response.find("allow") == nullptr) {
-        response.headers.push_back({.name = "allow", .value = std::move(*match.allow)});
-      }
-      reusable = co_await write_response(connection, std::move(response));
-    }
-    if (channel) {
+    const auto [thrown, reusable] =
+        co_await asio::co_spawn(strand, answer(connection, std::move(match), std::move(request)),
+                                asio::bind_cancellation_slot(connection->on_gone.slot(), token()));
+    if (const auto channel = std::exchange(connection->stream, nullptr)) {
       detail::abandon(*channel);
+    }
+    if (thrown && !connection->gone) {
+      std::rethrow_exception(thrown);
     }
     if (!reusable) {
       std::ignore = stream.shutdown(tcp::socket::shutdown_send, ignored);
