@@ -77,6 +77,7 @@ import os
 import re
 import select
 import socket
+import socketserver
 import ssl
 import struct
 import sys
@@ -542,6 +543,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
 class Server(http.server.ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 128
+
+    def server_bind(self):
+        # HTTPServer's own looks up the address's name, which hangs where DNS does not answer.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
     def __init__(
         self,
