@@ -127,7 +127,7 @@ def load(root: Path) -> Run:
         for name, table in json.loads((root / "tables.json").read_text("utf-8")).items()
     }
     # The audit rows of the scene calls hold the local time their models were told.
-    scenes = tables.get("chat_scene_events")
+    scenes = tables.get("engine.chat_scene_events")
     for segment in meta["segments"]:
         for row in scenes.rows if scenes else []:
             where = segment["zone"], tuple(segment["window"])

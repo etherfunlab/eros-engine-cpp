@@ -100,6 +100,11 @@ constexpr std::string_view kEarlier =
     "'00000000-0000-0000-0000-0000000000d1', 'user', 'earlier ' || n, now() - make_interval(mins "
     "=> n) FROM generate_series(1, 12) n;";
 
+// The user's message carries the action the turn answers.
+constexpr std::string_view kActed =
+    "UPDATE engine.chat_messages SET metadata = '{\"action\":{\"type\":\"kiss\"}}' WHERE id = "
+    "'00000000-0000-0000-0000-0000000000e1';";
+
 constexpr std::string_view kNeeds =
     R"("needs":{"social":"high","emotional":"mid","outing":"low","indulgence":"mid"})";
 
@@ -223,7 +228,7 @@ public:
   // Of the user's row: silence, needs, whether it was read, the action's answer and the channel.
   std::string user_row() {
     return text("SELECT concat_ws('|', ghost_decision, COALESCE(metadata->'needs'->>'social', "
-                "'-'), read_at IS NOT NULL, COALESCE(metadata->>'action_response', '-'), "
+                "'-'), read_at IS NOT NULL, COALESCE(metadata->'action'->>'response', '-'), "
                 "COALESCE(channel, '-')) FROM engine.chat_messages WHERE id = "
                 "'00000000-0000-0000-0000-0000000000e1'");
   }
@@ -336,7 +341,7 @@ TEST_CASE("judged_turn::an_action_is_answered_before_her_words", "[db]") {
       {verdict(std::format(
           R"({{"action":"reply_text","reply_mode":"ask","action_response":"refuse",{}}})",
           kNeeds))},
-      std::string(kJudged));
+      std::string(kJudged), kActed);
   auto in = chat.inputs();
   in.message.action = UserAction{UserAction::Kiss{}};
   const Texts frames = chat.turn(std::move(in));
@@ -357,7 +362,7 @@ TEST_CASE("judged_turn::an_action_is_answered_before_her_words", "[db]") {
 // The status of the pair settles a break-up before the judge is asked, whatever it answers.
 TEST_CASE("judged_turn::a_rule_overrules_the_judge", "[db]") {
   JudgedTurn chat({verdict(R"({"action":"reply_text","action_response":"accept"})")},
-                  std::string(kJudged));
+                  std::string(kJudged), kActed);
   auto in = chat.inputs();
   in.message.action = UserAction{UserAction::BreakUp{}};
   const Texts frames = chat.turn(std::move(in));
@@ -378,7 +383,7 @@ TEST_CASE("judged_turn::the_filters_draw_around_the_reply", "[db]") {
 [tasks.chat_companion]
 model = "fake/primary"
 input_filter = true
-output_filter = { random = 0.0 }
+output_filter = true
 [tasks.pde_decision]
 model = "fake/judge"
 filter_prompt = "DECIDE"
@@ -387,6 +392,7 @@ model = "fake/input"
 filter_prompt = "REWRITE"
 [tasks.chat_output_filter]
 model = "fake/output"
+trigger = { random = 0.0 }
 filter_prompt = "REWRITE"
 [tasks.chat_vision]
 model = "fake/vision"
@@ -444,7 +450,7 @@ TEST_CASE("judged_turn::a_question_about_the_product", "[db]") {
                   R"({"type":"delta","message_id":"<ulid>","content":"It is "})",
                   R"({"type":"delta","message_id":"<ulid>","content":"free."})",
                   R"({"type":"done","message_id":"<ulid>","truncated":false,"usage":)"
-                  R"({"prompt_tokens":1,"completion_tokens":1,"total_tokens":2},)"
+                  R"({"completion_tokens":1,"prompt_tokens":1,"total_tokens":2},)"
                   R"("generation_id":"gen-fake/product"})",
                   std::string(kFinal)}));
     CHECK(chat.asked() == Texts{"fake/judge", "fake/product"});
@@ -544,7 +550,7 @@ TEST_CASE("judged_turn::the_scene_director", "[db]") {
   const Value judge = verdict(R"({"action":"reply_text"})");
   const std::string config = std::string(kJudged) + std::string(kDirector);
   SECTION("places her") {
-    JudgedTurn chat({judge, answers("fake/director", "在河边散步")}, config);
+    JudgedTurn chat({judge, answers("fake/director", R"({"now":"在河边散步"})")}, config);
     chat.turn();
     CHECK(chat.asked_of("fake/primary").first.contains("在河边散步"));
     chat.until("SELECT COALESCE(max(concat_ws('|', role, status, scene)), '') FROM "
@@ -569,12 +575,13 @@ TEST_CASE("judged_turn::the_scene_director", "[db]") {
 
 // Each read of the turn that fails is logged and counts as nothing found.
 TEST_CASE("judged_turn::a_failed_read_does_not_stop_the_turn", "[db]") {
-  JudgedTurn chat({verdict(R"({"action":"reply_text"})"), answers("fake/director", "在河边散步")},
-                  std::string(kJudged) + std::string(kDirector));
+  JudgedTurn chat(
+      {verdict(R"({"action":"reply_text"})"), answers("fake/director", R"({"now":"在河边散步"})")},
+      std::string(kJudged) + std::string(kDirector));
   auto in = chat.inputs();
   chat.run(eros::store::testing::run_script(
-      chat.pool(), "DROP TABLE engine.persona_events CASCADE; DROP TABLE engine.chat_scene_state "
-                   "CASCADE; DROP TABLE engine.companion_decision_events CASCADE;"));
+      chat.pool(), "ALTER TABLE engine.persona_events RENAME COLUMN kind TO kind_was; DROP TABLE "
+                   "engine.chat_scene_state; DROP TABLE engine.companion_decision_events;"));
   CHECK(types(chat.turn(std::move(in))) == "reasoning meta delta delta done final ");
   const std::string logged = chat.logged();
   CAPTURE(logged);
@@ -605,7 +612,7 @@ TEST_CASE("judged_turn::a_client_that_leaves", "[db]") {
   }
   SECTION("while the director is asked") {
     JudgedTurn chat({judge, answers_nothing("fake/director", "stall")},
-                    std::string(kJudged) + std::string(kDirector));
+                    std::string(kJudged) + std::string(kDirector), kActed);
     auto in = chat.inputs();
     in.message.action = UserAction{UserAction::Kiss{}};
     CHECK(types(chat.turn(std::move(in), "action_response")) == "reasoning action_response ");
@@ -615,8 +622,8 @@ TEST_CASE("judged_turn::a_client_that_leaves", "[db]") {
     CHECK(chat.user_row() == "f|-|t|-|-");
   }
   SECTION("while she answers") {
-    JudgedTurn chat({judge, answers("fake/director", "在河边散步")},
-                    std::string(kJudged) + std::string(kDirector));
+    JudgedTurn chat({judge, answers("fake/director", R"({"now":"在河边散步"})")},
+                    std::string(kJudged) + std::string(kDirector), kActed);
     auto in = chat.inputs();
     in.message.action = UserAction{UserAction::Kiss{}};
     CHECK(types(chat.turn(std::move(in), "delta")) == "reasoning action_response meta delta ");

@@ -103,16 +103,16 @@ RULES = [
         clothing="米色风衣",
         **needs("high", "low", "high", None),
     ),
-    says(DIRECTOR, "在河边的长椅上", WALK),
+    says(DIRECTOR, {"now": "在河边的长椅上"}, WALK),
     says(SECRETARY, "沿着河岸往回走", WALK),
     verdict(KISS, inner_state="还不想这么亲近", action_response="refuse"),
-    says(DIRECTOR, "在书店里理货", KISS),
+    says(DIRECTOR, {"now": "在书店里理货"}, KISS),
     says(SECRETARY, "（无）", KISS),
     verdict(COFFEE, action_response="accept", **needs("mid", "mid", "mid", "high")),
-    says(DIRECTOR, "在书店的柜台后面", COFFEE),
+    says(DIRECTOR, {"now": "在书店的柜台后面", "after": "端着咖啡靠在柜台边"}, COFFEE),
     says(SECRETARY, "在柜台后面喝咖啡", COFFEE),
     verdict(AFTERWARDS, inner_state="心情不错"),
-    says(DIRECTOR, "[什么都没有]", AFTERWARDS),
+    says(DIRECTOR, {"now": "[什么都没有]"}, AFTERWARDS),
     says(SECRETARY, "在柜台后面整理发票", AFTERWARDS),
     verdict(SILENT, action="ghost", inner_state="懒得理他", **needs("low", "mid", None, None)),
     verdict(ABOUT, action="product_qa"),
@@ -125,14 +125,14 @@ RULES = [
             "openrouter_error": {"status": 503, "code": 503, "message": "no provider available"}
         },
     },
-    says(DIRECTOR, "在家里收拾", RULED),
+    says(DIRECTOR, {"now": "在家里收拾"}, RULED),
     says(SECRETARY, "在卧室铺床", RULED),
     verdict(CAT, inner_state="被猫可爱到了"),
     says(
         VISION,
         {"description": "一只橘猫趴在书堆上", "ocr_text": "营业中", "people": None, "scene": "书店"},
     ),
-    says(DIRECTOR, "在书店里逗猫", CAT),
+    says(DIRECTOR, {"now": "在书店里逗猫"}, CAT),
     says(SECRETARY, "在书店里", CAT),
     verdict(CRAVING, **needs("high", "high", "mid", "mid")),
     verdict(THREAT, action_response="refuse"),
@@ -213,7 +213,7 @@ EARLIER = """
 INSERT INTO engine.chat_messages (session_id, role, content, sent_at)
 SELECT '{session}', CASE n % 2 WHEN 0 THEN 'user' ELSE 'assistant' END, '第' || n || '句',
        timestamptz '2026-11-03T04:00:00Z' + make_interval(mins => n)
-FROM generate_series(1, 12) n
+FROM generate_series(1, 30) n
 """
 
 STEPS = [
@@ -259,7 +259,7 @@ STEPS = [
     in_time("threatener"),
     Sql(
         "tones",
-        "SELECT string_agg(metadata->>'tone', ' ') FROM engine.chat_messages m "
+        "SELECT string_agg(m.metadata->>'tone', ' ') FROM engine.chat_messages m "
         "JOIN engine.chat_sessions s ON s.id = m.session_id "
         "WHERE s.user_id IN ('{user:craver}', '{user:threatener}') AND m.role = 'assistant'",
         want="emotional emotional",
