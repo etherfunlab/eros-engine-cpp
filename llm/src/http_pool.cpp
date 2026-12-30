@@ -21,6 +21,8 @@
 
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include <openssl/bio.h>
+#include <openssl/ssl.h>
 #include <poll.h>
 #include <sys/socket.h>
 
@@ -31,10 +33,18 @@ namespace {
 constexpr int KEEPALIVE_SECS = 15;
 constexpr int KEEPALIVE_PROBES = 3;
 
+// Whether a TLS layer holds bytes nobody has asked it for: in OpenSSL, or in the pair of buffers
+// Asio feeds it from.
+template <class Stream> bool holds_input(const std::unique_ptr<Stream>& layer) {
+  return layer && (SSL_has_pending(layer->native_handle()) == 1 ||
+                   BIO_ctrl_pending(SSL_get_rbio(layer->native_handle())) != 0);
+}
+
 // hyper's `is_open` of an idle connection: its background read has seen nothing. An idle
 // HTTP/1.1 connection that turns readable has been closed, reset or written to out of turn.
 bool still_open(Connection& connection) {
-  if (!connection.socket.is_open() || connection.buffer.size() != 0) {
+  if (!connection.socket.is_open() || connection.buffer.size() != 0 ||
+      holds_input(connection.tls) || holds_input(connection.tunnel_tls)) {
     return false;
   }
   pollfd waiting{.fd = connection.socket.native_handle(), .events = POLLIN, .revents = 0};

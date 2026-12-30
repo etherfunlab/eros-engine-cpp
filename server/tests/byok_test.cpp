@@ -644,6 +644,34 @@ TEST_CASE("byok::a_redirect_is_not_followed", "[db]") {
   server.clean(sent + server.left_behind());
 }
 
+TEST_CASE("byok::framing_headers_of_one_turn_leave_the_next_alone", "[db]") {
+  Value refuses_framed;
+  refuses_framed["match"]["path"] = "/v1/framed";
+  refuses_framed["times"] = 2;
+  refuses_framed["respond"]["status"] = 401;
+  ByokServer server(script({refuses_framed}));
+  int turn = 0;
+  // The first is shorter than any body.
+  for (const auto& [name, value] :
+       {std::pair{"Content-Length", "40"}, std::pair{"Transfer-Encoding", "gzip"}}) {
+    INFO(name);
+    Value framed = ByokServer::block(server.own().base_url() + "/v1/framed");
+    framed["providers"]["mine"]["headers"][name] = value;
+    const auto refused = events(server.send(framed, ++turn));
+    CHECK(refused.back()["upstream_status"] == 401);
+    CHECK(of_type(events(server.send(server.block(), ++turn)), "final").size() == 1);
+  }
+  const auto calls = server.own().requests();
+  REQUIRE(calls.size() == 4);
+  CHECK(calls[0]["body"]["$text"].get<std::string>().size() == 40);
+  CHECK(calls[2]["body"]["model"] == "gpt-x");
+  for (const Value& next : {calls[1], calls[3]}) {
+    CHECK(next["path"] == std::format("{}?key={}", kOwnPath, kQuery));
+    CHECK(next["headers"]["authorization"] == std::format("Bearer {}", kKey));
+    CHECK(next["body"]["model"] == "gpt-x");
+  }
+}
+
 TEST_CASE("byok::a_name_of_this_host_is_not_reached", "[db]") {
   Listener listener;
   ByokServer server(Value::parse(R"({"rules":[]})"), kOneModel, false);

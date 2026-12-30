@@ -9,6 +9,8 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/UPSTREAM" EROS_UPSTREAM_TAG LIMIT_COUN
 string(STRIP "${EROS_UPSTREAM_TAG}" EROS_UPSTREAM_TAG)
 string(REGEX REPLACE "^v" "" EROS_UPSTREAM_VERSION "${EROS_UPSTREAM_TAG}")
 
+include(cmake/version_suffix.cmake)
+
 project(eros-engine-cpp VERSION ${EROS_UPSTREAM_VERSION} LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
@@ -30,6 +32,20 @@ add_subdirectory(core)
 add_subdirectory(llm)
 add_subdirectory(store)
 add_subdirectory(server)
+include(cmake/install.cmake)
+
+# Configuring accepts the suffixes a release tag may have and refuses any other.
+add_test(NAME version_suffix_accepts_fix_release
+  COMMAND "${CMAKE_COMMAND}" -DEROS_VERSION_SUFFIX=-12
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/version_suffix.cmake")
+add_test(NAME version_suffix_accepts_pre_release
+  COMMAND "${CMAKE_COMMAND}" -DEROS_VERSION_SUFFIX=-dev.3
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/version_suffix.cmake")
+add_test(NAME version_suffix_refuses_any_other
+  COMMAND "${CMAKE_COMMAND}" -DEROS_VERSION_SUFFIX=-rc.1
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/version_suffix.cmake")
+set_tests_properties(version_suffix_refuses_any_other PROPERTIES
+  PASS_REGULAR_EXPRESSION "EROS_VERSION_SUFFIX must be empty, -N or -dev\\.N, not '-rc\\.1'")
 
 # Off by default, so that CI proves every file includes what it uses and clang-tidy reads a compile
 # database without another compiler's precompiled header. The `fast` preset turns it on.

@@ -32,6 +32,11 @@
 
 namespace eros::server::pipeline {
 
+// A provider that accepts the connection and never sends headers gives the attempt up.
+inline constexpr std::chrono::seconds STREAM_OPEN_TIMEOUT{20};
+// The cap on one model's whole generation.
+inline constexpr std::chrono::seconds STREAM_TOTAL_TIMEOUT{120};
+
 // What a burst that answered the user leaves for the end of its turn.
 struct BurstOutcome {
   // The one message the user is left with.

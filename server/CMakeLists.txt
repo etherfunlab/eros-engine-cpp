@@ -44,6 +44,7 @@ add_library(eros_server_cli STATIC
   src/pipeline/dreaming/scan.cpp
   src/pipeline/fact_groups.cpp
   src/pipeline/frames.cpp
+  src/pipeline/group_director.cpp
   src/pipeline/handlers.cpp
   src/pipeline/image_compose.cpp
   src/pipeline/insights.cpp
@@ -87,6 +88,7 @@ add_library(eros_server_cli STATIC
   src/routes/companion_stream.cpp
   src/routes/companion_stream_send.cpp
   src/routes/genomes.cpp
+  src/routes/group.cpp
   src/routes/health.cpp
   src/routes/insight.cpp
   src/routes/owned.cpp
@@ -117,6 +119,7 @@ target_link_libraries(eros_server_log PUBLIC eros_store PRIVATE eros_core eros_l
 add_library(eros_server_http STATIC
   src/http/body.cpp
   src/http/extract.cpp
+  src/http/head.cpp
   src/http/query.cpp
   src/http/rejection.cpp
   src/http/response.cpp
@@ -171,6 +174,8 @@ add_executable(eros_server_tests
   tests/fact_groups_test.cpp
   tests/frames_test.cpp
   tests/genomes_test.cpp
+  tests/group_director_test.cpp
+  tests/group_routes_test.cpp
   tests/health_test.cpp
   tests/history_test.cpp
   tests/holiday_test.cpp
@@ -239,4 +244,4 @@ catch_discover_tests(eros_server_tests)
 
 add_test(NAME version_line COMMAND eros-engine-cpp --version)
 set_tests_properties(version_line PROPERTIES
-  PASS_REGULAR_EXPRESSION "^eros-engine-cpp [0-9]+\\.[0-9]+\\.[0-9]+ \\(eros-engine v[0-9]+\\.[0-9]+\\.[0-9]+\\)\n$")
+  PASS_REGULAR_EXPRESSION "^eros-engine-cpp [0-9]+\\.[0-9]+\\.[0-9]+(-[0-9]+|-dev\\.[0-9]+)? \\(eros-engine v[0-9]+\\.[0-9]+\\.[0-9]+\\)\n$")

@@ -120,8 +120,8 @@ struct ResponseState {
   std::unique_ptr<ResponseParser> parser;
   std::shared_ptr<Pool> pool;
   bool failed = false;
-  // Neither the request asked to close the connection nor the response switched protocols.
-  bool reusable = true;
+  // The request and the head of its response leave the connection fit for another request.
+  bool reusable = false;
 
   // The body is complete: the connection goes back to the pool when it may be reused.
   void finish();

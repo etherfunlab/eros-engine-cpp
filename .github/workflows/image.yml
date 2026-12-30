@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: MIT
+name: Image
+# Builds the release image for one architecture, as a pre-release, and smokes it. Nothing is pushed.
+on:
+  pull_request:
+    paths:
+      - 'docker/**'
+      - '.dockerignore'
+      - 'tools/release/**'
+      - 'cmake/**'
+      - 'vcpkg.json'
+      - '**/CMakeLists.txt'
+      - '.github/workflows/image.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --build-arg EROS_VERSION_SUFFIX=-dev.0 -f docker/Dockerfile -t eros-engine-cpp:ci .
+      - run: tools/release/smoke-image.sh eros-engine-cpp:ci "$(sed 's/^v//' UPSTREAM)-dev.0"
