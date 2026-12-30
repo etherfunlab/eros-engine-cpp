@@ -87,6 +87,7 @@ target_include_directories(eros_server_log PUBLIC src PRIVATE "${PROJECT_SOURCE_
 target_link_libraries(eros_server_log PUBLIC eros_store PRIVATE eros_core eros_llm eros_warnings)
 
 add_library(eros_server_http STATIC
+  src/http/body.cpp
   src/http/extract.cpp
   src/http/query.cpp
   src/http/rejection.cpp
@@ -139,6 +140,7 @@ add_executable(eros_server_tests
   tests/health_test.cpp
   tests/history_test.cpp
   tests/holiday_test.cpp
+  tests/body_test.cpp
   tests/http_test.cpp
   tests/inner_state_test.cpp
   tests/judge_test.cpp

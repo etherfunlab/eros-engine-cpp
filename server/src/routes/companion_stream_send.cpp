@@ -6,6 +6,7 @@
 #include "app_state.hpp"
 #include "byoc.hpp"
 #include "byok.hpp"
+#include "cancelled.hpp"
 #include "config/env.hpp"
 #include "error.hpp"
 #include "http/extract.hpp"
@@ -290,6 +291,7 @@ replayed_effects(store::Pool pool, core::Uuid session_id, core::Uuid user_messag
   } else {
     effects = std::unexpected(turn.error());
   }
+  throw_if_cancelled(co_await asio::this_coro::cancellation_state);
   if (!effects) {
     log::warn(log::kTarget, std::format("replay: lingering effects read failed: {}",
                                         store::to_string(effects.error())));

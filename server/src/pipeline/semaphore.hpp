@@ -22,6 +22,10 @@ namespace eros::server::pipeline {
 
 // Hands out `permits` permits, to waiters in the order they came. May be used from any thread, and
 // may go before its permits do. With no permits at all, `try_acquire` never gives one.
+//
+// The context must outlive every wait for a permit: destroying one while `acquire` waits on it ends
+// in undefined behaviour, where a permit comes back to the channel Asio has already shut down. Let
+// the waiters end, or cancel them and run the context until they have, before it goes.
 class Semaphore {
   // Holds the free permits.
   using Channel = boost::asio::experimental::concurrent_channel<void(boost::system::error_code)>;
