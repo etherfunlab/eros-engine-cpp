@@ -374,6 +374,30 @@ TEST_CASE("image_compose::an_answer_is_stored_as_ok", "[db]") {
   CHECK_FALSE(body.contains("session_id"));
 }
 
+TEST_CASE("image_compose::the_model_is_the_one_that_served", "[db]") {
+  // The second of the chain answers, so the model asked is not the task's first one either.
+  Value answer = answers("draw/two", "x");
+  Value& body = answer["respond"]["body"];
+  std::string model;
+  std::string recorded;
+  SECTION("as the provider names it") {
+    body["model"] = "served/model";
+    model = "served/model";
+    recorded = "served/model|served/model";
+  }
+  SECTION("or the one asked, when it names none") {
+    body.erase("model");
+    model = "draw/two";
+    // The generation's row holds only what the provider said.
+    recorded = "none|none";
+  }
+  FilterTurn turn(script({fails("draw/one", 503), answer}), kConfig);
+  const ComposeRun run = turn.run(compose(turn));
+  CHECK(unwrap(run.outcome).model == model);
+  CHECK(turn.text("SELECT COALESCE(model, 'none') || '|' || COALESCE(served_model, 'none') "
+                  "FROM engine.llm_generations") == recorded);
+}
+
 TEST_CASE("image_compose::the_next_model_is_asked_after_any_failure", "[db]") {
   Value first;
   std::size_t llm_attempts = 0;
