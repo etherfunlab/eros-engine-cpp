@@ -200,7 +200,7 @@ Large sweeps are compared by seed and digest, not by checked-in files. The C++ s
   - the affinity evaluation, a non-streamed model call that configuration cannot switch off;
   - the graded affinity write, with its event and any `tier_reached` journal rows;
   - the feeling summary, when affinity moved and the task is configured;
-  - `life_choice::maybe_ask` in full.
+  - `life_choice::maybe_ask` with every check in upstream's order, up to the words she sends. The words go through the proactive path, which is stage 5's: until then an ask that is due is logged and writes no row, and a cold war writes its flag and its event, as upstream commits them before she speaks, without her message.
 
   Insight extraction and the other gated steps follow upstream's gates: a missing configuration section means no call, as upstream.
 - **Randomness.** Upstream draws without a seed. The port draws from its own unseeded source at the same points, with the same distributions and the same order of draws. Those draws are the rule-check dice, the tone dice and the nudge dice.
