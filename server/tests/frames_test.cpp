@@ -6,11 +6,13 @@
 #include "pipeline/burst.hpp"
 #include "pipeline/stream.hpp"
 #include "prompt_log.hpp"
+#include "routes/views.hpp"
 #include "support/repo_test.hpp"
 #include "task.hpp"
 
 #include "eros/core/effects.hpp"
 #include "eros/core/json.hpp"
+#include "eros/core/needs.hpp"
 #include "eros/core/types_fwd.hpp"
 #include "eros/core/uuid.hpp"
 #include "eros/llm/failure.hpp"
@@ -121,6 +123,88 @@ TEST_CASE("frames::json_is_upstreams") {
         R"("response":"refuse"})");
 }
 
+TEST_CASE("frames::pictures_groups_reasoning_and_speech") {
+  const Uuid one = id("00000000-0000-0000-0000-0000000000e1");
+  const Uuid two = id("00000000-0000-0000-0000-0000000000e2");
+  const auto text = [](auto frame) { return to_json_text(std::move(frame)); };
+  CHECK(text(ProtocolFrame::Reasoning{.content = "想"}) ==
+        R"({"type":"reasoning","content":"想"})");
+  CHECK(text(ProtocolFrame::Cast{
+            .speakers = {{.member_session_id = one, .action_type = FrameActionType::ReplyTextImage},
+                         {.member_session_id = two, .action_type = FrameActionType::Reply}}}) ==
+        R"({"type":"cast","speakers":[{"member_session_id":)"
+        R"("00000000-0000-0000-0000-0000000000e1","action_type":"reply_text_image"},)"
+        R"({"member_session_id":"00000000-0000-0000-0000-0000000000e2","action_type":"reply"}]})");
+  CHECK(text(ProtocolFrame::Cast{}) == R"({"type":"cast","speakers":[]})");
+  CHECK(text(ProtocolFrame::SpeakerError{.speaker_session_id = one,
+                                         .code = StreamErrorCode::UpstreamUnavailable,
+                                         .message = "x"}) ==
+        R"({"type":"speaker_error","speaker_session_id":"00000000-0000-0000-0000-0000000000e1",)"
+        R"("code":"upstream_unavailable","message":"x"})");
+
+  // The end of an item and of a speech stream are tagged as the chat's, with fields of their own.
+  CHECK(text(ProtocolFrame::SpeechDone{.message_id = "m", .text = "嗯", .model = "a/b"}) ==
+        R"({"type":"done","message_id":"m","text":"嗯","truncated":false,"usage":null,)"
+        R"("generation_id":null})");
+  CHECK(text(ProtocolFrame::SpeechDone{.message_id = "m",
+                                       .text = "",
+                                       .truncated = true,
+                                       .usage = Value::parse(R"({"b":1,"a":0.5})"),
+                                       .generation_id = "g"}) ==
+        R"({"type":"done","message_id":"m","text":"","truncated":true,"usage":{"a":0.5,"b":1},)"
+        R"("generation_id":"g"})");
+  CHECK(text(ProtocolFrame::ItemError{
+            .message_id = "m", .code = "not_found", .message = "no such message"}) ==
+        R"({"type":"item_error","message_id":"m","code":"not_found",)"
+        R"("message":"no such message"})");
+  CHECK(text(ProtocolFrame::SpeechFinal{}) == R"({"type":"final"})");
+}
+
+TEST_CASE("frames::an_image_request_carries_its_prompt_in_base64") {
+  // Encoded apart: `printf '写实风格，海边少女，画幅 3:4' | base64`.
+  CHECK(to_json_text(pipeline::build_image_request_frame("01ABC", "写实风格，海边少女，画幅 3:4",
+                                                         core::ImageRef::Previous, "3:4")) ==
+        R"({"type":"image_request","message_id":"01ABC","composed_prompt":)"
+        R"("5YaZ5a6e6aOO5qC877yM5rW36L655bCR5aWz77yM55S75bmFIDM6NA==","image_ref":"previous",)"
+        R"("aspect_ratio":"3:4"})");
+  const eros::server::routes::ImageCompanion companion{
+      .member_session_id = id("00000000-0000-0000-0000-0000000000e1"),
+      .instance_id = id("00000000-0000-0000-0000-0000000000e2"),
+  };
+  std::vector<std::string> texts;
+  for (const ProtocolFrame& frame : pipeline::delegated_image_only_frames(
+           "01XYZ", "ab", core::ImageRef::Face, std::nullopt, companion)) {
+    texts.push_back(to_json_text(frame));
+  }
+  CHECK(texts == std::vector<std::string>{
+                     R"({"type":"meta","message_id":"01XYZ","action_type":"reply_image"})",
+                     R"({"type":"done","message_id":"01XYZ","truncated":false,"usage":null,)"
+                     R"("generation_id":null})",
+                     R"({"type":"image_request","message_id":"01XYZ","composed_prompt":"YWI=",)"
+                     R"("image_ref":"face","companion":{)"
+                     R"("member_session_id":"00000000-0000-0000-0000-0000000000e1",)"
+                     R"("instance_id":"00000000-0000-0000-0000-0000000000e2"}})",
+                 });
+}
+
+TEST_CASE("frames::the_wire_name_of_an_action") {
+  const auto name = [](core::ActionType action) {
+    return to_json_text(
+        ProtocolFrame::Meta{.message_id = "", .action_type = pipeline::frame_action_for(action)});
+  };
+  const std::vector<std::pair<core::ActionType, std::string>> cases{
+      {core::ActionType::ReplyText, "reply"},
+      {core::ActionType::Ghost, "ghost"},
+      {core::ActionType::ReplyImage, "reply_image"},
+      {core::ActionType::ReplyTextImage, "reply_text_image"},
+      {core::ActionType::ProductQa, "product_qa"},
+      {core::ActionType::Proactive, "reply"},
+  };
+  for (const auto& [action, expected] : cases) {
+    CHECK(name(action) == R"({"type":"meta","message_id":"","action_type":")" + expected + "\"}");
+  }
+}
+
 TEST_CASE("frames::body_state_only_when_there_are_effects") {
   const Uuid message = id("00000000-0000-0000-0000-0000000000e1");
   CHECK(pipeline::body_state_frame(message, {}) == std::nullopt);
@@ -138,6 +222,19 @@ TEST_CASE("frames::body_state_only_when_there_are_effects") {
         R"({"type":"body_state","user_message_id":"00000000-0000-0000-0000-0000000000e1",)"
         R"("effects":[{"item":"cigarette","quantity":1,"level":3,"phase":"peak","step":1,)"
         R"("steps":1}],"needs":null})");
+  CHECK(to_json_text(ProtocolFrame::BodyState{
+            .user_message_id = message,
+            .effects = {},
+            .needs =
+                core::Needs{
+                    .social = core::NeedLevel::High,
+                    .emotional = core::NeedLevel::Mid,
+                    .outing = core::NeedLevel::Low,
+                    .indulgence = core::NeedLevel::Mid,
+                },
+        }) == R"({"type":"body_state","user_message_id":"00000000-0000-0000-0000-0000000000e1",)"
+              R"("effects":[],"needs":{"social":"high","emotional":"mid","outing":"low",)"
+              R"("indulgence":"mid"}})");
 }
 
 TEST_CASE("frames::message_ids_are_ulids") {

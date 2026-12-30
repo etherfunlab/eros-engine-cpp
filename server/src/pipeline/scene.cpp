@@ -66,8 +66,6 @@ using llm::model_config::SCENE_SECRETARY_TASK;
 using log::kTarget;
 using Clock = std::chrono::steady_clock;
 
-// How long a turn waits for an audit write.
-constexpr std::chrono::seconds AUDIT_WRITE_TIMEOUT{2};
 // The body a payload writes for a section that has nothing.
 constexpr std::string_view NONE = "（无）";
 

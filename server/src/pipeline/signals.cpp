@@ -35,9 +35,6 @@ namespace {
 
 namespace asio = boost::asio;
 
-// How long a turn waits for an audit write.
-constexpr std::chrono::seconds AUDIT_WRITE_TIMEOUT{2};
-
 double hours_since(core::Timestamp at) {
   return static_cast<double>((core::utc_now() - at).num_minutes()) / 60.0;
 }

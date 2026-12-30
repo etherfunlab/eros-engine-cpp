@@ -69,9 +69,12 @@ struct PostProcessInputs {
 std::span<const core::AffinityLine>
 tier_drop_for(const core::Event& event, const core::ActionPlan& plan, const core::Worlds& setting);
 
+// `reaction_due`: whether a uniform `draw` in [0, 1) hits, which 0 never does and 1 always.
+bool reaction_due(double probability, double draw);
+
 // The turn's post-processing: her relationship counts the turn, then the memory rows, the affinity
-// pass and the insight chains run side by side, then her relationship's scan. Nothing when the
-// session is archived or its owner erased. Runs on a strand.
+// pass, the insight chains and her reaction run side by side, then her relationship's scan. Nothing
+// when the session is archived or its owner erased. Runs on a strand.
 boost::asio::awaitable<void> run_with(PostProcessInputs inputs);
 
 // Starts the turn's post-processing on the context of `executor` and returns at once.

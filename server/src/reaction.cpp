@@ -75,4 +75,26 @@ bool ReactionAllowlist::allows(Emoji e) const {
   return std::ranges::contains(bases_, base(e).as_str());
 }
 
+std::string_view to_string(ReactionError error) {
+  switch (error) {
+  case ReactionError::NotAnEmoji:
+    return "emoji must be exactly one standard emoji";
+  case ReactionError::NotAllowed:
+    break;
+  }
+  return "emoji is not allowed on this deployment";
+}
+
+std::expected<std::string_view, ReactionError>
+validate(std::string_view raw, const std::optional<ReactionAllowlist>& allow) {
+  const auto e = resolve(raw);
+  if (!e) {
+    return std::unexpected(ReactionError::NotAnEmoji);
+  }
+  if (allow && !allow->allows(*e)) {
+    return std::unexpected(ReactionError::NotAllowed);
+  }
+  return e->as_str();
+}
+
 } // namespace eros::server::reaction

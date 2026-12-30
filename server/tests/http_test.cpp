@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "http/extract.hpp"
 #include "http/rejection.hpp"
 #include "http/response.hpp"
 #include "http/router.hpp"
@@ -10,6 +11,8 @@
 #include <boost/asio/post.hpp>
 #include <boost/asio/this_coro.hpp>
 #include <boost/asio/use_awaitable.hpp>
+#include <boost/beast/http/field.hpp>
+#include <boost/beast/http/message.hpp>
 #include <boost/beast/http/verb.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -608,4 +611,50 @@ TEST_CASE("http::router_prefers_literals_and_backtracks") {
   CHECK(router.find(verb::get, "/a/b/d").handler != router.find(verb::get, "/a/b/c").handler);
   CHECK_FALSE(router.find(verb::get, "/x/start").allow);
   CHECK(router.find(verb::post, "/x/start").allow == "GET,HEAD");
+}
+
+TEST_CASE("http::wants_stream_reads_the_body_flag_or_accept") {
+  const auto wants = [](const std::vector<std::string>& accepts, bool body_flag = false) {
+    boost::beast::http::request_header<> head;
+    for (const std::string& accept : accepts) {
+      head.insert(boost::beast::http::field::accept, accept);
+    }
+    return http::wants_stream(head, body_flag);
+  };
+  CHECK_FALSE(wants({}));
+  CHECK(wants({}, true));
+  for (const std::string_view asks : {
+           "text/event-stream",
+           "TEXT/Event-Stream",
+           "application/json, text/event-stream;q=0.9",
+           " text/event-stream ; q = 1 ",
+           "text/event-stream;q=0, text/event-stream",
+           "text/event-stream;level=0",
+           "text/event-stream;q",
+           "text/event-stream;q=",
+           "text/event-stream;q=nan",
+           "text/event-stream;q=0x0",
+           "text/event-stream;",
+       }) {
+    INFO(asks);
+    CHECK(wants({std::string(asks)}));
+  }
+  for (const std::string_view refuses : {
+           "text/event-stream;q=0",
+           "text/event-stream; q=0.0",
+           "text/event-stream;v=1;Q=-0",
+           "text/event-stream;q=1e-60",
+           "*/*",
+           "text/*",
+           "application/json",
+           "",
+           ",;,",
+           "x;text/event-stream",
+           "text/event-stream\xe9",
+       }) {
+    INFO(refuses);
+    CHECK_FALSE(wants({std::string(refuses)}));
+  }
+  // Every header counts, and the body's `false` does not veto it.
+  CHECK(wants({"application/json", "text/event-stream"}));
 }
