@@ -2,7 +2,8 @@
 """Turns sent to the async route and driven by the chat-queue worker: one that waited for the worker
 to start, with a repeat and a send past the cap while it did, one served as it came, and one that
 fails until it is given up. And what the worker makes of rows an ended process left: a stale claim
-without an attempt left, one whose message was answered, a BYOK turn and a group's.
+without an attempt left, one whose message was answered, a BYOK turn, a group's and one on a sealed
+character.
 
 One turn is driven at a time, so the rows of all of them have an order to compare.
 """
@@ -52,18 +53,21 @@ RULES = [
     * 2,
 ]
 
-# Four messages of the user, each in a session of its own.
+# Five messages of the user, each in a session of its own.
 LEFT = """
+INSERT INTO engine.persona_instances (id, owner_uid, byoc_key)
+VALUES ('0c0e0000-0000-4000-8000-000000000030', '{user:left}', decode(repeat('5e', 32), 'hex'));
 INSERT INTO engine.chat_sessions (id, user_id, instance_id, channel)
 SELECT ('0c0e0000-0000-4000-8000-00000000000' || n)::uuid, '{user:left}',
-       CASE n WHEN 4 THEN NULL ELSE '{instance}'::uuid END,
+       CASE n WHEN 4 THEN NULL WHEN 5 THEN '0c0e0000-0000-4000-8000-000000000030'
+              ELSE '{instance}' END::uuid,
        CASE n WHEN 4 THEN 'group' ELSE 'text' END
-FROM generate_series(1, 4) n;
+FROM generate_series(1, 5) n;
 INSERT INTO engine.chat_messages (id, session_id, role, content, sent_at)
 SELECT ('0c0e0000-0000-4000-8000-00000000001' || n)::uuid,
        ('0c0e0000-0000-4000-8000-00000000000' || n)::uuid, 'user', '第' || n || '句',
        timestamptz '2026-11-01T10:00:00Z' + make_interval(mins => n)
-FROM generate_series(1, 4) n;
+FROM generate_series(1, 5) n;
 INSERT INTO engine.chat_messages (session_id, role, content, user_message_id, sent_at)
 VALUES ('0c0e0000-0000-4000-8000-000000000002', 'assistant', '在的',
         '0c0e0000-0000-4000-8000-000000000012', '2026-11-01T10:02:30Z');
@@ -78,7 +82,8 @@ FROM (VALUES
   (1, 'claimed', 2, NULL),
   (2, 'claimed', 1, NULL),
   (3, 'pending', 0, '{"byok":{"fallback_to_platform":false}}'),
-  (4, 'pending', 1, NULL)
+  (4, 'pending', 1, NULL),
+  (5, 'claimed', 1, NULL)
 ) rows (n, status, attempts, params);
 """
 
@@ -168,14 +173,14 @@ STEPS = [
     queue(
         "left",
         "failed:2:stale claim: worker died mid-turn done:2 failed:1:byok_unavailable "
-        "failed:2:group_turn_not_redriven",
+        "failed:2:group_turn_not_redriven failed:2:byoc_unavailable",
     ),
     Sql(
         "left_notices",
         "SELECT string_agg(right(user_message_id::text, 1) || content, ' ' ORDER BY "
         "user_message_id) FROM engine.chat_messages WHERE role = 'system_error' AND "
         "session_id::text LIKE '0c0e0000-%'",
-        want="1AI 回复失败，请稍后再试 3AI 回复失败，请稍后再试 4AI 回复失败，请稍后再试",
+        want=" ".join(f"{n}AI 回复失败，请稍后再试" for n in (1, 3, 4, 5)),
     ),
     start("prompt"),
     NOW,

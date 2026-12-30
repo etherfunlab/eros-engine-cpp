@@ -213,7 +213,7 @@ SCENES = {f'"model":"{DIRECTOR}"': 1, f'"model":"{SECRETARY}"': 1}
 EARLIER = """
 INSERT INTO engine.chat_messages (session_id, role, content, sent_at)
 SELECT '{session}', CASE n % 2 WHEN 0 THEN 'user' ELSE 'assistant' END, '第' || n || '句',
-       now() + n * interval '1 millisecond'
+       now() + n * interval '1 microsecond'
 FROM generate_series(1, 30) n
 """
 

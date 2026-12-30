@@ -41,7 +41,6 @@
 #include "eros/store/pool.hpp"
 #include "eros/store/repo/chat.hpp"
 #include "eros/store/repo/chat_queue.hpp"
-#include "eros/store/repo/persona.hpp"
 
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/this_coro.hpp>
@@ -119,33 +118,32 @@ std::expected<Validated, AppError> validated(const AppState& state,
   };
 }
 
-// `load_instance` and `into_persona`: the persona of a genome instance. Opening the card of a BYOC
-// one is stage 5's, so such an instance is refused as a route that does not serve it refuses it.
-asio::awaitable<std::expected<core::CompanionPersona, AppError>>
-load_persona(store::Pool pool, core::Uuid instance_id, bool has_character) {
+// The persona a turn runs with, and whether its instance is a BYOC one.
+struct TurnPersona {
+  core::CompanionPersona persona;
+  bool byoc = false;
+};
+
+// `load_instance` and `into_persona`: the genome's persona, or a BYOC instance's, opened from the
+// request's card before any row is written. It travels in memory into the turn and is never stored.
+asio::awaitable<std::expected<TurnPersona, AppError>>
+load_persona(AppState state, core::Uuid instance_id, std::optional<std::string> character) {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
-  auto persona = co_await store::repo::persona::load_companion(pool, instance_id);
-  if (!persona) {
-    co_return std::unexpected(AppError::sqlx(persona.error()));
+  auto loaded = co_await byoc::load_instance(state, instance_id);
+  throw_if_cancelled(co_await asio::this_coro::cancellation_state);
+  if (!loaded) {
+    co_return std::unexpected(std::move(loaded.error()));
   }
-  if (*persona) {
-    if (has_character) {
-      co_return std::unexpected(invalid_payload("character is only accepted for a BYOC instance"));
-    }
-    co_return std::move(**persona);
-  }
-  const auto byoc = co_await store::repo::persona::load_byoc_instance(pool, instance_id);
-  if (!byoc) {
-    co_return std::unexpected(AppError::sqlx(byoc.error()));
-  }
-  if (!*byoc) {
+  if (!*loaded) {
     co_return std::unexpected(AppError::not_found("instance not found"));
   }
-  if (!has_character) {
-    co_return std::unexpected(invalid_payload("character is required for a BYOC instance"));
+  const bool byoc = (*loaded)->byoc() != nullptr;
+  auto persona = std::move(**loaded).into_persona(character);
+  if (!persona) {
+    co_return std::unexpected(std::move(persona.error()));
   }
-  co_return std::unexpected(byoc::unsupported("message/stream"));
+  co_return TurnPersona{.persona = std::move(*persona), .byoc = byoc};
 }
 
 } // namespace
@@ -328,13 +326,13 @@ asio::awaitable<std::expected<http::Response, AppError>> send(AppState state, co
     co_return std::unexpected(std::move(resolved.error()));
   }
   const core::Uuid instance_id = resolved->instance_id;
-  auto persona = co_await load_persona(state.pool, instance_id, req.character.has_value());
+  auto persona = co_await load_persona(state, instance_id, req.character);
   if (!persona) {
     co_return std::unexpected(std::move(persona.error()));
   }
   const auto admitted = co_await pipeline::activity::admit_send(
-      state, std::move(resolved->session), instance_id, req.client_msg_id, action_of(req), false,
-      core::utc_now());
+      state, std::move(resolved->session), instance_id, req.client_msg_id, action_of(req),
+      persona->byoc, core::utc_now());
   if (!admitted) {
     co_return std::unexpected(admitted.error());
   }
@@ -406,7 +404,7 @@ asio::awaitable<std::expected<http::Response, AppError>> send(AppState state, co
                                                           req.user_region),
               .user_gender = read_user_gender(req.user_gender),
           },
-      .persona = std::move(*persona),
+      .persona = std::move(persona->persona),
       .byok = std::move(valid.byok),
   };
   const auto executor = co_await asio::this_coro::executor;

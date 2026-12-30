@@ -6,12 +6,14 @@
 // order. (`server/src/dto.hpp` is the request readers' and holds none of this.)
 
 #include "eros/core/affinity_fwd.hpp"
+#include "eros/core/events_fwd.hpp"
 #include "eros/core/json_read.hpp"
 #include "eros/core/json_struct_write.hpp"
 #include "eros/core/time.hpp"
 #include "eros/core/uuid.hpp"
 #include "eros/store/repo/activity.hpp"
 #include "eros/store/repo/affinity.hpp"
+#include "eros/store/repo/events.hpp"
 
 #include <cstdint>
 #include <optional>
@@ -58,6 +60,30 @@ struct ActivityView {
 };
 
 void write(core::json::StructWriter& w, const ActivityView& view);
+
+// `EventView`: a life event of the persona.
+struct EventView {
+  core::EventKind kind{};
+  core::EventCategory category = core::EventCategory::Short;
+  // Whether it keeps her offline while it lasts.
+  bool offline = false;
+  core::Timestamp started_at;
+  core::Timestamp ends_at;
+  // The message that told it, or the user's that asked for a together kind.
+  std::optional<core::Uuid> message_id;
+  // The words of the action that asked for it.
+  std::optional<std::string> text;
+
+  // `new`: the event as the persona of `traits` lives it.
+  static EventView of(const store::repo::events::EventRecord& event,
+                      const core::PersonaTraits& traits);
+  // Her period or a late-period scare: never offline.
+  static EventView from_cycle(const store::repo::events::CycleEvent& event);
+
+  bool operator==(const EventView&) const = default;
+};
+
+void write(core::json::StructWriter& w, const EventView& view);
 
 // `GreetingOccasion`: why the persona spoke first.
 enum class GreetingOccasion : std::uint8_t {

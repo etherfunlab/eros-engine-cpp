@@ -234,17 +234,17 @@ TEST_CASE("chat_queue::what_no_attempt_could_serve_fails_at_once", "[db]") {
                       "'group');",
                       uid("d4"), uid("c1")) +
           message('4', "d4") + queued('4', "d4") +
-          // A turn of a BYOC instance, whose card went with its request.
+          // A turn on a sealed character, left by a process that ended: its card went with it.
           std::format("INSERT INTO engine.persona_instances (id, owner_uid, byoc_key) VALUES "
                       "('{0}', '{1}', decode(repeat('ab', 32), 'hex')); INSERT INTO "
                       "engine.chat_sessions (id, user_id, instance_id, channel) VALUES ('{2}', "
                       "'{1}', '{0}', 'text');",
                       uid("b5"), uid("c1"), uid("d5")) +
-          message('5', "d5") + queued('5', "d5"));
+          message('5', "d5") + queued('5', "d5", claimed(1, 601)));
   CHECK(pass(turn, turn.state()) == 4);
   turn.until(kClaims, "0");
   CHECK(turn.text(kRows) == "1:failed:1:byok_unavailable 3:done:1 "
-                            "4:failed:1:group_turn_not_redriven 5:failed:1:byoc_unavailable");
+                            "4:failed:1:group_turn_not_redriven 5:failed:2:byoc_unavailable");
   CHECK(turn.text(kReplies) == "3");
   CHECK(turn.text(kNotices) == "1:AI 回复失败，请稍后再试,4:AI 回复失败，请稍后再试,"
                                "5:AI 回复失败，请稍后再试");
