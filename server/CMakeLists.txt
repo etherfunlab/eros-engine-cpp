@@ -40,9 +40,11 @@ add_library(eros_server_cli STATIC
   src/pipeline/handlers.cpp
   src/pipeline/life_choice.cpp
   src/pipeline/post_process.cpp
+  src/pipeline/reasoning_call.cpp
   src/pipeline/reply_request.cpp
   src/pipeline/signals.cpp
   src/pipeline/stream.cpp
+  src/pipeline/transcript.cpp
   src/pipeline/turn.cpp
   src/prompt_log.cpp
   src/reaction.cpp
@@ -127,12 +129,14 @@ add_executable(eros_server_tests
   tests/prompt_tone_test.cpp
   tests/query_test.cpp
   tests/reaction_test.cpp
+  tests/reasoning_call_test.cpp
   tests/rejection_test.cpp
   tests/repetition_test.cpp
   tests/reply_request_test.cpp
   tests/sse_test.cpp
   tests/stream_request_test.cpp
   tests/stream_test.cpp
+  tests/transcript_test.cpp
   "${PROJECT_SOURCE_DIR}/llm/tests/support/fake_provider.cpp")
 target_include_directories(eros_server_tests PRIVATE tests "${PROJECT_SOURCE_DIR}/store/tests"
   "${PROJECT_SOURCE_DIR}/llm/tests")
