@@ -152,14 +152,15 @@ asio::awaitable<Settled> settle(const Bench& bench, std::string_view now = kNow)
   return activity::settle(bench.state(), id(kDate), at(now));
 }
 
-// What a settlement leaves: the parent's `activity` events, episodes, journal rows but those of a
-// tier first reached, and the stamp.
+// What a settlement leaves: the parent's `activity` events, episodes, journal rows, and the stamp.
+// The row of a tier first reached is not counted, nor that of the first meeting, which a turn's
+// background work writes.
 constexpr std::string_view kLeft = R"(
 SELECT concat_ws('|',
   (SELECT count(*) FROM engine.companion_affinity_events e
      JOIN engine.companion_affinity a ON a.id = e.affinity_id WHERE e.event_type = 'activity'),
   (SELECT count(*) FROM engine.relationship_episodes),
-  (SELECT count(*) FROM engine.relationship_journal WHERE kind <> 'tier_reached'),
+  (SELECT count(*) FROM engine.relationship_journal WHERE kind NOT IN ('tier_reached', 'first_meet')),
   (SELECT coalesce(to_char(settled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'), '-')
      FROM engine.activities))
 )";
@@ -432,14 +433,14 @@ enum class Erasure : std::uint8_t { None, Before, Beside };
 
 asio::awaitable<Race> race(const Bench* bench, std::string lock, Erasure erasure) {
   const eros::store::Pool& pool = bench->pool();
-  const auto executor = co_await asio::this_coro::executor;
-  auto first = beside(executor, settle(*bench));
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto holder = (co_await pool.acquire()).value();
+  const auto executor = co_await asio::this_coro::executor;
+  auto first = beside(executor, settle(*bench));
   co_await bench->when_asked("judge", 1);
   auto second = beside(executor, settle(*bench, "2026-11-12T18:47:01Z"));
   co_await bench->when_asked("judge", 2);
-  auto holder = (co_await pool.acquire()).value();
   const auto held = co_await eros::store::execute_script(*holder, "BEGIN; " + lock);
   REQUIRE(held.has_value());
   co_await until_waiting(pool, 2);
@@ -475,6 +476,7 @@ TEST_CASE("activity::two_workers_reach_the_write_and_one_settles", "[db]") {
               }),
               kModels, scene(3));
   const auto run = [&](std::string_view lock, Erasure erasure) {
+    // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): as in `race`.
     Race out = bench.run(race(&bench, std::string(lock), erasure));
     REQUIRE(out.first);
     REQUIRE(out.second);
