@@ -32,6 +32,7 @@ add_library(eros_store STATIC
   src/repo/arc.cpp
   src/repo/character_insight.cpp
   src/repo/chat.cpp
+  src/repo/chat_action.cpp
   src/repo/chat_history.cpp
   src/repo/chat_marks.cpp
   src/repo/chat_proactive.cpp
@@ -91,6 +92,7 @@ add_executable(eros_store_tests
   tests/repo_affinity_test.cpp
   tests/repo_arc_test.cpp
   tests/repo_character_insight_test.cpp
+  tests/repo_chat_action_test.cpp
   tests/repo_chat_history_test.cpp
   tests/repo_chat_latest_test.cpp
   tests/repo_chat_marks_test.cpp
