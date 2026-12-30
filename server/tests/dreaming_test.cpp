@@ -44,7 +44,7 @@ using eros::core::Uuid;
 using eros::core::Value;
 using eros::server::config::Env;
 using eros::server::testing::Bench;
-using eros::server::testing::fails;
+using eros::server::testing::refuses;
 using eros::server::testing::says;
 using eros::server::testing::says_late;
 using eros::server::testing::script;
@@ -339,7 +339,7 @@ TEST_CASE("dreaming::near_right_answers", "[db]") {
 }
 
 TEST_CASE("dreaming::the_third_failure_skips_the_span", "[db]") {
-  Bench bench(script({says(kScan, "抱歉", "gen-bad", 2), fails(kScan)}), kModels,
+  Bench bench(script({says(kScan, "抱歉", "gen-bad", 2), refuses(kScan)}), kModels,
               chat() + claimed());
   const std::string claim_again = "UPDATE engine.relationship_scan_state SET claimed_at = now();";
   CHECK(scan(bench) == ScanOutcome::Failed);
@@ -362,7 +362,7 @@ TEST_CASE("dreaming::the_third_failure_skips_the_span", "[db]") {
 }
 
 TEST_CASE("dreaming::a_scan_a_fallback_served", "[db]") {
-  Bench bench(script({fails(kScan), says("fake/spare", R"({"episode":"聊了搬家。"})", "gen-2")}),
+  Bench bench(script({refuses(kScan), says("fake/spare", R"({"episode":"聊了搬家。"})", "gen-2")}),
               kModelsFallback, chat() + claimed());
   CHECK(scan(bench) == ScanOutcome::Ok);
   CHECK(events(bench) == "scan|ok|fake/spare|t|4|0|t|0|gen-2");
@@ -655,7 +655,7 @@ TEST_CASE("dreaming::a_later_rewrite_keeps_the_opening", "[db]") {
 }
 
 TEST_CASE("dreaming::the_third_failed_rewrite_folds_without_an_arc", "[db]") {
-  Bench bench(script({fails(kArc, 1), says(kArc, "抱歉", "gen-arc", 2)}), kModels,
+  Bench bench(script({refuses(kArc, 1), says(kArc, "抱歉", "gen-arc", 2)}), kModels,
               chat() + claimed() + episodes() + arc_counters(4, 0));
   rewrite(bench);
   CHECK(state_of(bench).ends_with("|0|1"));

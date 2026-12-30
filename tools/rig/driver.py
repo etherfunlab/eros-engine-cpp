@@ -54,7 +54,10 @@ from scenarios import (
     sessions,
     snapshot,
     text_reply,
+    town_routes,
     user_erasure,
+    world_rounds,
+    world_town,
 )
 from tokens import JWT_SECRET, bearer, byoc_ticket, user_id
 
@@ -72,6 +75,9 @@ SCENARIOS = (
     profile_rebuild,
     insight_chains,
     snapshot,
+    world_rounds,
+    world_town,
+    town_routes,
     service_feeds,
     user_erasure,
     genome_writes,

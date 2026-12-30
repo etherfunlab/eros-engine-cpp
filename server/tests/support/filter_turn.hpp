@@ -154,15 +154,6 @@ inline core::Value answers_nothing(std::string_view model, std::string_view end)
   return rule_for(model, std::move(respond));
 }
 
-inline core::Value script(const std::vector<core::Value>& rules) {
-  core::Value out;
-  out["rules"] = core::Value::array();
-  for (const core::Value& rule : rules) {
-    out["rules"].push_back(rule);
-  }
-  return out;
-}
-
 // SQL that makes each `write` (INSERT or UPDATE) of `table` that `when` picks out take five
 // seconds.
 inline std::string slow_write(std::string_view write, std::string_view table,

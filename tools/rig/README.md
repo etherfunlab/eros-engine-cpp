@@ -72,6 +72,7 @@ A `Command` runs a subcommand of the program beside the running server, with the
 - With a batch of one, users are taken in the order of the sweeper's query, and the order of what it writes can be compared.
 - To take the relationships of the dreaming sweeper in a fixed order, make them due one by one, each after the last has settled.
 - When the number of rounds depends on time, delete the rows of all but the last once the plain server runs.
+- The world's sweepers take the model sections and the switches of `world_sections.py`. Delete the enrolments at the end: an enrolled owner is due in every later pass.
 
 ## What is normalised
 

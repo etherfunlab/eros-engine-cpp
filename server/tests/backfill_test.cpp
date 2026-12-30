@@ -42,7 +42,7 @@ using eros::core::Timestamp;
 using eros::core::Value;
 using eros::server::config::Env;
 using eros::server::testing::Bench;
-using eros::server::testing::fails;
+using eros::server::testing::refuses;
 using eros::server::testing::says;
 using eros::server::testing::says_late;
 using eros::server::testing::script;
@@ -280,7 +280,7 @@ TEST_CASE("backfill::extracted_segments_give_no_memories", "[db]") {
 
 TEST_CASE("backfill::a_failed_segment_is_where_the_next_run_starts", "[db]") {
   Bench bench(
-      script({says(kScan, kAnswer, "gen-1"), fails(kScan, 1), says(kScan, kAnswer, "gen-2")}),
+      script({says(kScan, kAnswer, "gen-1"), refuses(kScan, 1), says(kScan, kAnswer, "gen-2")}),
       kModels, history(kText, 0, 70));
   CHECK(run(bench, planned(bench)) == Tally{.ok = 1, .failed = 1});
   CHECK(state_of(bench) == "01:09|00:59|0|0|f|1");

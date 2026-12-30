@@ -33,7 +33,6 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include <vector>
 
 namespace eros::server::testing {
 
@@ -82,17 +81,12 @@ inline core::Value says_late(std::string_view model, std::string_view content,
   return answers(model, std::move(respond));
 }
 
-inline core::Value fails(std::string_view model, int times = 100) {
+// `model` refuses the next `times` requests with a 400.
+inline core::Value refuses(std::string_view model, int times = 100) {
   return answers(model,
                  core::Value::parse(
                      R"({"openrouter_error":{"status":400,"code":400,"message":"no such model"}})"),
                  times);
-}
-
-inline core::Value script(const std::vector<core::Value>& rules) {
-  core::Value out = core::Value::object();
-  out["rules"] = rules;
-  return out;
 }
 
 // ─── The state ─────────────────────────────────────────────────────────────────────────────────

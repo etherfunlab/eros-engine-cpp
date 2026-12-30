@@ -8,9 +8,13 @@
 
 #include <boost/asio/any_io_executor.hpp>
 #include <boost/asio/awaitable.hpp>
+#include <boost/asio/bind_cancellation_slot.hpp>
+#include <boost/asio/cancellation_signal.hpp>
+#include <boost/asio/cancellation_type.hpp>
 #include <boost/asio/co_spawn.hpp>
 #include <boost/asio/error.hpp>
 #include <boost/asio/experimental/awaitable_operators.hpp>
+#include <boost/asio/io_context.hpp>
 #include <boost/asio/post.hpp>
 #include <boost/asio/steady_timer.hpp>
 #include <boost/asio/strand.hpp>
@@ -24,6 +28,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <exception>
 #include <future>
 #include <optional>
 #include <stdexcept>
@@ -216,4 +221,57 @@ TEST_CASE("semaphore::a permit comes back when it is dropped") {
   last.reset();
 
   CHECK_FALSE(Semaphore(pool.get_executor(), 0).try_acquire());
+}
+
+TEST_CASE("semaphore::waiters are served in the order they came") {
+  asio::io_context io;
+  Semaphore semaphore(io.get_executor(), 1);
+  auto first = semaphore.try_acquire();
+  REQUIRE(first);
+  std::vector<int> order;
+  std::vector<Semaphore::Permit> permits;
+  for (int i = 1; i <= 3; ++i) {
+    asio::co_spawn(io, semaphore.acquire(),
+                   [&, i](const std::exception_ptr& /*none*/, Semaphore::Permit permit) {
+                     order.push_back(i);
+                     permits.push_back(std::move(permit));
+                   });
+  }
+  io.poll();
+  CHECK(order.empty());
+  first.reset();
+  for (int i = 1; i <= 3; ++i) {
+    io.restart();
+    io.poll();
+    CHECK(order.size() == static_cast<std::size_t>(i));
+    // One that comes now is behind the others.
+    CHECK_FALSE(semaphore.try_acquire());
+    permits.clear();
+  }
+  CHECK(order == std::vector{1, 2, 3});
+  CHECK(semaphore.try_acquire());
+}
+
+// The waiter is cancelled between the permit's coming and its own waking.
+TEST_CASE("semaphore::a permit granted to a cancelled waiter is not lost") {
+  asio::io_context io;
+  Semaphore semaphore(io.get_executor(), 1);
+  auto first = semaphore.try_acquire();
+  asio::cancellation_signal cancel;
+  bool ended = false;
+  asio::co_spawn(
+      io,
+      [](Semaphore& semaphore) -> asio::awaitable<void> {
+        const auto permit = co_await semaphore.acquire();
+        co_await sleep(1h);
+      }(semaphore),
+      asio::bind_cancellation_slot(
+          cancel.slot(), [&](const std::exception_ptr& thrown) { ended = thrown != nullptr; }));
+  io.poll();
+  first.reset();
+  cancel.emit(asio::cancellation_type::terminal);
+  io.restart();
+  io.poll();
+  CHECK(ended);
+  CHECK(semaphore.try_acquire());
 }
