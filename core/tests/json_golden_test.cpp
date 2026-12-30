@@ -1572,7 +1572,7 @@ TEST_CASE("json_golden::time parse") {
   }
 }
 
-TEST_CASE("json_golden::base64") {
+TEST_CASE("json_golden::base64 codec") {
   const auto check = [](std::string_view text, const base64::Engine& engine, const Line& want) {
     const auto decoded = base64::decode(text, engine);
     if (want.contains("ok")) {
