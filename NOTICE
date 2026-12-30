@@ -14,9 +14,10 @@ Third-party code
 
 Parts of core/, llm/, store/ and server/ translate into C++ the code of Rust
 crates that eros-engine depends on, so that the port behaves as those crates
-do. Each crate below is used under the MIT licence, and matchit also under the
-BSD 3-Clause licence its entry gives; a crate offered under "MIT OR Apache-2.0"
-may be used under either. The MIT licence's terms are those in
+do. Each crate below is used under the MIT licence, matchit also under the
+BSD 3-Clause licence its entry gives, and py-holidays-rs under the Apache
+License 2.0, in LICENSES/Apache-2.0.txt; a crate offered under "MIT OR
+Apache-2.0" may be used under either. The MIT licence's terms are those in
 LICENSE; the copyright holders of the translated code are the ones named below.
 
 toml_edit 0.22.27. Copyright (c) Individual contributors. MIT OR Apache-2.0.
@@ -84,6 +85,23 @@ maintainers. MIT OR Apache-2.0. The span lookup and the
 `ParseError` text in core/src/tz.cpp. The table in core/src/tz_table.inc is
 generated through the crate by tools/tz-golden from the IANA time zone
 database 2025b, which is in the public domain.
+
+tyme4rs 1.5.0. Copyright (c) 2024 6tail. MIT. The names and dates of the
+traditional festivals in server/src/prompt/holiday_table.inc, generated through
+the crate by tools/holiday-golden.
+
+py-holidays-rs 0.1.3. Its package holds no licence file and names no copyright
+holder; its author is Billy Sheppard. Apache-2.0. The public holidays, countries
+and regions in server/src/prompt/holiday_table.inc, generated through the crate
+by tools/holiday-golden and changed from the crate's data: political and in-lieu
+days are left out, and dates are kept once per distinct set. The crate's data is
+the output of the Python package holidays, which is under the MIT licence.
+Copyright (c) Vacanza Team and individual contributors; Copyright (c)
+dr-prodigy, 2017-2023; Copyright (c) ryanss, 2014-2017.
+
+iso-rs 0.2.0. Copyright (c) 2021 DashX. MIT. The countries of the time zones in
+server/src/prompt/holiday_table.inc, generated through the crate by
+tools/holiday-golden.
 
 axum 0.8.9. Copyright (c) 2019 axum Contributors. MIT. The statuses and texts
 of the rejections of its `Json` and `Path` extractors and of its body limit in
