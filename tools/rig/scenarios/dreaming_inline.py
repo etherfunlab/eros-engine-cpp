@@ -5,7 +5,7 @@ deployment has no model for the arc, so the four episodes that wait stay as they
 from answers import says
 from steps import Calls, Http, Restart, Settle, Sql, Within
 
-ZONE = "America/Chicago"  # Aria's clock, and the time zone the relationship was last seen in.
+ZONE = "America/Chicago"  # Aria's clock, and the time zone the turn is sent from.
 
 SCAN = "rig/scan-inline"
 
@@ -15,10 +15,10 @@ INSERT INTO engine.chat_messages (session_id, role, content, sent_at) VALUES
   ('{{session}}', 'assistant', '太好了', '2026-11-03T04:00:30Z'),
   ('{{session}}', 'user', '晚安', '2026-11-03T07:00:00Z');
 INSERT INTO engine.relationship_scan_state
-  (instance_id, scanned_through_at, live_from_at, pending_turns, last_turn_at, user_timezone,
+  (instance_id, scanned_through_at, live_from_at, pending_turns, last_turn_at,
    episodes_since_arc)
 VALUES ('{{instance}}', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z', 19,
-        '2026-11-03T07:00:00Z', '{ZONE}', 3)
+        '2026-11-03T07:00:00Z', 3)
 """
 
 RULES = [
@@ -69,7 +69,11 @@ filter_prompt = "Read the stretch below."
         "send",
         "POST",
         "/comp/chat/{session}/message/stream",
-        {"content": "你还记得我考上了吗？", "client_msg_id": "rig-dreaming-inline-000001"},
+        {
+            "content": "你还记得我考上了吗？",
+            "client_msg_id": "rig-dreaming-inline-000001",
+            "user_timezone": ZONE,
+        },
         user="twentieth",
         status=200,
         frames=("meta", "delta", "done", "final"),
@@ -96,10 +100,11 @@ filter_prompt = "Read the stretch below."
     ),
     Sql(
         "state",
-        "SELECT concat_ws(':', pending_turns, episodes_since_arc, claimed_at IS NULL, "
+        "SELECT concat_ws(':', user_timezone, pending_turns, episodes_since_arc, "
+        "claimed_at IS NULL, "
         "scanned_through_at = (SELECT max(sent_at) FROM engine.chat_messages "
         "WHERE session_id = '{session}')) FROM engine.relationship_scan_state "
         "WHERE instance_id = '{instance}'",
-        want="17:4:t:t",
+        want=f"{ZONE}:17:4:t:t",
     ),
 ]

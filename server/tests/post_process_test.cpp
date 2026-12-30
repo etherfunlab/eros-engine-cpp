@@ -8,6 +8,7 @@
 #include "pipeline/post_process.hpp"
 #include "pipeline/turn.hpp"
 #include "prompt/action.hpp"
+#include "prompt/holiday.hpp"
 #include "prompt/prompt.hpp"
 #include "support/app_test.hpp"
 #include "support/fake_provider.hpp"
@@ -983,7 +984,8 @@ filter_prompt = "p"
                 });
 }
 
-// The scan reads up to the turn's own reply: the row of a later turn waits.
+// The scan reads up to the turn's own reply: the row of a later turn waits. It is dated in the
+// time zone the turn was sent from.
 TEST_CASE("post_process::the_twentieth_turn_scans_the_relationship", "[db]") {
   const std::string seed = std::format(
       "INSERT INTO engine.chat_messages (id, session_id, role, content, sent_at) VALUES "
@@ -999,7 +1001,19 @@ TEST_CASE("post_process::the_twentieth_turn_scans_the_relationship", "[db]") {
             std::string(kModels) +
                 "[tasks.dreaming_scan]\nmodel = \"fake/scan\"\nfilter_prompt = \"p\"\n",
             seed);
-  turn.run("hello there", "hi, you");
+  auto in = turn.inputs("hello there", "hi, you");
+  in.user_locale = eros::server::holiday::UserLocale::resolve("Asia/Taipei", {}, {});
+  turn.run(std::move(in));
+  std::string asked;
+  for (const Value& request : turn.provider().requests()) {
+    if (request["body"].value("model", "") == "fake/scan") {
+      asked = request["body"]["messages"].back()["content"].get<std::string>();
+    }
+  }
+  CAPTURE(asked);
+  CHECK(asked.contains(" 2026-12-02 07:30] "));
+  CHECK_FALSE(asked.contains("2026-12-01"));
+  CHECK(turn.text("SELECT user_timezone FROM engine.relationship_scan_state") == "Asia/Taipei");
   CHECK(turn.text("SELECT concat_ws('|', pending_turns, scanned_through_at = "
                   "'2026-12-01T23:30:05Z', claimed_at IS NULL, episodes_since_arc) FROM "
                   "engine.relationship_scan_state") == "19|t|t|1");

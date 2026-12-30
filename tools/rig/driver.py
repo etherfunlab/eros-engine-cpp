@@ -50,6 +50,7 @@ from scenarios import (
     history,
     insight_chains,
     instance_data,
+    judged_turns,
     malformed_bodies,
     malformed_queries,
     profile_rebuild,
@@ -96,6 +97,7 @@ SCENARIOS = (
     malformed_queries,
     reactions,
     byok_turns,
+    judged_turns,
 )
 
 HERE = Path(__file__).resolve().parent
