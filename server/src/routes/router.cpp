@@ -2,6 +2,7 @@
 #include "routes/router.hpp"
 
 #include "auth/middleware.hpp"
+#include "routes/activities.hpp"
 #include "routes/bff_affinity.hpp"
 #include "routes/bff_companion.hpp"
 #include "routes/byoc_routes.hpp"
@@ -14,6 +15,7 @@
 #include "routes/persona.hpp"
 #include "routes/persona_items.hpp"
 #include "routes/reaction.hpp"
+#include "routes/session_effects.hpp"
 #include "routes/speech.hpp"
 #include "routes/svc.hpp"
 #include "routes/user_rows.hpp"
@@ -27,6 +29,8 @@ http::Router router(const AppState& state) {
   companion(router, state);
   companion_stream(router, state);
   speech(router, state);
+  session_effects(router, state);
+  activities(router, state);
   world_town(router, state);
   persona(router, state);
   byoc(router, state);

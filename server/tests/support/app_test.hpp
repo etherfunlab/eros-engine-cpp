@@ -128,9 +128,13 @@ struct Answer {
   std::string body;
 };
 
-// One response with a `content-length` body.
+// One response, with a `content-length` body or a chunked one, whose chunks are joined.
 inline Answer read_answer(Client& client) {
   std::string head = client.read_head();
+  if (head.contains("transfer-encoding: chunked\r\n")) {
+    std::string body = dechunk(client.read_chunked());
+    return Answer{.head = without_date(head), .body = std::move(body)};
+  }
   const std::size_t at = head.find("content-length: ");
   std::size_t length = 0;
   if (at != std::string::npos) {
