@@ -45,6 +45,9 @@ from scenarios import (
     refusals,
     snapshot,
     text_reply,
+    town_routes,
+    world_rounds,
+    world_town,
 )
 from tokens import JWT_SECRET, bearer, user_id
 
@@ -59,6 +62,9 @@ SCENARIOS = (
     profile_rebuild,
     insight_chains,
     snapshot,
+    world_rounds,
+    world_town,
+    town_routes,
 )
 
 HERE = Path(__file__).resolve().parent

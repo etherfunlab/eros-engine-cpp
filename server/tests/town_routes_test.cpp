@@ -104,7 +104,13 @@ bool status(const Answer& answer, std::string_view line) {
 std::string encoded(std::string_view cursor) {
   std::string out;
   for (const char c : cursor) {
-    out += c == '+' ? "%2B" : c == '|' ? "%7C" : std::string(1, c);
+    if (c == '+') {
+      out += "%2B";
+    } else if (c == '|') {
+      out += "%7C";
+    } else {
+      out += c;
+    }
   }
   return out;
 }
@@ -201,9 +207,11 @@ TEST_CASE("town_routes::comment", "[db]") {
   CHECK(blank.body.contains("content is empty"));
 
   // Another user's post, one not published yet, and none at all.
-  for (const std::string_view post :
-       {"00000000-0000-0000-0000-0000000000f9", "00000000-0000-0000-0000-0000000000f5",
-        "00000000-0000-0000-0000-0000000000f0"}) {
+  for (const std::string_view post : {
+           "00000000-0000-0000-0000-0000000000f9",
+           "00000000-0000-0000-0000-0000000000f5",
+           "00000000-0000-0000-0000-0000000000f0",
+       }) {
     const Answer hidden = town.comment(post, R"({"content":"x"})");
     CHECK(status(hidden, "404 Not Found"));
     CHECK(hidden.body.contains("post not found"));

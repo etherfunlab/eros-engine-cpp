@@ -13,6 +13,8 @@
 #include "pipeline/fact_groups.hpp"
 #include "pipeline/profile_rebuild.hpp"
 #include "pipeline/snapshot.hpp"
+#include "pipeline/world.hpp"
+#include "pipeline/world_town.hpp"
 #include "routes/router.hpp"
 #include "task.hpp"
 
@@ -330,20 +332,6 @@ void start_background_tasks(const asio::any_io_executor& executor, const AppStat
   const auto when = [](bool condition, std::string_view line) {
     return condition ? std::optional{line} : std::nullopt;
   };
-  std::optional<std::string_view> world_off;
-  if (cfg.world.disabled) {
-    world_off = "world sweeper disabled (WORLD_DISABLED)";
-  } else if (cfg.world.tick.count() == 0) {
-    world_off = "world sweeper disabled (WORLD_TICK_SECS=0)";
-  }
-  std::optional<std::string_view> town_off;
-  if (cfg.world.disabled) {
-    town_off = "world_town sweeper disabled (WORLD_DISABLED)";
-  } else if (cfg.world.town_disabled) {
-    town_off = "world_town sweeper disabled (WORLD_TOWN_DISABLED)";
-  } else if (cfg.world.tick.count() == 0) {
-    town_off = "world sweeper disabled (WORLD_TICK_SECS=0) — world_town sweeper inert";
-  }
   task("dreaming", "dreaming sweeper",
        when(cfg.dreaming_tick.count() == 0,
             "dreaming sweeper disabled (DREAMING_DISABLED=1 or tick=0)"),
@@ -351,8 +339,8 @@ void start_background_tasks(const asio::any_io_executor& executor, const AppStat
   task("snapshot", "snapshot sweeper",
        when(cfg.snapshot.disabled, "snapshot sweeper disabled (SNAPSHOT_DISABLED=1)"),
        pipeline::snapshot::sweeper);
-  task("world", "world sweeper", world_off, nullptr);
-  task("world_town", "world_town sweeper", town_off, nullptr);
+  pipeline::world::start_sweeper(executor, state);
+  pipeline::world_town::start_sweeper(executor, state);
   task("chat_queue", "chat-queue worker",
        when(cfg.chat_queue.disabled, "chat-queue worker disabled (CHAT_QUEUE_DISABLED)"), nullptr);
   task("profile_rebuild", "profile rebuild sweeper",

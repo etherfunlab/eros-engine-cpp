@@ -170,7 +170,7 @@ asio::awaitable<http::Response> get_feed(AppState state, http::Request request) 
   if (!comments) {
     co_return into_response(AppError::sqlx(comments.error()));
   }
-  const bool full = static_cast<std::int64_t>(posts->size()) == limit;
+  const bool full = std::cmp_equal(posts->size(), limit);
   co_return http::json_response(200, feed_text(*user_id, *posts, *comments, full));
 }
 
