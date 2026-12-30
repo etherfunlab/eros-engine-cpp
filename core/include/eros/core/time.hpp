@@ -5,6 +5,7 @@
 
 #include <compare>
 #include <cstdint>
+#include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -50,6 +51,13 @@ private:
   std::int32_t nanos_ = 0; // [0, 1e9)
 };
 
+// Why chrono 0.4.45 refused a text as a timestamp: the kinds of its `ParseError` that its RFC 3339
+// parsers give.
+enum class TimeParseError : std::uint8_t { OutOfRange, Impossible, Invalid, TooShort, TooLong };
+
+// `ParseError`'s Display, such as `premature end of input`.
+std::string_view to_string(TimeParseError error);
+
 // chrono's `DateTime<Utc>`: a proleptic Gregorian date from -262143-01-01 to +262142-12-31, the
 // second of that day, and its nanoseconds. The nanoseconds reach 1,999,999,999 in a leap second,
 // which only the last second of a minute can hold. Default: the Unix epoch.
@@ -87,7 +95,8 @@ public:
 private:
   friend Timestamp utc_now();
   friend std::string format_rfc3339(Timestamp value);
-  friend std::optional<Timestamp> parse_rfc3339(std::string_view text);
+  friend std::expected<Timestamp, TimeParseError> try_parse_rfc3339(std::string_view text);
+  friend std::expected<Timestamp, TimeParseError> parse_rfc3339_strict(std::string_view text);
 
   constexpr Timestamp(std::int32_t days, std::uint32_t secs, std::uint32_t frac)
       : days_(days), secs_(secs), frac_(frac) {}
@@ -148,10 +157,16 @@ Timestamp utc_now();
 // 9999 carry a sign; a leap second prints as second 60.
 std::string format_rfc3339(Timestamp value);
 
-// Reads the relaxed RFC 3339 form chrono's `DateTime<FixedOffset>::from_str` reads, and converts
-// the offset to UTC. Returns nullopt for text chrono rejects, an instant outside chrono's range
-// included.
+// Reads the relaxed RFC 3339 form chrono's `DateTime<Utc>::from_str` reads (which serde's
+// `DateTime<Utc>` goes through), and converts the offset to UTC. An instant outside chrono's range
+// is an error too.
+std::expected<Timestamp, TimeParseError> try_parse_rfc3339(std::string_view text);
+// `try_parse_rfc3339`, without why it refused.
 std::optional<Timestamp> parse_rfc3339(std::string_view text);
+
+// `DateTime::parse_from_rfc3339`, converted to UTC: four-digit years, two-digit fields, a colon in
+// the offset, and no white space but one space where the `T` may stand.
+std::expected<Timestamp, TimeParseError> parse_rfc3339_strict(std::string_view text);
 
 // A timestamp travels as its RFC 3339 string.
 void to_json(Json& j, const Timestamp& value);

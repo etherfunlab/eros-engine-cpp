@@ -27,6 +27,7 @@
 #include <format>
 #include <iostream>
 #include <optional>
+#include <regex>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -382,6 +383,68 @@ TEST_CASE("http::mid_body_eof_is_400_where_the_body_is_read") {
   ignoring.send(post("/ignore", 10) + "abc");
   ignoring.finish();
   CHECK(without_date(ignoring.read_to_end()) == plain_ok(7) + "ignored");
+}
+
+// A 204 has neither body nor `content-length`, and the connection goes on; a `HEAD` it answers does
+// have one, as hyper writes the header axum sets.
+TEST_CASE("http::a_204_has_no_content_length") {
+  const auto done = [](http::Request) -> asio::awaitable<http::Response> {
+    co_return http::empty_response(204);
+  };
+  http::Router router;
+  router.add(verb::delete_, "/gone", done);
+  router.add(verb::get, "/gone", done);
+  router.add(verb::get, "/a", says("a"));
+  const TestServer server(std::move(router));
+  Client client(server.port());
+  const auto ask = [&client](std::string_view method) {
+    client.send(std::format("{} /gone HTTP/1.1\r\nhost: localhost\r\n\r\n", method));
+    return without_date(client.read_head());
+  };
+
+  constexpr std::string_view kNoContent = "HTTP/1.1 204 No Content\r\ndate: <date>\r\n\r\n";
+  CHECK(ask("DELETE") == kNoContent);
+  CHECK(ask("GET") == kNoContent);
+  CHECK(ask("HEAD") == "HTTP/1.1 204 No Content\r\ncontent-length: 0\r\ndate: <date>\r\n\r\n");
+  client.send(get("/a"));
+  CHECK(without_date(client.read_head()) == plain_ok(1));
+  CHECK(client.read(1) == "a");
+}
+
+// tower-http's `TraceLayer`: every 5xx is one ERROR line, and nothing below it is logged.
+TEST_CASE("http::a_5xx_is_logged") {
+  // The log keeps a pointer to its stream until the next `init`.
+  static std::ostringstream lines;
+  static std::ostringstream after;
+  const auto no_variables = [](std::string_view) { return std::optional<std::string>{}; };
+  eros::server::log::init(no_variables, lines, std::cerr);
+  const auto answers = [](unsigned status) {
+    return [status](http::Request) -> asio::awaitable<http::Response> {
+      co_return http::empty_response(status);
+    };
+  };
+  http::Router router;
+  router.add(verb::get, "/500", answers(500));
+  router.add(verb::get, "/503", answers(503));
+  router.add(verb::get, "/599", answers(599));
+  router.add(verb::get, "/404", answers(404));
+  router.add(verb::get, "/200", answers(200));
+  const TestServer server(std::move(router));
+  Client client(server.port());
+  for (const std::string_view path : {"/200", "/404", "/500", "/503", "/599"}) {
+    client.send(get(path));
+    client.read_head();
+  }
+  eros::server::log::init(no_variables, after, std::cerr);
+
+  static const std::regex times("(^|\n)[0-9T:.-]+Z|latency=[0-9]+ ms");
+  CHECK(std::regex_replace(lines.str(), times, "$1<>") ==
+        "<> ERROR tower_http::trace::on_failure: response failed "
+        "classification=Status code: 500 Internal Server Error <>\n"
+        "<> ERROR tower_http::trace::on_failure: response failed "
+        "classification=Status code: 503 Service Unavailable <>\n"
+        "<> ERROR tower_http::trace::on_failure: response failed "
+        "classification=Status code: 599 <unknown status code> <>\n");
 }
 
 // axum's accept loop: an error other than a connection's own is logged, and accepting resumes a

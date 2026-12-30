@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 // The goldens `tools/json-golden` writes from serde_json 1.0.151, serde 1.0.229,
-// serde_path_to_error 0.1.20, zmij 1.0.23, uuid 1.26.1 and Rust 1.98.1's `char`, read back and
-// compared one area at a time. The probe types of `read.typed` mirror the generator's
+// serde_path_to_error 0.1.20, zmij 1.0.23, uuid 1.26.1, chrono 0.4.45, base64 0.22.1 and Rust
+// 1.98.1's `char`, read back and compared one area at a time. The probe types of `read.typed`
+// mirror the generator's
 // (`tools/json-golden/src/read_typed.rs`): each reader below does what serde's derive does for that
 // type.
 
+#include "eros/core/base64.hpp"
 #include "eros/core/debug_str.hpp"
 #include "eros/core/json.hpp"
 #include "eros/core/json_error.hpp"
@@ -13,6 +15,7 @@
 #include "eros/core/json_struct_write.hpp"
 #include "eros/core/json_write.hpp"
 #include "eros/core/text.hpp"
+#include "eros/core/time.hpp"
 #include "eros/core/uuid.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -1548,6 +1551,52 @@ TEST_CASE("json_golden::uuid parse") {
       REQUIRE(!parsed.has_value());
       CHECK(parsed.error().to_string() == line["err"].get<std::string>());
     }
+  }
+}
+
+TEST_CASE("json_golden::time parse") {
+  const auto check = [](const std::expected<Timestamp, TimeParseError>& parsed, const Line& want) {
+    if (want.contains("ok")) {
+      REQUIRE(parsed);
+      CHECK(format_rfc3339(*parsed) == want["ok"].get<std::string>());
+    } else {
+      REQUIRE(!parsed.has_value());
+      CHECK(core::to_string(parsed.error()) == want["err"].get<std::string>());
+    }
+  };
+  for (const Line& line : golden("time.parse")) {
+    const std::string input = line["input"].get<std::string>();
+    INFO(input);
+    check(try_parse_rfc3339(input), line["relaxed"]);
+    check(parse_rfc3339_strict(input), line["strict"]);
+  }
+}
+
+TEST_CASE("json_golden::base64") {
+  const auto check = [](std::string_view text, const base64::Engine& engine, const Line& want) {
+    const auto decoded = base64::decode(text, engine);
+    if (want.contains("ok")) {
+      REQUIRE(decoded);
+      CHECK(*decoded == unhex(want["ok"].get<std::string>()));
+    } else {
+      REQUIRE(!decoded.has_value());
+      CHECK(base64::to_string(decoded.error()) == want["err"].get<std::string>());
+    }
+  };
+  for (const Line& line : golden("base64")) {
+    if (line.contains("bytes")) {
+      const std::string bytes = unhex(line["bytes"].get<std::string>());
+      INFO(line["bytes"]);
+      CHECK(base64::encode(bytes, base64::STANDARD) == line["standard"].get<std::string>());
+      CHECK(base64::encode(bytes, base64::URL_SAFE_NO_PAD) == line["url_safe"].get<std::string>());
+      CHECK(base64::encode(bytes, base64::URL_SAFE_ANY_PAD) == line["url_safe"].get<std::string>());
+      continue;
+    }
+    const std::string text = line["text"].get<std::string>();
+    INFO(text);
+    check(text, base64::STANDARD, line["standard"]);
+    check(text, base64::URL_SAFE_NO_PAD, line["url_safe"]);
+    check(text, base64::URL_SAFE_ANY_PAD, line["either_padding"]);
   }
 }
 

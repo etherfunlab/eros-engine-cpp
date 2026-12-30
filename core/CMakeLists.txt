@@ -3,6 +3,7 @@ find_package(nlohmann_json CONFIG REQUIRED)
 
 add_library(eros_core STATIC
   src/affinity.cpp
+  src/base64.cpp
   src/cycle.cpp
   src/debug_str.cpp
   src/effects.cpp

@@ -8,7 +8,10 @@
 // - Response heads are hyper's: lower-case names in the response's order, then `content-length`
 //   (from the whole body) or `transfer-encoding: chunked` (a stream), then `date`. `connection` is
 //   written only where hyper writes it: `close` to an HTTP/1.1 request that asked to close,
-//   `keep-alive` to an HTTP/1.0 client that asked for it.
+//   `keep-alive` to an HTTP/1.0 client that asked for it. A 204 or a 304 has no `content-length`,
+//   except to a `HEAD`.
+// - A 5xx is logged at ERROR as tower-http's `TraceLayer` logs it, `response failed` with its
+//   status and latency.
 // - A request hyper cannot parse is answered with a bare 400, or 431 for a head over hyper's read
 //   buffer, and the connection closes.
 // - A request body is read when a handler asks for it (`Request::read_body`), and `Expect:

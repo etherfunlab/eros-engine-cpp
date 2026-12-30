@@ -5,6 +5,7 @@
 #include "log.hpp"
 #include "panic.hpp"
 
+#include "eros/core/base64.hpp"
 #include "eros/core/json_read.hpp"
 #include "eros/core/text.hpp"
 #include "eros/llm/http_client.hpp"
@@ -39,133 +40,9 @@ using core::json::JsonReader;
 // The module of upstream's tracing events.
 constexpr std::string_view kTarget = "eros_engine_cpp::auth::supabase";
 
-// ── base64 0.22.1: `URL_SAFE_NO_PAD`, which jsonwebtoken decodes every part and key with ──────
-
-struct Base64Error {
-  enum class Kind : std::uint8_t { InvalidByte, InvalidLength, InvalidLastSymbol, InvalidPadding };
-  Kind kind;
-  std::size_t offset = 0;
-  unsigned char byte = 0;
-};
-
-// `DecodeError`'s Display.
-std::string to_string(const Base64Error& error) {
-  switch (error.kind) {
-  case Base64Error::Kind::InvalidByte:
-    return std::format("Invalid symbol {}, offset {}.", error.byte, error.offset);
-  case Base64Error::Kind::InvalidLength:
-    return std::format("Invalid input length: {}", error.offset);
-  case Base64Error::Kind::InvalidLastSymbol:
-    return std::format("Invalid last symbol {}, offset {}.", error.byte, error.offset);
-  case Base64Error::Kind::InvalidPadding:
-    break;
-  }
-  return "Invalid padding";
-}
-
-// The URL-safe alphabet's value of `c`, or -1.
-int morsel(unsigned char c) {
-  if (c >= 'A' && c <= 'Z') {
-    return c - 'A';
-  }
-  if (c >= 'a' && c <= 'z') {
-    return c - 'a' + 26;
-  }
-  if (c >= '0' && c <= '9') {
-    return c - '0' + 52;
-  }
-  if (c == '-') {
-    return 62;
-  }
-  return c == '_' ? 63 : -1;
-}
-
-// `GeneralPurpose::decode` with no padding allowed and no trailing bits: the complete quads but
-// the last, then the last one to four symbols, each error where base64 finds it first.
-std::expected<std::string, Base64Error> b64_decode(std::string_view input) {
-  using Kind = Base64Error::Kind;
-  const auto byte_at = [&input](std::size_t i) { return static_cast<unsigned char>(input[i]); };
-  const std::size_t rem = input.size() % 4;
-  if (rem == 1 && byte_at(input.size() - 1) != '=' && morsel(byte_at(input.size() - 1)) < 0) {
-    return std::unexpected(Base64Error{
-        .kind = Kind::InvalidByte,
-        .offset = input.size() - 1,
-        .byte = byte_at(input.size() - 1),
-    });
-  }
-  std::size_t quads = input.size() - rem;
-  if (rem == 0) {
-    quads = quads >= 4 ? quads - 4 : 0;
-  }
-  std::string out;
-  out.reserve((input.size() / 4 * 3) + 3);
-  for (std::size_t i = 0; i < quads; i += 4) {
-    std::uint32_t accumulated = 0;
-    for (std::size_t k = i; k < i + 4; ++k) {
-      const int value = morsel(byte_at(k));
-      if (value < 0) {
-        return std::unexpected(
-            Base64Error{.kind = Kind::InvalidByte, .offset = k, .byte = byte_at(k)});
-      }
-      accumulated = (accumulated << 6U) | static_cast<std::uint32_t>(value);
-    }
-    out += static_cast<char>(accumulated >> 16U);
-    out += static_cast<char>((accumulated >> 8U) & 0xFFU);
-    out += static_cast<char>(accumulated & 0xFFU);
-  }
-
-  std::array<std::uint32_t, 4> morsels{};
-  std::size_t count = 0;
-  std::size_t padding = 0;
-  std::size_t first_padding = 0;
-  unsigned char last_symbol = 0;
-  for (std::size_t k = 0; quads + k < input.size(); ++k) {
-    const unsigned char b = byte_at(quads + k);
-    if (b == '=') {
-      if (k < 2) {
-        return std::unexpected(
-            Base64Error{.kind = Kind::InvalidByte, .offset = quads + k, .byte = b});
-      }
-      if (padding == 0) {
-        first_padding = k;
-      }
-      ++padding;
-      continue;
-    }
-    if (padding > 0) {
-      return std::unexpected(
-          Base64Error{.kind = Kind::InvalidByte, .offset = quads + first_padding, .byte = '='});
-    }
-    last_symbol = b;
-    const int value = morsel(b);
-    if (value < 0) {
-      return std::unexpected(
-          Base64Error{.kind = Kind::InvalidByte, .offset = quads + k, .byte = b});
-    }
-    morsels.at(count++) = static_cast<std::uint32_t>(value);
-  }
-  if (!input.empty() && count < 2) {
-    return std::unexpected(Base64Error{.kind = Kind::InvalidLength, .offset = quads + count});
-  }
-  if (padding > 0) {
-    return std::unexpected(Base64Error{.kind = Kind::InvalidPadding});
-  }
-  const std::size_t tail = count * 6 / 8;
-  std::uint32_t leftover =
-      (morsels[0] << 26U) | (morsels[1] << 20U) | (morsels[2] << 14U) | (morsels[3] << 8U);
-  const std::uint32_t mask = ~0U >> (tail * 8);
-  if ((leftover & mask) != 0) {
-    return std::unexpected(Base64Error{
-        .kind = Kind::InvalidLastSymbol,
-        .offset = quads + count - 1,
-        .byte = last_symbol,
-    });
-  }
-  for (std::size_t k = 0; k < tail; ++k) {
-    out += static_cast<char>(leftover >> 24U);
-    leftover <<= 8U;
-  }
-  return out;
+// jsonwebtoken's `b64_decode`, for every part and key.
+std::expected<std::string, core::base64::DecodeError> b64_decode(std::string_view input) {
+  return core::base64::decode(input, core::base64::URL_SAFE_NO_PAD);
 }
 
 // ── What serde reads ─────────────────────────────────────────────────────────────────────────────
@@ -883,7 +760,7 @@ std::optional<AuthFailure> check_signature(Algorithm header_alg, Algorithm alg,
 }
 
 // `DecodingKey::from_jwk`.
-std::expected<DecodingKey, Base64Error> from_jwk(const Jwk& jwk) {
+std::expected<DecodingKey, core::base64::DecodeError> from_jwk(const Jwk& jwk) {
   auto first = b64_decode(jwk.first);
   if (!first) {
     return std::unexpected(first.error());
