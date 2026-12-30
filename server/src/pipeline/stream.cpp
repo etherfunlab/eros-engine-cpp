@@ -2,6 +2,7 @@
 #include "pipeline/stream.hpp"
 
 #include "app_state.hpp"
+#include "byok.hpp"
 #include "error.hpp"
 #include "log.hpp"
 #include "pipeline/activity.hpp"
@@ -357,13 +358,19 @@ asio::awaitable<void> run_stream_with(AppState state, TurnInputs in, FrameSink s
     sink(internal_error(std::format("build_reply_request failed: {}", to_string(reply.error()))));
     co_return;
   }
+  std::vector<byok::ChatHop> chain = byok::reply_chain(reply->request, in.byok);
   if (state.config->prompt_log_dir) {
+    std::vector<std::string> labels;
+    labels.reserve(chain.size());
+    for (const byok::ChatHop& hop : chain) {
+      labels.push_back(hop.audit);
+    }
     prompt_log::spawn_write(*state.config->prompt_log_dir,
                             {
                                 .ts = core::utc_now(),
                                 .session_id = message.session_id,
                                 .user_message_id = message.user_message_id,
-                                .chain = reply_chain(reply->request),
+                                .chain = std::move(labels),
                                 .request = reply->request,
                             });
   }
@@ -375,6 +382,7 @@ asio::awaitable<void> run_stream_with(AppState state, TurnInputs in, FrameSink s
           .user_message_id = message.user_message_id,
           .plan_action = ActionType::ReplyText,
           .req = std::move(reply->request),
+          .chain = std::move(chain),
           .display_override = state.model_config->display_override(handlers::CHAT_TASK),
           .trait_tags = reply->injected_tags,
           .tier = message.tier,

@@ -8,6 +8,9 @@
 #include "eros/core/text.hpp"
 #include "eros/llm/byok.hpp"
 #include "eros/llm/model_config.hpp"
+#include "eros/llm/openrouter.hpp"
+#include "eros/llm/openrouter_types.hpp"
+#include "eros/llm/output_regex.hpp"
 #include "eros/llm/provider.hpp"
 #include "eros/llm/regex.hpp"
 #include "url.hpp"
@@ -17,13 +20,19 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
+#include <expected>
 #include <format>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -202,7 +211,8 @@ std::expected<void, std::string> check_url(const std::string& scope, std::string
   return {};
 }
 
-std::expected<void, std::string> endpoint(const std::string& scope, const ByokProvider& p) {
+std::expected<llm::provider::ProviderEndpoint, std::string> endpoint(const std::string& scope,
+                                                                     const ByokProvider& p) {
   if (p.api_key.empty() || p.api_key.size() > MAX_KEY_LEN || !valid_header_text(p.api_key)) {
     return std::unexpected(
         std::format("{}.api_key: 1..={} bytes of valid header text required", scope, MAX_KEY_LEN));
@@ -218,7 +228,19 @@ std::expected<void, std::string> endpoint(const std::string& scope, const ByokPr
                                          MAX_HEADER_VALUE_LEN));
     }
   }
-  return llm::model_config::check_header_pairs(scope + ".headers", headers);
+  if (auto checked = llm::model_config::check_header_pairs(scope + ".headers", headers); !checked) {
+    return std::unexpected(std::move(checked.error()));
+  }
+  llm::provider::ProviderEndpoint out{
+      .base_url = p.chat,
+      .api_key = p.api_key,
+      .headers = {},
+      .body_rules = {},
+  };
+  for (const auto& [name, value] : headers) {
+    out.headers.insert(name, value);
+  }
+  return out;
 }
 
 std::expected<void, std::string> check_count(std::string_view field, std::size_t n) {
@@ -242,10 +264,15 @@ std::expected<void, std::string> check_slug(std::string_view field, std::string_
       std::format("{}: every model must end in @<name> naming one of byok.providers", field));
 }
 
-std::expected<void, std::string> compile_rules(std::span<const ByokRegexRule> rules) {
+// Rules run in sequence on each other's output, so one that could lengthen a reply is refused.
+// `chain_ids` are the models of a rule that names none.
+std::expected<std::vector<llm::model_config::CompiledRegexRule>, std::string>
+compile_rules(std::span<const ByokRegexRule> rules, const std::vector<std::string>& chain_ids) {
   if (rules.size() > MAX_REGEX_RULES) {
     return std::unexpected(std::format("byok.output_regex: at most {} rules", MAX_REGEX_RULES));
   }
+  std::vector<llm::model_config::CompiledRegexRule> out;
+  out.reserve(rules.size());
   for (std::size_t i = 0; i < rules.size(); ++i) {
     const ByokRegexRule& r = rules[i];
     const std::string at = std::format("byok.output_regex[{}]", i);
@@ -265,7 +292,8 @@ std::expected<void, std::string> compile_rules(std::span<const ByokRegexRule> ru
       return std::unexpected(std::format("{}.models: at most {} entries of at most {} bytes", at,
                                          MAX_MODELS, MAX_SLUG_LEN));
     }
-    if (const auto compiled = llm::byok::compile_pattern(r.pattern); !compiled) {
+    auto compiled = llm::byok::compile_pattern(r.pattern);
+    if (!compiled) {
       return std::unexpected(
           std::format("{}.pattern: {}", at, llm::regex::to_string(compiled.error())));
     }
@@ -275,11 +303,74 @@ std::expected<void, std::string> compile_rules(std::span<const ByokRegexRule> ru
           "the pattern can match",
           at));
     }
+    out.push_back({
+        .models = r.models.value_or(chain_ids),
+        .regex = std::move(*compiled),
+        .replacement = replacement,
+    });
   }
-  return {};
+  return out;
 }
 
 } // namespace
+
+ByokRuntime::ByokRuntime(bool allow_private_network)
+    : allow_private_network_(allow_private_network),
+      http_(llm::byok::build_http(allow_private_network)) {}
+
+std::shared_ptr<std::atomic<std::size_t>> ByokRuntime::cursor(core::Uuid user_id) {
+  const std::scoped_lock lock(mutex_);
+  auto& cursor = cursors_[user_id];
+  if (!cursor) {
+    cursor = std::make_shared<std::atomic<std::size_t>>(0);
+  }
+  return cursor;
+}
+
+std::vector<std::string> ByokTurn::select_slugs() const {
+  // The validated model is never empty.
+  std::vector<std::string> out{model.select().value_or(std::string{})};
+  for (const std::string& slug : fallback) {
+    if (out.size() > retry_depth) {
+      break;
+    }
+    if (slug != out.front()) {
+      out.push_back(slug);
+    }
+  }
+  return out;
+}
+
+const llm::openrouter::OpenRouterClient& ChatHop::client(const AppState& state) const {
+  return byok ? byok->client : *state.openrouter;
+}
+
+const std::vector<llm::model_config::CompiledRegexRule>&
+ChatHop::rules(const AppState& state) const {
+  return byok ? byok->rules : *state.output_regex;
+}
+
+std::vector<ChatHop> reply_chain(const llm::openrouter::ChatRequest& req,
+                                 const std::shared_ptr<const ByokTurn>& byok) {
+  std::vector<ChatHop> chain;
+  if (byok) {
+    for (std::string& slug : byok->select_slugs()) {
+      std::string audit = llm::byok::audit_slug(slug);
+      chain.push_back({.slug = std::move(slug), .audit = std::move(audit), .byok = byok});
+    }
+    if (!byok->fallback_to_platform) {
+      return chain;
+    }
+  }
+  const auto platform = [&chain](const std::string& slug) {
+    if (!slug.empty()) {
+      chain.push_back({.slug = slug, .audit = slug, .byok = nullptr});
+    }
+  };
+  platform(req.model);
+  std::ranges::for_each(req.fallback_model, platform);
+  return chain;
+}
 
 ByokRequest read_byok_request(JsonReader& reader) {
   static constexpr std::array<std::string_view, 6> kFields{
@@ -383,10 +474,12 @@ AppError pre_error(unsigned status, std::string_view code, std::string message) 
   });
 }
 
-std::expected<void, std::string> prepare(const ByokRequest& req, bool allow_private_network) {
+std::expected<std::shared_ptr<const ByokTurn>, std::string>
+prepare(const ByokRequest& req, ByokRuntime& runtime, core::Uuid user_id) {
   if (req.providers.empty() || req.providers.size() > MAX_PROVIDERS) {
     return std::unexpected(std::format("byok.providers: 1..={} entries required", MAX_PROVIDERS));
   }
+  std::unordered_map<std::string, llm::provider::ProviderEndpoint> endpoints;
   for (const auto& [name, p] : req.providers) {
     if (!valid_provider_name(name)) {
       return std::unexpected(std::format("byok.providers: names must match [a-z0-9_]{{1,{}}} and "
@@ -394,31 +487,35 @@ std::expected<void, std::string> prepare(const ByokRequest& req, bool allow_priv
                                          MAX_PROVIDER_NAME_LEN));
     }
     const std::string scope = "byok.providers." + name;
-    if (const auto checked = check_url(scope, p.chat, allow_private_network); !checked) {
-      return checked;
+    if (auto checked = check_url(scope, p.chat, runtime.allow_private_network()); !checked) {
+      return std::unexpected(std::move(checked.error()));
     }
-    if (const auto checked = endpoint(scope, p); !checked) {
-      return checked;
+    auto built = endpoint(scope, p);
+    if (!built) {
+      return std::unexpected(std::move(built.error()));
     }
+    endpoints.insert_or_assign(name, std::move(*built));
   }
 
-  std::vector<std::string_view> primary;
+  std::vector<std::string> primary;
   if (const auto* fixed = std::get_if<std::string>(&req.model.value)) {
-    primary.emplace_back(*fixed);
+    primary.push_back(*fixed);
   } else if (const auto* list = std::get_if<std::vector<std::string>>(&req.model.value)) {
-    primary.assign(list->begin(), list->end());
+    primary = *list;
   } else {
     for (const auto& [slug, weight] : std::get<std::map<std::string, double>>(req.model.value)) {
-      primary.emplace_back(slug);
+      primary.push_back(slug);
     }
   }
-  if (const auto checked = check_count("byok.model", primary.size()); !checked) {
-    return checked;
+  if (auto checked = check_count("byok.model", primary.size()); !checked) {
+    return std::unexpected(std::move(checked.error()));
   }
-  for (const std::string_view slug : primary) {
-    if (const auto checked = check_slug("byok.model", slug, req.providers); !checked) {
-      return checked;
+  std::vector<std::string> chain_ids;
+  for (const std::string& slug : primary) {
+    if (auto checked = check_slug("byok.model", slug, req.providers); !checked) {
+      return std::unexpected(std::move(checked.error()));
     }
+    chain_ids.push_back(llm::provider::bare_model_id(slug));
   }
   if (const auto* weights = std::get_if<std::map<std::string, double>>(&req.model.value)) {
     double sum = 0.0;
@@ -445,23 +542,50 @@ std::expected<void, std::string> prepare(const ByokRequest& req, bool allow_priv
     return std::unexpected(std::format("byok.fallback: at most {} entries", MAX_MODELS));
   }
   for (const std::string& slug : fallback) {
-    if (const auto checked = check_slug("byok.fallback", slug, req.providers); !checked) {
-      return checked;
+    if (auto checked = check_slug("byok.fallback", slug, req.providers); !checked) {
+      return std::unexpected(std::move(checked.error()));
     }
+    chain_ids.push_back(llm::provider::bare_model_id(slug));
   }
-  return compile_rules(req.output_regex.value_or(std::vector<ByokRegexRule>{}));
+  std::ranges::sort(chain_ids);
+  const auto [first, last] = std::ranges::unique(chain_ids);
+  chain_ids.erase(first, last);
+  auto rules = compile_rules(req.output_regex.value_or(std::vector<ByokRegexRule>{}), chain_ids);
+  if (!rules) {
+    return std::unexpected(std::move(rules.error()));
+  }
+
+  using llm::model_config::ModelSpec;
+  ModelSpec model;
+  if (std::holds_alternative<std::string>(req.model.value)) {
+    model.value = ModelSpec::Fixed{._0 = std::move(primary.front())};
+  } else if (const auto* weights = std::get_if<std::map<std::string, double>>(&req.model.value)) {
+    model.value = ModelSpec::Weighted{._0 = {weights->begin(), weights->end()}};
+  } else {
+    model.value =
+        ModelSpec::RoundRobin{.models = std::move(primary), .cursor = runtime.cursor(user_id)};
+  }
+  return std::make_shared<const ByokTurn>(ByokTurn{
+      .client = llm::openrouter::OpenRouterClient::byok(runtime.http(), std::move(endpoints)),
+      .model = std::move(model),
+      .fallback = std::move(fallback),
+      .retry_depth = req.retry_depth.value_or(DEFAULT_RETRY_DEPTH),
+      .rules = std::move(*rules),
+      .fallback_to_platform = req.fallback_to_platform,
+  });
 }
 
-std::expected<void, AppError> admit_and_prepare(const AppState& state,
-                                                const boost::beast::http::request_header<>& head,
-                                                const ByokRequest& req) {
+std::expected<std::shared_ptr<const ByokTurn>, AppError>
+admit_and_prepare(const AppState& state, const boost::beast::http::request_header<>& head,
+                  const ByokRequest& req, core::Uuid user_id) {
   if (const auto admitted = admit(state.config->keys(config::Gate::Byok), head); !admitted) {
     return std::unexpected(pre_error(403, "byok_forbidden", std::string{admitted.error()}));
   }
-  if (const auto prepared = prepare(req, state.config->byok_allow_private_network); !prepared) {
-    return std::unexpected(pre_error(400, "invalid_payload", prepared.error()));
+  auto prepared = prepare(req, *state.byok, user_id);
+  if (!prepared) {
+    return std::unexpected(pre_error(400, "invalid_payload", std::move(prepared.error())));
   }
-  return {};
+  return std::move(*prepared);
 }
 
 } // namespace eros::server::byok

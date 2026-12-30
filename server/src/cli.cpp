@@ -4,6 +4,7 @@
 #include "anyhow.hpp"
 #include "app_state.hpp"
 #include "auth/jwt.hpp"
+#include "byok.hpp"
 #include "config/env.hpp"
 #include "http/router.hpp"
 #include "http/server.hpp"
@@ -487,6 +488,7 @@ build_state(std::shared_ptr<const config::Env> cfg, store::Pool pool, BootInputs
           .with_openrouter_body_rules(mc.openrouter_body_rules()));
   const bool world_configured = mc.resolve_world_director().has_value();
   const bool stories_configured = mc.resolve_world_stories_director().has_value();
+  auto byok = std::make_shared<byok::ByokRuntime>(cfg->byok_allow_private_network);
   co_return AppState{
       .config = std::move(cfg),
       .pool = std::move(pool),
@@ -497,6 +499,7 @@ build_state(std::shared_ptr<const config::Env> cfg, store::Pool pool, BootInputs
       .output_regex = std::make_shared<const std::vector<llm::model_config::CompiledRegexRule>>(
           std::move(*output_regex)),
       .stream_slots = std::make_shared<StreamSlots>(),
+      .byok = std::move(byok),
       .world_configured = world_configured,
       .stories_configured = stories_configured,
   };

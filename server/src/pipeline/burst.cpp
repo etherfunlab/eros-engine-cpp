@@ -2,6 +2,8 @@
 #include "pipeline/burst.hpp"
 
 #include "app_state.hpp"
+#include "byok.hpp"
+#include "cancelled.hpp"
 #include "log.hpp"
 #include "pipeline/frames.hpp"
 #include "pipeline/output_filter.hpp"
@@ -28,6 +30,7 @@
 #include "eros/store/repo/error_handling.hpp"
 
 #include <boost/asio/awaitable.hpp>
+#include <boost/asio/this_coro.hpp>
 
 #include <chrono>
 #include <cstddef>
@@ -166,17 +169,18 @@ AttemptFailure timed_out(std::string task, std::string model, GatewayKind kind,
   };
 }
 
-// Streams `model`'s generation into `attempt`; every failure goes to `failures`. Its references are
+// Streams `hop`'s generation into `attempt`; every failure goes to `failures`. Its references are
 // to the burst's own frame, which awaits it.
 asio::awaitable<void> run_attempt(const BurstInputs& in, const FrameSink& sink,
-                                  const std::string& task, const std::string& model,
+                                  const std::string& task, const byok::ChatHop& hop,
                                   Attempt& attempt, std::vector<AttemptFailure>& failures) {
+  const std::string& model = hop.audit;
   const std::string_view source = attempt.buffered ? "stream(filtered)" : "stream";
   const std::string_view upstream = attempt.buffered ? "" : "upstream ";
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   auto opened = co_await timeout<std::expected<DeltaStream, llm::LlmError>>(
-      STREAM_OPEN_TIMEOUT, in.state.openrouter->execute_stream_as(in.req, model));
+      STREAM_OPEN_TIMEOUT, hop.client(in.state).execute_stream_as(in.req, hop.slug));
   if (!opened) {
     log::warn(kTarget, std::format("{}: open timeout ({}s), advancing chain", source,
                                    STREAM_OPEN_TIMEOUT.count()));
@@ -245,6 +249,7 @@ asio::awaitable<void> persist(const BurstInputs& in, chat::AssistantInsert row,
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   const auto stored = co_await chat::insert_assistant_batch(in.state.pool, in.session_id,
                                                             in.user_message_id, std::move(rows));
+  throw_if_cancelled(co_await asio::this_coro::cancellation_state);
   if (!stored) {
     log::warn(kTarget,
               std::format("{} persist failed: {}", what, store::to_string(stored.error())));
@@ -314,6 +319,7 @@ asio::awaitable<std::optional<std::string>> fallback_phrase(const BurstInputs& i
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   auto phrase =
       co_await store::repo::error_handling::pick_chat_stream_fallback_phrase(in.state.pool);
+  throw_if_cancelled(co_await asio::this_coro::cancellation_state);
   if (!phrase) {
     log::warn(kTarget,
               std::format("stream: fallback phrase lookup failed: {}; emitting Error frame",
@@ -334,9 +340,9 @@ struct Served {
   bool regex_ghost = false;
 };
 
-Served serve(const AppState& state, std::string_view bare_model, const std::string& raw,
-             bool promises_image) {
-  auto strip = llm::model_config::apply_output_regex(*state.output_regex, bare_model, raw);
+Served serve(const std::vector<llm::model_config::CompiledRegexRule>& rules,
+             std::string_view bare_model, const std::string& raw, bool promises_image) {
+  auto strip = llm::model_config::apply_output_regex(rules, bare_model, raw);
   Served out;
   if (!strip.matched_rules.empty()) {
     core::Value triggers = core::Value::object();
@@ -354,8 +360,13 @@ Served serve(const AppState& state, std::string_view bare_model, const std::stri
   return out;
 }
 
-// `hop_display`: the model a `meta` frame names, if the deployment shows one.
-std::optional<std::string> shown_model(const BurstInputs& in, const std::string& bare_model) {
+// `hop_display`: the model a `meta` frame names. A BYOK hop always shows its own; a platform hop
+// the one the deployment shows, if any.
+std::optional<std::string> shown_model(const BurstInputs& in, const byok::ChatHop& hop,
+                                       const std::string& bare_model) {
+  if (hop.byok) {
+    return bare_model;
+  }
   return in.display_override ? in.display_override->display(bare_model) : std::nullopt;
 }
 
@@ -381,16 +392,21 @@ record_attempt(const BurstInputs& in, const std::string& task, const std::string
                                                       });
 }
 
-// The end of a chain none of whose models served: the stored fallback phrase, else an `error`.
-asio::awaitable<std::optional<BurstOutcome>>
-exhausted(const BurstInputs& in, const FrameSink& sink, std::optional<core::Uuid> last,
-          const std::string& task, std::size_t chain_len, std::vector<AttemptFailure> failures) {
-  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
-  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
-  std::optional<std::string> phrase = co_await fallback_phrase(in);
+// The end of a chain none of whose models served: the stored fallback phrase, else an `error`. A
+// chain that ends on a BYOK hop is BYOK's alone, and gets the `error`.
+asio::awaitable<std::optional<BurstOutcome>> exhausted(const BurstInputs& in, const FrameSink& sink,
+                                                       std::optional<core::Uuid> last,
+                                                       const std::string& task,
+                                                       std::vector<AttemptFailure> failures) {
+  std::optional<std::string> phrase;
+  if (!in.chain.back().byok) {
+    // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+    // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+    phrase = co_await fallback_phrase(in);
+  }
   if (phrase) {
     co_return co_await replace_failed(in, sink, std::move(*phrase), "stream_failure",
-                                      "stream: pseudo-ghost", last, task, chain_len,
+                                      "stream: pseudo-ghost", last, task, in.chain.size(),
                                       std::move(failures));
   }
   sink(chain_failed(failures));
@@ -398,10 +414,8 @@ exhausted(const BurstInputs& in, const FrameSink& sink, std::optional<core::Uuid
 }
 
 // The burst that streams the reply as it arrives.
-asio::awaitable<std::optional<BurstOutcome>> drive_live(const BurstInputs& in,
-                                                        const FrameSink& sink,
-                                                        const std::vector<std::string>& chain,
-                                                        const std::string& task) {
+asio::awaitable<std::optional<BurstOutcome>>
+drive_live(const BurstInputs& in, const FrameSink& sink, const std::string& task) {
   const bool promises_image = core::promises_image(in.plan_action);
 
   std::optional<core::Uuid> continues_from;
@@ -409,11 +423,12 @@ asio::awaitable<std::optional<BurstOutcome>> drive_live(const BurstInputs& in,
   // back on when no later model serves.
   std::optional<std::string> last_complete_garble;
   std::vector<AttemptFailure> failures;
-  for (std::size_t index = 0; index < chain.size(); ++index) {
-    const std::string& model = chain[index];
-    const bool last = index + 1 == chain.size();
-    const std::string bare_model = llm::provider::bare_model_id(model);
-    Attempt attempt(*in.state.output_regex, bare_model, false);
+  for (std::size_t index = 0; index < in.chain.size(); ++index) {
+    const byok::ChatHop& hop = in.chain[index];
+    const std::string& model = hop.audit;
+    const bool last = index + 1 == in.chain.size();
+    const std::string bare_model = llm::provider::bare_model_id(hop.slug);
+    Attempt attempt(hop.rules(in.state), bare_model, false);
     const std::string message_id = ulid_string(attempt.id);
     std::optional<std::string> continued;
     if (continues_from) {
@@ -422,13 +437,13 @@ asio::awaitable<std::optional<BurstOutcome>> drive_live(const BurstInputs& in,
     sink(ProtocolFrame::Meta{
         .message_id = message_id,
         .action_type = FrameActionType::Reply,
-        .model = shown_model(in, bare_model),
+        .model = shown_model(in, hop, bare_model),
         .continues_from = std::move(continued),
     });
     attempt.started = Clock::now();
     // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
     // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
-    co_await run_attempt(in, sink, task, model, attempt, failures);
+    co_await run_attempt(in, sink, task, hop, attempt, failures);
     attempt.emit(sink, attempt.scrubber.finish());
 
     if (llm::byte_bpe::looks_byte_garbled(attempt.acc)) {
@@ -454,7 +469,7 @@ asio::awaitable<std::optional<BurstOutcome>> drive_live(const BurstInputs& in,
     if (truncated) {
       served.content = attempt.acc;
     } else {
-      served = serve(in.state, bare_model, attempt.acc, promises_image);
+      served = serve(hop.rules(in.state), bare_model, attempt.acc, promises_image);
     }
     const bool filtered = served.audit.has_value();
 
@@ -510,9 +525,9 @@ asio::awaitable<std::optional<BurstOutcome>> drive_live(const BurstInputs& in,
   if (last_complete_garble) {
     co_return co_await replace_failed(in, sink, std::move(*last_complete_garble), "garble_repaired",
                                       "stream: garble-repaired replacement", continues_from, task,
-                                      chain.size(), std::move(failures));
+                                      in.chain.size(), std::move(failures));
   }
-  co_return co_await exhausted(in, sink, continues_from, task, chain.size(), std::move(failures));
+  co_return co_await exhausted(in, sink, continues_from, task, std::move(failures));
 }
 
 // The attempts as Rust's `{:?}` writes them.
@@ -554,7 +569,7 @@ chat::AssistantInsert filtered_row(core::Uuid id, std::string content,
 // What the last model's empty answer leaves on a filtered turn: an empty message, which is a
 // silence unless a picture follows it.
 asio::awaitable<BurstOutcome> serve_empty(const BurstInputs& in, const FrameSink& sink,
-                                          const std::string& bare_model,
+                                          const byok::ChatHop& hop, const std::string& bare_model,
                                           std::optional<std::string> generation_id,
                                           std::optional<core::Value> usage, std::uint32_t retries,
                                           std::vector<AttemptFailure> failures) {
@@ -572,7 +587,7 @@ asio::awaitable<BurstOutcome> serve_empty(const BurstInputs& in, const FrameSink
   sink(ProtocolFrame::Meta{
       .message_id = ulid_string(id),
       .action_type = FrameActionType::Reply,
-      .model = shown_model(in, bare_model),
+      .model = shown_model(in, hop, bare_model),
   });
   sink(ProtocolFrame::Done{
       .message_id = ulid_string(id),
@@ -590,13 +605,12 @@ asio::awaitable<BurstOutcome> serve_empty(const BurstInputs& in, const FrameSink
 
 // The reply `attempt` holds whole: through the output rules, then through `filter` when it takes
 // this model.
-asio::awaitable<BurstOutcome> serve_filtered(const BurstInputs& in, const FrameSink& sink,
-                                             const llm::model_config::ResolvedOutputFilter& filter,
-                                             const std::string& bare_model, const Attempt& attempt,
-                                             std::optional<std::string> generation_id,
-                                             std::optional<core::Value> usage,
-                                             std::uint32_t retries,
-                                             std::vector<AttemptFailure> failures) {
+asio::awaitable<BurstOutcome>
+serve_filtered(const BurstInputs& in, const FrameSink& sink,
+               const llm::model_config::ResolvedOutputFilter& filter, const byok::ChatHop& hop,
+               const std::string& bare_model, const Attempt& attempt,
+               std::optional<std::string> generation_id, std::optional<core::Value> usage,
+               std::uint32_t retries, std::vector<AttemptFailure> failures) {
   BurstOutcome out;
   out.retries_chat = retries;
   // The message now open. Its stored row and its `done` are those of the last one opened.
@@ -607,13 +621,13 @@ asio::awaitable<BurstOutcome> serve_filtered(const BurstInputs& in, const FrameS
     sink(ProtocolFrame::Meta{
         .message_id = ulid_string(id),
         .action_type = FrameActionType::Reply,
-        .model = shown_model(in, bare_model),
+        .model = shown_model(in, hop, bare_model),
     });
   };
   open();
 
   const bool promises_image = core::promises_image(in.plan_action);
-  Served served = serve(in.state, bare_model, attempt.acc, promises_image);
+  Served served = serve(hop.rules(in.state), bare_model, attempt.acc, promises_image);
   out.filtered = served.audit.has_value();
   std::string visible = served.content;
   core::Value metadata = build_metadata(in);
@@ -700,16 +714,16 @@ asio::awaitable<BurstOutcome> serve_filtered(const BurstInputs& in, const FrameS
 // The burst of a turn `filter` may take: no frame before a model has given a whole reply.
 asio::awaitable<std::optional<BurstOutcome>>
 drive_filtered(const BurstInputs& in, const FrameSink& sink,
-               const llm::model_config::ResolvedOutputFilter& filter,
-               const std::vector<std::string>& chain, const std::string& task) {
+               const llm::model_config::ResolvedOutputFilter& filter, const std::string& task) {
   std::vector<AttemptFailure> failures;
-  for (std::size_t index = 0; index < chain.size(); ++index) {
-    const std::string& model = chain[index];
-    const std::string bare_model = llm::provider::bare_model_id(model);
-    Attempt attempt(*in.state.output_regex, bare_model, true);
+  for (std::size_t index = 0; index < in.chain.size(); ++index) {
+    const byok::ChatHop& hop = in.chain[index];
+    const std::string& model = hop.audit;
+    const std::string bare_model = llm::provider::bare_model_id(hop.slug);
+    Attempt attempt(hop.rules(in.state), bare_model, true);
     // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
     // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
-    co_await run_attempt(in, sink, task, model, attempt, failures);
+    co_await run_attempt(in, sink, task, hop, attempt, failures);
     if (llm::byte_bpe::looks_byte_garbled(attempt.acc)) {
       // Nothing has been sent, so a whole garble is served repaired.
       log::error(
@@ -725,26 +739,19 @@ drive_filtered(const BurstInputs& in, const FrameSink& sink,
 
     const auto retries = static_cast<std::uint32_t>(index);
     if (!attempt.empty_completion && !attempt.truncated) {
-      co_return co_await serve_filtered(in, sink, filter, bare_model, attempt,
+      co_return co_await serve_filtered(in, sink, filter, hop, bare_model, attempt,
                                         std::move(generation_id), std::move(usage), retries,
                                         std::move(failures));
     }
-    if (attempt.empty_completion && index + 1 == chain.size()) {
-      co_return co_await serve_empty(in, sink, bare_model, std::move(generation_id),
+    if (attempt.empty_completion && index + 1 == in.chain.size()) {
+      co_return co_await serve_empty(in, sink, hop, bare_model, std::move(generation_id),
                                      std::move(usage), retries, std::move(failures));
     }
   }
-  co_return co_await exhausted(in, sink, std::nullopt, task, chain.size(), std::move(failures));
+  co_return co_await exhausted(in, sink, std::nullopt, task, std::move(failures));
 }
 
 } // namespace
-
-std::vector<std::string> reply_chain(const llm::openrouter::ChatRequest& req) {
-  std::vector<std::string> chain{req.model};
-  chain.insert(chain.end(), req.fallback_model.begin(), req.fallback_model.end());
-  std::erase(chain, "");
-  return chain;
-}
 
 std::optional<core::Value> filter_usage_keys(std::optional<core::Value> usage,
                                              const std::set<std::string, std::less<>>& hidden) {
@@ -794,8 +801,7 @@ ProtocolFrame chain_failed(std::span<const AttemptFailure> failures) {
 }
 
 asio::awaitable<std::optional<BurstOutcome>> drive_chat_burst_for(BurstInputs in, FrameSink sink) {
-  const std::vector<std::string> chain = reply_chain(in.req);
-  if (chain.empty()) {
+  if (in.chain.empty()) {
     sink(internal_error("no models configured"));
     co_return std::nullopt;
   }
@@ -804,10 +810,10 @@ asio::awaitable<std::optional<BurstOutcome>> drive_chat_burst_for(BurstInputs in
   // uninitialised to it.
   if (in.filter && in.filter->trigger.turn_level_pass(in.random_draw, views_of(in.trait_tags))) {
     // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
-    co_return co_await drive_filtered(in, sink, *in.filter, chain, task);
+    co_return co_await drive_filtered(in, sink, *in.filter, task);
   }
   // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
-  co_return co_await drive_live(in, sink, chain, task);
+  co_return co_await drive_live(in, sink, task);
 }
 
 } // namespace eros::server::pipeline

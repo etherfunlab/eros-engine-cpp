@@ -1098,7 +1098,7 @@ TEST_CASE("stream::action_validation_matches_upstream") {
         UserAction{.value = UserAction::SeafoodTogether{}});
 }
 
-// The `byok` and `character` admissions, and what of `byok`'s validation stage 4 runs.
+// The `byok` and `character` admissions, and the validation of `byok`.
 TEST_CASE("stream::byok_and_byoc_admission_bodies") {
   const std::string secret(32, 's');
   const std::vector<std::string_view> none;
@@ -1117,25 +1117,30 @@ TEST_CASE("stream::byok_and_byoc_admission_bodies") {
         .byok.value();
   };
   const auto good = with(R"({"providers":{"p":{"chat":"https://x","api_key":"k"}},"model":"m@p"})");
-  refused(byok::admit_and_prepare(off_state, headers("x-byok-caller-secret", secret), good), 403,
+  const Uuid user = id("00000000-0000-0000-0000-0000000000c1");
+  refused(byok::admit_and_prepare(off_state, headers("x-byok-caller-secret", secret), good, user),
+          403,
           R"({"code":"byok_forbidden","message":"byok is not enabled on this deployment",)"
           R"("user_message":"请求无效"})");
   auto on_env = std::make_shared<eros::server::config::Env>();
   on_env->byok_caller_secret = secret;
   const auto on_state = eros::server::testing::test_state({}, on_env);
-  refused(byok::admit_and_prepare(on_state, headers("x-byok-caller-secret", "wrong"), good), 403,
+  refused(byok::admit_and_prepare(on_state, headers("x-byok-caller-secret", "wrong"), good, user),
+          403,
           R"({"code":"byok_forbidden","message":"byok caller secret missing or wrong",)"
           R"("user_message":"请求无效"})");
-  CHECK(
-      byok::admit_and_prepare(on_state, headers("x-byok-caller-secret", secret), good).has_value());
+  CHECK(byok::admit_and_prepare(on_state, headers("x-byok-caller-secret", secret), good, user)
+            .has_value());
   refused(byok::admit_and_prepare(on_state, headers("x-byok-caller-secret", secret),
-                                  with(R"({"providers":{},"model":"m@p"})")),
+                                  with(R"({"providers":{},"model":"m@p"})"), user),
           400,
           R"({"code":"invalid_payload","message":"byok.providers: 1..=4 entries required",)"
           R"("user_message":"请求无效"})");
 
+  byok::ByokRuntime guarded(false);
+  byok::ByokRuntime open(true);
   const auto prepared = [&](std::string_view json) {
-    const auto done = byok::prepare(with(json), false);
+    const auto done = byok::prepare(with(json), guarded, user);
     return done ? std::string{} : done.error();
   };
   CHECK(prepared(R"({"providers":{"Big":{"chat":"https://x","api_key":"k"}},"model":"m@Big"})") ==
@@ -1152,7 +1157,7 @@ TEST_CASE("stream::byok_and_byoc_admission_bodies") {
     const auto done = byok::prepare(
         with(std::format(R"({{"providers":{{"p":{{"chat":"{}","api_key":"k"}}}},"model":"m@p"}})",
                          url)),
-        allow_private);
+        allow_private ? open : guarded, user);
     return done ? std::string{} : done.error();
   };
   CHECK(chat("not a url", false) == "byok.providers.p.chat: not a valid URL");
@@ -1163,9 +1168,28 @@ TEST_CASE("stream::byok_and_byoc_admission_bodies") {
         "byok.providers.p.chat: credentials inside the URL are not accepted");
   CHECK(chat("https://u@x.example", false) ==
         "byok.providers.p.chat: credentials inside the URL are not accepted");
-  constexpr std::array<std::string_view, 5> kPrivate{
-      "https://127.0.0.1/v1",          "https://[::1]/", "https://0x7f.1/", "https://10.0.0.1/",
+  constexpr std::array<std::string_view, 21> kPrivate{
+      "https://127.0.0.1/v1",
+      "https://127.0.0.1./v1",
+      "https://127%2e0%2e0%2e1/",
+      "https://0x7f.1/",
+      "https://0177.0.0.1/",
+      "https://2130706433/",
+      "https://0.0.0.0/",
+      "https://10.0.0.1/",
+      "https://172.31.255.255/",
+      "https://192.168.0.1/",
+      "https://100.64.0.1/",
+      "https://169.254.169.254/latest",
+      "https://[::]/",
+      "https://[::1]/",
+      "https://[fe80::1]/",
+      "https://[fc00::1]/",
+      "https://[fd00:ec2::254]/",
       "https://[::ffff:192.168.0.1]/",
+      "https://[::ffff:a9fe:a9fe]/",
+      "https://[64:ff9b::7f00:1]/",
+      "https://[ff02::1]/",
   };
   for (const std::string_view url : kPrivate) {
     INFO(url);

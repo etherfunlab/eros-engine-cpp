@@ -279,6 +279,7 @@ http::Router authenticated_router(std::vector<std::string> caller_secrets) {
       .model_config = nullptr,
       .output_regex = nullptr,
       .stream_slots = nullptr,
+      .byok = nullptr,
       .world_configured = false,
       .stories_configured = false,
   };
