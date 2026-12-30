@@ -607,6 +607,8 @@ std::string_view as_str(ActionResponse self);
 
 void to_json(Json& j, ActionResponse value);
 void from_json(const Json& j, ActionResponse& value);
+// `ActionResponse` as serde's derived `Deserialize` reads it from JSON text.
+ActionResponse read_action_response(json::JsonReader& reader);
 
 // Which reference image an image turn should build on. `Face` is the static avatar or face
 // reference, `Previous` the previously generated image. Defaults to `Face`.
@@ -614,6 +616,8 @@ enum class ImageRef : std::uint8_t { Face, Previous };
 
 void to_json(Json& j, ImageRef value);
 void from_json(const Json& j, ImageRef& value);
+// `ImageRef` as serde's derived `Deserialize` reads it from JSON text.
+ImageRef read_image_ref(json::JsonReader& reader);
 
 // Action decision produced by the PDE. Not serialised to any DB or SSE wire path.
 enum class ActionType : std::uint8_t {
