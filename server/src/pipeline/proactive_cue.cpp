@@ -463,7 +463,7 @@ std::string event_cue(const Occasion::Event& event, std::uint8_t rung,
     opening += std::format("{}。", *state);
   }
   if (event.on_period) {
-    opening += std::format("{}。", *background_state(EventKind::Period));
+    opening += std::format("{}。", background_state(EventKind::Period).value_or(""));
   }
   if (opening.empty()) {
     return cue;

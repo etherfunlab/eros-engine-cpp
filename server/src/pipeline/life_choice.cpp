@@ -827,9 +827,9 @@ asio::awaitable<void> put(Turn turn, Checked<Due> check, Lines lines) {
   if (!due) {
     written = std::unexpected(due.error());
   } else if (*due) {
-    written = co_await speak(turn, (*due)->now,
-                             proactive::Occasion::LifeChoice{proactive::LifeChoiceCue::Ask{
-                                 .kind = (*due)->kind, .anchor_seen = (*due)->anchor_seen}});
+    const Ask& ask = **due;
+    const proactive::LifeChoiceCue::Ask cue{.kind = ask.kind, .anchor_seen = ask.anchor_seen};
+    written = co_await speak(turn, ask.now, proactive::Occasion::LifeChoice{cue});
   }
   if (!written) {
     log::warn(kTarget, std::format("{}: {} session_id={}{}", lines.failed,
@@ -837,7 +837,7 @@ asio::awaitable<void> put(Turn turn, Checked<Due> check, Lines lines) {
                                    lines.chosen ? kind_field(*lines.chosen) : std::string{}));
     co_return;
   }
-  if (*written) {
+  if (*due && *written) {
     log::info(kTarget, std::format("{} session_id={}{}", lines.asked, turn->session_id.to_string(),
                                    lines.names_kind ? kind_field((*due)->kind) : std::string{}));
   }
@@ -954,18 +954,22 @@ asio::awaitable<void> maybe_ask(AppState state, core::Uuid session_id, core::Uui
   co_await put(turn, try_partner_up(turn, a),
                {.failed = "partnership ask failed", .asked = "she offered a partnership"});
   co_await put(turn, try_romance(turn, a),
-               {.failed = "romantic choice failed",
-                .asked = "she made a romantic choice",
-                .names_kind = true});
+               {
+                   .failed = "romantic choice failed",
+                   .asked = "she made a romantic choice",
+                   .names_kind = true,
+               });
   co_await put(turn, try_bathe(turn, a),
                {.failed = "bath choice failed", .asked = "she asked for a bath together"});
   // The formal dinner before the trip, whose bar every pair at its own meets; the everyday meal
   // last, so that it starves neither.
   const auto meal = [](LifeChoiceKind kind) {
-    return Lines{.failed = "meal choice failed",
-                 .asked = "she asked the user to a meal",
-                 .names_kind = true,
-                 .chosen = kind};
+    return Lines{
+        .failed = "meal choice failed",
+        .asked = "she asked the user to a meal",
+        .names_kind = true,
+        .chosen = kind,
+    };
   };
   co_await put(turn, try_meal(turn, a, LifeChoiceKind::FormalDinner),
                meal(LifeChoiceKind::FormalDinner));

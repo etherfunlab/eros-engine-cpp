@@ -13,6 +13,7 @@
 #include "support/side_call.hpp"
 #include "support/test_database.hpp"
 
+#include "eros/core/events.hpp"
 #include "eros/core/json.hpp"
 #include "eros/core/relationship.hpp"
 #include "eros/core/time.hpp"
@@ -143,7 +144,7 @@ std::string kind_asked(const core::Value& request) {
     }
   }
   const proactive::Occasion cold_war = proactive::Occasion::ColdWar{};
-  CHECK(cue == cold_war.cue(0, {}, std::nullopt));
+  CHECK(cue == cold_war.cue(0, core::PersonaTraits(), std::nullopt));
   return "cold_war";
 }
 
@@ -755,10 +756,12 @@ TEST_CASE("life_choice::an_ask_is_written_with_its_choice", "[db]") {
 // A pair whose replies recorded no scopes reads as compatible.
 TEST_CASE("life_choice::an_ask_without_recorded_scopes", "[db]") {
   Stage stage(answers("fake/primary", "一起去旅行吧"));
-  stage.set({.status = "partner",
-             .bond = 0.5,
-             .judged = hot(3),
-             .sql = "DELETE FROM engine.chat_messages;"});
+  stage.set({
+      .status = "partner",
+      .bond = 0.5,
+      .judged = hot(3),
+      .sql = "DELETE FROM engine.chat_messages;",
+  });
   stage.ask();
   CHECK(core::Value::parse(
             stage.text("SELECT metadata->>'affinity_scope' FROM engine.chat_messages")) ==

@@ -128,6 +128,7 @@ Occasion event_of(EventKind kind, Text outfit = std::nullopt, bool picture = fal
 
 Value streamed(std::string_view model, const std::vector<std::string>& texts) {
   std::vector<Piece> pieces;
+  pieces.reserve(texts.size());
   for (const std::string& text : texts) {
     pieces.push_back({.text = text});
   }
@@ -414,13 +415,19 @@ TEST_CASE("proactive::the_steward_dresses_an_event_picture", "[db]") {
     Text outfit;
     std::size_t steward_calls = 0;
   };
-  for (const Case& c : {Case{.kind = EventKind::TakingSelfie, .outfit = {}, .steward_calls = 1},
-                        Case{.kind = EventKind::TakingSelfie, .outfit = "红色旗袍"},
-                        Case{.kind = EventKind::Strip, .outfit = {}}}) {
+  for (const Case& c : {
+           Case{.kind = EventKind::TakingSelfie, .outfit = {}, .steward_calls = 1},
+           Case{.kind = EventKind::TakingSelfie, .outfit = "红色旗袍"},
+           Case{.kind = EventKind::Strip, .outfit = {}},
+       }) {
     CAPTURE(static_cast<int>(c.kind), c.outfit.value_or("-"));
-    Speaker her({streamed(kPrimary, {"刚拍的，好看吗"}), answers("fake/composer", kComposed),
-                 answers("fake/steward", "米色开衫")},
-                kDressed);
+    Speaker her(
+        {
+            streamed(kPrimary, {"刚拍的，好看吗"}),
+            answers("fake/composer", kComposed),
+            answers("fake/steward", "米色开衫"),
+        },
+        kDressed);
     const Frames frames = her.stream(her.greeting(event_of(c.kind, c.outfit, true)));
     CHECK(types(frames) == "meta delta done image_request final ");
     CHECK(her.calls_to("fake/steward") == c.steward_calls);
@@ -515,10 +522,14 @@ TEST_CASE("proactive::an_event_message_carries_the_stored_place", "[db]") {
   };
   for (const Case& c : {Case{.carried = true}, Case{.minutes = 46}, Case{.director = false}}) {
     CAPTURE(c.director, c.minutes);
-    Speaker her({streamed(kPrimary, {"刚拍的，好看吗"}), answers("fake/director", "在公司加班"),
-                 answers("fake/secretary", "在公司加班")},
-                std::string(kTwoModels) + (c.director ? std::string(kDirector) : "") +
-                    std::string(kSecretary));
+    Speaker her(
+        {
+            streamed(kPrimary, {"刚拍的，好看吗"}),
+            answers("fake/director", "在公司加班"),
+            answers("fake/secretary", "在公司加班"),
+        },
+        std::string(kTwoModels) + (c.director ? std::string(kDirector) : "") +
+            std::string(kSecretary));
     her.was_at("在公司加班", c.minutes);
     CHECK(types(her.stream(her.greeting(event_of(EventKind::TakingSelfie)))) ==
           "meta delta done final ");
@@ -590,7 +601,7 @@ TEST_CASE("proactive::a_stored_message_is_sent_again") {
   CHECK(text(proactive::replay_frames(row)) == head + last);
   // Derived: the picture goes out again when the caller has it.
   CHECK(text(proactive::replay_frames(row, ProtocolFrame::Reasoning{.content = "x"})) ==
-        head + "{\"type\":\"reasoning\",\"content\":\"x\"}\n" + last);
+        std::format("{}{{\"type\":\"reasoning\",\"content\":\"x\"}}\n{}", head, last));
   CHECK(to_json_text(proactive::bare_final("plus")) ==
         R"({"type":"final","filtered":false,"prompt_injected":null,"tier":"plus",)"
         R"("retries_chat":0,"retries_filter":0})");
@@ -694,7 +705,8 @@ TEST_CASE("proactive::an_event_is_stored_with_its_message", "[db]") {
 TEST_CASE("proactive::an_ask_is_stored_with_its_choice", "[db]") {
   Speaker her({answers(kPrimary, "一起去旅行吧")});
   const Occasion ask = Occasion::LifeChoice{
-      LifeChoiceCue::Ask{.kind = LifeChoiceKind::TravelTogether, .anchor_seen = std::nullopt}};
+      LifeChoiceCue::Ask{.kind = LifeChoiceKind::TravelTogether, .anchor_seen = std::nullopt},
+  };
   const auto said = her.say(her.greeting(ask));
   REQUIRE(said.has_value());
   CHECK(her.text("SELECT concat_ws('|', kind, status, message_id) FROM engine.life_choices") ==

@@ -61,7 +61,7 @@ std::string event_cue(EventKind kind, const Ask& ask = {}) {
 }
 
 std::string choice_cue(LifeChoiceCue cue) {
-  return Occasion(Occasion::LifeChoice{cue}).cue(1, {}, std::nullopt);
+  return Occasion(Occasion::LifeChoice{cue}).cue(1, PersonaTraits(), std::nullopt);
 }
 
 std::string ask_cue(LifeChoiceKind kind) {
@@ -145,7 +145,7 @@ TEST_CASE("proactive_cue::incident_cues_say_the_user_was_not_there") {
 
 // A kind that is never told throws, but no kind she tells at any rung does.
 TEST_CASE("proactive_cue::every_kind_she_tells_has_a_cue") {
-  for (const PersonaTraits& traits : {PersonaTraits{}, female()}) {
+  for (const PersonaTraits& traits : {PersonaTraits(), female()}) {
     for (const EventKind kind : core::EventKind_ALL) {
       for (std::uint8_t rung = 1; rung <= 3; ++rung) {
         CAPTURE(core::as_str(kind));
@@ -169,14 +169,20 @@ TEST_CASE("proactive_cue::shopping_find_cue_follows_rung_and_tip_personality") {
     std::string_view tipped;
   };
   const std::vector<Find> finds{
-      {SawBag, "（你在逛街，随手看到一个挺好看的包。）",
-       "（你在逛街，看到一个特别喜欢的包，很想要。）",
-       "（你在逛街，看到一个特别喜欢的包，很想要。代入你「傲娇」的打赏人格，把这份心动告诉对方。"
-       "）"},
-      {SawClothes, "（你在逛街，随手看到一件挺好看的衣服。）",
-       "（你在逛街，看到一件特别喜欢的衣服，很想要。）",
-       "（你在逛街，看到一件特别喜欢的衣服，很想要。代入你「傲娇」的打赏人格，把这份心动告诉对方。"
-       "）"},
+      {
+          .kind = SawBag,
+          .rung_one = "（你在逛街，随手看到一个挺好看的包。）",
+          .wants = "（你在逛街，看到一个特别喜欢的包，很想要。）",
+          .tipped = "（你在逛街，看到一个特别喜欢的包，很想要。代入你「傲娇」的打赏人格，把这份心动"
+                    "告诉对方。）",
+      },
+      {
+          .kind = SawClothes,
+          .rung_one = "（你在逛街，随手看到一件挺好看的衣服。）",
+          .wants = "（你在逛街，看到一件特别喜欢的衣服，很想要。）",
+          .tipped = "（你在逛街，看到一件特别喜欢的衣服，很想要。代入你「傲娇」的打赏人格，把这份心"
+                    "动告诉对方。）",
+      },
   };
   for (const Find& find : finds) {
     CAPTURE(core::as_str(find.kind));
@@ -192,67 +198,70 @@ TEST_CASE("proactive_cue::shopping_find_cue_follows_rung_and_tip_personality") {
 
 TEST_CASE("proactive_cue::every_told_kind_has_its_cue") {
   const std::vector<Cue> table{
-      {PoliceEncounter, "（你刚在外面被警察拦下来问话。）"},
-      {AnimalEncounter, "（你刚在路上遇到了一只小动物。）"},
-      {HitStranger, "（你刚动手打了一个路人。）"},
-      {HitSuperior, "（你刚动手打了上级。）"},
-      {HitClient, "（你刚动手打了一个客户。）"},
-      {SuddenDesire, "（你突然很想要。）"},
-      {Showering, "（你准备去洗澡了。）"},
-      {Bathing, "（你正在泡澡。）"},
-      {OnTheWay, "（你正在赶路。）"},
-      {TempWork, "（你刚临时接到一份工作，得马上去处理。）"},
-      {ExMessage, "（你的前任刚给你发来消息。）"},
-      {GotHitByStranger, "（你刚被一个路人打了。）"},
-      {GotHitBySuperior, "（你刚被上级打了。）"},
-      {GotHitByClient, "（你刚被一个客户打了。）"},
-      {Breakup, "（你刚和交往的人分手了。）"},
-      {WorkingOut, "（你正在健身。）"},
-      {Reading, "（你正在看书。）"},
-      {Gaming, "（你正在打游戏。）"},
-      {Unwell, "（你现在有点不舒服。）"},
-      {Irritable, "（你现在心里很烦躁。）"},
-      {WantToGoOut, "（你现在很想出门走走。）"},
-      {WantToGoHome, "（你现在很想回家。）"},
-      {Period, "（你的月经来了。）"},
-      {PeriodScare, "（按日子月经这两天就该来了，身体却一点动静都没有，你心里有点慌。）"},
-      {PregnancyScare, "（你刚验了孕，验出两条杠，整个人都懵了。）"},
-      {GotBumped, "（你刚走在路上，被擦撞了一下。）"},
-      {WantQuarrel, "（你现在心里憋着火，很想跟对方吵一架。）"},
-      {WantQuarrelStranger, "（你刚在外面被一个路人惹到了，很想跟那人吵一架。）"},
-      {WantQuarrelSuperior, "（你现在对上级憋着火，很想跟上级吵一架。）"},
-      {WantQuarrelClient, "（你现在对一个客户憋着火，很想跟那个客户吵一架。）"},
-      {ScoldedByStranger, "（你刚在外面被一个路人骂了一顿。）"},
-      {ScoldedBySuperior, "（你刚被上级骂了一顿。）"},
-      {ScoldedByClient, "（你刚被一个客户骂了一顿。）"},
-      {Busy, "（你接下来要忙一阵，这段时间顾不上看手机。）"},
-      {InBattle, "（你接下来要去打一场硬仗，一段时间顾不上手机。）"},
-      {AdmiringScenery, "（你正在看眼前的风景，看得有点出神。）"},
-      {AdmiringArt, "（你正在看展，眼前有一件作品让你停了下来。）"},
-      {TakingSelfie, "（你刚拍了一张自拍，想发给对方看看。）"},
-      {OnTheRoad, "（你正在路上，这一趟要走好几个小时。）"},
-      {WatchingShow, "（你正在看一场演出。）"},
-      {BirdEncounter, "（你刚看到一只鸟停在不远处。）"},
-      {ExWantsBack, "（你的前任刚来找你，说想复合。）"},
-      {WantToQuitJob, "（你刚冒出想辞职的念头。）"},
-      {PonderingLife, "（你刚一个人发呆，在想人生的事。）"},
-      {Streaking, "（你刚一时兴起，脱光了跑了一圈。）"},
-      {WantToSeeSea, "（你现在很想去看海。）"},
-      {WantHotSpring, "（你现在很想去泡温泉。）"},
-      {WantSauna, "（你现在很想去洗桑拿。）"},
-      {WatchingTv, "（你正在看电视。）"},
-      {ListeningToRadio, "（你正在听广播。）"},
-      {ReadingNewspaper, "（你正在看报纸。）"},
-      {WantToPlayWater, "（你现在很想去玩水。）"},
-      {WantToSwim, "（你现在很想去游泳。）"},
-      {GotLost, "（你刚迷了路，找不到要去的地方。）"},
-      {Drinking, "（你正在喝酒。）"},
-      {Smoking, "（你正在抽烟。）"},
-      {SmokingWeed, "（你正在抽大麻。）"},
-      {JustHaveSex, "（你刚和人做完爱。）"},
-      {Masturbating, "（你正在自慰。）"},
-      {MissedRide, "（你刚没赶上车。）"},
-      {UsingToilet, "（你正在上厕所。）"},
+      {.kind = PoliceEncounter, .alone = "（你刚在外面被警察拦下来问话。）"},
+      {.kind = AnimalEncounter, .alone = "（你刚在路上遇到了一只小动物。）"},
+      {.kind = HitStranger, .alone = "（你刚动手打了一个路人。）"},
+      {.kind = HitSuperior, .alone = "（你刚动手打了上级。）"},
+      {.kind = HitClient, .alone = "（你刚动手打了一个客户。）"},
+      {.kind = SuddenDesire, .alone = "（你突然很想要。）"},
+      {.kind = Showering, .alone = "（你准备去洗澡了。）"},
+      {.kind = Bathing, .alone = "（你正在泡澡。）"},
+      {.kind = OnTheWay, .alone = "（你正在赶路。）"},
+      {.kind = TempWork, .alone = "（你刚临时接到一份工作，得马上去处理。）"},
+      {.kind = ExMessage, .alone = "（你的前任刚给你发来消息。）"},
+      {.kind = GotHitByStranger, .alone = "（你刚被一个路人打了。）"},
+      {.kind = GotHitBySuperior, .alone = "（你刚被上级打了。）"},
+      {.kind = GotHitByClient, .alone = "（你刚被一个客户打了。）"},
+      {.kind = Breakup, .alone = "（你刚和交往的人分手了。）"},
+      {.kind = WorkingOut, .alone = "（你正在健身。）"},
+      {.kind = Reading, .alone = "（你正在看书。）"},
+      {.kind = Gaming, .alone = "（你正在打游戏。）"},
+      {.kind = Unwell, .alone = "（你现在有点不舒服。）"},
+      {.kind = Irritable, .alone = "（你现在心里很烦躁。）"},
+      {.kind = WantToGoOut, .alone = "（你现在很想出门走走。）"},
+      {.kind = WantToGoHome, .alone = "（你现在很想回家。）"},
+      {.kind = Period, .alone = "（你的月经来了。）"},
+      {
+          .kind = PeriodScare,
+          .alone = "（按日子月经这两天就该来了，身体却一点动静都没有，你心里有点慌。）",
+      },
+      {.kind = PregnancyScare, .alone = "（你刚验了孕，验出两条杠，整个人都懵了。）"},
+      {.kind = GotBumped, .alone = "（你刚走在路上，被擦撞了一下。）"},
+      {.kind = WantQuarrel, .alone = "（你现在心里憋着火，很想跟对方吵一架。）"},
+      {.kind = WantQuarrelStranger, .alone = "（你刚在外面被一个路人惹到了，很想跟那人吵一架。）"},
+      {.kind = WantQuarrelSuperior, .alone = "（你现在对上级憋着火，很想跟上级吵一架。）"},
+      {.kind = WantQuarrelClient, .alone = "（你现在对一个客户憋着火，很想跟那个客户吵一架。）"},
+      {.kind = ScoldedByStranger, .alone = "（你刚在外面被一个路人骂了一顿。）"},
+      {.kind = ScoldedBySuperior, .alone = "（你刚被上级骂了一顿。）"},
+      {.kind = ScoldedByClient, .alone = "（你刚被一个客户骂了一顿。）"},
+      {.kind = Busy, .alone = "（你接下来要忙一阵，这段时间顾不上看手机。）"},
+      {.kind = InBattle, .alone = "（你接下来要去打一场硬仗，一段时间顾不上手机。）"},
+      {.kind = AdmiringScenery, .alone = "（你正在看眼前的风景，看得有点出神。）"},
+      {.kind = AdmiringArt, .alone = "（你正在看展，眼前有一件作品让你停了下来。）"},
+      {.kind = TakingSelfie, .alone = "（你刚拍了一张自拍，想发给对方看看。）"},
+      {.kind = OnTheRoad, .alone = "（你正在路上，这一趟要走好几个小时。）"},
+      {.kind = WatchingShow, .alone = "（你正在看一场演出。）"},
+      {.kind = BirdEncounter, .alone = "（你刚看到一只鸟停在不远处。）"},
+      {.kind = ExWantsBack, .alone = "（你的前任刚来找你，说想复合。）"},
+      {.kind = WantToQuitJob, .alone = "（你刚冒出想辞职的念头。）"},
+      {.kind = PonderingLife, .alone = "（你刚一个人发呆，在想人生的事。）"},
+      {.kind = Streaking, .alone = "（你刚一时兴起，脱光了跑了一圈。）"},
+      {.kind = WantToSeeSea, .alone = "（你现在很想去看海。）"},
+      {.kind = WantHotSpring, .alone = "（你现在很想去泡温泉。）"},
+      {.kind = WantSauna, .alone = "（你现在很想去洗桑拿。）"},
+      {.kind = WatchingTv, .alone = "（你正在看电视。）"},
+      {.kind = ListeningToRadio, .alone = "（你正在听广播。）"},
+      {.kind = ReadingNewspaper, .alone = "（你正在看报纸。）"},
+      {.kind = WantToPlayWater, .alone = "（你现在很想去玩水。）"},
+      {.kind = WantToSwim, .alone = "（你现在很想去游泳。）"},
+      {.kind = GotLost, .alone = "（你刚迷了路，找不到要去的地方。）"},
+      {.kind = Drinking, .alone = "（你正在喝酒。）"},
+      {.kind = Smoking, .alone = "（你正在抽烟。）"},
+      {.kind = SmokingWeed, .alone = "（你正在抽大麻。）"},
+      {.kind = JustHaveSex, .alone = "（你刚和人做完爱。）"},
+      {.kind = Masturbating, .alone = "（你正在自慰。）"},
+      {.kind = MissedRide, .alone = "（你刚没赶上车。）"},
+      {.kind = UsingToilet, .alone = "（你正在上厕所。）"},
   };
   for (const Cue& want : table) {
     CAPTURE(core::as_str(want.kind));
@@ -273,40 +282,99 @@ TEST_CASE("proactive_cue::a_trip_of_hers_and_one_together") {
   CHECK(event_cue(MissedRide, {.background = TravelingTogether}) ==
         "（你们一起出来玩，刚没赶上车。）");
   const std::vector<Cues> vehicles{
-      {OnABoat, "（你正在坐船。）", "（你正在短途旅行。你正在坐船。）",
-       "（你们一起出来玩，正在坐船。）"},
-      {OnACruise, "（你正在游轮上。）", "（你正在短途旅行。你正在游轮上。）",
-       "（你们一起出来玩，正在游轮上。）"},
-      {OnABus, "（你正在坐大巴。）", "（你正在短途旅行。你正在坐大巴。）",
-       "（你们一起出来玩，正在坐大巴。）"},
-      {OnATrain, "（你正在坐火车。）", "（你正在短途旅行。你正在坐火车。）",
-       "（你们一起出来玩，正在坐火车。）"},
-      {OnAPlane, "（你正在飞机上。）", "（你正在短途旅行。你正在飞机上。）",
-       "（你们一起出来玩，正在飞机上。）"},
-      {Driving, "（你正在开车。）", "（你正在短途旅行。你正在开车。）",
-       "（你们一起出来玩，正开车在路上。）"},
+      {
+          .kind = OnABoat,
+          .alone = "（你正在坐船。）",
+          .on_a_trip = "（你正在短途旅行。你正在坐船。）",
+          .together = "（你们一起出来玩，正在坐船。）",
+      },
+      {
+          .kind = OnACruise,
+          .alone = "（你正在游轮上。）",
+          .on_a_trip = "（你正在短途旅行。你正在游轮上。）",
+          .together = "（你们一起出来玩，正在游轮上。）",
+      },
+      {
+          .kind = OnABus,
+          .alone = "（你正在坐大巴。）",
+          .on_a_trip = "（你正在短途旅行。你正在坐大巴。）",
+          .together = "（你们一起出来玩，正在坐大巴。）",
+      },
+      {
+          .kind = OnATrain,
+          .alone = "（你正在坐火车。）",
+          .on_a_trip = "（你正在短途旅行。你正在坐火车。）",
+          .together = "（你们一起出来玩，正在坐火车。）",
+      },
+      {
+          .kind = OnAPlane,
+          .alone = "（你正在飞机上。）",
+          .on_a_trip = "（你正在短途旅行。你正在飞机上。）",
+          .together = "（你们一起出来玩，正在飞机上。）",
+      },
+      {
+          .kind = Driving,
+          .alone = "（你正在开车。）",
+          .on_a_trip = "（你正在短途旅行。你正在开车。）",
+          .together = "（你们一起出来玩，正开车在路上。）",
+      },
   };
   check_cues(vehicles, {});
   const std::vector<Cues> weather{
-      {Raining, "（外面下雨了。）", "（你正在短途旅行。外面下雨了。）",
-       "（你们一起出来玩，外面下雨了。）"},
-      {Snowing, "（外面下雪了。）", "（你正在短途旅行。外面下雪了。）",
-       "（你们一起出来玩，外面下雪了。）"},
-      {Thundering, "（外面打雷了。）", "（你正在短途旅行。外面打雷了。）",
-       "（你们一起出来玩，外面打雷了。）"},
-      {OnATaxi, "（你正在出租车上。）", "（你正在短途旅行。你正在出租车上。）",
-       "（你们一起出来玩，正在出租车上。）"},
-      {OnACarriage, "（你正在马车上。）", "（你正在短途旅行。你正在马车上。）",
-       "（你们一起出来玩，正在马车上。）"},
-      {DoingMakeup, "（你正在化妆。）", "（你正在短途旅行。你正在化妆。）",
-       "（你们一起出来玩，正在化妆。）"},
-      {ChangingClothes, "（你正在换衣服。）", "（你正在短途旅行。你正在换衣服。）",
-       "（你们一起出来玩，正在换衣服。）"},
-      {FlashOfInspiration, "（你突然灵光一闪，有了个点子。）",
-       "（你正在短途旅行。你突然灵光一闪，有了个点子。）",
-       "（你们一起出来玩，你突然灵光一闪，有了个点子。）"},
-      {Creating, "（你正在创作。）", "（你正在短途旅行。你正在创作。）",
-       "（你们一起出来玩，你正在创作。）"},
+      {
+          .kind = Raining,
+          .alone = "（外面下雨了。）",
+          .on_a_trip = "（你正在短途旅行。外面下雨了。）",
+          .together = "（你们一起出来玩，外面下雨了。）",
+      },
+      {
+          .kind = Snowing,
+          .alone = "（外面下雪了。）",
+          .on_a_trip = "（你正在短途旅行。外面下雪了。）",
+          .together = "（你们一起出来玩，外面下雪了。）",
+      },
+      {
+          .kind = Thundering,
+          .alone = "（外面打雷了。）",
+          .on_a_trip = "（你正在短途旅行。外面打雷了。）",
+          .together = "（你们一起出来玩，外面打雷了。）",
+      },
+      {
+          .kind = OnATaxi,
+          .alone = "（你正在出租车上。）",
+          .on_a_trip = "（你正在短途旅行。你正在出租车上。）",
+          .together = "（你们一起出来玩，正在出租车上。）",
+      },
+      {
+          .kind = OnACarriage,
+          .alone = "（你正在马车上。）",
+          .on_a_trip = "（你正在短途旅行。你正在马车上。）",
+          .together = "（你们一起出来玩，正在马车上。）",
+      },
+      {
+          .kind = DoingMakeup,
+          .alone = "（你正在化妆。）",
+          .on_a_trip = "（你正在短途旅行。你正在化妆。）",
+          .together = "（你们一起出来玩，正在化妆。）",
+      },
+      {
+          .kind = ChangingClothes,
+          .alone = "（你正在换衣服。）",
+          .on_a_trip = "（你正在短途旅行。你正在换衣服。）",
+          .together = "（你们一起出来玩，正在换衣服。）",
+      },
+      {
+          .kind = FlashOfInspiration,
+          .alone = "（你突然灵光一闪，有了个点子。）",
+          .on_a_trip = "（你正在短途旅行。你突然灵光一闪，有了个点子。）",
+          .together = "（你们一起出来玩，你突然灵光一闪，有了个点子。）",
+      },
+      {
+          .kind = Creating,
+          .alone = "（你正在创作。）",
+          .on_a_trip = "（你正在短途旅行。你正在创作。）",
+          .together = "（你们一起出来玩，你正在创作。）",
+      },
   };
   check_cues(weather, {});
   CHECK(event_cue(Creating, {.background = Hospitalized, .on_period = true}) ==
@@ -316,15 +384,24 @@ TEST_CASE("proactive_cue::a_trip_of_hers_and_one_together") {
 TEST_CASE("proactive_cue::a_carsick_persona_is_sick_on_three_rides_alone") {
   const PersonaTraits sick{.carsick = true};
   const std::vector<Cues> rides{
-      {OnABus, "（你正在坐大巴。你晕车了，有点难受。）",
-       "（你正在短途旅行。你正在坐大巴。你晕车了，有点难受。）",
-       "（你们一起出来玩，正在坐大巴。你晕车了，有点难受。）"},
-      {OnATaxi, "（你正在出租车上。你晕车了，有点难受。）",
-       "（你正在短途旅行。你正在出租车上。你晕车了，有点难受。）",
-       "（你们一起出来玩，正在出租车上。你晕车了，有点难受。）"},
-      {OnACarriage, "（你正在马车上。你晕车了，有点难受。）",
-       "（你正在短途旅行。你正在马车上。你晕车了，有点难受。）",
-       "（你们一起出来玩，正在马车上。你晕车了，有点难受。）"},
+      {
+          .kind = OnABus,
+          .alone = "（你正在坐大巴。你晕车了，有点难受。）",
+          .on_a_trip = "（你正在短途旅行。你正在坐大巴。你晕车了，有点难受。）",
+          .together = "（你们一起出来玩，正在坐大巴。你晕车了，有点难受。）",
+      },
+      {
+          .kind = OnATaxi,
+          .alone = "（你正在出租车上。你晕车了，有点难受。）",
+          .on_a_trip = "（你正在短途旅行。你正在出租车上。你晕车了，有点难受。）",
+          .together = "（你们一起出来玩，正在出租车上。你晕车了，有点难受。）",
+      },
+      {
+          .kind = OnACarriage,
+          .alone = "（你正在马车上。你晕车了，有点难受。）",
+          .on_a_trip = "（你正在短途旅行。你正在马车上。你晕车了，有点难受。）",
+          .together = "（你们一起出来玩，正在马车上。你晕车了，有点难受。）",
+      },
   };
   check_cues(rides, sick);
   for (const EventKind kind :
@@ -339,14 +416,14 @@ TEST_CASE("proactive_cue::a_carsick_persona_is_sick_on_three_rides_alone") {
 
 TEST_CASE("proactive_cue::a_background_and_her_period_open_the_cue") {
   const std::vector<Cue> states{
-      {Sick, "你正在生病"},
-      {Period, "你正在经期"},
-      {Hospitalized, "你正在住院"},
-      {PostSurgery, "你刚做完手术，还在恢复"},
-      {BusinessTrip, "你正在外地出差"},
-      {ShortTrip, "你正在短途旅行"},
-      {LongTrip, "你正在长途旅行"},
-      {HometownVisit, "你正在老家"},
+      {.kind = Sick, .alone = "你正在生病"},
+      {.kind = Period, .alone = "你正在经期"},
+      {.kind = Hospitalized, .alone = "你正在住院"},
+      {.kind = PostSurgery, .alone = "你刚做完手术，还在恢复"},
+      {.kind = BusinessTrip, .alone = "你正在外地出差"},
+      {.kind = ShortTrip, .alone = "你正在短途旅行"},
+      {.kind = LongTrip, .alone = "你正在长途旅行"},
+      {.kind = HometownVisit, .alone = "你正在老家"},
   };
   for (const Cue& state : states) {
     CHECK(event_cue(Reading, {.background = state.kind}) ==
@@ -398,36 +475,61 @@ TEST_CASE("proactive_cue::the_life_choice_cues_are_exact") {
     std::string_view no;
   };
   const std::vector<Choice> table{
-      {K::SleepTogether,
-       "（你们最近越来越亲密，你很想和对方更进一步。你决定主动开口，问对方愿不愿意和你上床，希望对"
-       "方给你一个答复。）",
-       "（对方答应了你的邀请。）", "（对方拒绝了你的邀请，你有点失落。）"},
-      {K::Propose,
-       "（你越来越确定想和对方共度一生。你决定郑重地向对方求婚，希望对方给你一个答复。）",
-       "（对方答应了你的求婚。）", "（对方拒绝了你的求婚，你心里很难受。）"},
-      {K::BatheTogether,
-       "（你们最近越来越亲密，你很想和对方一起洗个澡。你决定主动开口，问对方愿不愿意和你一起洗，希"
-       "望对方给你一个答复。）",
-       "（对方答应了和你一起洗澡，你们现在一起泡在浴缸里。）",
-       "（对方没有答应和你一起洗澡，你有点失落。）"},
-      {K::Confess,
-       "（你发现自己喜欢上对方了。你决定郑重地向对方告白，问对方愿不愿意和你在一起，希望对方给你一"
-       "个答复。）",
-       "（对方答应了你的告白。）", "（对方拒绝了你的告白，你心里很难受。）"},
-      {K::PartnerUp,
-       "（你越来越觉得对方是值得托付的人。你决定郑重地提出和对方结成伙伴，希望对方给你一个答复。）",
-       "（对方答应了和你结成伙伴。）", "（对方没有答应和你结成伙伴，你有点失落。）"},
-      {K::BreakUp, "（这段冷战让你心灰意冷。你决定郑重地向对方提出分手，希望对方给你一个答复。）",
-       "（对方同意了分手。）", "（对方不同意分手，你们还在冷战。）"},
-      {K::FallAsleepTogether,
-       "（你们最近越来越亲近，你很想今晚和对方睡在一起，只是躺在一起睡觉。你决定主动开口，问对方愿"
-       "不愿意，希望对方给你一个答复。）",
-       "（对方答应了，你们现在一起躺下睡觉。）", "（对方拒绝了你的邀请，你有点失落。）"},
-      {K::BailOut,
-       "（你刚才被警察拦下问话，结果被抓了。你联系对方，问对方愿不愿意来保释你，希望对方给你一个答"
-       "复。）",
-       "（对方答应保释你，你被放出来了。）",
-       "（对方没有保释你。你被带走了，要关上十二个小时，这段时间你联系不上对方。）"},
+      {
+          .kind = K::SleepTogether,
+          .asked = "（你们最近越来越亲密，你很想和对方更进一步。你决定主动开口，问对方愿不愿意和你"
+                   "上床，希望对方给你一个答复。）",
+          .yes = "（对方答应了你的邀请。）",
+          .no = "（对方拒绝了你的邀请，你有点失落。）",
+      },
+      {
+          .kind = K::Propose,
+          .asked =
+              "（你越来越确定想和对方共度一生。你决定郑重地向对方求婚，希望对方给你一个答复。）",
+          .yes = "（对方答应了你的求婚。）",
+          .no = "（对方拒绝了你的求婚，你心里很难受。）",
+      },
+      {
+          .kind = K::BatheTogether,
+          .asked = "（你们最近越来越亲密，你很想和对方一起洗个澡。你决定主动开口，问对方愿不愿意和"
+                   "你一起洗，希望对方给你一个答复。）",
+          .yes = "（对方答应了和你一起洗澡，你们现在一起泡在浴缸里。）",
+          .no = "（对方没有答应和你一起洗澡，你有点失落。）",
+      },
+      {
+          .kind = K::Confess,
+          .asked = "（你发现自己喜欢上对方了。你决定郑重地向对方告白，问对方愿不愿意和你在一起，希"
+                   "望对方给你一个答复。）",
+          .yes = "（对方答应了你的告白。）",
+          .no = "（对方拒绝了你的告白，你心里很难受。）",
+      },
+      {
+          .kind = K::PartnerUp,
+          .asked = "（你越来越觉得对方是值得托付的人。你决定郑重地提出和对方结成伙伴，希望对方给你"
+                   "一个答复。）",
+          .yes = "（对方答应了和你结成伙伴。）",
+          .no = "（对方没有答应和你结成伙伴，你有点失落。）",
+      },
+      {
+          .kind = K::BreakUp,
+          .asked = "（这段冷战让你心灰意冷。你决定郑重地向对方提出分手，希望对方给你一个答复。）",
+          .yes = "（对方同意了分手。）",
+          .no = "（对方不同意分手，你们还在冷战。）",
+      },
+      {
+          .kind = K::FallAsleepTogether,
+          .asked = "（你们最近越来越亲近，你很想今晚和对方睡在一起，只是躺在一起睡觉。你决定主动开"
+                   "口，问对方愿不愿意，希望对方给你一个答复。）",
+          .yes = "（对方答应了，你们现在一起躺下睡觉。）",
+          .no = "（对方拒绝了你的邀请，你有点失落。）",
+      },
+      {
+          .kind = K::BailOut,
+          .asked = "（你刚才被警察拦下问话，结果被抓了。你联系对方，问对方愿不愿意来保释你，希望对"
+                   "方给你一个答复。）",
+          .yes = "（对方答应保释你，你被放出来了。）",
+          .no = "（对方没有保释你。你被带走了，要关上十二个小时，这段时间你联系不上对方。）",
+      },
   };
   for (const Choice& want : table) {
     CHECK(ask_cue(want.kind) == want.asked);
@@ -449,7 +551,7 @@ TEST_CASE("proactive_cue::the_life_choice_cues_are_exact") {
 }
 
 TEST_CASE("proactive_cue::openers_names_and_erotic_moments") {
-  const auto cue = [](const Occasion& why) { return why.cue(1, {}, std::nullopt); };
+  const auto cue = [](const Occasion& why) { return why.cue(1, PersonaTraits(), std::nullopt); };
   const core::NaiveDate date;
   CHECK(cue(Occasion::Holiday{.local_date = date, .holidays = {}}) == proactive::OPEN_CUE);
   CHECK(cue(Occasion::Birthday{date}) == proactive::OPEN_CUE);

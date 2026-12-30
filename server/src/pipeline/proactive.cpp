@@ -117,11 +117,11 @@ core::ActionPlan plan_of(const Occasion& occasion) {
   return {
       .action_type = core::ActionType::ReplyText,
       .reply_style = core::ReplyStyle::Neutral,
-      .affinity_deltas = {},
+      .affinity_deltas = core::AffinityDeltas(),
       .energy_cost = 0.0,
       .context_hints = {},
       .reply_mode = std::nullopt,
-      .nudges = {},
+      .nudges = core::TurnNudges(),
       // As a chat turn's named outfit: in the prompt and, with a picture, in the composer's.
       .clothing = event != nullptr ? event_clothing(event->kind, event->outfit) : std::nullopt,
       .image_caption = std::nullopt,
@@ -219,16 +219,19 @@ Outcome<Prepared> prepare(const AppState& state, const Greeting& greeting, Rng* 
   // The event's text is what her memories are searched with, and its nil id makes the history the
   // newest rows.
   core::DecisionInput input{
-      .event = {.value =
-                    core::Event::UserMessage{
-                        .content = greeting.recall_query,
-                        .message_id = core::Uuid{},
-                        .prompt_traits = greeting.prompt_traits,
-                        .audit = greeting.audit,
-                        .tier = greeting.tier,
-                        .memory_scope = greeting.memory_scope,
-                        .affinity_scope = greeting.affinity_scope,
-                    }},
+      .event =
+          {
+              .value =
+                  core::Event::UserMessage{
+                      .content = greeting.recall_query,
+                      .message_id = core::Uuid{},
+                      .prompt_traits = greeting.prompt_traits,
+                      .audit = greeting.audit,
+                      .tier = greeting.tier,
+                      .memory_scope = greeting.memory_scope,
+                      .affinity_scope = greeting.affinity_scope,
+                  },
+          },
       .affinity = std::move(affinity),
       .persona = greeting.persona,
       .signals = signals,
@@ -242,7 +245,7 @@ Outcome<Prepared> prepare(const AppState& state, const Greeting& greeting, Rng* 
   }
 
   Prepared out{
-      .request = {},
+      .request = llm::openrouter::ChatRequest(),
       .plan = plan_of(greeting.occasion),
       .injected_tags = {},
       .tone = std::nullopt,
@@ -585,7 +588,7 @@ public:
   Bubble(const FrameSink& sink, std::string message_id) : sink_(sink), id_(std::move(message_id)) {}
 
   // `model` is what `meta` names, when this text is the first to go out.
-  void send(std::string text, const std::optional<std::string>& model) {
+  void send(std::string_view text, const std::optional<std::string>& model) {
     held_ += text;
     if (held_.empty()) {
       return;
@@ -596,7 +599,10 @@ public:
       }
       opened_ = true;
       sink_(ProtocolFrame::Meta{
-          .message_id = id_, .action_type = FrameActionType::Proactive, .model = model});
+          .message_id = id_,
+          .action_type = FrameActionType::Proactive,
+          .model = model,
+      });
     }
     sink_(ProtocolFrame::Delta{.message_id = id_, .content = std::exchange(held_, {})});
   }
@@ -645,8 +651,7 @@ asio::awaitable<Hop> run_hop(const AppState& state, const llm::openrouter::ChatR
     const llm::LlmError& error = opened->error();
     log::warn(kTarget,
               std::format("proactive stream: upstream open err: {}", llm::error::to_string(error)));
-    out.failure =
-        AttemptFailure::from_llm_error(std::string(handlers::CHAT_TASK), hop.audit, error);
+    out.failure = AttemptFailure::from_llm_error(handlers::CHAT_TASK, hop.audit, error);
     co_return out;
   }
   DeltaStream stream = std::move(**opened);
@@ -666,8 +671,7 @@ asio::awaitable<Hop> run_hop(const AppState& state, const llm::openrouter::ChatR
       const llm::LlmError& error = item->error();
       log::warn(kTarget, std::format("proactive stream: upstream chunk err: {}",
                                      llm::error::to_string(error)));
-      out.failure =
-          AttemptFailure::from_llm_error(std::string(handlers::CHAT_TASK), hop.audit, error);
+      out.failure = AttemptFailure::from_llm_error(handlers::CHAT_TASK, hop.audit, error);
       co_return out;
     }
     DeltaChunk chunk = std::move(**item);
