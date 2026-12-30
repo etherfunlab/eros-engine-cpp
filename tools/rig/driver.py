@@ -36,10 +36,10 @@ from pathlib import Path
 
 import normalise
 import steps
-from scenarios import broken_streams, malformed_bodies, refusals, text_reply
+from scenarios import broken_streams, byok_turns, malformed_bodies, refusals, text_reply
 from tokens import JWT_SECRET, bearer, user_id
 
-SCENARIOS = (text_reply, broken_streams, malformed_bodies, refusals)
+SCENARIOS = (text_reply, broken_streams, malformed_bodies, refusals, byok_turns)
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -64,6 +64,8 @@ ENVIRONMENT = {
     "FACT_GROUPING_DISABLED": "1",
     "OPENROUTER_API_KEY": "rig-openrouter-key",
     "SUPABASE_JWT_SECRET": JWT_SECRET,
+    "BYOK_CALLER_SECRET": byok_turns.SECRET,
+    "BYOK_ALLOW_PRIVATE_NETWORK": "true",  # The user's provider is on this host too.
     "RUST_LOG": "info",
     "NO_COLOR": "1",
 }
@@ -402,7 +404,7 @@ class Run:
         name = module.__name__.rpartition(".")[2]
         if not module.STEPS:
             raise RigError(f"scenario {name} has no steps")
-        self._variables = {}
+        self._variables = {"provider": self.provider.origin}
         self._began = {}
         self._zone = module.ZONE
         self.fixed_ids |= fixed_ids(module)
@@ -458,7 +460,7 @@ class Run:
             body = body.encode()
         elif body is not None and not isinstance(body, bytes):
             body = json.dumps(self.fill(body), ensure_ascii=False).encode()
-        headers = {}
+        headers = dict(step.headers)
         if step.user is not None:
             headers["Authorization"] = bearer(step.user)
         elif step.authorization is not None:

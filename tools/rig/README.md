@@ -51,7 +51,7 @@ A scenario is a module in `scenarios/` with these names:
 
 It may have a third, `RULES`: scripted answers of the fake provider, which come before its own. `fake_provider.py` describes them.
 
-Add the module to `SCENARIOS` in `driver.py`; the driver knows nothing else about it. The scenarios run in that order on one server and one database, so each takes users of its own. In a path, a JSON body or an SQL text, `{name}` is a value an earlier step saved and `{user:<name>}` that user's id.
+Add the module to `SCENARIOS` in `driver.py`; the driver knows nothing else about it. The scenarios run in that order on one server and one database, so each takes users of its own. In a path, a JSON body or an SQL text, `{name}` is a value an earlier step saved `{user:<name>}` that user's id, and `{provider}` the origin of the fake provider.
 
 - An exchange that fails, or whose response has not ended after two minutes, fails the run. If that is what the step is for, name it in `error`.
 - Give a request whose answer the scenario depends on its `status`, and a stream its `frames`. Two servers that both refuse it are alike.
@@ -66,7 +66,7 @@ Add the module to `SCENARIOS` in `driver.py`; the driver knows nothing else abou
 
 | What | Becomes | Why |
 |---|---|---|
-| UUIDs, ULIDs, generation ids, but not the UUIDs in a scenario's steps and its users' ids | Their place of first appearance and a number, such as `<uuid text_reply/recalling_start#1>` | Random, or a hash of a prompt that holds the time. A ULID and the UUID of the same bits get one name, so a frame's message id must be the id of the stored row |
+| UUIDs, ULIDs, generation ids, but not the UUIDs in a scenario's steps and its users' ids | Their place of first appearance and a number, such as `<uuid text_reply/recalling_start#1>` | Random, as is the generation id an engine mints for a call of the user's own provider, or a hash of a prompt that holds the time. A ULID and the UUID of the same bits get one name, so a frame's message id must be the id of the stored row |
 | Timestamps with a zone, within the run | `<time 2 +00 µs text_reply/recalling_settled>`: the place among the times of the row or the text, the separator when it is a `T`, the zone, the unit the fraction goes down to, and the segment it lies in (`setup` before the first) | The clock. A time outside the run, or an RFC 3339 fraction that is not 0, 3, 6 or 9 digits, stays. In a table the unit is that of the column's finest time, because one time in a thousand happens to end in zeros; a column with a single time, or a time in a response, can differ for that reason alone |
 | `date` header | `<date>` | The clock; only when well formed and within the exchange |
 | `[now]` time | `<now>` | The clock; only a minute of the segment, in the scenario's zone and upstream's format |

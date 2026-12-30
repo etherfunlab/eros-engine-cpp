@@ -21,7 +21,7 @@ _IDS = re.compile(
     r"(?<![0-9A-Za-z-])(?:"
     r"(?P<uuid>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
     rf"|(?P<ulid>[0-7][{_CROCKFORD}]{{25}})"
-    r"|(?P<generation>fake-gen-[0-9a-f]{16})"
+    r"|(?P<generation>fake-gen-[0-9a-f]{16}|byok-[0-9a-f]{32})"
     r")(?![0-9A-Za-z-])"
 )
 

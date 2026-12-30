@@ -55,6 +55,12 @@ class IdsTest(unittest.TestCase):
         text = '"fake-gen-0123456789abcdef" "fake-gen-0123456789abcdef"'
         self.assertEqual(names.apply(text, "p"), '"<generation p#1>" "<generation p#1>"')
 
+    def test_a_generation_id_the_engine_minted(self) -> None:
+        minted = "byok-0123456789abcdef0123456789abcdef"
+        self.assertEqual(normalise.Names().apply(minted, "p"), "<generation p#1>")
+        for text in (minted[:-1], minted + "0", minted.replace("a", "A")):
+            self.assertEqual(normalise.Names().apply(text, "p"), text)
+
     def test_only_the_canonical_forms_are_ids(self) -> None:
         names = normalise.Names()
         for text in (

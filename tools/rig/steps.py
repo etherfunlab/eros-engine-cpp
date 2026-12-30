@@ -2,7 +2,8 @@
 """The steps a scenario is made of.
 
 In a path, a body and an SQL text, `{name}` stands for a value an earlier step saved, and
-`{user:<name>}` for the id of that user. A step's name is unique within its scenario.
+`{user:<name>}` for the id of that user. `{provider}` is the origin of the fake provider. A step's
+name is unique within its scenario.
 """
 
 import dataclasses
@@ -27,6 +28,7 @@ class Http:
     # The types of the frames it must stream, repeats of one after another left out.
     frames: tuple[str, ...] | None = None
     error: str | None = None
+    headers: dict[str, str] = dataclasses.field(default_factory=dict)  # Sent as they are.
 
 
 @dataclasses.dataclass
