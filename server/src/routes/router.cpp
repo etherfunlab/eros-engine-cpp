@@ -2,9 +2,14 @@
 #include "routes/router.hpp"
 
 #include "auth/middleware.hpp"
+#include "routes/bff_companion.hpp"
+#include "routes/byoc_routes.hpp"
 #include "routes/companion.hpp"
 #include "routes/companion_stream.hpp"
+#include "routes/genomes.hpp"
 #include "routes/health.hpp"
+#include "routes/svc.hpp"
+#include "routes/world_town.hpp"
 
 namespace eros::server::routes {
 
@@ -13,6 +18,11 @@ http::Router router(const AppState& state) {
   health(router);
   companion(router, state);
   companion_stream(router, state);
+  world_town(router, state);
+  byoc(router, state);
+  svc(router, state);
+  genomes(router, state);
+  bff_companion(router, state);
   return router;
 }
 

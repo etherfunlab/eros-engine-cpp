@@ -13,7 +13,7 @@
 // - A 5xx is logged at ERROR as tower-http's `TraceLayer` logs it, `response failed` with its
 //   status and latency.
 // - A request hyper cannot parse is answered with a bare 400, or 431 for a head over hyper's read
-//   buffer, and the connection closes.
+//   buffer or of more than 100 headers, and the connection closes.
 // - A request body is read when a handler asks for it (`Request::read_body`), and `Expect:
 //   100-continue` is answered then; unless the client waits for that, one frame of the body is
 //   taken before the handler runs. After the response, what is left of the body is drained if it

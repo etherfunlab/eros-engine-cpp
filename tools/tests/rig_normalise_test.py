@@ -110,6 +110,15 @@ class TimestampsTest(unittest.TestCase):
             self.stamps(text), "<time 2 +00 ms b> <time 1 +00 ms b> <time 2 T+08:00 ms b>"
         )
 
+    def test_a_time_in_json_of_postgres(self) -> None:
+        text = '{"at": "2026-12-25T05:11:00.12345+00:00"}'
+        self.assertEqual(self.stamps(text), text)
+        self.assertEqual(
+            normalise.timestamps(text, self.WINDOWS, trimmed=True), '{"at": "<time 1 T+00:00 µs b>"}'
+        )
+        longer = text.replace(".12345", ".1234567")
+        self.assertEqual(normalise.timestamps(longer, self.WINDOWS, trimmed=True), longer)
+
     def test_other_times_stay(self) -> None:
         for text in (
             "1970-01-01 00:00:00+00",
@@ -214,6 +223,26 @@ class SseTest(unittest.TestCase):
             ["event: x\ndata: 1", ": pong", "data: cut<no blank line>"],
         )
         self.assertEqual(normalise.sse_frames(b"data: 1\n\n\n\n"), ["data: 1", ""])
+
+
+class ByocTest(unittest.TestCase):
+    def test_what_init_answers(self) -> None:
+        issued = '{"key":"%s","ticket":"%s"}' % ("a-_9" * 10 + "abc", "B" * 43)
+        masked = '{"key":"<byoc key>","ticket":"<byoc ticket>"}'
+        self.assertEqual(normalise.byoc_issued(issued), masked)
+        for other in (
+            issued.replace("B" * 43, "B" * 42),
+            issued.replace("B" * 43, "B" * 42 + "="),
+            issued.replace("a-", "a+"),
+            issued.replace(",", ", "),
+            issued + "\n",
+        ):
+            self.assertEqual(normalise.byoc_issued(other), other)
+
+    def test_a_stored_key(self) -> None:
+        self.assertEqual(normalise.byoc_key("\\x" + "0f" * 32), "<byoc key>")
+        for other in ("\\x" + "0f" * 31, "\\x" + "0F" * 32, "0f" * 33):
+            self.assertEqual(normalise.byoc_key(other), other)
 
 
 class IdentityTest(unittest.TestCase):

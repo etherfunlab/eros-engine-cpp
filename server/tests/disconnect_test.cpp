@@ -10,6 +10,7 @@
 
 #include <boost/asio/as_tuple.hpp>
 #include <boost/asio/awaitable.hpp>
+#include <boost/asio/post.hpp>
 #include <boost/asio/steady_timer.hpp>
 #include <boost/asio/this_coro.hpp>
 #include <boost/asio/use_awaitable.hpp>
@@ -254,6 +255,85 @@ TEST_CASE("disconnect::a producer that throws ends the connection") {
   }
   std::cerr.rdbuf(before);
   CHECK(panics.str().contains("a producer's panic"));
+}
+
+namespace {
+
+// Sends `request` for a stream that ends 50 ms after its one event, by a producer's panic or by its
+// return, and leaves as it ends: the client's leaving is read while the connection's strand is
+// busy, and is seen on it only after the stream has ended by itself, when what the connection
+// waited for last is gone. Gives what went to stderr.
+std::string leave_as_the_stream_ends(std::string_view request, bool panics) {
+  std::atomic<bool> held = false;
+  std::atomic<bool> left = false;
+  http::Router router;
+  router.add(verb::get, "/slow", [&](http::Request) -> asio::awaitable<http::Response> {
+    // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): as in `work`.
+    const auto executor = co_await asio::this_coro::executor;
+    co_return http::sse_response(executor,
+                                 [&, executor](http::SseSink sink) -> asio::awaitable<void> {
+                                   sink.send("1");
+                                   asio::steady_timer timer(executor, 50ms);
+                                   co_await timer.async_wait(asio::use_awaitable);
+                                   // The strand's queue: this, the stream's end, then the hold,
+                                   // then the connection's wake.
+                                   asio::post(executor, [&, executor] {
+                                     asio::post(executor, [&] {
+                                       held = true;
+                                       while (!left) {
+                                         std::this_thread::sleep_for(1ms);
+                                       }
+                                     });
+                                   });
+                                   if (panics) {
+                                     throw std::runtime_error("a producer's panic");
+                                   }
+                                 });
+  });
+  std::ostringstream log;
+  std::streambuf* const before = std::cerr.rdbuf(log.rdbuf());
+  {
+    const TestServer server(std::move(router));
+    Client client(server.port());
+    client.send(request);
+    client.read_until("data: 1\n\n");
+    while (!held) {
+      std::this_thread::sleep_for(1ms);
+    }
+    client.close();
+    // Long enough for the server to read it.
+    std::this_thread::sleep_for(50ms);
+    left = true;
+    std::this_thread::sleep_for(50ms);
+  }
+  std::cerr.rdbuf(before);
+  return log.str();
+}
+
+} // namespace
+
+TEST_CASE("disconnect::a client that leaves as a producer throws") {
+  CHECK(leave_as_the_stream_ends(kGet, true).contains("a producer's panic"));
+}
+
+TEST_CASE("disconnect::a client that leaves as an HTTP/1.0 stream ends") {
+  CHECK(leave_as_the_stream_ends("GET /slow HTTP/1.0\r\n\r\n", false).empty());
+}
+
+// Once a byte of the next request has come, hyper watches the client no longer: the handler goes on
+// to its end.
+TEST_CASE("disconnect::a client that leaves after its next request is not seen to go") {
+  Seen seen;
+  http::Router router;
+  router.add(verb::get, "/slow", works(seen, 200ms));
+  const TestServer server(std::move(router));
+  Client client(server.port());
+  client.send(kGet);
+  REQUIRE(reaches(seen.started, 1));
+  client.send(kGet.substr(0, 3));
+  std::this_thread::sleep_for(50ms);
+  client.close();
+  CHECK(reaches(seen.finished, 1));
 }
 
 TEST_CASE("disconnect::a spawned turn goes on without its client") {

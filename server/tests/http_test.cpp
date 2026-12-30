@@ -265,6 +265,11 @@ constexpr std::string_view kTooLarge =
     "content-length: 56\r\ndate: <date>\r\n\r\n"
     "Failed to buffer the request body: length limit exceeded";
 
+constexpr std::string_view kUnread =
+    "HTTP/1.1 400 Bad Request\r\ncontent-type: text/plain; charset=utf-8\r\n"
+    "content-length: 71\r\ndate: <date>\r\n\r\n"
+    "Failed to buffer the request body: error reading a body from connection";
+
 } // namespace
 
 // `http_body_util::Limited` under axum's 2 MiB: the declared length is not looked at; the body is
@@ -368,21 +373,84 @@ TEST_CASE("http::mid_body_eof_is_400_where_the_body_is_read") {
   router.add(verb::post, "/echo", body_length);
   router.add(verb::post, "/ignore", says("ignored"));
   const TestServer server(std::move(router));
-  constexpr std::string_view kFailed =
-      "Failed to buffer the request body: error reading a body from connection";
 
   Client reading(server.port());
   reading.send(post("/echo", 10) + "abc");
   reading.finish();
-  CHECK(without_date(reading.read_to_end()) ==
-        std::format("HTTP/1.1 400 Bad Request\r\ncontent-type: text/plain; charset=utf-8\r\n"
-                    "content-length: {}\r\ndate: <date>\r\n\r\n{}",
-                    kFailed.size(), kFailed));
+  CHECK(without_date(reading.read_to_end()) == kUnread);
 
   Client ignoring(server.port());
   ignoring.send(post("/ignore", 10) + "abc");
   ignoring.finish();
   CHECK(without_date(ignoring.read_to_end()) == plain_ok(7) + "ignored");
+}
+
+// hyper reads trailers and drops them: they are never among the request's headers, however the
+// request arrives. The connection goes on after them.
+TEST_CASE("http::trailers_are_not_headers") {
+  http::Router router;
+  router.add(verb::post, "/type", [](http::Request request) -> asio::awaitable<http::Response> {
+    const auto body = co_await request.read_body();
+    std::string text = body.value_or("unread");
+    text += std::format(" {} {}", request.head.count("content-type"), request.head.count("x-more"));
+    co_return http::text_response(200, text);
+  });
+  const TestServer server(std::move(router));
+  Client client(server.port());
+  for (int i = 0; i < 2; ++i) {
+    client.send("POST /type HTTP/1.1\r\nhost: localhost\r\ntransfer-encoding: chunked\r\n\r\n"
+                "2\r\n{}\r\n0\r\ncontent-type: application/json\r\nx-more: 1\r\n\r\n");
+    CHECK(without_date(client.read_head()) == plain_ok(6));
+    CHECK(client.read(6) == "{} 0 0");
+  }
+}
+
+// A chunk's extensions that go on for ever: refused at 16 KiB, as a body that is not well framed.
+// A route that does not read the body answers as ever, and the connection ends.
+TEST_CASE("http::endless_chunk_extensions_are_refused") {
+  http::Router router;
+  router.add(verb::post, "/echo", body_length);
+  router.add(verb::post, "/ignore", says("ignored"));
+  const TestServer server(std::move(router));
+  const auto head = [](std::string_view target) {
+    return std::format("POST {} HTTP/1.1\r\nhost: localhost\r\ntransfer-encoding: chunked\r\n\r\n"
+                       "2;",
+                       target);
+  };
+
+  Client reading(server.port());
+  reading.send(head("/echo"));
+  reading.send(std::string(16383, 'x'));
+  CHECK(reading.quiet_for(std::chrono::milliseconds(200)));
+  reading.send("x");
+  CHECK(without_date(reading.read_to_end()) == kUnread);
+
+  Client ignoring(server.port());
+  ignoring.send(head("/ignore") + std::string(16384, 'x'));
+  CHECK(without_date(ignoring.read_to_end()) == plain_ok(7) + "ignored");
+}
+
+// hyper parses 100 headers.
+TEST_CASE("http::over_100_headers_are_431") {
+  http::Router router;
+  router.add(verb::get, "/a", says("a"));
+  const TestServer server(std::move(router));
+  const auto request = [](int headers) {
+    std::string out = "GET /a HTTP/1.1\r\n";
+    for (int i = 0; i < headers; ++i) {
+      out += "x-same: 1\r\n";
+    }
+    return out + "\r\n";
+  };
+
+  Client client(server.port());
+  client.send(request(100));
+  CHECK(without_date(client.read_head()) == plain_ok(1));
+  CHECK(client.read(1) == "a");
+  client.send(request(101));
+  CHECK(without_date(client.read_to_end()) ==
+        "HTTP/1.1 431 Request Header Fields Too Large\r\nconnection: close\r\n"
+        "content-length: 0\r\ndate: <date>\r\n\r\n");
 }
 
 // A 204 has neither body nor `content-length`, and the connection goes on; a `HEAD` it answers does
@@ -451,6 +519,11 @@ TEST_CASE("http::a_5xx_is_logged") {
 // second later. The connection whose accept failed is the system's to keep or drop: Linux keeps it
 // queued, macOS drops it.
 TEST_CASE("http::accept_error_is_logged_and_retried") {
+#ifdef __SANITIZE_ADDRESS__
+  // The undefined-behaviour sanitiser, which the address one comes with here, opens a pipe when it
+  // first meets an object's type, and without descriptors reports a sound object.
+  SKIP("the sanitisers need the descriptors this test uses up");
+#endif
   // The log keeps a pointer to its stream until the next `init`.
   static std::ostringstream lines;
   static std::ostringstream after;
