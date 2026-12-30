@@ -231,8 +231,24 @@ public:
     return out;
   }
 
+  // Runs what is spawned until the one value `sql` reads is `expected`; fails after ten seconds.
+  void until(const std::string& sql, std::string_view expected) {
+    std::string found;
+    for (int i = 0; i < 1000; ++i) {
+      found = text(sql);
+      if (found == expected) {
+        return;
+      }
+      io_.run_for(std::chrono::milliseconds(10));
+    }
+    CAPTURE(sql, found, expected);
+    FAIL("the value never came");
+  }
+
   [[nodiscard]] const llm::testing::FakeProvider& provider() const { return provider_; }
   [[nodiscard]] const AppState& state() const { return state_; }
+  [[nodiscard]] const store::Pool& pool() const { return pool_; }
+  [[nodiscard]] std::string logged() const { return logged_.str(); }
   boost::asio::io_context& io() { return io_; }
 
 private:

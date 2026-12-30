@@ -8,6 +8,7 @@
 #include "pipeline/post_process.hpp"
 #include "pipeline/turn.hpp"
 #include "prompt/action.hpp"
+#include "prompt/holiday.hpp"
 #include "prompt/prompt.hpp"
 #include "support/app_test.hpp"
 #include "support/fake_provider.hpp"
@@ -219,6 +220,7 @@ public:
         .event = user_event(content),
         .plan = plan_of(ActionType::ReplyText),
         .produced = {},
+        .user_locale = eros::server::holiday::UserLocale(),
         .secretary = std::nullopt,
         .reaction = std::nullopt,
     };
@@ -781,22 +783,31 @@ TEST_CASE("post_process::a_date_turn_is_not_judged", "[db]") {
   CHECK(turn.models_asked().empty());
 }
 
-// The passes that are not ported say so when they are configured, and only then.
-TEST_CASE("post_process::a_configured_pass_that_is_not_ported_is_logged", "[db]") {
-  Turn turn(judged(kNeutral), R"(
+// The secretary of a chat turn reads its scene and writes down where she is; without one, as on a
+// date, she is not asked.
+TEST_CASE("post_process::the_scene_secretary_runs_on_a_chat_turn", "[db]") {
+  Turn turn(script({
+                answering("fake/judge", kNeutral, "gen-judge"),
+                answering("fake/secretary", "在山顶看风景", "gen-scene"),
+            }),
+            R"(
 [tasks.affinity_evaluation]
 model = "fake/judge"
 [tasks.scene_extraction]
-model = "fake/facts"
+model = "fake/secretary"
 filter_prompt = "p"
 )");
   auto in = turn.inputs("hello there", "hi");
-  in.secretary = pipeline::SecretaryTurn{};
   turn.run(std::move(in));
-  CHECK(turn.log().contains(
-      "WARN eros_engine_cpp: post-process: [tasks.scene_extraction] is not available yet"));
   CHECK(turn.models_asked() == "fake/judge ");
-  CHECK(turn.event().starts_with("message|gen-judge|"));
+  auto chat = turn.inputs("hello there", "hi");
+  chat.secretary =
+      pipeline::SecretaryTurn{.scene = "和对方在爬山", .user_image = {}, .stored_place = {}};
+  turn.run(std::move(chat));
+  CHECK(turn.text("SELECT concat_ws('|', role, status, scene, generation_id, "
+                  "payload->>'scene') FROM engine.chat_scene_events") ==
+        "secretary|ok|在山顶看风景|gen-scene|和对方在爬山");
+  CHECK(turn.text("SELECT place FROM engine.chat_scene_state") == "在山顶看风景");
 }
 
 TEST_CASE("post_process::reaction_due_is_a_strict_draw") {
@@ -973,7 +984,8 @@ filter_prompt = "p"
                 });
 }
 
-// The scan reads up to the turn's own reply: the row of a later turn waits.
+// The scan reads up to the turn's own reply: the row of a later turn waits. It is dated in the
+// time zone the turn was sent from.
 TEST_CASE("post_process::the_twentieth_turn_scans_the_relationship", "[db]") {
   const std::string seed = std::format(
       "INSERT INTO engine.chat_messages (id, session_id, role, content, sent_at) VALUES "
@@ -989,7 +1001,19 @@ TEST_CASE("post_process::the_twentieth_turn_scans_the_relationship", "[db]") {
             std::string(kModels) +
                 "[tasks.dreaming_scan]\nmodel = \"fake/scan\"\nfilter_prompt = \"p\"\n",
             seed);
-  turn.run("hello there", "hi, you");
+  auto in = turn.inputs("hello there", "hi, you");
+  in.user_locale = eros::server::holiday::UserLocale::resolve("Asia/Taipei", {}, {});
+  turn.run(std::move(in));
+  std::string asked;
+  for (const Value& request : turn.provider().requests()) {
+    if (request["body"].value("model", "") == "fake/scan") {
+      asked = request["body"]["messages"].back()["content"].get<std::string>();
+    }
+  }
+  CAPTURE(asked);
+  CHECK(asked.contains(" 2026-12-02 07:30] "));
+  CHECK_FALSE(asked.contains("2026-12-01"));
+  CHECK(turn.text("SELECT user_timezone FROM engine.relationship_scan_state") == "Asia/Taipei");
   CHECK(turn.text("SELECT concat_ws('|', pending_turns, scanned_through_at = "
                   "'2026-12-01T23:30:05Z', claimed_at IS NULL, episodes_since_arc) FROM "
                   "engine.relationship_scan_state") == "19|t|t|1");

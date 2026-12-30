@@ -56,10 +56,12 @@ add_library(eros_server_cli STATIC
   src/pipeline/picture_prompt.cpp
   src/pipeline/picture_state.cpp
   src/pipeline/post_process.cpp
+  src/pipeline/product_answer.cpp
   src/pipeline/reaction.cpp
   src/pipeline/profile_rebuild.cpp
   src/pipeline/reasoning_call.cpp
   src/pipeline/relationship_line.cpp
+  src/pipeline/reply_facts.cpp
   src/pipeline/reply_request.cpp
   src/pipeline/scene.cpp
   src/pipeline/signals.cpp
@@ -69,6 +71,9 @@ add_library(eros_server_cli STATIC
   src/pipeline/stream.cpp
   src/pipeline/transcript.cpp
   src/pipeline/turn.cpp
+  src/pipeline/turn_plan.cpp
+  src/pipeline/turn_rules.cpp
+  src/pipeline/turn_tone.cpp
   src/pipeline/wardrobe.cpp
   src/pipeline/vision.cpp
   src/pipeline/world.cpp
@@ -184,6 +189,7 @@ add_executable(eros_server_tests
   tests/input_filter_test.cpp
   tests/insights_test.cpp
   tests/judge_test.cpp
+  tests/judged_turn_test.cpp
   tests/insight_test.cpp
   tests/life_choice_test.cpp
   tests/log_test.cpp

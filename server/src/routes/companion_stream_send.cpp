@@ -323,7 +323,7 @@ asio::awaitable<http::Response> replay(AppState state, StreamSlotGuard slot, cor
     }
   }
   const auto effects = co_await replayed_effects(state.pool, session_id, settled.user_message_id);
-  if (auto frame = pipeline::body_state_frame(settled.user_message_id, effects)) {
+  if (auto frame = pipeline::body_state_frame(settled.user_message_id, effects, std::nullopt)) {
     frames.push_back(std::move(*frame));
   }
   const auto executor = co_await asio::this_coro::executor;
@@ -414,7 +414,14 @@ asio::awaitable<std::expected<http::Response, AppError>> send(AppState state, co
               .affinity_scope =
                   req.affinity_scope ? req.affinity_scope->resolve() : core::AffinityScope(),
               .quote = std::move(*quote),
-              .has_action = action_of(req).has_value(),
+              .action = action_of(req),
+              .fkk = req.action && req.action->fkk_set(),
+              .outfit = outfit_of(req),
+              .image_url = std::move(req.image_url),
+              .image = std::move(req.image),
+              .user_locale = holiday::UserLocale::resolve(req.user_timezone, req.user_country,
+                                                          req.user_region),
+              .user_gender = read_user_gender(req.user_gender),
           },
       .persona = std::move(*persona),
       .byok = std::move(valid.byok),

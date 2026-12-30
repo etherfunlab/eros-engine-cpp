@@ -51,6 +51,7 @@ from scenarios import (
     history,
     insight_chains,
     instance_data,
+    judged_turns,
     malformed_bodies,
     malformed_queries,
     picture_prompt,
@@ -102,6 +103,7 @@ SCENARIOS = (
     byok_turns,
     speech_markup,
     picture_prompt,
+    judged_turns,
 )
 
 HERE = Path(__file__).resolve().parent

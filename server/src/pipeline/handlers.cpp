@@ -4,14 +4,17 @@
 #include "app_state.hpp"
 #include "log.hpp"
 #include "pipeline/turn.hpp"
+#include "prompt/action.hpp"
 #include "prompt/prompt.hpp"
 #include "prompt/relationship_context.hpp"
 #include "prompt/repetition.hpp"
 
 #include "eros/core/effects.hpp"
 #include "eros/core/json.hpp"
+#include "eros/core/needs.hpp"
 #include "eros/core/scope.hpp"
 #include "eros/core/text.hpp"
+#include "eros/core/time.hpp"
 #include "eros/core/types_fwd.hpp"
 #include "eros/core/uuid.hpp"
 #include "eros/llm/embedding.hpp"
@@ -261,7 +264,7 @@ std::optional<std::string> build_image_preamble(const core::Value& vision) {
   return out;
 }
 
-std::string model_facing_user_text(const chat::ChatMessage& msg) {
+std::string model_facing_user_text(const chat::ChatMessage& msg, bool romance_compatible) {
   std::optional<turn::UserImage> image;
   const core::Value* vision = meta_get(msg, "vision");
   if (vision != nullptr && build_image_preamble(*vision)) {
@@ -269,7 +272,10 @@ std::string model_facing_user_text(const chat::ChatMessage& msg) {
   } else if (meta_get(msg, "image_url") != nullptr) {
     image = turn::UserImage{.described = std::nullopt};
   }
-  return turn::with_image(image ? &*image : nullptr, effective_user_text(msg));
+  const core::Value* const meta = msg.metadata ? &*msg.metadata : nullptr;
+  return turn::with_image(
+      image ? &*image : nullptr,
+      prompt::stored_user_text(meta, effective_user_text(msg), romance_compatible));
 }
 
 std::string recall_query_text(const chat::ChatMessage& msg) {
@@ -282,7 +288,8 @@ std::string recall_query_text(const chat::ChatMessage& msg) {
 }
 
 std::vector<repetition::Injected>
-model_facing_history(const std::vector<chat::ChatMessage>& history, bool strip) {
+model_facing_history(const std::vector<chat::ChatMessage>& history, bool strip,
+                     bool romance_compatible) {
   std::vector<repetition::Injected> out;
   out.reserve(history.size());
   for (const chat::ChatMessage& msg : history) {
@@ -290,7 +297,8 @@ model_facing_history(const std::vector<chat::ChatMessage>& history, bool strip) 
       continue;
     }
     if (msg.role == "user") {
-      out.push_back({.id = msg.id, .role = "user", .text = model_facing_user_text(msg)});
+      out.push_back(
+          {.id = msg.id, .role = "user", .text = model_facing_user_text(msg, romance_compatible)});
     } else if (msg.role == "assistant") {
       std::string text = model_facing_assistant_text(msg, strip);
       if (!strip || !core::trim(text).empty()) {
@@ -506,6 +514,40 @@ load_effects(store::Pool pool, core::Uuid session_id, std::optional<core::Uuid> 
     co_return std::unexpected(std::move(rows.error()));
   }
   co_return prompt::effects_from_metadata(*rows);
+}
+
+asio::awaitable<std::expected<std::optional<core::Needs>, store::Error>>
+load_needs(store::Pool pool, core::Uuid instance_id, std::optional<core::Uuid> before,
+           core::Timestamp now, core::Habits habits) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto read = co_await chat::latest_needs(pool, instance_id, before);
+  if (!read) {
+    co_return std::unexpected(read.error());
+  }
+  if (!*read) {
+    co_return std::optional<core::Needs>{};
+  }
+  const chat::NeedsRating& rating = **read;
+  const core::Duration since = rating.anchor_at.value_or(now) - rating.rated_at;
+  const std::int64_t millis = since.num_microseconds().value_or(0) / 1000;
+  co_return std::optional{
+      core::carried(rating.needs, static_cast<double>(millis) / 3'600'000.0, habits)};
+}
+
+asio::awaitable<std::optional<relationship_context::RelationshipContext>>
+load_recent_episodes(AppState state, core::Uuid instance_id, bool relationship_layer_on) {
+  if (!relationship_layer_on) {
+    co_return std::nullopt;
+  }
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto episodes = co_await store::repo::episode::recent(state.pool, instance_id,
+                                                        relationship_context::RECENT_EPISODES);
+  relationship_context::RelationshipContext ctx;
+  ctx.episodes = or_warn(std::move(episodes), "relationship episodes load failed; episodes omitted",
+                         instance_id);
+  co_return ctx;
 }
 
 asio::awaitable<std::optional<relationship_context::RelationshipContext>>

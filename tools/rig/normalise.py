@@ -165,7 +165,12 @@ def http_date(text: str, window: Window) -> str:
     return "<date>" if window[0] - 1 <= instant <= window[1] else text
 
 
-_NOW = re.compile("(?<=现在你当地时间是 )([^。]*)(?=。这是你唯一的时间基准)")
+_NOW = re.compile(
+    "(?<=现在你当地时间是 )[^。]*(?=。这是你唯一的时间基准)"
+    # The scene calls, as a request body and as their audit row hold it.
+    r"|(?<=\[此刻时间\]\\n)[^\\]*(?=\\n\\n\[)"
+    '|(?<="time": ")[^"]*(?=")'
+)
 _WEEKDAYS = "一二三四五六日"
 
 
@@ -178,8 +183,8 @@ def _day_part(hour: int) -> str:
 
 
 def now_line(text: str, zone: str, window: Window) -> str:
-    """Replaces the local time of the prompt's `[now]` line where it is one of the window's
-    minutes in `zone`, rendered in upstream's format."""
+    """Replaces the local time of the prompt's `[now]` line, and of the scene calls, where it is
+    one of the window's minutes in `zone`, rendered in upstream's format."""
 
     def replace(match: re.Match) -> str:
         tz = zoneinfo.ZoneInfo(zone)

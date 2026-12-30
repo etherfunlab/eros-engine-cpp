@@ -6,17 +6,21 @@
 #include "log.hpp"
 #include "pipeline/activity.hpp"
 #include "pipeline/handlers.hpp"
+#include "pipeline/scene.hpp"
 #include "pipeline/turn.hpp"
+#include "prompt/action.hpp"
 #include "prompt/anniversary.hpp"
 #include "prompt/history_window.hpp"
 #include "prompt/memory_hygiene.hpp"
 #include "prompt/prompt.hpp"
 #include "prompt/relationship_context.hpp"
 #include "prompt/repetition.hpp"
+#include "prompt/tone.hpp"
 
 #include "eros/core/debug_str.hpp"
 #include "eros/core/scope.hpp"
 #include "eros/core/time.hpp"
+#include "eros/core/tone.hpp"
 #include "eros/core/types.hpp"
 #include "eros/core/types_fwd.hpp"
 #include "eros/core/tz.hpp"
@@ -25,9 +29,12 @@
 #include "eros/llm/openrouter_types.hpp"
 #include "eros/store/error.hpp"
 #include "eros/store/pool.hpp"
+#include "eros/store/repo/activity.hpp"
 #include "eros/store/repo/affinity.hpp"
 #include "eros/store/repo/character_insight.hpp"
 #include "eros/store/repo/chat.hpp"
+#include "eros/store/repo/story.hpp"
+#include "eros/store/repo/world.hpp"
 
 #include <boost/asio/awaitable.hpp>
 
@@ -36,6 +43,7 @@
 #include <cstdint>
 #include <expected>
 #include <format>
+#include <iterator>
 #include <optional>
 #include <span>
 #include <string>
@@ -50,8 +58,24 @@ namespace eros::server::pipeline {
 namespace {
 
 namespace asio = boost::asio;
+namespace character_insight = store::repo::character_insight;
 namespace chat = store::repo::chat;
 using log::kTarget;
+
+// Script fragments and story episodes recalled per turn.
+constexpr std::int32_t WORLD_RECALL_K = 3;
+constexpr std::int32_t STORY_RECALL_K = 3;
+
+template <class T> const T* pointer(const std::optional<T>& value) {
+  return value ? &*value : nullptr;
+}
+
+// The user message of `event`. Any other event reads as one that carries nothing, which is what
+// upstream's `_` arms give it.
+core::Event::UserMessage sent_message(const core::Event& event) {
+  const auto* const sent = std::get_if<core::Event::UserMessage>(&event.value);
+  return sent == nullptr ? core::Event::UserMessage{} : *sent;
+}
 
 // Rust's `{:?}` of a `MemoryScope`.
 std::string_view debug_name(core::MemoryScope scope) {
@@ -103,17 +127,155 @@ void log_scopes(core::MemoryScope memory, core::AffinityScope affinity, core::Re
 }
 
 // The newest `HISTORY_WINDOW` rows up to the driving one, which is the last; the newest of the
-// session when the driving row is not in it.
+// session when the driving row is not in it. The slots a date's own rows leave are filled with the
+// parent's, up to and including her accepting reply.
 asio::awaitable<std::expected<std::vector<chat::ChatMessage>, store::Error>>
-history_for(store::Pool pool, core::Uuid session_id, core::Uuid user_message_id) {
+history_for(store::Pool pool, core::Uuid session_id, core::Uuid user_message_id,
+            std::optional<store::repo::activity::ActivityRecord> date) {
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
   auto rows =
       co_await chat::history_up_to(pool, session_id, user_message_id, handlers::HISTORY_WINDOW);
   if (rows && rows->empty()) {
-    co_return co_await chat::history(pool, session_id, handlers::HISTORY_WINDOW, 0);
+    rows = co_await chat::history(pool, session_id, handlers::HISTORY_WINDOW, 0);
   }
-  co_return std::move(rows);
+  if (!rows || !date) {
+    co_return std::move(rows);
+  }
+  const std::int64_t room = handlers::HISTORY_WINDOW - std::ssize(*rows);
+  if (room <= 0) {
+    co_return std::move(rows);
+  }
+  auto earlier = co_await chat::history_through(pool, date->session_id,
+                                                date->started_at.value_or(date->created_at), room);
+  if (earlier) {
+    std::ranges::move(*rows, std::back_inserter(*earlier));
+  }
+  co_return std::move(earlier);
+}
+
+// The persona's World memories: her digest, and the script fragments nearest to the turn's query
+// when there is an embedding of it. None while the world or its prompt is off, for an owner not
+// enrolled, and for a persona without a digest.
+asio::awaitable<std::optional<prompt::WorldContext>>
+fetch_world_context(AppState state, core::Uuid user_id, core::Uuid instance_id,
+                    std::optional<std::vector<float>> query_embedding) {
+  if (state.config->world.disabled || state.config->world.prompt_disabled ||
+      !state.world_configured) {
+    co_return std::nullopt;
+  }
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto digest = co_await store::repo::world::fetch_digest(state.pool, user_id, instance_id);
+  if (!digest) {
+    log::warn(kTarget, std::format("world digest fetch failed: {}", to_string(digest.error())));
+    co_return std::nullopt;
+  }
+  if (!*digest) {
+    co_return std::nullopt;
+  }
+  prompt::WorldContext out{.digest = std::move(**digest), .fragments = {}};
+  if (query_embedding) {
+    auto found = co_await store::repo::world::search_fragments(
+        state.pool, user_id, instance_id, std::move(*query_embedding), WORLD_RECALL_K);
+    if (found) {
+      out.fragments = std::move(*found);
+    } else {
+      log::warn(kTarget, std::format("world fragment search failed: {}", to_string(found.error())));
+    }
+  }
+  co_return out;
+}
+
+// The persona's stories, as `fetch_world_context` reads her World memories. They stand on those:
+// a world that is not configured has none.
+asio::awaitable<std::optional<prompt::StoriesContext>>
+fetch_stories_context(AppState state, core::Uuid user_id, core::Uuid instance_id,
+                      std::optional<std::vector<float>> query_embedding) {
+  const auto& world = state.config->world;
+  if (world.disabled || world.stories_disabled || world.stories_prompt_disabled ||
+      !state.world_configured || !state.stories_configured) {
+    co_return std::nullopt;
+  }
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto digest = co_await store::repo::story::fetch_story_digest(state.pool, user_id, instance_id);
+  if (!digest) {
+    log::warn(kTarget, std::format("story digest fetch failed: {}", to_string(digest.error())));
+    co_return std::nullopt;
+  }
+  if (!*digest) {
+    co_return std::nullopt;
+  }
+  prompt::StoriesContext out{.digest = std::move(**digest), .episodes = {}};
+  if (query_embedding) {
+    auto found = co_await store::repo::story::search_story_memories(
+        state.pool, user_id, instance_id, std::move(*query_embedding), STORY_RECALL_K);
+    if (found) {
+      out.episodes = std::move(*found);
+    } else {
+      log::warn(kTarget, std::format("story memory search failed: {}", to_string(found.error())));
+    }
+  }
+  co_return out;
+}
+
+asio::awaitable<std::optional<character_insight::CharacterInsightsRow>>
+load_character_insights(store::Pool pool, core::Uuid instance_id) {
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  auto loaded = co_await character_insight::load(pool, instance_id);
+  if (!loaded) {
+    log::warn(kTarget, std::format("character_insights load failed; [character_state] omitted "
+                                   "error={} instance_id={}",
+                                   to_string(loaded.error()), instance_id.to_string()));
+    co_return std::nullopt;
+  }
+  co_return std::move(*loaded);
+}
+
+// What `[character_state]` shows of `row`: nothing while noise cancellation is off, and not her
+// place while the scene director, whose it is, is on.
+std::optional<character_insight::CharacterInsightsRow>
+shown_insights(const AppState& state, std::optional<character_insight::CharacterInsightsRow> row) {
+  if (!row || state.config->chat_noise_cancellation_disabled) {
+    return std::nullopt;
+  }
+  return state.model_config->scene_director_enabled() ? scene::placeless(std::move(*row)) : row;
+}
+
+// The caller's traits the resolved tier lets into the prompt; the rest are logged.
+std::vector<core::PromptTrait> kept_traits(const core::Event::UserMessage& message,
+                                           const llm::model_config::ResolvedModel& resolved) {
+  auto [kept, dropped] = handlers::filter_traits(message.prompt_traits, resolved.allow_traits);
+  if (!dropped.empty()) {
+    log::info(kTarget, std::format("prompt_traits: dropped tags not allowed for tier tier={} "
+                                   "kept={} dropped_tags={}",
+                                   core::json::debug_str(message.tier.value_or("<none>")),
+                                   kept.size(), debug_list(dropped)));
+  }
+  return std::move(kept);
+}
+
+std::vector<std::string> tags_of(const std::vector<core::PromptTrait>& traits) {
+  std::vector<std::string> out;
+  out.reserve(traits.size());
+  for (const core::PromptTrait& trait : traits) {
+    out.push_back(trait.tag);
+  }
+  return out;
+}
+
+// `[user_action]` of a turn that carries a decided action, else nothing.
+std::string user_action_block(const core::DecisionInput& input,
+                              const core::Event::UserMessage& message, const core::ActionPlan& plan,
+                              bool compatible) {
+  if (!message.action || !plan.action_response) {
+    return "";
+  }
+  return prompt::user_action_context(*message.action,
+                                     core::fkk_undress(*message.action, message.fkk, compatible),
+                                     *plan.action_response, input.persona.genome.tip_personality);
 }
 
 // The reactions set since the user's previous message, theirs and hers, as the prompt's block.
@@ -156,21 +318,20 @@ asio::awaitable<std::string> reactions_block(store::Pool pool, core::Uuid sessio
 // window ladder unless noise cancellation is off, then without echoes.
 std::vector<repetition::Injected>
 injected_history(const std::vector<chat::ChatMessage>& history,
-                 const store::repo::character_insight::CharacterInsightsRow* insights,
-                 const config::Env& config, const core::Uuid& session_id,
-                 const core::Uuid& user_message_id) {
+                 const character_insight::CharacterInsightsRow* insights, const config::Env& config,
+                 const core::Uuid& session_id, const core::Uuid& user_message_id, bool compatible) {
   const auto cancel = [&](std::vector<repetition::Injected> rows) {
     return handlers::apply_echo_cancellation(std::move(rows), user_message_id,
                                              config.chat_echo_cancellation_disabled, session_id);
   };
   if (config.chat_noise_cancellation_disabled) {
-    return cancel(handlers::model_facing_history(history, false));
+    return cancel(handlers::model_facing_history(history, false, compatible));
   }
   const std::size_t filled = history_window::filled_field_count(insights);
   const std::size_t extra = history_window::window_extra(filled);
   const auto assistant_before = std::ranges::count_if(
       history, [](const auto& m) { return !m.channel && m.role == "assistant"; });
-  auto faced = handlers::model_facing_history(history, true);
+  auto faced = handlers::model_facing_history(history, true, compatible);
   const auto stripped_empty =
       assistant_before - std::ranges::count(faced, "assistant", &repetition::Injected::role);
   const std::size_t before = faced.size();
@@ -216,12 +377,9 @@ asio::awaitable<std::expected<ReplyRequest, AppError>>
 build_reply_request_with(AppState state, core::DecisionInput input, core::ActionPlan plan,
                          core::Uuid session_id, core::Uuid user_id, core::Uuid instance_id,
                          core::Uuid user_message_id, prompt::NowContext now, bool render_reactions,
-                         turn::TurnFacts facts, bool carry_outfit) {
-  // An event that is no user message reads as one that carries nothing, which is what upstream's
-  // `_` arms give it.
-  const core::Event::UserMessage none;
-  const auto* const sent = std::get_if<core::Event::UserMessage>(&input.event.value);
-  const core::Event::UserMessage& message = sent == nullptr ? none : *sent;
+                         turn::TurnFacts facts, bool carry_outfit, core::Tone tone) {
+  const bool focused = core::on_focused_template(tone);
+  const core::Event::UserMessage message = sent_message(input.event);
 
   // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
   // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
@@ -229,7 +387,7 @@ build_reply_request_with(AppState state, core::DecisionInput input, core::Action
   if (!session) {
     co_return std::unexpected(AppError::sqlx(session.error()));
   }
-  auto history = co_await history_for(state.pool, session_id, user_message_id);
+  auto history = co_await history_for(state.pool, session_id, user_message_id, session->activity);
   if (!history) {
     co_return std::unexpected(AppError::sqlx(history.error()));
   }
@@ -266,44 +424,33 @@ build_reply_request_with(AppState state, core::DecisionInput input, core::Action
 
   llm::model_config::ResolvedModel resolved =
       state.model_config->resolve(handlers::CHAT_TASK, message.tier);
-  const auto [kept_traits, dropped_tags] =
-      handlers::filter_traits(message.prompt_traits, resolved.allow_traits);
-  if (!dropped_tags.empty()) {
-    log::info(kTarget, std::format("prompt_traits: dropped tags not allowed for tier tier={} "
-                                   "kept={} dropped_tags={}",
-                                   core::json::debug_str(message.tier.value_or("<none>")),
-                                   kept_traits.size(), debug_list(dropped_tags)));
-  }
+  const std::vector<core::PromptTrait> traits = kept_traits(message, resolved);
 
   std::vector<std::string> emotional_context;
-  auto reasons = co_await store::repo::affinity::recent_emotional_reasons(
-      state.pool, session->relationship, user_message_id, 1);
-  if (reasons) {
-    emotional_context = std::move(*reasons);
-  } else {
-    log::warn(kTarget, std::format("recent_emotional_reasons fetch failed; [emotional_context] "
-                                   "omitted error={} session_id={}",
-                                   to_string(reasons.error()), session->relationship.to_string()));
+  if (!focused) {
+    auto reasons = co_await store::repo::affinity::recent_emotional_reasons(
+        state.pool, session->relationship, user_message_id, 1);
+    if (reasons) {
+      emotional_context = std::move(*reasons);
+    } else {
+      log::warn(kTarget,
+                std::format("recent_emotional_reasons fetch failed; [emotional_context] omitted "
+                            "error={} session_id={}",
+                            to_string(reasons.error()), session->relationship.to_string()));
+    }
   }
 
   std::tie(profile_groups, relationship_facts) =
       memory_hygiene::prune_recalled(std::move(profile_groups), std::move(relationship_facts));
 
-  std::optional<store::repo::character_insight::CharacterInsightsRow> insights;
-  auto loaded = co_await store::repo::character_insight::load(state.pool, instance_id);
-  if (loaded) {
-    insights = std::move(*loaded);
-  } else {
-    log::warn(kTarget, std::format("character_insights load failed; [character_state] omitted "
-                                   "error={} instance_id={}",
-                                   to_string(loaded.error()), instance_id.to_string()));
-  }
-  const auto* const insights_row = insights ? &*insights : nullptr;
+  const auto world = co_await fetch_world_context(state, user_id, instance_id, query_embedding);
+  const auto stories = co_await fetch_stories_context(state, user_id, instance_id, query_embedding);
+  const auto insights = co_await load_character_insights(state.pool, instance_id);
 
   const auto relationship_ctx = co_await handlers::load_relationship_context(
       state, instance_id, query_embedding, relationship_on);
   const auto shared_memories = relationship_context::render_shared_memories(
-      relationship_ctx ? &*relationship_ctx : nullptr, relationship_facts,
+      pointer(relationship_ctx), relationship_facts,
       now.user_timezone.value_or(core::tz::Zone::from_name("UTC").value()),
       relationship_context::SHARED_MEMORIES_BUDGET_CHARS);
   std::optional<core::NaiveDate> today;
@@ -320,8 +467,9 @@ build_reply_request_with(AppState state, core::DecisionInput input, core::Action
     carried = facts.carried_outfit(state.model_config->wardrobe_enabled());
   }
   const std::optional<std::string> outfit = facts.reply_outfit(plan, std::move(carried));
+  const auto character_state = shown_insights(state, insights);
 
-  std::string system_prompt = prompt::build_prompt({
+  const prompt::PromptInputs shown{
       .persona = input.persona,
       .profile_groups = profile_groups,
       .relationship_facts = relationship_facts,
@@ -329,36 +477,144 @@ build_reply_request_with(AppState state, core::DecisionInput input, core::Action
       .hints = plan.context_hints,
       .reply_mode = plan.reply_mode,
       .clothing = outfit,
-      .prompt_traits = kept_traits,
+      .prompt_traits = traits,
       .affinity_scope = message.affinity_scope,
       .emotional_context = emotional_context,
-      .quote = message.quote ? &*message.quote : nullptr,
-      .character_state = state.config->chat_noise_cancellation_disabled ? nullptr : insights_row,
+      .world = pointer(world),
+      .stories = pointer(stories),
+      .quote = pointer(message.quote),
+      .character_state = pointer(character_state),
       .nudges = plan.nudges,
       .now = now,
       .body_state = facts.body_state,
+      .needs = facts.needs,
       .event = &facts.event_lines,
       .shared_memories = shared_memories,
       .anniversaries = anniversaries,
-  });
+  };
+  std::string system_prompt;
+  if (tone == core::Tone::Mean) {
+    system_prompt = prompt::build_mean_prompt(shown);
+  } else if (focused) {
+    system_prompt = prompt::build_focused_prompt(shown);
+  } else {
+    system_prompt = prompt::build_prompt(shown);
+  }
   if (render_reactions) {
     const std::string reactions = co_await reactions_block(
         state.pool, session_id, user_message_id, !state.config->chat_noise_cancellation_disabled);
     system_prompt += reactions;
   }
 
-  auto injected =
-      injected_history(*history, insights_row, *state.config, session_id, user_message_id);
-  std::vector<std::string> injected_tags;
-  for (const core::PromptTrait& trait : kept_traits) {
-    injected_tags.push_back(trait.tag);
+  const bool compatible =
+      core::pair_read(message.affinity_scope, input.affinity.chemistry_score()).compatible;
+  system_prompt += user_action_block(input, message, plan, compatible);
+
+  auto injected = injected_history(*history, pointer(insights), *state.config, session_id,
+                                   user_message_id, compatible);
+  co_return ReplyRequest{
+      .request = assemble_chat_request(std::move(resolved), std::move(system_prompt),
+                                       std::move(injected), pointer(message.audit)),
+      .injected_tags = tags_of(traits),
+  };
+}
+
+asio::awaitable<ReplyRequest>
+build_emotional_system_request(AppState state, core::DecisionInput input, core::ActionPlan plan,
+                               core::Uuid user_id, core::Uuid instance_id, prompt::NowContext now,
+                               turn::TurnFacts facts, core::Tone tone) {
+  const core::Event::UserMessage message = sent_message(input.event);
+  llm::model_config::ResolvedModel resolved =
+      state.model_config->resolve(handlers::CHAT_TASK, message.tier);
+  const std::vector<core::PromptTrait> traits = kept_traits(message, resolved);
+
+  const bool relationship_on = std::get<2>(resolve(message.memory_scope));
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  const auto episodes =
+      co_await handlers::load_recent_episodes(state, instance_id, relationship_on);
+  const auto shared_memories = relationship_context::render_shared_memories(
+      pointer(episodes), {}, now.user_timezone.value_or(core::tz::Zone::from_name("UTC").value()),
+      relationship_context::SHARED_MEMORIES_BUDGET_CHARS);
+  // Fragments and episodes are recalled by a query embedding, which this request has none of.
+  const auto world = co_await fetch_world_context(state, user_id, instance_id, std::nullopt);
+  const auto stories = co_await fetch_stories_context(state, user_id, instance_id, std::nullopt);
+  std::optional<character_insight::CharacterInsightsRow> insights;
+  if (!state.config->chat_noise_cancellation_disabled) {
+    insights = co_await load_character_insights(state.pool, instance_id);
+  }
+  const auto character_state = shown_insights(state, std::move(insights));
+
+  const std::optional<std::string> outfit =
+      facts.reply_outfit(plan, facts.carried_outfit(state.model_config->wardrobe_enabled()));
+  const prompt::PromptInputs shown{
+      .persona = input.persona,
+      .reply_mode = plan.reply_mode,
+      .clothing = outfit,
+      .prompt_traits = traits,
+      .world = pointer(world),
+      .stories = pointer(stories),
+      .quote = pointer(message.quote),
+      .character_state = pointer(character_state),
+      .now = now,
+      .body_state = facts.body_state,
+      .needs = facts.needs,
+      .event = &facts.event_lines,
+      .shared_memories = shared_memories,
+  };
+  std::string system_prompt;
+  if (tone == core::Tone::Drowsy) {
+    system_prompt = prompt::build_drowsy_prompt(shown, input.affinity, message.affinity_scope);
+  } else if (tone == core::Tone::Erotic) {
+    system_prompt = prompt::build_erotic_prompt(shown, input.affinity, message.affinity_scope);
+  } else {
+    system_prompt = prompt::build_emotional_prompt(shown);
   }
   co_return ReplyRequest{
-      .request =
-          assemble_chat_request(std::move(resolved), std::move(system_prompt), std::move(injected),
-                                message.audit ? &*message.audit : nullptr),
-      .injected_tags = std::move(injected_tags),
+      .request = assemble_chat_request(std::move(resolved), std::move(system_prompt), {},
+                                       pointer(message.audit)),
+      .injected_tags = tags_of(traits),
   };
+}
+
+asio::awaitable<std::expected<ReplyRequest, AppError>>
+build_emotional_reply_request(AppState state, core::DecisionInput input, core::ActionPlan plan,
+                              core::Uuid session_id, core::Uuid user_id, core::Uuid instance_id,
+                              core::Uuid user_message_id, prompt::NowContext now,
+                              turn::TurnFacts facts, core::Tone tone) {
+  const core::Event::UserMessage message = sent_message(input.event);
+  const bool compatible =
+      core::pair_read(message.affinity_scope, input.affinity.chemistry_score()).compatible;
+  // The analyzer does not model the coroutine frame, so Boost's awaitable machinery reads as
+  // uninitialised to it. NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
+  ReplyRequest reply = co_await build_emotional_system_request(state, input, plan, user_id,
+                                                               instance_id, now, facts, tone);
+  reply.request.messages.front().content += user_action_block(input, message, plan, compatible);
+
+  const auto rows = co_await chat::history_up_to(state.pool, session_id, user_message_id, 1);
+  if (!rows) {
+    co_return std::unexpected(AppError::sqlx(rows.error()));
+  }
+  bool driving = false;
+  for (repetition::Injected& row : handlers::model_facing_history(*rows, false, compatible)) {
+    if (row.id == user_message_id && row.role == "user") {
+      reply.request.messages.push_back(
+          {.role = std::move(row.role), .content = std::move(row.text)});
+      driving = true;
+    }
+  }
+  if (!driving) {
+    // A driving row that is not in this session: the event's own text behind the same marker.
+    std::optional<core::Undress> undress;
+    if (message.action) {
+      undress = core::fkk_undress(*message.action, message.fkk, compatible);
+    }
+    reply.request.messages.push_back({
+        .role = "user",
+        .content = prompt::user_text_with_action(pointer(message.action), undress, message.content),
+    });
+  }
+  co_return reply;
 }
 
 } // namespace eros::server::pipeline
